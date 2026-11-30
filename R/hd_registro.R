@@ -150,6 +150,10 @@ hd_registro <- list(
   avisos_publicados = list(nombre = "Avisos publicados (Panorama › Publicar)", clase = "D", archivo = "panorama_publicar_module.R",
     agregar = character(), quitar = character(),
     notas = character()),
+  # T95c: everything the user could see in Panorama, one month at a time; "Volver a mostrar" (reactivar) on discarded rows.
+  avisos_historial = list(nombre = "Todo el historial (Panorama)", clase = "C", archivo = "panorama_historial_module.R",
+    agregar = c("acc_fila"), quitar = character(),
+    notas = character()),
   importar_txt = list(nombre = "Importar TXT (vista previa)", clase = "E", archivo = "bancos_module.R",
     agregar = character(), quitar = character(),
     notas = character()),

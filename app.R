@@ -68,6 +68,7 @@ source("R/mercado_datos.R")
 source("R/agenda_filas.R")
 source("R/panorama_datos.R")
 source("R/panorama_publicar_module.R")
+source("R/panorama_historial_module.R")   # T95c
 source("R/panorama_module.R")
 source("R/staging_browse_module.R")
 source("R/pasivos_engine.R")   # T109: the engine of the wizard, the Lista and the costs -- it relied on shinyapps' autoload, so arranque_app.R (T15) had none
@@ -133,7 +134,7 @@ ui <- bslib::page_navbar(
               tags$script(src = "hd_botones.js?v=1")),
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=2"),   # TEMA 6-5: --hd-sube-tinta
-    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=4"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto
+    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=5"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto
     tags$script(src = "panorama.js?v=2"),
     # Hide shinymanager's default floating session/logout widget (uses .mfb-* classes)
     tags$style(HTML("[id*=shinymanager],[class*=shinymanager],[class*=mfb-]{display:none!important}")),

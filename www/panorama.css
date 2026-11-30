@@ -476,3 +476,8 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 .hd-panorama .pan-item[data-descartable] { touch-action: pan-y; transition: transform .15s; }
 .hd-panorama .pan-item.pan-item--deslizando { transition: none; }
 .hd-panorama .pan-ver-mas { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--hd-marino); background: none; border: 0; cursor: pointer; }
+
+/* T95c: Todo el historial -- the link at the foot of the feed and its view. */
+.hd-panorama .pan-ver-historial { display: block; margin: 14px 0 0 auto; font-size: 13px; font-weight: 600; color: var(--hd-marino); background: none; border: 0; cursor: pointer; }
+.hd-panorama .pan-ver-historial:hover, .hd-panorama .pan-ver-historial:focus-visible { text-decoration: underline; }
+.hd-panorama .pan-historial { display: flex; flex-direction: column; gap: 12px; }

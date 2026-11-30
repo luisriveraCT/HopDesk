@@ -795,3 +795,60 @@ panorama_publicadas <- function(df, ahora = Sys.time()) {
   if (is.null(s) || is.na(s) || !nzchar(s)) return(character())
   tryCatch(as.character(unlist(jsonlite::fromJSON(s))), error = function(e) character())
 }
+
+# ── T95c: "Todo el historial" ────────────────────────────────────────────────
+# One state per row, "for me", in this order of precedence: withdrawn (only
+# its author or a moderator gets the row at all), discarded (stored, or in
+# this session for staff inside a client), done, expired, new, seen.
+PANORAMA_HIST_ESTADOS <- c("retirado", "descartado", "hecho", "vencido", "nuevo", "visto")
+
+# The history table's rows from avisos_visibles(historial = TRUE, propios =
+# TRUE). `dia`: the day in the reader's zone, for the month navigation;
+# `.acciones`: "reactivar" (Volver a mostrar) only on discarded rows -- the
+# server checks the ids again when it arrives.
+panorama_historial <- function(vis, usuario, ultima_visita = NULL, descartados_sesion = character(),
+                               nivel = NULL, ahora = Sys.time(), tz = "UTC") {
+  vacia <- data.frame(id = character(), cuando = as.POSIXct(character(), tz = "UTC"), dia = as.Date(character()),
+                      tipo = character(), titulo = character(), de = character(), para = character(),
+                      estado = character(), detalle = character(), veces = integer(), .acciones = character(),
+                      stringsAsFactors = FALSE, check.names = FALSE)
+  if (is.null(vis) || !nrow(vis)) return(vacia)
+  u <- tolower(trimws(usuario %||% ""))
+  f <- panorama_feed(vis, ultima_visita, usuario = u, nivel = nivel)
+  n <- nrow(f)
+  col <- function(k, v = NA) if (k %in% names(f)) f[[k]] else rep(v, n)
+  textos <- function(x, fn) vapply(x, fn, character(1), USE.NAMES = FALSE)
+  retirado <- col("retirado") %in% TRUE
+  desc <- avisos_descartado(f, u) | f$id %in% descartados_sesion
+  hecho <- f$tipo %in% "personal" &
+    vapply(col("hechos", NA_character_), function(s) u %in% .pan_hechos(s), logical(1), USE.NAMES = FALSE)
+  vence <- as.POSIXct(col("vence"), tz = "UTC")
+  vencido <- !is.na(vence) & vence <= ahora
+  estado <- ifelse(retirado, "retirado", ifelse(desc, "descartado", ifelse(hecho, "hecho",
+            ifelse(vencido, "vencido", ifelse(f$nuevo %in% TRUE, "nuevo", "visto")))))
+  propia <- col("propia") %in% TRUE
+  para <- ifelse(f$tipo %in% "personal",
+                 ifelse(propia, textos(col("usuarios", NA_character_), function(s) paste(.pan_hechos_raw(s), collapse = ", ")),
+                        tr("panorama.historial.para_ti")),
+                 textos(col("niveles", NA_character_), function(s)
+                   paste(vapply(.pan_hechos_raw(s), nivel_nombre, character(1)), collapse = ", ")))
+  por <- trimws(as.character(col("creado_por", NA_character_)))
+  de <- ifelse(is.na(por) | !nzchar(por) | por %in% "sistema", tr("panorama.historial.sistema"), por)
+  ret_por <- as.character(col("retirado_por", NA_character_))
+  ret_en <- as.POSIXct(col("retirado_en"), tz = "UTC")
+  detalle <- vapply(seq_len(n), function(i) {
+    if (retirado[i])
+      return(tr("panorama.historial.retirado_por", quien = if (is.na(ret_por[i])) "?" else ret_por[i],
+                cuando = panorama_cuando(ret_en[i], ahora = ahora, tz = tz)))
+    if (propia[i] && !is.na(col("sol_total")[i]))
+      return(tr("panorama.solicitudes.atendida", n = as.character(col("sol_atendidas")[i]),
+                total = as.character(col("sol_total")[i])))
+    ""
+  }, character(1))
+  veces <- suppressWarnings(as.integer(col("contador", 1L))); veces[is.na(veces)] <- 1L
+  out <- data.frame(id = f$id, cuando = f$cuando, dia = as.Date(f$cuando, tz = tz), tipo = f$tipo_feed,
+                    titulo = f$titulo, de = de, para = para, estado = estado, detalle = detalle, veces = veces,
+                    .acciones = ifelse(estado == "descartado", "reactivar", ""),
+                    stringsAsFactors = FALSE, check.names = FALSE)
+  out[order(out$cuando, decreasing = TRUE, na.last = TRUE), , drop = FALSE]
+}

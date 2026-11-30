@@ -29,6 +29,10 @@ panoramaUI <- function(id) {
     # can_publish_panorama.
     shiny::div(id = ns("vista_publicar"), class = "pan-pagina", style = "display:none",
       panoramaPublicarUI(ns("pub"))),
+    # T95c: "Todo el historial", drawn the first time it is opened (its file is
+    # never needed by a fixture that does not open it).
+    shiny::div(id = ns("vista_historial"), class = "pan-pagina", style = "display:none",
+      shiny::uiOutput(ns("historial_ui"))),
     shiny::div(class = "pan-pagina", id = ns("vista_inicio"),
       shiny::uiOutput(ns("encabezado")),
       shiny::uiOutput(ns("sap_franja")),
@@ -253,10 +257,26 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # (panoramaPublicarServer hides it, and publishing checks it again).
     shiny::observeEvent(input$abrir_publicar, modo("publicar"), ignoreInit = TRUE)
     shiny::observe({
-      pub <- identical(modo(), "publicar")
-      shinyjs::toggle("vista_publicar", condition = pub)
-      shinyjs::toggle("vista_inicio", condition = !pub)
+      m <- modo()
+      shinyjs::toggle("vista_publicar", condition = identical(m, "publicar"))
+      shinyjs::toggle("vista_historial", condition = identical(m, "historial"))
+      shinyjs::toggle("vista_inicio", condition = identical(m, "inicio"))
     })
+    # T95c: "Todo el historial", mounted lazily the first time it is opened.
+    hist_montado <- FALSE
+    shiny::observeEvent(input$abrir_historial, {
+      if (!hist_montado) {
+        hist_montado <<- TRUE
+        output$historial_ui <- shiny::renderUI(panoramaHistorialUI(ns("hist")))
+        panoramaHistorialServer("hist", shared,
+          abierta     = shiny::reactive(isTRUE(activa()) && identical(modo(), "historial")),
+          al_volver   = function() modo("inicio"),
+          desc_sesion = desc_sesion, soy_staff = soy_staff, visita = visita,
+          al_cambiar  = function() version(version() + 1L),
+          tz          = zona)
+      }
+      modo("historial")
+    }, ignoreInit = TRUE)
     panoramaPublicarServer("pub", shared,
       abierta     = shiny::reactive(isTRUE(activa()) && identical(modo(), "publicar")),
       al_volver   = function() modo("inicio"),
@@ -560,7 +580,13 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
             cabeza_extra = if (any(b$antes$descartable %in% TRUE)) shiny::tags$button(`data-hd-espera` = "auto",
               type = "button", class = "pan-accion",
               onclick = sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'})", ns("limpiar")),
-              tr("panorama.bloques.limpiar")))))
+              tr("panorama.bloques.limpiar")))),
+        # T95c: at the foot, the whole history (what expired or was discarded
+        # too). No count here: it would cost a second read of avisos.rds every
+        # minute; the table's own counter says how many.
+        shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-ver-historial",
+          onclick = sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'})", ns("abrir_historial")),
+          tr("panorama.historial.ver_todo")))
     })
 
     # ── T95b: descartar, Limpiar lo visto, Marcar todo como visto, Deshacer ──

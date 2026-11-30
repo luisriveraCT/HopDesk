@@ -159,6 +159,20 @@ avisos_leer <- function(client_id) {
                                           !(user %in% tolower(.de_json(hechos[i]))), logical(1))
 }
 
+# T95c: the rows "Todo el historial" may hold for `usuario`, before the
+# audience filter: every row with an id, expired or not; a withdrawn one only
+# for its author or a moderator (puede(), on the server).
+.en_historial <- function(df, usuario) {
+  n <- nrow(df)
+  if (!n) return(logical())
+  user <- tolower(usuario$user %||% "")
+  retirado <- if ("retirado" %in% names(df)) df$retirado %in% TRUE else rep(FALSE, n)
+  if (!any(retirado)) return(!is.na(df$id))
+  modera <- isTRUE(tryCatch(puede(usuario, "can_moderate_panorama"), error = function(e) FALSE))
+  autor <- nzchar(user) & tolower(trimws(df$creado_por %||% rep("", n))) %in% user
+  !is.na(df$id) & (!retirado | modera | autor)
+}
+
 # What `usuario` (list(user, tier, permisos), see usuario_sesion() in app.R)
 # may see. Filtered here, on the server, never in the browser.
 #
@@ -173,7 +187,14 @@ avisos_leer <- function(client_id) {
 # propia = TRUE; a solicitud comes once per group with how many recipients
 # marked it done (sol_atendidas / sol_total). The weekly email does not ask
 # for them (propios = FALSE): someone's own posts are not their news.
-avisos_visibles <- function(client_id, usuario, df = NULL, propios = FALSE) {
+#
+# T95c, historial = TRUE ("Todo el historial"): everything the user COULD see
+# -- the same audience, permission, recipient and "Tuyo" rules -- without
+# taking out what expired or what they discarded (the caller marks those).
+# A withdrawn one (retirado) only for its author or whoever has
+# can_moderate_panorama; for everyone else it never existed. Without the
+# argument nothing changes.
+avisos_visibles <- function(client_id, usuario, df = NULL, propios = FALSE, historial = FALSE) {
   df <- df %||% avisos_leer(client_id)
   if (!nrow(df) || is.null(usuario)) return(df[0, ])
   user <- tolower(usuario$user %||% "")
@@ -185,7 +206,7 @@ avisos_visibles <- function(client_id, usuario, df = NULL, propios = FALSE) {
     p <- df$permiso[i]
     is.na(p) || !nzchar(p) || puede(usuario, p)
   }, logical(1))
-  vig <- .vigente(df)
+  vig <- if (isTRUE(historial)) .en_historial(df, usuario) else .vigente(df)
   out <- df[(vig | .solicitud_vencida_pendiente(df, user)) & ve, , drop = FALSE]
   if (!isTRUE(propios)) return(out)
   out$propia <- rep(FALSE, nrow(out)); out$sol_atendidas <- NA_integer_; out$sol_total <- NA_integer_

@@ -14,6 +14,7 @@ pieza.hd_table.excel	Exportar cualquier tabla a Excel	excel	pieza.hd_table	R/hd_
 pan	Panorama	pestana		app.R	nav:PAN				pendiente	
 pan.avisos_de	De quién recibo avisos	modal	pan	R/panorama_module.R	modal:panoramaServer@input$req_avisos_abrir			avisos_de	pendiente	
 pan.publicar	Publicar y Publicadas	panel	pan	R/panorama_publicar_module.R	fn:panoramaPublicarUI			avisos_publicados	pendiente	
+pan.historial	Todo el historial	panel	pan	R/panorama_historial_module.R	fn:panoramaHistorialUI			avisos_historial	pendiente	
 cal	Calendario	pestana		app.R	nav:CAL				pendiente	
 cal.agregar	¿Qué tipo de entrada?	modal	boton.agregar	app.R	modal:server@input$btn_add_entry				pendiente	
 cal.dia	Detalle del día	modal	cal	R/ledger_module.R	modal:.render_day_modal			detalle_dia_detalle;detalle_dia_resumen	pendiente	Resumen y Detalle

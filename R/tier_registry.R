@@ -266,7 +266,7 @@ menu_js_pintar <- function(vis) {
 # -- another tab's, a settings one, or one that cannot be classified -- never
 # travels. A tier with pestanas = NULL receives every table, as before.
 HD_PESTANA_ARCHIVOS <- list(
-  PAN = c("panorama_module.R", "panorama_publicar_module.R", "avisos_alertas_module.R"),
+  PAN = c("panorama_module.R", "panorama_publicar_module.R", "panorama_historial_module.R", "avisos_alertas_module.R"),
   CAL = c("ledger_module.R", "search_module.R", "search_module.R · ledger_module.R",
           "staging_browse_module.R"),
   VEN = "vencidos_module.R",
