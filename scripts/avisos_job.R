@@ -164,7 +164,10 @@ job_enviar <- function(cid, modo, fecha, dests, construir, prueba) {
       job_contar("prueba_html")
       next
     }
-    r <- send_email(dest$email, correo$asunto, correo$html, queue_on_fail = FALSE)
+    # T124: the user's main and other e-mails, in ONE message (one result,
+    # one lock per user).
+    para <- if ("correos" %in% names(dest) && length(dest$correos[[1]])) dest$correos[[1]] else dest$email
+    r <- send_email(para, correo$asunto, correo$html, queue_on_fail = FALSE)
     if (!isTRUE(r)) { job_contar("fallido"); next }
     modificar_tabla(.ENVIADOS_KEY, cid, .schema_enviados, function(df) dplyr::bind_rows(df, tibble::tibble(
       clave = clave, semana = umbral_semana(fecha), modo = modo, usuario = dest$usuario,

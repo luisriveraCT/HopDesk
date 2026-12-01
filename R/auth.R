@@ -312,6 +312,7 @@ auth_load_usuarios <- function(client_id = NULL) {
       group_ids                = character(),
       allowed_clients          = character(),
       email                    = character(),
+      emails_extra             = character(),   # T124: other addresses, JSON list
       requires_password_change = logical(),
       puesto                   = character(),
       password_changed_at      = character(),
@@ -329,7 +330,7 @@ auth_load_usuarios <- function(client_id = NULL) {
                    deleted = FALSE, deleted_at = NA_character_,
                    account_code = NA_character_, group_ids = "[]",
                    allowed_clients = "[]",
-                   email = NA_character_, requires_password_change = FALSE,
+                   email = NA_character_, emails_extra = "[]", requires_password_change = FALSE,
                    # T31: job title, and when the password last changed (a session
                    # older than that is closed). NA for accounts that predate them;
                    # nothing is rewritten in S3 to add them.

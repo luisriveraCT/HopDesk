@@ -208,15 +208,22 @@ send_email <- function(to, subject, html, queue_on_fail = TRUE) {
   status    <- email_service_status()
   api_key   <- trimws(Sys.getenv("RESEND_API_KEY"))
 
-  to <- tolower(trimws(to %||% ""))
-  if (!grepl("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", to)) {
-    message("[EMAIL] Refused: invalid recipient '", to, "'")
-    return(structure(FALSE, error = tr("niveles.correo.error.destinatario", correo = to)))
-  }
+  # T124: `to` may be several addresses of ONE person (the weekly email to a
+  # user's main and other e-mails): still ONE message (all in "To"), ONE
+  # result. A queued row keeps them comma-joined, read back here on retry.
+  # An invalid one is dropped (logged); none valid = refused, as before.
+  to <- unique(tolower(trimws(unlist(strsplit(as.character(to %||% ""), ",", fixed = TRUE)))))
+  if (!length(to)) to <- ""
+  valido <- grepl("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", to)
+  for (x in to[!valido]) message("[EMAIL] Refused: invalid recipient '", x, "'")
+  if (!any(valido))
+    return(structure(FALSE, error = tr("niveles.correo.error.destinatario", correo = to[1])))
+  to <- to[valido]
+  para <- paste(to, collapse = ",")
 
   # Sandbox mode: log and return success without hitting the API
   if (identical(status$mode, "sandbox")) {
-    message("[EMAIL][SANDBOX] To: ", to, " | Subject: ", subject)
+    message("[EMAIL][SANDBOX] To: ", para, " | Subject: ", subject)
     return(TRUE)
   }
 
@@ -225,7 +232,7 @@ send_email <- function(to, subject, html, queue_on_fail = TRUE) {
   # is in place.
   if (!identical(status$mode, "live")) {
     message("[EMAIL] Not sent (", status$mode, "): ", status$detail)
-    if (queue_on_fail) .enqueue_email(to, subject, html, error = status$detail)
+    if (queue_on_fail) .enqueue_email(para, subject, html, error = status$detail)
     return(structure(FALSE, error = status$detail))
   }
 
@@ -253,7 +260,7 @@ send_email <- function(to, subject, html, queue_on_fail = TRUE) {
         jsonlite::fromJSON(httr::content(resp, as = "text", encoding = "UTF-8"))$id,
         error = function(e) NULL
       )
-      message("[EMAIL] Sent to ", to, " (id ", sent_id %||% "?", "): ", subject)
+      message("[EMAIL] Sent to ", para, " (id ", sent_id %||% "?", "): ", subject)
       structure(TRUE, resend_id = sent_id)
     } else {
       msg <- tryCatch(httr::content(resp, as = "text", encoding = "UTF-8"),
@@ -270,7 +277,7 @@ send_email <- function(to, subject, html, queue_on_fail = TRUE) {
   if (isTRUE(result)) return(result)
 
   err_msg <- if (is.list(result)) result$error else tr("niveles.correo.error.desconocido")
-  if (queue_on_fail) .enqueue_email(to, subject, html, error = err_msg)
+  if (queue_on_fail) .enqueue_email(para, subject, html, error = err_msg)
   structure(FALSE, error = err_msg)
 }
 

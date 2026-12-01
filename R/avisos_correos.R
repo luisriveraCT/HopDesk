@@ -71,12 +71,15 @@ delayedAssign("CORREO_COLORES", .correo_colores())
 
 # `usuarios`: auth_load_usuarios(cid). `config`: the client's tiers_config.rds
 # (or NULL). `prefs`: preferencias.rds as a data frame (usuario, datos).
-# Returns one row per recipient: usuario, email, tier, idioma, ver_cxc, and
-# permisos (a list column: the resolved permissions, for avisos_visibles()).
+# Returns one row per recipient: usuario, email, tier, idioma, ver_cxc,
+# permisos (a list column: the resolved permissions, for avisos_visibles())
+# and correos (T124, a list column: the main e-mail first, then the user's
+# valid other ones from emails_extra -- the email goes to all of them, in ONE
+# message).
 # Pure: the job reads the three files (strictly) and passes them in.
 correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL) {
   vacio <- tibble::tibble(usuario = character(), email = character(), tier = character(),
-                          idioma = character(), ver_cxc = logical(), permisos = list())
+                          idioma = character(), ver_cxc = logical(), permisos = list(), correos = list())
   if (!is.data.frame(usuarios) || !nrow(usuarios)) return(vacio)
   col <- function(n, def) if (n %in% names(usuarios)) usuarios[[n]] else rep(def, nrow(usuarios))
   vivo  <- !(col("deleted", FALSE) %in% TRUE) & !(col("activo", TRUE) %in% FALSE)
@@ -84,6 +87,7 @@ correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL) {
   email <- tolower(trimws(as.character(col("email", NA_character_))))
   user  <- tolower(trimws(as.character(col("username", NA_character_))))
   perm  <- as.character(col("permisos", "{}"))
+  extra <- as.character(col("emails_extra", NA_character_))
   filas <- lapply(which(vivo & tier %in% niveles_cliente() & !is.na(email) &
                           grepl(.CORREO_EMAIL_RE, email) & !is.na(user) & nzchar(user)), function(i) {
     u <- list(user = user[i], tier = tier[i],
@@ -98,11 +102,23 @@ correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL) {
     idioma <- p$idioma %||% "es"
     # Values first: inside tibble() a name refers to the column just made.
     t_i <- tier[i]; cxc <- is.null(nivel_calendario(t_i))
+    correos_i <- .correo_todos(email[i], extra[i])   # T124: before tibble() (see above)
     tibble::tibble(usuario = user[i], email = email[i], tier = t_i,
                    idioma = if (idioma %in% i18n_idiomas()) idioma else "es",
-                   ver_cxc = cxc, permisos = list(u$permisos))
+                   ver_cxc = cxc, permisos = list(u$permisos),
+                   correos = list(correos_i))
   })
   dplyr::bind_rows(vacio, filas)
+}
+
+# T124: a user's addresses -- the main one, then the valid others (JSON list
+# in emails_extra; NA or unreadable = none), lower-case, no repeats.
+.correo_todos <- function(principal, extra) {
+  otros <- if (is.na(extra) || !nzchar(trimws(extra))) character() else
+    tryCatch(as.character(unlist(jsonlite::fromJSON(extra))), error = function(e) character())
+  otros <- tolower(trimws(otros))
+  otros <- otros[!is.na(otros) & grepl(.CORREO_EMAIL_RE, otros)]
+  unique(c(principal, otros))
 }
 
 .correo_prefs <- function(prefs, usuario) {

@@ -217,6 +217,73 @@ tiersUI <- function(id) {
   )
 }
 
+# ── T124: "Otros correos" in the user editor ──────────────────────────────────
+# One field per extra address, each with its ×, and "+ Agregar correo" (hidden
+# at CORREOS_EXTRA_MAX). Adding and removing happen in the browser only; the
+# list travels as ONE input, edit_emails_extra = JSON {u: <username>, v: [...]},
+# and the server validates it whole (correos_validar()). `u` ties it to this
+# user: a value left from editing someone else is never applied.
+.tiers_correos_extra_ui <- function(ns, row) {
+  extras <- correos_extra_leer(row$emails_extra %||% NA_character_)
+  fila <- function(v) div(class = "input-group input-group-sm mb-1 t124-fila",
+    tags$input(type = "email", class = "form-control t124-correo", value = v, maxlength = CORREO_MAX,
+               `aria-label` = tr("cuentas.usuarios.correo_extra")),
+    tags$button(type = "button", class = "btn btn-outline-secondary t124-quitar",
+                title = tr("cuentas.usuarios.correo_quitar"), `aria-label` = tr("cuentas.usuarios.correo_quitar"),
+                HTML("&times;")))
+  div(class = "mb-2 t124-correos", id = ns("correos_extra"), `data-input` = ns("edit_emails_extra"),
+      `data-max` = CORREOS_EXTRA_MAX, `data-usuario` = row$username %||% "",
+      tags$label(class = "form-label", tr("cuentas.usuarios.correos_extra")),
+      div(class = "t124-lista", lapply(extras, fila)),
+      tags$button(type = "button", class = "btn btn-sm btn-outline-secondary t124-agregar",
+                  icon("plus"), " ", tr("cuentas.usuarios.correo_agregar")),
+      tags$template(class = "t124-molde", fila("")),
+      tags$small(class = "text-muted d-block mt-1", tr("cuentas.usuarios.correos_extra_ayuda")),
+      # HTML(): tags$script would escape && (T106).
+      tags$script(HTML(.TIERS_CORREOS_JS)),
+      tags$script(HTML(sprintf("window.t124CorreosIniciar && window.t124CorreosIniciar('%s');", ns("correos_extra")))))
+}
+
+.TIERS_CORREOS_JS <- "
+(function () {
+  if (window._t124Correos) return;
+  window._t124Correos = true;
+  function enviar(box) {
+    var v = Array.from(box.querySelectorAll('.t124-lista .t124-correo')).map(function (i) { return i.value; });
+    Shiny.setInputValue(box.dataset.input, JSON.stringify({ u: box.dataset.usuario, v: v }), { priority: 'event' });
+  }
+  function boton(box) {
+    var n = box.querySelectorAll('.t124-lista .t124-fila').length;
+    box.querySelector('.t124-agregar').hidden = n >= Number(box.dataset.max);
+  }
+  window.t124CorreosIniciar = function (id) {
+    var box = document.getElementById(id);
+    if (box && window.Shiny && Shiny.setInputValue) { boton(box); enviar(box); }
+  };
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest && e.target.closest('.t124-correos .t124-agregar');
+    if (add) {
+      var box = add.closest('.t124-correos');
+      if (box.querySelectorAll('.t124-lista .t124-fila').length >= Number(box.dataset.max)) return;
+      box.querySelector('.t124-lista').appendChild(box.querySelector('template.t124-molde').content.cloneNode(true));
+      var ins = box.querySelectorAll('.t124-lista .t124-correo');
+      ins[ins.length - 1].focus();
+      boton(box); enviar(box);
+      return;
+    }
+    var q = e.target.closest && e.target.closest('.t124-correos .t124-quitar');
+    if (q) {
+      var b2 = q.closest('.t124-correos');
+      q.closest('.t124-fila').remove();
+      boton(b2); enviar(b2);
+    }
+  });
+  document.addEventListener('input', function (e) {
+    var box = e.target.closest && e.target.closest('.t124-correos');
+    if (box) enviar(box);
+  });
+})();"
+
 # ── Permission editor panel ────────────────────────────────────────────────────
 
 .tiers_perm_editor_ui <- function(ns, row, viewer_tier = "", registry = NULL,
@@ -363,8 +430,9 @@ tiersUI <- function(id) {
           textInput(ns("edit_puesto"), tr("cuentas.usuarios.puesto"),
                     value = if (is.na(row$puesto %||% NA)) "" else row$puesto, width = "100%")),
       div(class = "mb-2",
-          textInput(ns("edit_email"), tr("cuentas.usuarios.correo"),
+          textInput(ns("edit_email"), tr("cuentas.usuarios.correo_principal"),
                     value = if (is.na(row$email %||% NA)) "" else row$email, width = "100%")),
+      .tiers_correos_extra_ui(ns, row),
       div(class = "mb-2",
           passwordInput(ns("edit_password"), "Nueva contraseña (vacío = sin cambio)",
                         value = "", width = "100%")),
@@ -1658,6 +1726,9 @@ tiersServer <- function(id, shared) {
 
     observeEvent(input$btn_save_perms, {
       req(!is.null(selected_user()))
+      # T124: a session that cannot open Usuarios (staff or can_view_tiers)
+      # writes nothing here, whatever its browser sends.
+      if (!isTRUE(req_authorized())) return()
       usuarios <- usuarios_rv()
       idx      <- .fila_usuario(usuarios, selected_user())
       if (is.null(idx)) {
@@ -1732,6 +1803,21 @@ tiersServer <- function(id, shared) {
       if (length(err_dato)) {
         showNotification(tr(err_dato[[1]]), type = "error"); return()
       }
+      # T124: the other e-mails. NULL (the editor's script never ran) leaves
+      # them alone; a list for another user (u) is ignored. Checked whole,
+      # before anything is written.
+      extras_nuevos <- NULL
+      pl <- tryCatch(jsonlite::fromJSON(input$edit_emails_extra %||% "", simplifyVector = TRUE), error = function(e) NULL)
+      if (is.list(pl) && identical(tolower(as.character(pl$u %||% "")), tolower(target_user))) {
+        principal_final <- if (is.null(input$edit_email)) (.viejo("email") %||% "") else new_email
+        vc <- correos_validar(if (is.na(principal_final)) "" else principal_final, pl$v)
+        if (!is.null(vc$error)) {
+          showNotification(tr(vc$error, correo = vc$correo, n = as.character(CORREOS_EXTRA_MAX)), type = "error")
+          return()
+        }
+        extras_nuevos <- vc$extras
+      }
+      correos_antes <- c(.viejo("email"), correos_extra_leer(.viejo("emails_extra")))
 
       if (length(full_idx) == 1) {
         # Basic user fields
@@ -1741,6 +1827,8 @@ tiersServer <- function(id, shared) {
           all_u[full_idx, "puesto"] <- if (nzchar(new_puesto)) new_puesto else NA_character_
         if (!is.null(input$edit_email))
           all_u[full_idx, "email"]  <- if (nzchar(new_email)) correo_normalizar(new_email) else NA_character_
+        if (!is.null(extras_nuevos))
+          all_u[full_idx, "emails_extra"] <- correos_extra_json(extras_nuevos)
         if (nzchar(new_pass)) {
           all_u[full_idx, "password_hash"]       <- hash_password(new_pass)
           all_u[full_idx, "password_changed_at"] <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
@@ -1773,6 +1861,14 @@ tiersServer <- function(id, shared) {
                            descripcion = paste0("Permisos/tier de '", target_user, "' actualizados"),
                            target_id = target_user,
                            metadata = list(tier = new_tier, overrides_count = length(overrides)))
+        # T124: a change of e-mails (main or others) says so, with before and
+        # after -- it used to leave no trace.
+        cl <- function(x) { x <- tolower(trimws(as.character(x))); x[!is.na(x) & nzchar(x)] }
+        correos_despues <- c(all_u$email[full_idx], correos_extra_leer(all_u$emails_extra[full_idx]))
+        if (!identical(cl(correos_antes), cl(correos_despues))) {
+          ev_edicion$descripcion <- tr("cuentas.log.correos", usuario = target_user)
+          ev_edicion$metadata$correos <- list(antes = cl(correos_antes), despues = cl(correos_despues))
+        }
         saved <- tryCatch({ auth_save_usuarios(all_u, client_id = current_client_id(),
                                                base = all_usuarios_rv(), evento = ev_edicion); TRUE },
                           error = function(e) { message("[TIERS] save perms failed: ", e$message); FALSE })

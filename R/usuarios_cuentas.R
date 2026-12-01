@@ -99,6 +99,51 @@ correo_error <- function(x) {
   NULL
 }
 
+# ── T124: other e-mails of a user ────────────────────────────────────────────
+# usuarios.rds$email stays the main one (password recovery, staff alerts and
+# the welcome go only there); emails_extra is a JSON list of up to
+# CORREOS_EXTRA_MAX more, which the weekly email also reaches. A row from
+# before the column (NA) has none.
+CORREOS_EXTRA_MAX <- 4L
+
+correos_extra_leer <- function(x) {
+  if (is.null(x) || length(x) != 1L || is.na(x) || !nzchar(trimws(x))) return(character())
+  v <- tryCatch(as.character(unlist(jsonlite::fromJSON(x))), error = function(e) character())
+  v <- tolower(trimws(v))
+  unique(v[!is.na(v) & nzchar(v)])
+}
+
+correos_extra_json <- function(v) as.character(jsonlite::toJSON(as.character(v %||% character())))
+
+# The addresses of one user row (a list or a one-row data frame): the main
+# one first, then (extra = TRUE) the others -- normalised, valid, no repeats.
+usuario_correos <- function(fila, extra = TRUE) {
+  principal <- correo_normalizar(fila[["email"]] %||% NA_character_)
+  if (is.na(principal) || !nzchar(principal) || !is.null(correo_error(principal))) return(character())
+  otros <- if (isTRUE(extra)) correos_extra_leer(fila[["emails_extra"]] %||% NA_character_) else character()
+  otros <- otros[vapply(otros, function(c0) is.null(correo_error(c0)), logical(1))]
+  unique(c(principal, otros))
+}
+
+# Checks what the editor sends: the main address (may be empty) and the
+# others (empty fields ignored). Returns list(error = <key> or NULL, correo =
+# the address it is about, extras = the normalised list to store).
+correos_validar <- function(principal, extras) {
+  p <- correo_normalizar(principal %||% "")
+  p <- if (is.na(p)) "" else p
+  ex <- vapply(as.character(unlist(extras %||% character())), function(x) {
+    v <- correo_normalizar(x); if (is.na(v)) "" else v }, character(1), USE.NAMES = FALSE)
+  ex <- ex[nzchar(ex)]
+  mal <- function(clave, correo = "") list(error = clave, correo = correo, extras = character())
+  if (length(ex) > CORREOS_EXTRA_MAX) return(mal("cuentas.error.correos_max"))
+  if (length(ex) && !nzchar(p)) return(mal("cuentas.error.correo_sin_principal"))
+  for (c0 in ex) if (!is.null(correo_error(c0))) return(mal("cuentas.error.correo_formato_cual", c0))
+  todos <- c(if (nzchar(p)) p, ex)
+  rep <- todos[duplicated(todos)]
+  if (length(rep)) return(mal("cuentas.error.correo_repetido", rep[1]))
+  list(error = NULL, correo = "", extras = ex)
+}
+
 # ── Password ─────────────────────────────────────────────────────────────────
 # One rule for every screen (Luis, 2026-11-12): 8 to 128 characters, at
 # least one digit and one symbol. Existing passwords are not touched: this
