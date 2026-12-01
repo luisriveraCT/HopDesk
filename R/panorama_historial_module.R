@@ -8,7 +8,7 @@
 # (avisos_visibles(historial = TRUE), R/avisos.R). The live file
 # (avisos/avisos.rds) holds 13 months; T95d: when the reader goes back to a
 # month of the window's start or before it, the archived years
-# (avisos/historial/<año>.rds, R/avisos_archivo.R) are read once per session
+# (avisos/historial/<año>.rds; avisos_historial_anios(), R/avisos.R) are read once per session
 # and go through the same filter. Archived rows offer no action.
 #
 # One action: "Volver a mostrar" (the catalog's "reactivar") on discarded
@@ -100,9 +100,7 @@ panoramaHistorialServer <- function(id, shared, abierta, al_volver, desc_sesion,
       if (!is.null(anteriores())) return()
       m <- tabla$periodo(); c <- cid()
       if (is.null(m) || is.null(c) || !nzchar(c)) return()
-      # A fixture that loads Panorama by pieces may not have R/avisos_archivo.R.
-      if (!exists("avisos_historial_anios", mode = "function") || !exists(".avisos_limite", mode = "function")) return()
-      if (m > format(.avisos_limite(Sys.time()), "%Y-%m")) return()   # its own zone (UMBRAL_TZ)
+      if (m > format(.avisos_limite(Sys.time(), zona = tz()), "%Y-%m")) return()   # the reader's zone
       r <- tryCatch(avisos_historial_anios(c), error = function(e) e)
       if (inherits(r, "error")) {
         shiny::showNotification(tr("panorama.historial.error_anteriores"), type = "error"); return()

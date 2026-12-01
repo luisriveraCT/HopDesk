@@ -686,3 +686,47 @@ prefs_guardar <- function(client_id, usuario, cambios, home = NULL) {
              error = function(e) message("[prefs] log_action fall\u00f3: ", conditionMessage(e)))
   invisible(TRUE)
 }
+
+# ── T95d: the live window and the archived years ─────────────────────────────
+# Shared by the Saturday archive (R/avisos_archivo.R, the job only) and
+# "Todo el historial" (R/panorama_historial_module.R, the app): this file is
+# the one both load. avisos.rds keeps AVISOS_VIVO_MESES months; older avisos
+# are in avisos/historial/<año>.rds.
+AVISOS_VIVO_MESES <- 13L
+
+.avisos_historial_key <- function(anio) paste0("avisos/historial/", anio, ".rds")
+
+# The start of the live window: the same day `meses` months before `ahora`
+# in `zona` (the month's last day when that day does not exist: 31 Mar ->
+# 28/29 Feb), at 00:00 there. `zona` always comes from the caller: the job
+# passes UMBRAL_TZ, the history the reader's zone.
+.avisos_limite <- function(ahora, meses = AVISOS_VIVO_MESES, zona) {
+  hoy <- as.Date(format(as.POSIXct(ahora, tz = "UTC"), "%Y-%m-%d", tz = zona))
+  y <- as.integer(format(hoy, "%Y")); m <- as.integer(format(hoy, "%m")) - meses
+  y <- y + (m - 1L) %/% 12L; m <- (m - 1L) %% 12L + 1L
+  primero <- as.Date(sprintf("%04d-%02d-01", y, m))
+  ultimo  <- seq(primero, by = "1 month", length.out = 2L)[2L] - 1L
+  dia <- min(as.integer(format(hoy, "%d")), as.integer(format(ultimo, "%d")))
+  as.POSIXct(format(primero + (dia - 1L)), tz = zona)
+}
+
+# The years archived for a client (from the keys under avisos/historial/),
+# newest first. A failed listing stop()s: never "no years".
+avisos_historial_anios_lista <- function(client_id) {
+  cid <- .avisos_cid(client_id)
+  pref <- .s3_key("avisos/historial/", cid)
+  b <- aws.s3::get_bucket(bucket = .s3_bucket(), prefix = pref, max = Inf)
+  k <- vapply(b, function(o) o$Key, character(1), USE.NAMES = FALSE)
+  anios <- sub("^.*/([0-9]{4})[.]rds$", "\\1", k[grepl("/[0-9]{4}[.]rds$", k)])
+  sort(unique(anios), decreasing = TRUE)
+}
+
+# The archived rows of the given years (all archived years when NULL), read
+# strictly: a year that cannot be read stop()s -- the history shows its
+# "could not load" notice, never fewer rows than there are.
+avisos_historial_anios <- function(client_id, anios = NULL) {
+  cid <- .avisos_cid(client_id)
+  if (is.null(anios)) anios <- avisos_historial_anios_lista(cid)
+  partes <- lapply(anios, function(a) .normalizar(.s3_leer_para_escribir(.avisos_historial_key(a), cid), .schema_avisos))
+  .normalizar(dplyr::bind_rows(.schema_avisos(), partes), .schema_avisos)
+}
