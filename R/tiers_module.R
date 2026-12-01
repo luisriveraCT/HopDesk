@@ -223,28 +223,16 @@ tiersUI <- function(id) {
 # list travels as ONE input, edit_emails_extra = JSON {u: <username>, v: [...]},
 # and the server validates it whole (correos_validar()). `u` ties it to this
 # user: a value left from editing someone else is never applied.
+# Drawn without usuarios_cuentas.R (get0, the JSON read inline): tests that
+# load this file by pieces open the editor too (test_t79_permisos_grupos,
+# test_editor_permisos_abre). The save validates with correos_validar().
 .tiers_correos_extra_ui <- function(ns, row) {
-  extras <- correos_extra_leer(row$emails_extra %||% NA_character_)
-  fila <- function(v) div(class = "input-group input-group-sm mb-1 t124-fila",
-    tags$input(type = "email", class = "form-control t124-correo", value = v, maxlength = CORREO_MAX,
-               `aria-label` = tr("cuentas.usuarios.correo_extra")),
-    tags$button(type = "button", class = "btn btn-outline-secondary t124-quitar",
-                title = tr("cuentas.usuarios.correo_quitar"), `aria-label` = tr("cuentas.usuarios.correo_quitar"),
-                HTML("&times;")))
-  div(class = "mb-2 t124-correos", id = ns("correos_extra"), `data-input` = ns("edit_emails_extra"),
-      `data-max` = CORREOS_EXTRA_MAX, `data-usuario` = row$username %||% "",
-      tags$label(class = "form-label", tr("cuentas.usuarios.correos_extra")),
-      div(class = "t124-lista", lapply(extras, fila)),
-      tags$button(type = "button", class = "btn btn-sm btn-outline-secondary t124-agregar",
-                  icon("plus"), " ", tr("cuentas.usuarios.correo_agregar")),
-      tags$template(class = "t124-molde", fila("")),
-      tags$small(class = "text-muted d-block mt-1", tr("cuentas.usuarios.correos_extra_ayuda")),
-      # HTML(): tags$script would escape && (T106).
-      tags$script(HTML(.TIERS_CORREOS_JS)),
-      tags$script(HTML(sprintf("window.t124CorreosIniciar && window.t124CorreosIniciar('%s');", ns("correos_extra")))))
-}
-
-.TIERS_CORREOS_JS <- "
+  ex <- row$emails_extra %||% NA_character_
+  extras <- if (length(ex) != 1L || is.na(ex) || !nzchar(trimws(ex))) character() else
+    tryCatch(as.character(unlist(jsonlite::fromJSON(ex))), error = function(e) character())
+  extras <- extras[!is.na(extras) & nzchar(trimws(extras))]
+  tope <- get0("CORREOS_EXTRA_MAX", ifnotfound = 4L)
+  js <- "
 (function () {
   if (window._t124Correos) return;
   window._t124Correos = true;
@@ -283,6 +271,25 @@ tiersUI <- function(id) {
     if (box) enviar(box);
   });
 })();"
+  fila <- function(v) div(class = "input-group input-group-sm mb-1 t124-fila",
+    tags$input(type = "email", class = "form-control t124-correo", value = v, maxlength = get0("CORREO_MAX", ifnotfound = 254L),
+               `aria-label` = tr("cuentas.usuarios.correo_extra")),
+    tags$button(type = "button", class = "btn btn-outline-secondary t124-quitar",
+                title = tr("cuentas.usuarios.correo_quitar"), `aria-label` = tr("cuentas.usuarios.correo_quitar"),
+                HTML("&times;")))
+  div(class = "mb-2 t124-correos", id = ns("correos_extra"), `data-input` = ns("edit_emails_extra"),
+      `data-max` = tope, `data-usuario` = row$username %||% "",
+      tags$label(class = "form-label", tr("cuentas.usuarios.correos_extra")),
+      div(class = "t124-lista", lapply(extras, fila)),
+      tags$button(type = "button", class = "btn btn-sm btn-outline-secondary t124-agregar",
+                  icon("plus"), " ", tr("cuentas.usuarios.correo_agregar")),
+      tags$template(class = "t124-molde", fila("")),
+      tags$small(class = "text-muted d-block mt-1", tr("cuentas.usuarios.correos_extra_ayuda")),
+      # HTML(): tags$script would escape && (T106).
+      tags$script(HTML(js)),
+      tags$script(HTML(sprintf("window.t124CorreosIniciar && window.t124CorreosIniciar('%s');", ns("correos_extra")))))
+}
+
 
 # ── Permission editor panel ────────────────────────────────────────────────────
 
