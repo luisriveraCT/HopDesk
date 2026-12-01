@@ -153,6 +153,7 @@ verify_password <- function(plain, hash) {
     message("[AUTH] CLIENT_ID not set — skipping client credential load")
     NULL
   }
+  if (is.data.frame(raw)) raw <- as.data.frame(raw, stringsAsFactors = FALSE)   # T124: never a tibble
   if (!is.null(raw) && nrow(raw) > 0) raw <- .migrate_legacy_passwords(raw, cid)
   client_creds <- if (!is.null(raw) && nrow(raw) > 0)
     .normalize_credentials(raw, cid) else NULL
@@ -166,6 +167,7 @@ verify_password <- function(plain, hash) {
       aws.s3::s3readRDS(object = "hd-admin/usuarios.rds", bucket = .s3_bucket()),
       error = function(e) NULL
     )
+    if (is.data.frame(hd_raw)) hd_raw <- as.data.frame(hd_raw, stringsAsFactors = FALSE)   # T124: hd-admin's is a tibble in prod
     if (!is.null(hd_raw) && is.data.frame(hd_raw) && nrow(hd_raw))
       hd_raw <- .migrate_legacy_passwords(hd_raw, "hd-admin")
     if (!is.null(hd_raw) && is.data.frame(hd_raw) && nrow(hd_raw)) {
@@ -189,6 +191,7 @@ verify_password <- function(plain, hash) {
           error = function(e) NULL
         )
         if (is.null(raw_c) || !nrow(raw_c)) return(NULL)
+        if (is.data.frame(raw_c)) raw_c <- as.data.frame(raw_c, stringsAsFactors = FALSE)   # T124: never a tibble
         raw_c <- .migrate_legacy_passwords(raw_c, ccid)
         raw_c <- raw_c[!raw_c$tier %in% niveles_staff(), , drop = FALSE]
         if (!nrow(raw_c)) return(NULL)
@@ -285,7 +288,10 @@ auth_invalidate_credentials <- function() {
     raw <- tryCatch(
       suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
       error = function(e) { ultimo_error <<- e; NULL })
-    if (is.data.frame(raw) && nrow(raw)) return(raw)
+    # T124: always a plain data.frame. hd-admin's usuarios.rds is a tibble in
+    # prod, where x[i, "col"] is a 1x1 table: editing or deleting a staff
+    # account said "saved" and wrote nothing.
+    if (is.data.frame(raw) && nrow(raw)) return(as.data.frame(raw, stringsAsFactors = FALSE))
     if (identical(.usuarios_existe(key), FALSE)) return(NULL)
     if (i < intentos) Sys.sleep(espera)
   }

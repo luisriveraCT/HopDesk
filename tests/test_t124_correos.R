@@ -265,5 +265,15 @@ t <- s3(); t$emails_extra <- c(NA, NA, '["carla.casa@y.mx"]', NA); assign(KEY, t
 ok("D.1 recovery by an OTHER e-mail finds no account; by the main one it does",
    !nrow(reset_cuentas_por_correo("carla.casa@y.mx")) && identical(reset_cuentas_por_correo("carla@x.mx")$username, "carla"))
 
+cat("== E. usuarios.rds always read as a plain data.frame ==\n")
+# hd-admin/usuarios.rds is a tibble in prod: every reader of auth.R hands a
+# plain data.frame on, so no other path trips on x[i, "col"] again.
+reiniciar(); assign(KEY, tibble::as_tibble(TABLA), envir = .mem)
+ok("E.1 auth_load_usuarios() of a tibble file: a plain data.frame, the same rows",
+   identical(class(auth_load_usuarios("acme")), "data.frame") && nrow(auth_load_usuarios("acme")) == 4L &&
+     identical(auth_load_usuarios("acme")[2, "username"], "ana"))
+ok("E.2 .usuarios_leer_estricto() too (the save's re-read and password recovery use it)",
+   identical(class(.usuarios_leer_estricto(KEY)), "data.frame"))
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
