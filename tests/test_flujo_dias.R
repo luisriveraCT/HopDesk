@@ -39,8 +39,9 @@ test_that("in English the letters and months follow the dictionary too", {
 
 test_that("weekly labels take the month of the week's end, in the language", {
   sem <- as.Date(c("2026-10-26", "2026-11-02"))
-  expect_equal(.bucket_labels(sem, "weekly"), c("26–01 nov", "02–08 nov"))
-  expect_equal(.bucket_labels(sem, "weekly", idioma = "en"), c("26–01 Nov", "02–08 Nov"))
+  # [CAMBIA T126] a week across two months names both: it said "26–01 nov".
+  expect_equal(.bucket_labels(sem, "weekly"), c("26 oct – 01 nov", "02–08 nov"))
+  expect_equal(.bucket_labels(sem, "weekly", idioma = "en"), c("26 Oct – 01 Nov", "02–08 Nov"))
 })
 
 test_that("the export data carries the labels of the language asked for", {

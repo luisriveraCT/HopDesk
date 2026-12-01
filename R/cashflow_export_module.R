@@ -177,13 +177,17 @@ EXPORT_LANG_CHOICES <- c("Español" = "es", "English" = "en")
     paste0(day_ltr, " ", sprintf("%02d", lubridate::day(buckets)),
            " ", meses[lubridate::month(buckets)])
   } else {
-    # Last day of each week bucket (capped at bucket+6 within range)
+    # Last day of each week bucket (capped at bucket+6 within range). A week
+    # inside one month: "23–29 nov"; across two (T126): "30 nov – 06 dic",
+    # both months written -- it used to say "30–06 dic".
     week_ends <- buckets + 6L
-    paste0(
-      sprintf("%02d", lubridate::day(buckets)), "–",
-      sprintf("%02d", lubridate::day(week_ends)),
-      " ", meses[lubridate::month(week_ends)]
-    )
+    dia_ini <- sprintf("%02d", lubridate::day(buckets))
+    dia_fin <- sprintf("%02d", lubridate::day(week_ends))
+    mes_ini <- meses[lubridate::month(buckets)]
+    mes_fin <- meses[lubridate::month(week_ends)]
+    ifelse(mes_ini == mes_fin,
+           paste0(dia_ini, "–", dia_fin, " ", mes_fin),
+           paste0(dia_ini, " ", mes_ini, " – ", dia_fin, " ", mes_fin))
   }
 }
 
@@ -496,6 +500,29 @@ build_export_combined_df <- function(shared, ic_mode_val) {
 # @return list(currencies, data, grouping_used, all_buckets, bucket_labels,
 #              date_from, date_to, currency_mode, base_cur, fx_rates, emp_sel)
 #   data[[i]] = list(currency, ar_wide, ap_wide, summary)
+# Does the period hold any row of the selected companies? The same filter
+# build_cashflow_export_data() applies (T126): its NULL for an empty period
+# reached the Word and PDF handlers as "Error al procesar los datos" (an HTTP
+# 500 with a misleading message) the day the default week had nothing -- the
+# dev data's Monday 30/11. Overdue rows (before date_from) are not exported,
+# so a period with only those is empty too.
+.cf_periodo_tiene_filas <- function(df, emp_sel, date_from, date_to) {
+  if (is.null(df) || !is.data.frame(df) || !nrow(df)) return(FALSE)
+  date_from <- as.Date(date_from); date_to <- as.Date(date_to)
+  if (is.na(date_from) || is.na(date_to) || date_from > date_to) return(FALSE)
+  f <- as.Date(df$FechaEff)
+  any(df$Empresa %in% emp_sel & !is.na(f) & f >= date_from & f <= date_to)
+}
+
+# Word and PDF: an empty period tells the user and stops the download with
+# the same words (a downloadHandler can only fail with a stop()).
+.cf_parar_si_periodo_vacio <- function(df, emp_sel, date_from, date_to) {
+  if (.cf_periodo_tiene_filas(df, emp_sel, date_from, date_to)) return(invisible(TRUE))
+  msj <- tr("tablas.flujo.aviso.sin_datos_periodo", desde = as.character(date_from), hasta = as.character(date_to))
+  showNotification(msj, type = "warning", duration = 8)
+  stop(msj, call. = FALSE)
+}
+
 build_cashflow_export_data <- function(
     df, tags_df, emp_sel,
     date_from, date_to,
@@ -2637,6 +2664,8 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
         stop("Sin datos disponibles.")
       }
 
+      .cf_parar_si_periodo_vacio(combined_df, emp_sel, date_from, date_to)   # T126
+
       tags_df <- tryCatch(shared$tags_db(), error = function(e) NULL)
 
       export_data <- tryCatch(
@@ -3087,6 +3116,8 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
           type = "warning", duration = 8)
         stop("Sin datos disponibles.")
       }
+
+      .cf_parar_si_periodo_vacio(combined_df, emp_sel, date_from, date_to)   # T126
 
       tags_df     <- tryCatch(shared$tags_db(), error = function(e) NULL)
       export_data <- tryCatch(
