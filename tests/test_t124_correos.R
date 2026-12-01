@@ -196,6 +196,19 @@ ok("B.8b saved once WITH the permission, then it is taken away: the second save 
    corrio_rev && !is.null(antes) && identical(fila_c()$display_name, "Carla Uno") && identical(firma(), antes) &&
      !length(filas("editar_usuario")))
 
+# B.9: usuarios.rds as a TIBBLE (dev holds one), with tibble loaded as in
+# the app: [idx, "username"] was a 1x1 table, full_idx came out empty and
+# the save said "Cambios guardados" writing NOTHING (seen in Chrome).
+suppressPackageStartupMessages(library(tibble))
+reiniciar(); assign(KEY, tibble::as_tibble(TABLA), envir = .mem)
+corrio_tb <- correr(function(env) with(env, {
+  editar("carla", 1)
+  guardar(1, edit_email = "carla@x.mx", edit_display_name = "Carla Tibble", edit_emails_extra = lista("carla", "carla.casa@y.mx"))
+}))
+ok("B.9 a tibble usuarios.rds: the edit IS saved (name and others) and logged",
+   corrio_tb && identical(fila_c()$display_name, "Carla Tibble") &&
+     identical(correos_extra_leer(fila_c()$emails_extra), "carla.casa@y.mx") && length(filas("editar_usuario")) == 1L)
+
 cat("== C. the weekly email ==\n")
 suppressMessages(source("R/avisos_correos.R", encoding = "UTF-8"))
 us <- data.frame(username = c("ana", "beto"), tier = "admin", email = c("ana@x.mx", "beto@x.mx"),

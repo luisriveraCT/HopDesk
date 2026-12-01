@@ -1737,7 +1737,10 @@ tiersServer <- function(id, shared) {
         return()
       }
 
-      original_tier <- usuarios[idx, "tier"]
+      # [[ ]]: usuarios.rds can be a tibble, where [idx, "col"] is a 1x1 table --
+      # full_idx then came out empty and the save said "Cambios guardados"
+      # without writing anything (T124, seen in Chrome on dev).
+      original_tier <- usuarios[["tier"]][idx]
       new_tier      <- input$edit_tier %||% original_tier
 
       # Safety guards — tier assignment walls (same generic rank/internal_only
@@ -1756,7 +1759,7 @@ tiersServer <- function(id, shared) {
       # and only recompute the ones actually on screen.
       vis_keys  <- perm_visible_keys(viewer_is_staff)
       prev_ovr  <- tryCatch(
-        as.list(jsonlite::fromJSON(usuarios[idx, "permisos"] %||% "{}")),
+        as.list(jsonlite::fromJSON(usuarios[["permisos"]][idx] %||% "{}")),
         error = function(e) list()
       )
       overrides <- prev_ovr[setdiff(names(prev_ovr), vis_keys)]
@@ -1768,7 +1771,7 @@ tiersServer <- function(id, shared) {
       }
 
       # Write back to full user list (not the filtered view)
-      target_user  <- usuarios[idx, "username"]
+      target_user  <- usuarios[["username"]][idx]
       all_u        <- all_usuarios_rv()
       full_idx     <- which(all_u$username == target_user)
 
@@ -1836,12 +1839,13 @@ tiersServer <- function(id, shared) {
         all_u[full_idx, "activo"] <- isTRUE(input$edit_activo)
 
         all_u[full_idx, "tier"]     <- new_tier
-        all_u[full_idx, "permisos"] <- jsonlite::toJSON(overrides, auto_unbox = TRUE)
+        # as.character(): a tibble refuses a "json" object in a text column (T124).
+        all_u[full_idx, "permisos"] <- as.character(jsonlite::toJSON(overrides, auto_unbox = TRUE))
 
         # Save allowed_clients if the field was shown in the editor
         if (!is.null(input$edit_allowed_clients) && is_principal()) {
-          all_u[full_idx, "allowed_clients"] <- jsonlite::toJSON(
-            as.character(input$edit_allowed_clients), auto_unbox = FALSE)
+          all_u[full_idx, "allowed_clients"] <- as.character(jsonlite::toJSON(
+            as.character(input$edit_allowed_clients), auto_unbox = FALSE))
         }
 
         # Protected tiers: demoting or deactivating the last live account of
