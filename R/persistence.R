@@ -568,6 +568,12 @@ T72_DEUDA_EVENTO <- c(
   "app.R::server" = 5L,
   "R/auth_reset.R::.reset_modificar" = 1L,
   "R/avisos.R::.s3_modificar" = 1L,
+  # Debt ON PURPOSE (decided 2026-12-01, T95d): only the avisos job calls it,
+  # and the job has no log_action() (AVISOS_JOB_ARCHIVOS does not load
+  # R/app_audit.R) and its AWS role cannot write <cliente>/app_audit* -- an
+  # evento= here would never reach Actividad and would only make this list
+  # say "covered". The archive's real trace: every aviso, whole, in
+  # avisos/historial/<año>.rds, and archivados=N in the job's public log.
   "R/avisos_archivo.R::avisos_archivar" = 2L,
   "R/avisos_datos.R::correo_historial_guardar" = 1L,
   "R/avisos_datos.R::correo_partidas_guardar" = 1L,
