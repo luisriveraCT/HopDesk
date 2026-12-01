@@ -1612,8 +1612,10 @@ tiersServer <- function(id, shared) {
         return()
       }
 
-      target_user <- usuarios[idx, "username"]
-      target_tier <- usuarios[idx, "tier"]
+      # [[ ]]: a tibble usuarios.rds (hd-admin's, in prod) made these 1x1
+      # tables -- row_idx came out empty and nothing was deleted (T124).
+      target_user <- usuarios[["username"]][idx]
+      target_tier <- usuarios[["tier"]][idx]
       all_u       <- all_usuarios_rv()
 
       # Final constraint guard (race-condition safety — re-check at save time)

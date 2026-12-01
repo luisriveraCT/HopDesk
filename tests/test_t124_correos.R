@@ -209,6 +209,16 @@ ok("B.9 a tibble usuarios.rds: the edit IS saved (name and others) and logged",
    corrio_tb && identical(fila_c()$display_name, "Carla Tibble") &&
      identical(correos_extra_leer(fila_c()$emails_extra), "carla.casa@y.mx") && length(filas("editar_usuario")) == 1L)
 
+# B.10: «Eliminar usuario» over a tibble usuarios.rds (hd-admin's is one in
+# prod): [idx, "username"] made row_idx empty and nothing was deleted.
+reiniciar(); assign(KEY, tibble::as_tibble(TABLA), envir = .mem)
+corrio_del <- correr(function(env) with(env, {
+  session$setInputs(`usuarios-tabla-accion` = list(accion = "eliminar", ids = "beto", nonce = 101)); session$flushReact()
+  session$setInputs(btn_confirm_delete = 1); session$flushReact()
+}))
+ok("B.10 a tibble usuarios.rds: «Eliminar» marks the account deleted (and logs it)",
+   corrio_del && isTRUE(s3()$deleted[s3()$username == "beto"]) && length(filas("eliminar_usuario")) == 1L)
+
 cat("== C. the weekly email ==\n")
 suppressMessages(source("R/avisos_correos.R", encoding = "UTF-8"))
 us <- data.frame(username = c("ana", "beto"), tier = "admin", email = c("ana@x.mx", "beto@x.mx"),
