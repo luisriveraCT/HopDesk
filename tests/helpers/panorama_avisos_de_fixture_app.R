@@ -13,7 +13,8 @@ assign("%||%", function(x, y) if (is.null(x) || length(x) == 0L || (length(x) ==
        envir = globalenv())
 for (f in c("R/i18n.R", "R/monedas.R", "R/ui_components.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R",
             "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R", "R/avisos_alertas_module.R", "R/avisos_correo_vigia.R",
-            "R/panorama_datos.R", "R/panorama_publicar_module.R", "R/panorama_historial_module.R", "R/panorama_module.R"))
+            "R/panorama_datos.R", "R/panorama_publicar_module.R", "R/panorama_historial_module.R", "R/panorama_module.R",
+            "R/requisiciones_persistence.R"))   # T95b2: Pendiente asks it which requisitions wait for the user
   suppressMessages(sys.source(file.path(raiz, f), envir = globalenv()))
 source(file.path(raiz, "tests/helpers/ic_filtro_piezas.R"))   # T89: panorama_filas_vigentes() needs the IC filter
 assign(".i18n_dir", file.path(raiz, "www", "i18n"), envir = globalenv())
@@ -46,6 +47,8 @@ assign("auth_load_usuarios", function(...) USUARIOS, envir = globalenv())
 # Publicar's "Alertas del equipo" reads its matrix from S3 (alertas_leer() ->
 # leer_tabla_para_escribir()): here, nobody marked (test_fixtures_completas).
 assign("alertas_leer", function(client_id) .schema_avisos_alertas(), envir = globalenv())
+# T95b2: Pendiente reads requisiciones.rds (leer_tabla_para_escribir()): no S3 here, no requisitions.
+assign("leer_tabla_para_escribir", function(key, client_id, schema) schema(), envir = globalenv())
 assign("prefs_leer", function(cid, u) utils::modifyList(PREFS_DEFECTO, PREFS[[tolower(u)]] %||% list()), envir = globalenv())
 assign("prefs_reemplazar", function(cid, u, clave, valor, sub = NULL) {
   d <- PREFS[[tolower(u)]] %||% list()
