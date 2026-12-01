@@ -110,6 +110,31 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     reloj <- shiny::reactiveTimer(PANORAMA_REFRESCO_MS)
     version <- shiny::reactiveVal(0L)
 
+    # ── T95b2: requisitions waiting for this user (Pendiente) ─────────────────
+    # requisiciones.rds is read ONLY when Panorama opens and when this process
+    # writes requisitions (shared$req_version), never on the 60 s clock; and
+    # not at all for a user who cannot provision. Provisions, confirmations and
+    # liabilities are the session's own (the sync bus keeps them current).
+    req_tabla <- shiny::reactive({
+      if (!isTRUE(activa())) return(NULL)
+      tryCatch(shared$req_version(), error = function(e) NULL)
+      c <- cid(); u <- usr()
+      if (is.null(c) || !nzchar(c) || is.null(u)) return(NULL)
+      if (!puede(u, "can_view_requisiciones") || !puede(u, "can_edit_provisiones")) return(NULL)
+      tryCatch(leer_tabla_para_escribir(REQ_KEYS$requisiciones, c, .schema_requisiciones), error = function(e) {
+        message("[panorama] requisiciones no leídas: ", conditionMessage(e)); NULL })
+    })
+    req_pendientes <- shiny::reactive({
+      reqs <- req_tabla(); u <- usr(); c <- cid()
+      if (is.null(reqs) || !nrow(reqs) || is.null(u)) return(NULL)
+      tryCatch({
+        pend <- requisiciones_pendientes_de(
+          reqs, shared$pasivos_provisions_db(), shared$bancos_confirmados(), u,
+          liabs = tryCatch(shared$pasivos_liabilities_db(), error = function(e) NULL))
+        avisos_visibles(c, u, df = requisiciones_pendientes_avisos(pend))
+      }, error = function(e) { message("[panorama] requisiciones pendientes: ", conditionMessage(e)); NULL })
+    })
+
     # ── Avisos (S3 only while the tab is open) ────────────────────────────────
     visibles <- shiny::reactive({
       if (!isTRUE(activa())) return(NULL)
@@ -123,6 +148,8 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       staff <- isTRUE(tryCatch(shared$current_user_info()$is_staff, error = function(e) FALSE))
       vig <- tryCatch(avisos_visibles(c, u, df = correo_vigia_avisos(c, u, staff = staff)), error = function(e) NULL)
       if (!is.null(v) && !is.null(vig) && nrow(vig)) v <- dplyr::bind_rows(vig, v)
+      rp <- req_pendientes()   # T95b2: cached; the clock re-runs this without reading requisiciones.rds
+      if (!is.null(v) && !is.null(rp) && nrow(rp)) v <- dplyr::bind_rows(rp, v)
       v
     })
 

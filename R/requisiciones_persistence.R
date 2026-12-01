@@ -1319,9 +1319,11 @@ requisicion_historial <- function(client_id, requisicion_id, log = NULL) {
 # `agenda` (CM35): the Agenda's rows (normalized pagar_hoy); a pending row
 # carrying the provision_id makes an item "en_agenda" instead of "por_pagar".
 # NULL (e.g. sync off, per-user agendas) -> every item reads por_pagar.
-requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, coms,
-                                   leidos = NULL, usuario = NULL, hoy = .req_hoy(), liabs = NULL,
-                                   empresas = NULL, agenda = NULL) {
+# Each requisition's stage (REQ_ETAPAS) -- the one rule, used by the list
+# (requisiciones_vista_en()) and by Panorama's Pendiente
+# (requisiciones_pendientes_de(), T95b2). Pure. Returns list(etapa, ep):
+# ep is the provision's own stage (etapa_de_provision_en()), NA without one.
+requisiciones_etapas_en <- function(reqs, provs, conf, agenda = NULL, liabs = NULL) {
   n <- nrow(reqs)
   pid <- reqs$provision_id
   ep <- rep(NA_character_, n)
@@ -1333,6 +1335,37 @@ requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, co
   etapa <- ifelse(ep %in% "pagada", "pagada",
            ifelse(!is.na(reqs$papelera_en), "papelera",
            ifelse(ep_req %in% c("provisionada", "por_pagar", "en_agenda"), ep_req, "sin_provision")))
+  list(etapa = unname(etapa), ep = unname(ep))
+}
+
+# T95b2: the requisitions waiting for THIS user, for Panorama's Pendiente.
+# There is no approval flow nor an assignee (CM35: the approvals door is not
+# built), so "waiting for me" is the next action of the stage when the user
+# may do it. Only "sin_provision" (Abierta: someone must create or link its
+# provision -- can_edit_provisiones, the same check the screen does): the
+# later stages already live in Pasivos and the Agenda, with their own lists.
+# Pure: the caller passes what the session already holds (provisions,
+# confirmations, Agenda, liabilities) and requisiciones.rds; nothing is read.
+# Oldest first, then the highest prioridad.
+requisiciones_pendientes_de <- function(reqs, provs, conf, usuario, agenda = NULL, liabs = NULL) {
+  vacio <- if (is.data.frame(reqs)) reqs[0, , drop = FALSE] else .schema_requisiciones()
+  if (!is.data.frame(reqs) || !nrow(reqs) || is.null(usuario)) return(vacio)
+  if (!puede(usuario, "can_view_requisiciones") || !puede(usuario, "can_edit_provisiones")) return(vacio)
+  e <- requisiciones_etapas_en(reqs, provs, conf, agenda = agenda, liabs = liabs)
+  out <- reqs[e$etapa %in% "sin_provision", , drop = FALSE]
+  if (!nrow(out)) return(out)
+  out$etapa <- "sin_provision"
+  out[order(out$creado, -dplyr::coalesce(as.integer(out$prioridad), 0L), na.last = TRUE), , drop = FALSE]
+}
+
+requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, coms,
+                                   leidos = NULL, usuario = NULL, hoy = .req_hoy(), liabs = NULL,
+                                   empresas = NULL, agenda = NULL) {
+  n <- nrow(reqs)
+  pid <- reqs$provision_id
+  con <- !is.na(pid)
+  et <- requisiciones_etapas_en(reqs, provs, conf, agenda = agenda, liabs = liabs)
+  ep <- et$ep; etapa <- et$etapa
   reqs$etapa <- etapa
   reqs$provision_perdida <- con & !(ep %in% c("provisionada", "en_pago", "pagada"))
   reqs$confirmacion_id <- .req_confirmacion_viva(conf, pid, etapa == "pagada")

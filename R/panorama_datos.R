@@ -475,9 +475,38 @@ panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NUL
 # How many seen avisos "Antes" shows before "ver N más".
 PANORAMA_ANTES_N <- 15L
 
-# A condition alert (the weekly-email watcher, T80b): computed on read, it
-# goes by itself when solved; never discarded, always on top.
-.pan_es_condicion <- function(f) grepl("^correo[|]", f$clave %||% rep(NA_character_, nrow(f)))
+# A condition alert: computed on read, it goes by itself when solved; never
+# discarded, always in Pendiente. The weekly-email watcher (T80b, "correo|")
+# and the requisitions waiting for this user (T95b2, "reqpend|").
+.pan_es_condicion <- function(f) grepl("^(correo|reqpend)[|]", f$clave %||% rep(NA_character_, nrow(f)))
+
+# T95b2: the requisitions waiting for `usuario` (requisiciones_pendientes_de(),
+# R/requisiciones_persistence.R) as avisos rows for the feed -- computed on
+# read, never written to avisos.rds, so they never duplicate the requisition
+# avisos that exist (those are events: creada, pagada, comentario...; these
+# are a state). Clave "reqpend|<requisicion id>|<etapa>": one row per
+# requisition; it leaves Pendiente by itself once the requisition moves on.
+# "atencion", no expiry: requisitions carry no deadline. Pure.
+requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time()) {
+  vacio <- .schema_avisos()
+  if (!is.data.frame(pend) || !nrow(pend)) return(vacio)
+  ahora_utc <- as.POSIXct(ahora, tz = "UTC")
+  txt <- function(x) ifelse(is.na(x), "", as.character(x))
+  filas <- lapply(seq_len(nrow(pend)), function(i) {
+    clave <- paste("reqpend", pend$id[i], pend$etapa[i] %||% "sin_provision", sep = "|")
+    creado <- if ("creado" %in% names(pend) && !is.na(pend$creado[i])) as.POSIXct(pend$creado[i], tz = "UTC") else ahora_utc
+    tibble::tibble(
+      id = clave, tipo = "automatico", clase = NA_character_,
+      titulo = tr("panorama.req_pendiente.titulo", folio = txt(pend$folio[i]), titulo = txt(pend$titulo[i])),
+      cuerpo = tr("panorama.req_pendiente.cuerpo", empresa = txt(pend$empresa[i])),
+      severidad = "atencion", niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
+      permiso = "can_edit_provisiones", clave = clave, contador = 1L, enlace = "REQ", creado_por = "sistema",
+      creado = creado, actualizado = creado, vence = as.POSIXct(NA, tz = "UTC"),
+      retirado = FALSE, retirado_por = NA_character_, retirado_en = as.POSIXct(NA, tz = "UTC"),
+      hechos = .json(character()))
+  })
+  dplyr::bind_rows(vacio, dplyr::bind_rows(filas))
+}
 
 # The feed (panorama_feed()) split for `usuario`:
 #   pendiente: what is theirs to do -- a solicitud for them not done (overdue
