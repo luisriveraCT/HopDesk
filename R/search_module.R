@@ -591,7 +591,7 @@ handle_invoice_action <- function(payload, shared, session = NULL) {
     # Parse fecha from dd/mm/yyyy string
     parse_fecha <- function(s) {
       d <- tryCatch(as.Date(s, "%d/%m/%Y"), error = function(e) NA_real_)
-      if (is.na(d)) tryCatch(as.Date(s), error = function(e) Sys.Date())
+      if (is.na(d)) tryCatch(as.Date(s), error = function(e) hoy_usuario())   # T131 A4
       else d
     }
     # Sending to the Agenda needs can_register_payments (Luis, 2026-11-03),

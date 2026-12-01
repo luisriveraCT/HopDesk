@@ -645,7 +645,7 @@ proveedoresServer <- function(id, shared) {
       ah <- if (ah_sel == "personalizado") {
         as.character(input$prov_activo_hasta_date %||% hoy_usuario())
       } else {
-        parse_activo_hasta(ah_sel)
+        parse_activo_hasta(ah_sel, hoy_cliente(shared))   # T131 A6
       }
 
       if (!nzchar(nom)) {
@@ -1279,7 +1279,7 @@ proveedoresServer <- function(id, shared) {
       row  <- inac[inac$id == pid, ]
       if (!nrow(row)) { removeModal(); return() }
 
-      ah  <- parse_activo_hasta(input$prov_reactivar_hasta %||% "indefinido")
+      ah  <- parse_activo_hasta(input$prov_reactivar_hasta %||% "indefinido", hoy_cliente(shared))   # T131 A6
       row$activo       <- TRUE
       row$activo_hasta <- ah
       row$updated_at   <- as.character(Sys.time())

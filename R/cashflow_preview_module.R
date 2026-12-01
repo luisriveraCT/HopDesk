@@ -600,7 +600,7 @@ cashflowPreviewServer <- function(id, shared) {
             actionButton(
               ns(paste0("fx_mode_", tolower(cur))),
               label = if (mode == "live") tr("tablas.flujo.fx_vivo")
-                      else format(rv$fx_dates[[cur]] %||% Sys.Date(), "%d %b"),
+                      else format(rv$fx_dates[[cur]] %||% hoy_usuario(), "%d %b"),   # T131 A3
               class = paste0(
                 "btn btn-xs cf-fx-mode-btn ",
                 if (mode == "live") "cf-fx-live" else "cf-fx-date"
@@ -679,7 +679,7 @@ cashflowPreviewServer <- function(id, shared) {
             mode <- rv$fx_modes[[cur_]] %||% "live"
             rv$fx_modes[[cur_]] <- if (mode == "live") "date" else "live"
             if (rv$fx_modes[[cur_]] == "date" && is.null(rv$fx_dates[[cur_]])) {
-              rv$fx_dates[[cur_]] <- Sys.Date()
+              rv$fx_dates[[cur_]] <- hoy_usuario()   # T131 A2: the user's day, as the dateInput
             }
           }, ignoreInit = TRUE)
 

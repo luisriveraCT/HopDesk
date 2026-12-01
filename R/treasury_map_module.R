@@ -842,7 +842,7 @@ treasuryMapServer <- function(id, shared, ic_invoices_rv) {
           Factura   = if ("Factura" %in% names(row)) as.character(row[["Factura"]][1]) else NA_character_,
           Importe   = as.numeric(row[[amt_col]][1] %||% 0),
           FechaVenc = tryCatch(as.character(as.Date(row[[due_col]][1])),
-                               error = function(e) as.character(Sys.Date())),
+                               error = function(e) as.character(hoy_usuario())),   # T131 A5
           Moneda    = cur
         )
       })

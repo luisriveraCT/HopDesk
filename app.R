@@ -3106,7 +3106,7 @@ server <- function(input, output, session) {
       rate <- res$today %||% NA_real_
       if (!is.null(res$error) || is.na(rate)) next
       tryCatch(
-        forecasting_set_estimate(job$metric, Sys.Date(), rate,
+        forecasting_set_estimate(job$metric, hoy_cliente(shared), rate,   # T131 A8: the client's day
                                  source_method = "auto_refresh", client_id = cid),
         error = function(e) NULL
       )

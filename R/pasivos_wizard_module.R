@@ -390,7 +390,7 @@ pasivos_reconciliar_o_conservar <- function(existing_for_this, generated, ...) {
     fc_metric  <- metric_map[[liab_row$tasa_tipo %||% ""]]
     if (!is.null(fc_metric))
       tryCatch(
-        forecasting_set_estimate(fc_metric, Sys.Date(), liab_row$tasa_actual,
+        forecasting_set_estimate(fc_metric, hoy_cliente(shared), liab_row$tasa_actual,   # T131 A8: the client's day
                                  source_method = "wizard_save", user = user,
                                  client_id = shared$effective_client_id()),
         # A failed read now saves nothing (T26): say so, not only in the log.
@@ -1719,7 +1719,7 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
   shiny::observeEvent(input$pwiz_add_cargo, ignoreInit = TRUE, {
     cl <- .wiz_cargos_escritos()
     wiz$cargos_list <- c(cl, list(list(desc = "", monto = 0,
-                                       moneda = base_moneda(), fecha = Sys.Date())))
+                                       moneda = base_moneda(), fecha = hoy_usuario())))   # T131 A1: the user's day (CM27)
   })
 
   shiny::observe({
@@ -1805,7 +1805,7 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     cot_amt <- input$pwiz_amount_cotizado %||% NA_real_
     if (is.na(cot_amt)) return()
     res <- tryCatch(
-      pasivos_recompute_pago_from_cotizado(cot_amt, cot_en, mon_pag, Sys.Date(),
+      pasivos_recompute_pago_from_cotizado(cot_amt, cot_en, mon_pag, hoy_cliente(shared),   # T131 A9
                                            client_id = tryCatch(shared$effective_client_id(), error = function(e) NULL)),
       error = function(e) list(amount_pago = NA_real_, fx_rate_used = NA_real_)
     )

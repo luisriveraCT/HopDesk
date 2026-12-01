@@ -114,7 +114,7 @@ forecasting_set_estimate <- function(metric, fecha, value,
 forecasting_freeze_metric <- function(metric, value, user = "system", client_id = NULL) {
   frozen_row <- tibble::tibble(
     metric        = as.character(metric),
-    fecha         = Sys.Date(),
+    fecha         = hoy_en(),   # T131 A8: the client's day (CM27), not the server's
     value         = as.numeric(value),
     source_method = "manual",
     is_frozen     = TRUE,

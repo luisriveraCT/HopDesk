@@ -19,6 +19,7 @@
 suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble) })
 source("tests/helpers/s3_memoria.R")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L || (length(x) == 1L && is.na(x))) y else x
+source("R/zona.R")   # T131 A8: freeze dates the frozen metric on the client's day (hoy_en)
 for (f in c("R/pasivos_schemas.R", "R/bancos_persistence.R", "R/pasivos_persistence.R", "R/forecasting_resolve.R"))
   suppressMessages(source(f))
 pasivos_log_audit <- function(...) invisible(NULL)

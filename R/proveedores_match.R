@@ -95,12 +95,14 @@ proveedor_expirado <- function(activo_hasta) {
 
 # Parse activo_hasta from a duration choice string.
 # duration: "48h" | "1s" | "1m" | "1a" | "indefinido"
-parse_activo_hasta <- function(duration) {
+# hoy: the client's day (T131 A6, CM27); the server's Sys.Date() is tomorrow
+# from 18:00 in Mexico on UTC. The module passes hoy_cliente(shared).
+parse_activo_hasta <- function(duration, hoy = hoy_en()) {
   switch(duration,
-    "48h"        = as.character(Sys.Date() + 2L),
-    "1s"         = as.character(Sys.Date() + 7L),
-    "1m"         = as.character(Sys.Date() + 30L),
-    "1a"         = as.character(Sys.Date() + 365L),
+    "48h"        = as.character(hoy + 2L),
+    "1s"         = as.character(hoy + 7L),
+    "1m"         = as.character(hoy + 30L),
+    "1a"         = as.character(hoy + 365L),
     "indefinido" = "indefinido",
     "indefinido"
   )
