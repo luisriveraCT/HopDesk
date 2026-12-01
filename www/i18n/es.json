@@ -2063,6 +2063,7 @@
   "panorama.historial.volver": "Volver a Panorama",
   "panorama.historial.explica": "Todo lo que te llegó a Panorama, mes a mes: también lo vencido y lo que quitaste de tu vista.",
   "panorama.historial.vacio": "No hay avisos en este mes.",
+  "panorama.historial.error_anteriores": "No se pudieron leer los avisos de años anteriores. Se reintenta al cambiar de mes.",
   "panorama.historial.para_ti": "Para ti",
   "panorama.historial.sistema": "HopDesk",
   "panorama.historial.retirado_por": "Retirado por {quien} · {cuando}",

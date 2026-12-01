@@ -18,7 +18,7 @@
 #            recipient (R/avisos_correos.R)
 #   viernes  semana.rds + the rows now -> logros and radar (R/avisos_logros.R)
 #            -> one email per recipient
-#   archivo  avisos expired over 30 days -> <cliente>/avisos/archivo/AAAA-MM.rds
+#   archivo  avisos closed over 13 months -> <cliente>/avisos/historial/AAAA.rds (T95d)
 #            (R/avisos_archivo.R); no email, AVISOS_PRUEBA does not apply
 # A client that cannot be read whole is left out (avisos_cliente_datos()).
 # Writes only under <cliente>/avisos/ (the role allows nothing else).

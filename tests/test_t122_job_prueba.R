@@ -68,7 +68,8 @@ cat("-- archivo --\n")
 AH <- as.POSIXct("2026-11-21 05:30:00", tz = "UTC")
 sembrar <- function() {
   fx_reset()
-  for (x in list(list("viejo-1", AH - 70 * 86400), list("viejo-2", AH - 40 * 86400), list("reciente", AH - 5 * 86400)))
+  # T95d: archived once closed over 13 months
+  for (x in list(list("viejo-1", AH - 500 * 86400), list("viejo-2", AH - 420 * 86400), list("reciente", AH - 5 * 86400)))
     avisos_agregar("acme", list(tipo = "automatico", titulo = x[[1]], vence = x[[2]]))
 }
 sembrar(); a0 <- fx_firma()
@@ -78,7 +79,7 @@ ok("A1 archivo de prueba: no escribe nada, cuenta los 2 que archivaría", !lengt
      c_(r, "prueba_no_escrito") == 1L, paste(ch, collapse = " "))
 rr <- job_correr("archivo", FALSE, ahora = AH)
 ok("A2 contraprueba: el archivo real archiva los mismos 2",
-   c_(rr, "archivados") == 2L && any(grepl("^acme/avisos/archivo/", ls(.mem))) && c_(rr, "prueba_no_escrito") == 0L)
+   c_(rr, "archivados") == 2L && any(grepl("^acme/avisos/historial/", ls(.mem))) && c_(rr, "prueba_no_escrito") == 0L)
 ok("A3 avisos_archivar(simular = TRUE) no escribe y da el mismo número", {
   sembrar(); n0 <- .mem_escrituras
   s <- avisos_archivar("acme", AH, simular = TRUE)

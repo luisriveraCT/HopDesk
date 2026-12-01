@@ -2063,6 +2063,7 @@
   "panorama.historial.volver": "Back to Panorama",
   "panorama.historial.explica": "Everything that reached you in Panorama, month by month: also what expired and what you took off your view.",
   "panorama.historial.vacio": "No notices this month.",
+  "panorama.historial.error_anteriores": "The avisos of earlier years could not be read. It retries when you change the month.",
   "panorama.historial.para_ti": "For you",
   "panorama.historial.sistema": "HopDesk",
   "panorama.historial.retirado_por": "Withdrawn by {quien} · {cuando}",

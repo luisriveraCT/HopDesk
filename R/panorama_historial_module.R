@@ -5,8 +5,11 @@
 # class C: the same as the other logs), with what expired and what they took
 # off their view, each row with its state "for me" (panorama_historial(),
 # R/panorama_datos.R). Withdrawn ones only for their author or a moderator
-# (avisos_visibles(historial = TRUE), R/avisos.R). Only the live file
-# (avisos/avisos.rds, 13 months); earlier years are T95d.
+# (avisos_visibles(historial = TRUE), R/avisos.R). The live file
+# (avisos/avisos.rds) holds 13 months; T95d: when the reader goes back to a
+# month of the window's start or before it, the archived years
+# (avisos/historial/<año>.rds, R/avisos_archivo.R) are read once per session
+# and go through the same filter. Archived rows offer no action.
 #
 # One action: "Volver a mostrar" (the catalog's "reactivar") on discarded
 # rows. A client user: avisos_restaurar() (logged restaurar_aviso with its
@@ -37,6 +40,7 @@ panoramaHistorialServer <- function(id, shared, abierta, al_volver, desc_sesion,
     cid <- shiny::reactive(tryCatch(shared$effective_client_id(), error = function(e) NULL))
     usr <- shiny::reactive(tryCatch(shared$usuario(), error = function(e) NULL))
     version <- shiny::reactiveVal(0L)
+    anteriores <- shiny::reactiveVal(NULL)   # T95d: the archived years' rows, once read
     shiny::observeEvent(input$volver, al_volver(), ignoreInit = TRUE)
 
     filas <- shiny::reactive({
@@ -47,8 +51,20 @@ panoramaHistorialServer <- function(id, shared, abierta, al_volver, desc_sesion,
       if (is.null(c) || !nzchar(c) || is.null(u)) return(vacia)
       # A failed read stop()s: the table shows its "could not load" notice,
       # never an empty history that looks like nothing ever happened.
-      v <- avisos_visibles(c, u, propios = TRUE, historial = TRUE)
-      panorama_historial(v, u$user, visita(), desc_sesion(), nivel = u$tier, tz = tz())
+      ant <- anteriores()
+      if (is.null(ant)) {
+        v <- avisos_visibles(c, u, propios = TRUE, historial = TRUE)
+        return(panorama_historial(v, u$user, visita(), desc_sesion(), nivel = u$tier, tz = tz()))
+      }
+      # T95d: the live file plus the archived years (the live copy wins on a
+      # repeated id), through the same filter.
+      viva <- avisos_leer(c)
+      solo_archivo <- setdiff(ant$id, viva$id)
+      df <- dplyr::bind_rows(viva, ant[ant$id %in% solo_archivo, , drop = FALSE])
+      v <- avisos_visibles(c, u, df = df, propios = TRUE, historial = TRUE)
+      out <- panorama_historial(v, u$user, visita(), desc_sesion(), nivel = u$tier, tz = tz())
+      out$.acciones[out$id %in% solo_archivo] <- ""   # archived: nothing to restore
+      out
     })
 
     tipo_mapa <- list(
@@ -76,6 +92,23 @@ panoramaHistorialServer <- function(id, shared, abierta, al_volver, desc_sesion,
       periodo = list(campo = "dia", inicial = hoy_usuario(session)),   # the reader's today (R/zona.R)
       acciones_fila = "reactivar",   # "Volver a mostrar"; .acciones shows it on discarded rows only
       vacio = "panorama.historial.vacio")
+
+    # T95d: the first time the month shown is the live window's first month
+    # or earlier, read the archived years (once per session). A failed read
+    # says so and is tried again on the next month change.
+    shiny::observeEvent(tabla$periodo(), {
+      if (!is.null(anteriores())) return()
+      m <- tabla$periodo(); c <- cid()
+      if (is.null(m) || is.null(c) || !nzchar(c)) return()
+      # A fixture that loads Panorama by pieces may not have R/avisos_archivo.R.
+      if (!exists("avisos_historial_anios", mode = "function") || !exists(".avisos_limite", mode = "function")) return()
+      if (m > format(.avisos_limite(Sys.time()), "%Y-%m")) return()   # its own zone (UMBRAL_TZ)
+      r <- tryCatch(avisos_historial_anios(c), error = function(e) e)
+      if (inherits(r, "error")) {
+        shiny::showNotification(tr("panorama.historial.error_anteriores"), type = "error"); return()
+      }
+      anteriores(r)
+    }, ignoreInit = TRUE)
 
     # "Volver a mostrar". The ids come from the browser: only rows this
     # server drew as discarded for this user are taken.
