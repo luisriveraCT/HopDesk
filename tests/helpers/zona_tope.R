@@ -33,7 +33,7 @@ list(
     "R/pagar_hoy_module.R" = 1L,
     "R/panorama_datos.R" = 5L,
     "R/pasivos_engine.R" = 0L,
-    "R/pasivos_list_module.R" = 2L,
+    "R/pasivos_list_module.R" = 1L,   # T131 A7: pausing drops from the client's day
     "R/pasivos_module.R" = 0L,
     "R/pasivos_rates.R" = 2L,
     "R/pasivos_table_module.R" = 4L,

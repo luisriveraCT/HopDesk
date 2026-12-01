@@ -380,9 +380,13 @@ pasivos_cambiar_pausa <- function(shared, lid, user, new_estado) {
         provs <- tryCatch(shared$pasivos_provisions_db(),
                           error = function(e) .schema_pasivos_provision())
         provs_base <- provs   # CM09: only the dropped rows leave S3's table
+        # T131 (A7): "future" from the client's day (CM27). Sys.Date() was the
+        # server's: on UTC, from 18:00 in Mexico, tomorrow, and today's
+        # provision outlived the pause.
+        hoy <- hoy_cliente(shared)
         drop_mask <- !is.na(provs$liability_id) & provs$liability_id == lid &
                      !is.na(provs$estado) & provs$estado == "provisional" &
-                     !is.na(provs$fecha_efectiva) & provs$fecha_efectiva >= Sys.Date()
+                     !is.na(provs$fecha_efectiva) & provs$fecha_efectiva >= hoy
         dropped_rows <- provs[drop_mask, , drop = FALSE]
         if (nrow(dropped_rows)) {
           provs <- provs[!drop_mask, , drop = FALSE]
