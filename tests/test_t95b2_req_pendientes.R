@@ -116,6 +116,10 @@ ok("B.4 van a Pendiente (no a Nuevo ni a Antes) y no se pueden descartar",
 ok("B.5 .pan_es_condicion: el correo y las requisiciones, nada más",
    identical(.pan_es_condicion(data.frame(clave = c("reqpend|x|sin_provision", "correo|W1|lunes", "requisiciones|h|creada|ana", NA))),
              c(TRUE, TRUE, FALSE, FALSE)))
+sin_emp <- p[1, ]; sin_emp$empresa <- NA_character_
+c6 <- requisiciones_pendientes_avisos(sin_emp, ahora = AHORA)$cuerpo
+ok("B.6 sin empresa (es opcional): el cuerpo no empieza con '. ' (visto en Chrome, T95b2)",
+   identical(c6, tr("panorama.req_pendiente.cuerpo_sin_empresa")) && !startsWith(c6, "."))
 
 cat("== C. El panoramaServer real ==\n")
 REV <- shiny::reactiveVal(0L); PROVS_RV <- shiny::reactiveVal(PROVS)

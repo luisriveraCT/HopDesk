@@ -1951,6 +1951,7 @@
   "panorama.clima.razon.sap_viejo": "Datos de SAP sin actualizar",
   "panorama.req_pendiente.titulo": "Requisición por provisionar: {folio} · {titulo}",
   "panorama.req_pendiente.cuerpo": "{empresa}. Crea o liga su provisión en Requisiciones.",
+  "panorama.req_pendiente.cuerpo_sin_empresa": "Crea o liga su provisión en Requisiciones.",
   "panorama.clima.razon.sap_al_dia": "Datos de SAP al día",
   "panorama.clima.razon.urgentes": "Avisos urgentes vigentes: {n}",
   "panorama.clima.razon.sin_urgentes": "Sin avisos urgentes vigentes",

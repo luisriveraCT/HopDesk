@@ -498,7 +498,8 @@ requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time()) {
     tibble::tibble(
       id = clave, tipo = "automatico", clase = NA_character_,
       titulo = tr("panorama.req_pendiente.titulo", folio = txt(pend$folio[i]), titulo = txt(pend$titulo[i])),
-      cuerpo = tr("panorama.req_pendiente.cuerpo", empresa = txt(pend$empresa[i])),
+      cuerpo = if (nzchar(trimws(txt(pend$empresa[i])))) tr("panorama.req_pendiente.cuerpo", empresa = trimws(txt(pend$empresa[i])))
+               else tr("panorama.req_pendiente.cuerpo_sin_empresa"),   # the company is optional text
       severidad = "atencion", niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
       permiso = "can_edit_provisiones", clave = clave, contador = 1L, enlace = "REQ", creado_por = "sistema",
       creado = creado, actualizado = creado, vence = as.POSIXct(NA, tz = "UTC"),
