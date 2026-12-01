@@ -34,7 +34,10 @@ USUARIOS <- data.frame(username = c("luis", "ana", "beto"), account_code = c("U0
                        display_name = c("Luis", "Ana Ruiz", "Beto Paz"), tier = TOP, deleted = FALSE, activo = TRUE,
                        stringsAsFactors = FALSE)
 PREFS <- new.env()
-assign("avisos_visibles", function(...) FEED, envir = globalenv())
+# T127: only the feed read (no df) answers FEED; a computed aviso passed as df
+# (the weekly email, T80b; pending requisitions, T95b2) goes through as is --
+# answering FEED for it too put the fixed feed twice (chip Requisiciones 4, not 2).
+assign("avisos_visibles", function(client_id, usuario, df = NULL, ...) if (is.null(df)) FEED else df, envir = globalenv())
 assign("auth_load_usuarios", function(...) USUARIOS, envir = globalenv())
 # Publicar's "Alertas del equipo" reads its matrix from S3 (alertas_leer() ->
 # leer_tabla_para_escribir()): here, nobody marked (test_fixtures_completas).
