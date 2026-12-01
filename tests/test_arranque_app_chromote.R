@@ -118,8 +118,50 @@ esperar_visible <- function(sel, timeout_s) poll_until(function() isTRUE(tryCatc
                                                        timeout_s = timeout_s, interval_s = 1)
 clic <- function(sel) ev(sprintf("document.querySelector(%s).click(); true", jsonlite::toJSON(sel, auto_unbox = TRUE)))
 
+# T126: the default week may hold nothing in dev's data, which ages (its SAP
+# snapshot is from 25/09/2026; Monday 30/11 the week 30/11-06/12 was empty and
+# the PDF answered 500). An empty week is a valid answer, checked: the server
+# warns "Sin datos para el período" (Excel: "No hay datos para el período").
+# Then the export is asked again for a fixed week that had rows in dev,
+# 23-29/11/2026 (PERIODO_RESPALDO); if that one is empty too, the document's
+# content is NO CUBIERTA -- printed, never a silent pass, not a failure.
+PERIODO_RESPALDO <- c("2026-11-23", "2026-11-29")
+periodo_flujo <- NULL   # NULL: the default week; c(desde, hasta): the one that had rows; "vacio": neither
+SIN_DATOS_JS <- "Array.from(document.querySelectorAll('#shiny-notification-panel .shiny-notification')).map(function(e){ return (e.textContent||'').trim(); }).filter(function(t){ return t.indexOf('Sin datos para el per') >= 0 || t.indexOf('No hay datos para el per') >= 0; }).join(' | ')"
+aviso_sin_datos <- function(timeout_s = 15) poll_until(function() nzchar(tryCatch(ev(SIN_DATOS_JS), error = function(x) "") %||% ""),
+                                                      timeout_s = timeout_s, interval_s = 1)
+limpiar_avisos <- function() ev("$('#shiny-notification-panel .shiny-notification').remove(); true")
+# The export window's two dates, through the datepicker Shiny's dateInput
+# binds (it listens to changeDate/change); a moment for the server to have them.
+fijar_periodo <- function(p) {
+  a <- as.integer(strsplit(p[1], "-")[[1]]); z <- as.integer(strsplit(p[2], "-")[[1]])
+  ev(sprintf("(function(){ function f(id, y, m, d){ var i = document.querySelector('.modal.show #' + id + ' input');
+       $(i).bsDatepicker('setUTCDate', new Date(Date.UTC(y, m - 1, d))); $(i).trigger('change'); }
+     f('export_date_from', %d, %d, %d); f('export_date_to', %d, %d, %d); return true; })()", a[1], a[2], a[3], z[1], z[2], z[3]))
+  Sys.sleep(2)
+}
+# The PDF link fetched as a click would (status, type, bytes in base64).
+pedir_pdf <- function(et) {
+  if (!ok(paste(et, "Flujo: the PDF link gets its download href"), poll_until(function() isTRUE(tryCatch(ev("((document.getElementById('btn_export_pdf') || {}).href || '').indexOf('/download/') >= 0"), error = function(x) FALSE)), timeout_s = 30, interval_s = 1))) return(NULL)
+  r <- tryCatch(b$Runtime$evaluate(
+    "(function(){ var a = document.getElementById('btn_export_pdf');
+       return fetch(a.href, {credentials: 'same-origin'}).then(function(r){
+         return r.arrayBuffer().then(function(buf){
+           var u = new Uint8Array(buf), s = '', i;
+           for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
+           return JSON.stringify({status: r.status, type: r.headers.get('content-type'), b64: btoa(s)});
+         });
+       }); })()", awaitPromise = TRUE, returnByValue = TRUE, timeout_ = 240),
+    error = function(x) { message("  ERROR: ", conditionMessage(x)); NULL })
+  tryCatch(jsonlite::fromJSON(r$result$value), error = function(x) list(status = NA))
+}
+
 # Calendario -> Flujo de caja preview -> Exportar -> PDF, read back with pdftotext.
 flujo_pdf <- function(et) {
+  # Every way out closes the export window: one left open after an early
+  # return hid the Excel step's button behind a stale copy (T126).
+  on.exit(try(ev("$('.modal').modal('hide'); true"), silent = TRUE), add = TRUE)
+  periodo_flujo <<- NULL
   n <- length(registro())
   ev("document.querySelector(\".nav-link[data-value='CAL']\").click(); true")
   if (!ok(paste(et, "Flujo: the Calendario shows the preview arrow"), esperar_visible(".cf-preview-toggle-btn", 90))) return()
@@ -138,19 +180,27 @@ flujo_pdf <- function(et) {
   # context ignores download settings, so the page fetches the link itself:
   # the same request a click sends, served by the same downloadHandler.
   # Until Shiny binds the output the link has no download href, and fetching it returns the page (HTML).
-  if (!ok(paste(et, "Flujo: the PDF link gets its download href"), poll_until(function() isTRUE(tryCatch(ev("((document.getElementById('btn_export_pdf') || {}).href || '').indexOf('/download/') >= 0"), error = function(x) FALSE)), timeout_s = 30, interval_s = 1))) return()
   n <- length(registro())
-  r <- tryCatch(b$Runtime$evaluate(
-    "(function(){ var a = document.getElementById('btn_export_pdf');
-       return fetch(a.href, {credentials: 'same-origin'}).then(function(r){
-         return r.arrayBuffer().then(function(buf){
-           var u = new Uint8Array(buf), s = '', i;
-           for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
-           return JSON.stringify({status: r.status, type: r.headers.get('content-type'), b64: btoa(s)});
-         });
-       }); })()", awaitPromise = TRUE, returnByValue = TRUE, timeout_ = 240),
-    error = function(x) { message("  ERROR: ", conditionMessage(x)); NULL })
-  res <- tryCatch(jsonlite::fromJSON(r$result$value), error = function(x) NULL)
+  limpiar_avisos()
+  res <- pedir_pdf(et); if (is.null(res)) return()
+  if (!identical(as.integer(res$status), 200L)) {
+    # T126: an empty default week -- the warning is the valid answer.
+    if (!ok(sprintf("%s Flujo: the default week answers HTTP %s with «Sin datos para el período»", et, res$status %||% "?"),
+            aviso_sin_datos())) { mostrar(errores(n)); return() }
+    e <- errores(n); e <- e[!grepl("Sin datos para el per", e)]
+    ok(paste(et, "Flujo: no other error for the empty week"), conectado() && !length(e)); mostrar(e)
+    cat(sprintf("   (la semana por omisión no tiene filas en dev: reintento con %s..%s)\n", PERIODO_RESPALDO[1], PERIODO_RESPALDO[2]))
+    fijar_periodo(PERIODO_RESPALDO)
+    n <- length(registro()); limpiar_avisos()
+    res <- pedir_pdf(et); if (is.null(res)) return()
+    if (!identical(as.integer(res$status), 200L) && aviso_sin_datos()) {
+      periodo_flujo <<- "vacio"
+      cat(sprintf(" NO CUBIERTA: %s Flujo: el contenido del PDF (la semana %s..%s tampoco tiene filas en dev)\n",
+                  et, PERIODO_RESPALDO[1], PERIODO_RESPALDO[2]))
+      return()
+    }
+    periodo_flujo <<- PERIODO_RESPALDO
+  }
   pdf <- file.path(tempdir(), "arranque_flujo.pdf")
   if (!is.null(res) && identical(as.integer(res$status), 200L)) writeBin(jsonlite::base64_dec(res$b64), pdf)
   es_pdf <- file.exists(pdf) && identical(readBin(pdf, "raw", 4L), charToRaw("%PDF"))
@@ -197,7 +247,15 @@ flujo_excel <- function(et) {
   ev("(function(){ var s = document.querySelector('.modal.show #export_format');
        if (s.selectize) s.selectize.setValue('xlsx'); else $(s).val('xlsx').trigger('change'); return true; })()")
   if (!ok(paste(et, "Excel: choosing Excel shows its Exportar button"), esperar_visible("#btn_trigger_xlsx", 30))) return()
+  # T126: the period the PDF step found with rows (NULL: the default week).
+  if (is.character(periodo_flujo) && length(periodo_flujo) == 2L) fijar_periodo(periodo_flujo)
+  limpiar_avisos()
   clic("#btn_trigger_xlsx")
+  if (identical(periodo_flujo, "vacio")) {
+    ok(paste(et, "Excel: an empty period warns «No hay datos para el período»"), aviso_sin_datos(120))
+    cat(sprintf(" NO CUBIERTA: %s Excel: el contenido del libro (sin filas en dev)\n", et))
+    ev("$('.modal').modal('hide'); true"); return()
+  }
   listo_js <- "((document.getElementById('btn_download_excel_ready') || {}).href || '').indexOf('/download/') >= 0"
   error_js <- "Array.from(document.querySelectorAll('#shiny-notification-panel .shiny-notification-error')).map(function(e){ return (e.textContent||'').trim(); }).join(' | ')"
   t0 <- Sys.time()
