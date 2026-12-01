@@ -130,6 +130,28 @@ DEV <- "antiguedad-rds-dev"
         return(.arr_avisos_prueba(ra, tolower(autor_av)))
       }
     }
+    # ARR_FORZAR_REQ_CLIENTE (T95b2): in THIS process only, that client's
+    # requisiciones.rds reads with one more test requisition without a
+    # provision ("Prueba T95b2"), so Panorama's Pendiente can be seen without
+    # writing to dev. Nothing is written.
+    cli_rq <- Sys.getenv("ARR_FORZAR_REQ_CLIENTE")
+    if (nzchar(cli_rq) && grepl(paste0("(^|/)", cli_rq, "/requisiciones[.]rds$"), object)) {
+      if (nombre %in% c("object_exists", "head_object")) return(TRUE)
+      if (identical(nombre, "s3readRDS")) {
+        rq <- tryCatch(if (is.null(bucket)) real(object = object, ...) else real(object = object, bucket = bucket, ...),
+                       error = function(e) NULL)
+        t0 <- as.POSIXct(NA, tz = "UTC")
+        prueba <- data.frame(id = "t95b2-prueba", folio = "REQ-PRUEBA-T95B2", titulo = "Prueba T95b2: sin provisión",
+                             empresa = NA_character_, proveedor = NA_character_, monto = 100, moneda = "MXN",
+                             notas = NA_character_, prioridad = NA_integer_, carpeta_id = NA_character_,
+                             creado_por = "arranque", creado = as.POSIXct(Sys.time(), tz = "UTC"),
+                             actualizado_por = NA_character_, actualizado = t0, provision_id = NA_character_,
+                             ligada_por = NA_character_, ligada_en = t0, papelera_por = NA_character_, papelera_en = t0,
+                             stringsAsFactors = FALSE)
+        message("[ARRANQUE] requisición de prueba T95b2 forzada para ", object)
+        return(if (is.data.frame(rq) && nrow(rq)) dplyr::bind_rows(rq, prueba) else prueba)
+      }
+    }
     # ARR_FORZAR_POLITICA_CLIENTE (T120), the catalog: an empty or missing
     # policy catalog of that client reads as one test policy (dev's has none).
     cli_pc <- Sys.getenv("ARR_FORZAR_POLITICA_CLIENTE")
