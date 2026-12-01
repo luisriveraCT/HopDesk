@@ -39,6 +39,11 @@ sin_ruido <- function(df) as.data.frame(df[, setdiff(names(df), c("id", "liabili
 antes <- new.env(parent = globalenv())
 src <- system2("git", c("show", "399813c:R/pasivos_engine.R"), stdout = TRUE)
 for (e in parse(text = paste(src, collapse = "\n"), keep.source = FALSE)) eval(e, antes)
+# T123: that engine calls pasivos_generate_schedule(liability) without
+# `today`, so its default Sys.Date() (the real day) dropped the opening fee
+# dated HOY + 10 once that day had passed (failed from 2026-11-30 on). The
+# test's day is HOY for both engines: Sys.Date() inside `antes` is HOY.
+antes$Sys.Date <- function() HOY
 
 test_that("sin impuestos: calendario y provisiones idénticos a los de antes de la T63", {
   for (d in list(credito, renta)) {

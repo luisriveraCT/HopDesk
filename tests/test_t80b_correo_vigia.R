@@ -91,7 +91,13 @@ assign(.s3_key(CORREO_VIGIA_KEY, client_id = "gama"), fila("lunes", "error"), en
 # acme: no corridas.rds at all (the job never got to it).
 ve <- function(cid, tier, staff = FALSE, ahora = LUN_1700) {
   u <- usuario(tier)
-  avisos_visibles(cid, u, df = correo_vigia_avisos(cid, u, staff = staff, ahora = ahora))
+  df <- correo_vigia_avisos(cid, u, staff = staff, ahora = ahora)
+  # T123: avisos_visibles() keeps what has not expired against .ahora(), the
+  # real clock; the notice of week W48 expires on Sunday 2026-11-29, so from
+  # Monday 30/11 on it was dropped. In the app both read the same clock;
+  # here both read the test's instant.
+  .real <- .ahora; .ahora <<- function() as.POSIXct(ahora, tz = "UTC"); on.exit(.ahora <<- .real)
+  avisos_visibles(cid, u, df = df)
 }
 DEV <- niveles_cliente()[1]; ADMIN <- niveles_cliente()[2]
 ok("acme sin fila: su dev y su admin ven 'El correo semanal del lunes no ha salido'", {
