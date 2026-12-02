@@ -112,6 +112,12 @@ html[data-hd-tema="marca"] .h5,
 html[data-hd-tema="marca"] .h6 {
   font-family: var(--hd-fuente-titulos);
 }
+html[data-hd-tema="marca"] nav.navbar .navbar-brand {
+  font-family: var(--hd-fuente-titulos);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 600;
+}
 html[data-hd-tema="marca"] .bg-primary {
   --bslib-color-bg: var(--hd-primario);
   --bslib-color-fg: var(--hd-primario-texto);

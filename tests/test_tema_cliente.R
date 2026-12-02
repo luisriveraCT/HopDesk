@@ -8,7 +8,7 @@
 #      the theme changes and the other way round; two sessions both survive;
 #      a failed read writes nothing; the T72 event carries what changed;
 #   3  the real Guardar of Empresas (testServer): the permission, the offered
-#      themes (a client cannot pick Marca while ofrecer = FALSE; staff can;
+#      themes (a client cannot pick one with ofrecer = FALSE; staff can;
 #      the one a client already has is kept), "" = the default;
 #   4  the session: app.R's own hd_tema line (parsed from app.R) follows the
 #      client being viewed -- two sessions of different clients, a jump and
@@ -129,10 +129,18 @@ guardar_empresas <- function(copia, inputs, staff = FALSE) {
 }
 quiet <- function(expr) suppressMessages(suppressWarnings(expr))
 
+# TEMA 6-6: Marca is offered now; a theme that is not (ofrecer = FALSE) is
+# still out of a client's reach. Marca is taken off the offer for 3a only.
 s3_memoria_reset(); poner(semilla); n0 <- .mem_escrituras
+HD_TEMAS$marca$ofrecer <- FALSE
 r <- quiet(guardar_empresas(leer(), list(tema_input = "marca"), staff = FALSE))
-ok("3a a client cannot pick Marca while it is not offered: nothing written",
+HD_TEMAS$marca$ofrecer <- TRUE
+ok("3a a client cannot pick a theme that is not offered: nothing written",
    .mem_escrituras == n0 && is.null(leer()$tema) && !grepl('value="marca"', r$html, fixed = TRUE))
+r <- quiet(guardar_empresas(leer(), list(tema_input = "marca"), staff = FALSE))
+ok("3a TEMA 6-6: Marca is offered, so a client sees it and can pick it",
+   identical(leer()$tema, "marca") && grepl('value="marca"', r$html, fixed = TRUE))
+s3_memoria_reset(); poner(semilla)
 r <- quiet(guardar_empresas(leer(), list(tema_input = "marca"), staff = TRUE))
 ok("3b HopDesk staff can (to try it on a test client), and the selector shows it to them",
    identical(leer()$tema, "marca") && grepl('value="marca"', r$html, fixed = TRUE))

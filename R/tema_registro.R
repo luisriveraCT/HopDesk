@@ -171,10 +171,10 @@ HD_TEMAS <- list(
   ),
   marca = list(
     nombre = "comun.tema.marca",
-    # FALSE until every client screen paints it (stage 5b): only HopDesk staff
-    # see it in the selector, to try it on a test client. The guardian keeps it
-    # FALSE while client files still have hand-written colours.
-    ofrecer = FALSE,
+    # TEMA 6-6: offered to clients (Luis, 2026-12-02, after seeing it on a
+    # test client). The guardian keeps an offered theme free of hand-written
+    # colours in client files. The default (HD_TEMA_OMISION) stays Clasico.
+    ofrecer = TRUE,
     puente = TRUE,    # www/hd_tema_bootstrap.css maps Bootstrap onto these roles
     tokens = list(
       fondo              = "#F7F6F2",   # papel
@@ -933,6 +933,11 @@ tema_legado_css <- function() {
   list(sel = c(".text-dark"), decl = c(`--bslib-color-fg` = "{texto}")),
   list(sel = c("h1", "h2", "h3", "h4", "h5", "h6", ".h1", ".h2", ".h3", ".h4", ".h5", ".h6"),
        decl = c(`font-family` = "{fuente-titulos}")),
+  # TEMA 6-6: the navbar's «HopDesk» is the logo in Marca -- Fraunces, as
+  # written (no forced capitals), no image (Luis, 2026-12-02).
+  list(sel = c("nav.navbar .navbar-brand"),
+       decl = c(`font-family` = "{fuente-titulos}", `text-transform` = "none",
+                `letter-spacing` = "normal", `font-weight` = "600")),
   list(sel = c(".bg-primary"), decl = c(`--bslib-color-bg` = "{primario}", `--bslib-color-fg` = "{primario-texto}")),
   list(sel = c(".text-primary"), decl = c(`--bslib-color-fg` = "{primario}")),
   # Forms: focus, checked boxes (Shiny's own inputs too), range.
