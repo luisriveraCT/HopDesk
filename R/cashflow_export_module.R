@@ -611,6 +611,14 @@ build_cashflow_export_data <- function(
 
 # ── Stage 3: Word document generation ────────────────────────────────────────
 
+# The Word's one typeface (T136): Calibri, which comes with every Office
+# (Windows and Mac) and which LibreOffice replaces with Carlito, same metrics --
+# the tables do not move. It was 'Yoxall', a face installed only on one PC:
+# everyone else saw whatever Word put instead. A Word cannot carry its fonts
+# (officer does not embed them; Word for Mac and LibreOffice ignore it). The
+# Excel exports use Calibri too; the PDFs embed Lato (documento_fuentes_css()).
+.CF_WORD_FUENTE <- "Calibri"
+
 # Label lookup for bilingual support.
 # A tag's name in the report, "Etiqueta A" / "Tag A" (HD_ETIQUETAS in
 # R/hd_columnas.R), in both languages.
@@ -780,7 +788,7 @@ build_cashflow_export_data <- function(
     }, error = function(e) {
       doc <<- officer::body_add_fpar(doc,
         officer::fpar(officer::ftext("[ Logo ]",
-          officer::fp_text(font.size = 11, font.family = "Yoxall", color = pal$tenue_2)),
+          officer::fp_text(font.size = 11, font.family = .CF_WORD_FUENTE, color = pal$tenue_2)),
           fp_p = officer::fp_par(text.align = "center")))
     }, finally = {
       if (file.exists(logo_tmp)) unlink(logo_tmp)
@@ -788,7 +796,7 @@ build_cashflow_export_data <- function(
   } else {
     doc <- officer::body_add_fpar(doc,
       officer::fpar(officer::ftext("[ Logo ]",
-        officer::fp_text(font.size = 11, font.family = "Yoxall", color = pal$tenue_2)),
+        officer::fp_text(font.size = 11, font.family = .CF_WORD_FUENTE, color = pal$tenue_2)),
         fp_p = officer::fp_par(text.align = "center")))
   }
   doc <- officer::body_add_par(doc, "", style = "Normal")
@@ -800,16 +808,16 @@ build_cashflow_export_data <- function(
   doc <- officer::body_add_fpar(doc,
     officer::fpar(officer::ftext(.cf_lbl("title", lang),
       officer::fp_text(font.size = 22, bold = TRUE,
-                       font.family = "Yoxall", color = pal$encabezado)),
+                       font.family = .CF_WORD_FUENTE, color = pal$encabezado)),
       fp_p = officer::fp_par(text.align = "center")))
   doc <- officer::body_add_fpar(doc,
     officer::fpar(officer::ftext(.cf_lbl("subtitle", lang),
-      officer::fp_text(font.size = 12, font.family = "Yoxall", color = pal$texto_sub)),
+      officer::fp_text(font.size = 12, font.family = .CF_WORD_FUENTE, color = pal$texto_sub)),
       fp_p = officer::fp_par(text.align = "center")))
   doc <- officer::body_add_fpar(doc,
     officer::fpar(officer::ftext(group_display,
       officer::fp_text(font.size = 14, bold = TRUE,
-                       font.family = "Yoxall", color = pal$encabezado)),
+                       font.family = .CF_WORD_FUENTE, color = pal$encabezado)),
       fp_p = officer::fp_par(text.align = "center")))
 
   # ── Metadata table ───────────────────────────────────────────────────────
@@ -853,7 +861,7 @@ build_cashflow_export_data <- function(
     flextable::width(j = 2, width = 11.5, unit = "cm") |>
     flextable::bold(j = 1) |>
     flextable::fontsize(size = 10) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::border_remove() |>
     flextable::border(border.bottom = officer::fp_border(color = pal$linea, width = 0.5)) |>
     flextable::align(j = 1, align = "right") |>
@@ -868,7 +876,7 @@ build_cashflow_export_data <- function(
   doc <- officer::body_add_fpar(doc,
     officer::fpar(officer::ftext(L("confidential"),
       officer::fp_text(font.size = 8, italic = TRUE,
-                       font.family = "Yoxall", color = pal$tenue)),
+                       font.family = .CF_WORD_FUENTE, color = pal$tenue)),
       fp_p = officer::fp_par(text.align = "center")))
 
   doc
@@ -894,7 +902,7 @@ build_cashflow_export_data <- function(
     flextable::bg(bg = pal$encabezado) |>
     flextable::color(color = pal$encabezado_texto) |>
     flextable::bold(bold = TRUE) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::fontsize(size = 11) |>
     flextable::set_table_properties(width = 1, layout = "autofit") |>
     flextable::border_remove() |>
@@ -916,7 +924,7 @@ build_cashflow_export_data <- function(
     flextable::delete_part("header") |>
     flextable::width(j = 1:3, width = 5.4, unit = "cm") |>
     flextable::fontsize(size = 11) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::bold(i = 2) |>
     flextable::fontsize(i = 2, size = 14) |>
     flextable::bg(i = 1:2, j = 1, bg = pal$cobro) |>
@@ -948,7 +956,7 @@ build_cashflow_export_data <- function(
 
   summ_ft <- flextable::flextable(summ_disp) |>
     flextable::fontsize(size = 9) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::bold(i = 1, part = "header") |>
     flextable::bg(part = "header", bg = pal$encabezado) |>
     flextable::color(part = "header", color = pal$encabezado_texto) |>
@@ -989,7 +997,7 @@ build_cashflow_export_data <- function(
     flextable::bg(bg = pal$encabezado) |>
     flextable::color(color = pal$encabezado_texto) |>
     flextable::bold(bold = TRUE) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::fontsize(size = 11) |>
     flextable::set_table_properties(width = 1, layout = "autofit") |>
     flextable::border_remove() |>
@@ -1001,7 +1009,7 @@ build_cashflow_export_data <- function(
     doc <- officer::body_add_fpar(doc,
       officer::fpar(officer::ftext(paste0("— ", L("no_movements"), " —"),
         officer::fp_text(font.size = 10, italic = TRUE,
-                         font.family = "Calibri", color = pal$tenue)),
+                         font.family = .CF_WORD_FUENTE, color = pal$tenue)),
         fp_p = officer::fp_par(text.align = "center")))
     return(doc)
   }
@@ -1056,7 +1064,7 @@ build_cashflow_export_data <- function(
 
   ft <- flextable::flextable(full_df) |>
     flextable::fontsize(size = 9) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::bold(i = 1, part = "header") |>
     flextable::bg(part = "header", bg = pal$encabezado) |>
     flextable::color(part = "header", color = pal$encabezado_texto) |>
@@ -1109,7 +1117,7 @@ build_cashflow_export_data <- function(
     flextable::bg(bg = pal$encabezado) |>
     flextable::color(color = pal$encabezado_texto) |>
     flextable::bold(bold = TRUE) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::fontsize(size = 11) |>
     flextable::set_table_properties(width = 1, layout = "autofit") |>
     flextable::border_remove() |>
@@ -1156,7 +1164,7 @@ build_cashflow_export_data <- function(
     flextable::width(j = 1, width = 4.5, unit = "cm") |>
     flextable::width(j = 2, width = 12.5, unit = "cm") |>
     flextable::fontsize(size = 9) |>
-    flextable::font(fontname = "Yoxall") |>
+    flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::bold(j = 1) |>
     flextable::border_remove() |>
     flextable::border(border.bottom = officer::fp_border(color = pal$linea, width = 0.5)) |>
@@ -1189,7 +1197,15 @@ generate_cashflow_word_doc <- function(export_data, emp_initials, emp_full,
   bilingual <- !is.null(secondary_lang) && secondary_lang != primary_lang
   lang      <- primary_lang
 
+  # T136: Calibri everywhere, also where nobody names a face -- flextable's
+  # paragraph marks (its own default face) and the template's Normal style
+  # (Lucida Grande). The defaults go back as they were on the way out.
+  ft_antes <- flextable::set_flextable_defaults(font.family = .CF_WORD_FUENTE, hansi.family = .CF_WORD_FUENTE,
+                                                eastasia.family = .CF_WORD_FUENTE, cs.family = .CF_WORD_FUENTE)
+  on.exit(do.call(flextable::set_flextable_defaults, ft_antes), add = TRUE)
   doc <- officer::read_docx()
+  doc <- officer::docx_set_paragraph_style(doc, style_id = "Normal", style_name = "Normal",
+                                           fp_t = officer::fp_text_lite(font.family = .CF_WORD_FUENTE))
 
   # ── Cover page ──────────────────────────────────────────────────────────
   doc <- .add_cover_page(doc, export_data, emp_initials,
@@ -1362,7 +1378,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     kpi_ft <- flextable::flextable(kpi_df) |>
       flextable::delete_part("header") |>
       flextable::width(j = 1:3, width = 5.4, unit = "cm") |>
-      flextable::fontsize(size = 11) |> flextable::font(fontname = "Yoxall") |>
+      flextable::fontsize(size = 11) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
       flextable::bold(i = 2) |> flextable::fontsize(i = 2, size = 14) |>
       flextable::bg(i = 1:2, j = 1, bg = pal$cobro) |>
       flextable::bg(i = 1:2, j = 2, bg = pal$pago_kpi) |>
@@ -1383,7 +1399,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     names(summ_disp) <- c(L("period_col"), L("daily_inflow"),
                           L("daily_outflow"), L("net_day"), L("net_cum"))
     summ_ft <- flextable::flextable(summ_disp) |>
-      flextable::fontsize(size = 9) |> flextable::font(fontname = "Yoxall") |>
+      flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
       flextable::bold(i = 1, part = "header") |>
       flextable::bg(part = "header", bg = pal$encabezado) |>
       flextable::color(part = "header", color = pal$encabezado_texto) |>
@@ -1439,7 +1455,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
       full_df <- rbind(disp, sub_disp)
       n_data  <- nrow(disp)
       ft <- flextable::flextable(full_df) |>
-        flextable::fontsize(size = 9) |> flextable::font(fontname = "Yoxall") |>
+        flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
         flextable::bold(i = 1, part = "header") |>
         flextable::bg(part = "header", bg = pal$encabezado) |>
         flextable::color(part = "header", color = pal$encabezado_texto) |>
@@ -1512,7 +1528,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     flextable::delete_part("header") |>
     flextable::width(j = 1, width = 4.5, unit = "cm") |>
     flextable::width(j = 2, width = 14,  unit = "cm") |>
-    flextable::fontsize(size = 9) |> flextable::font(fontname = "Yoxall") |>
+    flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
     flextable::bold(j = 1) |> flextable::border_remove() |>
     flextable::border(border.bottom = officer::fp_border(color = pal$linea, width = 0.5)) |>
     flextable::align(j = 1, align = "right") |>
