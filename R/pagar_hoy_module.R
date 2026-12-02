@@ -1945,6 +1945,18 @@ pagarHoyServer <- function(id, shared) {
             if (length(b)) b[1L] else NA_character_
           } else NA_character_
 
+          # EJD3 (B): the layout's own check, BEFORE anything is logged -- a
+          # file that can't be generated must not leave a payment logged with
+          # no file. If it fails: only the notice, in the file and on screen,
+          # nothing logged, the rows stay pending (as CM30 does above).
+          v_ppl <- layout_llamar(layout_de_cuenta(cuenta_origen), "validar", ppl_rows, cuenta_origen)
+          if (!isTRUE(v_ppl$valid)) {
+            msg_ppl <- ppl_validacion_texto(v_ppl, ppl_rows)
+            writeLines(paste("#", msg_ppl), file)
+            showNotification(msg_ppl, type = "error", duration = NULL)
+            return()
+          }
+
           # Logged BEFORE the PPL bytes are written to `file` -- Mouse's
           # explicit requirement that the log exist even before the document
           # reaches the user's computer. Shiny only streams a downloadHandler's
@@ -3356,6 +3368,7 @@ pagarHoyServer <- function(id, shared) {
         # skipped BEFORE anything is logged, the others still go in, and the
         # user is told which (the preview already said so).
         omitidas <- character(0)
+        no_validos <- character(0)   # EJD3 (B): files that failed the layout's check
         for (emp in unique(s$Empresa)) {
           for (cur in unique(dplyr::filter(s, Empresa == emp)$Moneda)) {
             rows     <- s |> dplyr::filter(Empresa == emp, Moneda == cur)
@@ -3387,6 +3400,14 @@ pagarHoyServer <- function(id, shared) {
               .ph_ppl_con_agenda(ann)
             fname <- file.path(tmpdir,
               paste0("pagos_", emp, "_", cur, "_", format(hoy(), "%d%m%Y"), "_001.txt"))
+            # EJD3 (B): the layout's check BEFORE anything is logged; a file
+            # that fails is skipped (nothing logged, its rows stay pending) and
+            # named below with its reason -- never as "sin cuenta de origen".
+            v_z <- layout_llamar(layout_de_cuenta(cuenta_origen), "validar", ppl_rows, cuenta_origen)
+            if (!isTRUE(v_z$valid)) {
+              no_validos <- c(no_validos, paste0(emp, " (", cur, "): ", ppl_validacion_texto(v_z, ppl_rows)))
+              next
+            }
             # Logged BEFORE write_ppl() writes this PPL file to disk -- same
             # "log exists even before the document is produced" ordering as
             # the per-company handler above. This is the per-FILE record
@@ -3473,6 +3494,15 @@ pagarHoyServer <- function(id, shared) {
                   .ph_ppl_con_agenda(rows_i)
                 fname_i <- file.path(tmpdir,
                   paste0("pagos_", emp, "_", cur, "_", format(hoy(), "%d%m%Y"), "_002.txt"))
+                # EJD3 (B): the same check BEFORE the log. The no-account line
+                # (zeros, bank "") passes it; a file that fails is skipped and
+                # its rows leave `inc`, so "incluir_sin_cuenta" never logs them.
+                v_i <- layout_llamar(layout_de_cuenta(origen), "validar", ppl_i, origen)
+                if (!isTRUE(v_i$valid)) {
+                  no_validos <- c(no_validos, paste0(emp, " (", cur, "): ", ppl_validacion_texto(v_i, ppl_i)))
+                  inc <- inc[!(inc$Empresa == emp & inc$Moneda == cur), , drop = FALSE]
+                  next
+                }
                 .log_pago_generado(shared, emp, cur, origen, ppl_i, fname = basename(fname_i),
                                    source_type = "zip_bulk_sin_cuenta", banco_origen = banco_o)
                 lay_i <- layout_de_cuenta(origen)   # T84 B2
@@ -3497,7 +3527,8 @@ pagarHoyServer <- function(id, shared) {
               fallo_auditoria <<- sub("^.*failed: ", "", trimws(conditionMessage(m)))
           })
           # Who included which payments without an account (and when).
-          tryCatch(
+          # EJD3 (B): only those whose _002 was generated (none: no log).
+          if (nrow(inc)) tryCatch(
             log_action(
               tryCatch(shared$current_user(), error = function(e) NULL) %||% "unknown",
               "pagar_hoy", "incluir_sin_cuenta",
@@ -3556,9 +3587,13 @@ pagarHoyServer <- function(id, shared) {
         if (length(omitidas))
           showNotification(tr("tablas.pagos.omitidas_sin_origen", lista = paste(omitidas, collapse = ", ")),
                            type = "warning", duration = 10)
+        # EJD3 (B): the files that failed the layout's check, each with its reason.
+        if (length(no_validos))
+          showNotification(tr("tablas.pagos.omitidas_no_validos", lista = paste(no_validos, collapse = " · ")),
+                           type = "error", duration = NULL)
         fnames <- vapply(results, function(r) r$fname, character(1))
         # Never an empty ZIP: with every file skipped there is nothing to send.
-        if (!length(fnames) && length(omitidas)) stop(tr("tablas.pagos.nada_que_descargar"), call. = FALSE)
+        if (!length(fnames) && (length(omitidas) || length(no_validos))) stop(tr("tablas.pagos.nada_que_descargar"), call. = FALSE)
         if (length(fnames)) zip(file, fnames, flags = "-j")
         else writeLines("", file)
         if (length(fnames)) avisos_actividad(shared$effective_client_id(), "generar_archivo_pago", shared$current_user(), list(cuerpo = paste0(length(fnames), " archivo(s) en un ZIP")))
