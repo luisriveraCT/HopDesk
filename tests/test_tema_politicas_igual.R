@@ -38,7 +38,7 @@ simulador <- function(raiz, idioma = "es") callr::r(function(raiz, idioma) {
   suppressPackageStartupMessages({ library(shiny); library(lubridate) })
   `%||%` <- function(a, b) if (is.null(a)) b else a
   assign("%||%", `%||%`, envir = globalenv())
-  for (f in c("R/i18n.R", "R/tema_registro.R", "R/policy_engine.R", "R/settings/settings_policies.R"))
+  for (f in c("R/zona.R", "R/i18n.R", "R/tema_registro.R", "R/policy_engine.R", "R/settings/settings_policies.R"))
     if (file.exists(f)) suppressMessages(sys.source(f, envir = globalenv()))
   hoy <- lubridate::floor_date(Sys.Date(), "month")
   sel <- format(hoy + c(0L, 4L, 9L, 15L))
