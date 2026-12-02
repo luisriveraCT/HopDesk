@@ -15,6 +15,8 @@
 #   REQ_VACIO         1 = no seed data
 #   REQ_ABRIR_PROVISION 1 = wire a stand-in provision form (E3): each call
 #                     is kept in .req_llamadas (prefill + al_guardar)
+#   REQ_APROBACION    1 = the client's approvals switch on (T138), plus two
+#                     requisitions of "dani": one por aprobar, one devuelta
 #
 # Buttons outside the module play "another session": #otra_sesion creates a
 # requisition and #otra_sesion_paga confirms the payment of REQ-…-0002's
@@ -132,6 +134,15 @@ sembrar <- function() {
   razon_social = c("Networks Crossdocking Services SA de CV", "Networks Trucking Services SA de CV"),
   activa = TRUE, deleted = FALSE), .schema_empresas)
 if (!identical(Sys.getenv("REQ_VACIO"), "1")) suppressMessages(sembrar())
+if (identical(Sys.getenv("REQ_APROBACION"), "1")) suppressMessages(local({   # T138
+  poner(S3_KEYS$group_config, list(group_name = "Prueba", req_aprobacion = TRUE,
+                                   req_aprobacion_desde = as.POSIXct(Sys.time() - 3600, tz = "UTC")))
+  requisicion_crear(CID, list(titulo = "Laptop para el almacén de Querétaro", empresa = "NCS", proveedor = "Dell",
+                              monto = 28500, moneda = "MXN"), "dani")
+  d <- requisicion_crear(CID, list(titulo = "Uniformes de invierno", empresa = "NTS", proveedor = "Textiles del Norte",
+                                   monto = 41200, moneda = "MXN"), "dani")
+  requisicion_devolver(CID, d$id, "jefe", "Falta la cotización firmada y el número de piezas por talla.")
+}))
 assign(".req_falla_lectura", identical(Sys.getenv("REQ_FALLA_LECTURA"), "1"), envir = globalenv())
 arranque_null <- identical(Sys.getenv("HD_ARRANQUE_NULL"), "1")
 
