@@ -344,16 +344,22 @@ ev(sprintf("var i=document.querySelector('#%s .hdt-buscar'); i.value=''; i.dispa
 ok("clearing it goes back to window mode", identical(estado()$modo, "ventana"))
 
 # ── 300 rows must not get slower than before the window mode ──────────────
-# Median of 3 loads, generous cut: a single timing is noisy when the machine
-# is busy (another R process running in parallel gave 103 ms once).
-p300 <- vapply(1:3, function(r) {
-  abrir(sprintf("?n=300&seed=2&r=%d", r)); Sys.sleep(0.5)
-  estado()$medidas$pintado
-}, numeric(1))
-cat(sprintf("  300 rows: initial paint %s ms -> median %.0f ms (mode %s)\n",
-            paste(round(p300), collapse = " / "), stats::median(p300), estado()$modo))
-ok("300 rows paint in full mode, median of 3 < 150 ms",
-   identical(estado()$modo, "completo") && stats::median(p300) < 150)
+# T134 (as T114): neither the wall clock nor the CPU is stable on this
+# laptop, so the check is a RATIO measured in the same run -- 300 rows
+# against 60 (5x), loads interleaved so both see the same load. Painting
+# that stays linear gives ~5; quadratic ~25. Cut at 12, the small one
+# floored at 2 ms (60 rows may paint in ~0 ms). An absolute 3,000 ms stays
+# only as a hang guard.
+med <- vapply(1:3, function(r) {
+  abrir(sprintf("?n=60&seed=2&r=%d", r)); Sys.sleep(0.5); a <- estado()$medidas$pintado
+  abrir(sprintf("?n=300&seed=2&r=%d", r)); Sys.sleep(0.5); c(a, estado()$medidas$pintado)
+}, numeric(2))
+p60 <- med[1, ]; p300 <- med[2, ]
+razon <- stats::median(p300) / max(stats::median(p60), 2)
+cat(sprintf("  60 rows: %s ms | 300 rows: %s ms -> ratio of medians %.1f (mode %s)\n",
+            paste(round(p60), collapse = " / "), paste(round(p300), collapse = " / "), razon, estado()$modo))
+ok("300 rows paint in full mode, linear: median(300) / median(60) < 12 (and < 3 s, a hang guard)",
+   identical(estado()$modo, "completo") && razon < 12 && stats::median(p300) < 3000)
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)
