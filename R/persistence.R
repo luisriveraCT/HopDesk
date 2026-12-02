@@ -2109,6 +2109,36 @@ rebase_pagar_hoy <- function(nuevo, base, fresco) {
   out[!duplicated(negocio) | is.na(out$Documento), , drop = FALSE]
 }
 
+# T138 P7 (defense in depth; the first door is requisicion_ligar_provision):
+# stop()s, writing nothing, when `norm` brings into the Agenda a provision
+# whose requisition needs an approval it does not have (por aprobar,
+# devuelta or rechazada). "Brings in" = its provision_id is in neither the
+# session's base nor S3's current Agenda (read only when there is a
+# candidate). A failed read of the requisitions stops the save (fail
+# closed). Without Requisiciones loaded (a script, a fixture of the Agenda
+# alone) there is no requisition to check.
+.agenda_exigir_aprobadas <- function(norm, base, fresco, sync_on, username, client_id) {
+  pid <- norm$provision_id
+  pid <- unique(pid[!is.na(pid) & nzchar(pid)])
+  if (!length(pid) || !exists("REQ_KEYS") || !exists("requisiciones_aprobacion_en", mode = "function"))
+    return(invisible(TRUE))
+  if (is.null(fresco)) fresco <- .pagar_hoy_vivo(sync_on, username, client_id)
+  previas <- c(if (is.data.frame(base)) base$provision_id, if (is.data.frame(fresco)) fresco$provision_id)
+  pid <- setdiff(pid, previas)
+  if (!length(pid)) return(invisible(TRUE))
+  reqs <- leer_tabla_para_escribir(REQ_KEYS$requisiciones, client_id, .REQ_SCHEMAS$requisiciones)
+  r <- reqs[!is.na(reqs$provision_id) & reqs$provision_id %in% pid & is.na(reqs$papelera_en), , drop = FALSE]
+  if (!nrow(r)) return(invisible(TRUE))
+  ap <- requisiciones_aprobacion_en(
+    r, leer_tabla_para_escribir(REQ_KEYS$aprobaciones, client_id, .REQ_SCHEMAS$aprobaciones), .req_config(client_id))
+  malas <- r$folio[!is.na(ap) & ap != "aprobada"]
+  if (length(malas))
+    stop(structure(class = c("req_error", "error", "condition"), list(
+      message = tr("requisiciones.error.agenda_no_aprobada", folios = paste(malas, collapse = ", ")),
+      call = NULL, clave = "requisiciones.error.agenda_no_aprobada")))
+  invisible(TRUE)
+}
+
 # `base`: the table this session derived `df` from (usually its
 # pagar_hoy_db()). With it the write is rebased on S3's current content;
 # without it the write replaces the file (old behaviour, last writer wins).
@@ -2116,11 +2146,16 @@ rebase_pagar_hoy <- function(nuevo, base, fresco) {
 # every .s3_write() below is exactly the one before.
 save_pagar_hoy <- function(df, username = NULL, client_id = NULL, base = NULL, evento = NULL) {
   sync_on <- agenda_sync_activa(client_id)
+  fresco <- NULL
   if (!is.null(base)) {
     fresco <- .pagar_hoy_vivo(sync_on, username, client_id)
     df <- rebase_pagar_hoy(df, base, fresco)
   }
   norm <- .normalize(df, .schema_pagar_hoy)
+  # T138 P7: a provision that ENTERS the Agenda now must not belong to a
+  # requisition waiting for (or refused) an approval. Rows already there
+  # (confirming, archiving, rewriting) are never checked.
+  .agenda_exigir_aprobadas(norm, base, fresco, sync_on, username, client_id)
   if (sync_on) {
     if (is.null(evento)) .s3_write(norm, S3_KEYS$pagar_hoy_sync, client_id = client_id)
     else .s3_write(norm, S3_KEYS$pagar_hoy_sync, client_id = client_id, evento = evento)

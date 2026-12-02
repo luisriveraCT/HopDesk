@@ -25,7 +25,9 @@ suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble)
 .tomar("R/persistence.R", c(".normalize", "leer_tabla_para_escribir", ".s3_leer_para_escribir",
                             "modificar_tabla", "rebase_por_id", "confirmaciones_vigentes", ".schema_manual",
                             ".schema_empresas", "safe_load_pagar_hoy", "agenda_sync_activa", ".pagar_hoy_vivo",
-                            "s3_key_pagar_hoy_user", ".schema_agenda_sync_config", ".schema_pagar_hoy"))
+                            "s3_key_pagar_hoy_user", ".schema_agenda_sync_config", ".schema_pagar_hoy",
+                            # P7: the Agenda's own write, with its door
+                            "save_pagar_hoy", ".agenda_exigir_aprobadas", "rebase_pagar_hoy", ".ph_clave", ".ph_firma"))
 .tomar("R/erp_connector_registry.R", "SAP_B1_ERP_TYPE")
 .tomar("R/bancos_persistence.R", ".schema_bancos_confirmados")
 .tomar("R/pasivos_persistence.R", c("etapa_de_provision_en", "PROVISION_PAGADA"))
@@ -330,4 +332,36 @@ test_that("7. Pendiente: por aprobar al aprobador (nunca la suya), devuelta al s
   expect_identical(unname(pc[r4$id]), "aprobada")                                           # compras may provision
   pm <- pend(usr("mirón", "analysis"))
   expect_length(pm, 0)
+})
+
+# ── 8. P7: the second door, in the Agenda's own write ────────────────────────
+test_that("8. P7: la Agenda no toma una provisión de una requisición sin aprobar; lo que ya estaba no se revisa", {
+  reiniciar()
+  poner_provision("p7"); poner_provision("p8")
+  fila_ag <- function(id, pid) tibble::tibble(id = id, provision_id = pid, Documento = id, Empresa = "NCS",
+                                              ledger = "AP", Moneda = "MXN", Importe = 100, status = "pending")
+  llave_ag <- .s3_key(s3_key_pagar_hoy_user("jefe"), CID)
+  # A por_aprobar one linked by a path that skips the first door (legacy data, a hand edit).
+  x <- requisicion_crear(CID, base_req, "compras1")
+  k <- .s3_key(REQ_KEYS$requisiciones, CID); rq <- .mem[[k]]; rq$provision_id[rq$id == x$id] <- "p7"; assign(k, rq, envir = .mem)
+  vacia <- .normalize(NULL, .schema_pagar_hoy)
+  e <- tryCatch(save_pagar_hoy(fila_ag("a1", "p7"), username = "jefe", client_id = CID, base = vacia), error = identity)
+  expect_s3_class(e, "req_error"); expect_identical(e$clave, "requisiciones.error.agenda_no_aprobada")
+  expect_true(grepl(x$folio, conditionMessage(e), fixed = TRUE))
+  expect_null(.mem[[llave_ag]])                                        # nothing written
+  e <- tryCatch(save_pagar_hoy(fila_ag("a1", "p7"), username = "jefe", client_id = CID), error = identity)   # without base too
+  expect_identical(e$clave, "requisiciones.error.agenda_no_aprobada")
+  # An approved one goes in.
+  y <- requisicion_crear(CID, base_req, "compras1"); requisicion_aprobar(CID, y$id, "jefe")
+  requisicion_ligar_provision(CID, y$id, "p8", "jefe")
+  expect_identical(clave_err(save_pagar_hoy(fila_ag("a2", "p8"), username = "jefe", client_id = CID, base = vacia)), "sin_error")
+  # A row already in the Agenda is never checked (confirming, archiving, rewriting).
+  assign(llave_ag, .normalize(dplyr::bind_rows(fila_ag("a2", "p8"), fila_ag("a1", "p7")), .schema_pagar_hoy), envir = .mem)
+  ag <- .mem[[llave_ag]]; ag$status[ag$id == "a1"] <- "confirmed"
+  expect_identical(clave_err(save_pagar_hoy(ag, username = "jefe", client_id = CID, base = .mem[[llave_ag]])), "sin_error")
+  # Switch off and needs none: as before.
+  apagar()
+  z <- requisicion_crear(CID, base_req, "compras1")
+  rq <- .mem[[k]]; rq$provision_id[rq$id == z$id] <- "p9"; assign(k, rq, envir = .mem); poner_provision("p9")
+  expect_identical(clave_err(save_pagar_hoy(fila_ag("a3", "p9"), username = "jefe", client_id = CID, base = .mem[[llave_ag]])), "sin_error")
 })

@@ -1309,6 +1309,7 @@
   "requisiciones.error.reenviar_solo_solicitante": "Solo quien creó la requisición puede mandarla otra vez a aprobar.",
   "requisiciones.error.rechazada": "Esta requisición fue rechazada: solo se puede consultar y comentar.",
   "requisiciones.error.sin_usuario": "No se sabe quién hace el cambio. Vuelve a entrar e intenta de nuevo.",
+  "requisiciones.error.agenda_no_aprobada": "No se mandó a la Agenda: la requisición {folios} no está aprobada. Nada cambió.",
   "requisiciones.evidencia.error_leer": "No se pudo leer el archivo. Inténtalo de nuevo.",
   "requisiciones.evidencia.error_tamano": "El archivo pesa más de {mb} MB.",
   "requisiciones.evidencia.error_tipo": "Solo se aceptan imágenes PNG, JPG o WEBP, PDF y Excel (.xlsx).",
