@@ -2885,8 +2885,13 @@ save_grupos <- function(df, client_id = NULL) {
   # each liability at creation, never read live by a saved one.
   # paises (T116 F2): the client's countries (MERCADO_PAISES, R/mercado.R);
   # empty = the country of its base currency (mercado_paises_cliente()).
+  # req_aprobacion (T138): requisitions need an approval (TRUE) or not (NA or
+  # FALSE = off). req_aprobacion_desde: when it was first turned on (POSIXct
+  # UTC), set once and never moved; requisitions created before it count as
+  # approved, nothing migrated. Read by .req_config() (R/requisiciones_persistence.R).
   list(group_name = "", logo_raw = NULL, logo_ext = "png", moneda_base = NA_character_,
-       tema = NA_character_, convencion_dias = NA_character_, paises = character(0))
+       tema = NA_character_, convencion_dias = NA_character_, paises = character(0),
+       req_aprobacion = NA, req_aprobacion_desde = as.POSIXct(NA, tz = "UTC"))
 }
 
 load_group_config <- function(client_id = NULL) {
@@ -2914,7 +2919,8 @@ load_group_config <- function(client_id = NULL) {
 # or logo both survive. The logo is one unit, raw bytes and extension
 # together: never one session's bytes with another's extension. Fields this
 # form does not know (a later stage's) are S3's.
-.GROUP_CONFIG_UNIDADES <- list("group_name", "moneda_base", "tema", "convencion_dias", "paises", c("logo_raw", "logo_ext"))
+.GROUP_CONFIG_UNIDADES <- list("group_name", "moneda_base", "tema", "convencion_dias", "paises", c("logo_raw", "logo_ext"),
+                               c("req_aprobacion", "req_aprobacion_desde"))   # T138: switch and its date together
 .group_config_rebase <- function(nuevo, base, fresco) {
   nuevo <- .group_config_completar(nuevo); base <- .group_config_completar(base)
   out   <- .group_config_completar(fresco)
@@ -2951,7 +2957,8 @@ modificar_group_config <- function(cambio, client_id, evento = NULL) {
   for (u in .GROUP_CONFIG_UNIDADES) {
     if (identical(lapply(u, function(c) antes[[c]]), lapply(u, function(c) despues[[c]]))) next
     if ("logo_raw" %in% u) { out$logo <- list(antes = !is.null(antes$logo_raw), despues = "cambiado"); next }
-    out[[u]] <- list(antes = antes[[u]] %||% NA, despues = despues[[u]] %||% NA)
+    # A unit of several fields (T138's switch and its date): one entry per field.
+    for (c in u) out[[c]] <- list(antes = antes[[c]] %||% NA, despues = despues[[c]] %||% NA)
   }
   out
 }
