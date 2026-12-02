@@ -426,6 +426,7 @@ HD_ARCHIVOS_TESORERIA <- c(
   "partner_policies.rds" = "partner_policies_db", "policy_moves.rds" = "policy_moves_db",
   "holiday_overrides.rds" = "holiday_overrides_db", "sap_overrides.rds" = "sap_ov_db",
   "pasivos_liabilities.rds" = "pasivos_liabilities_db",
+  "pasivos_proveedores.rds" = "pasivos_liabilities_db",   # T143: written right after a liabilities write, by the same tier
   "forecasting_series_observations.rds" = "forecasting_series_observations_db",
   "forecasting_metrics.rds" = "forecasting_metrics_db",
   "forecasting_subscriptions.rds" = "forecasting_subscriptions_db",

@@ -116,7 +116,17 @@ modificar_pasivos_liabilities <- function(client_id, cambio, mapa = NULL) {
   escrito <- if (is.null(mapa)) save_pasivos_liabilities(nuevo, client_id = client_id)
              else save_pasivos_liabilities(nuevo, client_id = client_id, mapa = mapa)
   if (!is.data.frame(escrito)) escrito <- nuevo   # a stand-in save (tests) that returns TRUE
-  invisible(pasivos_liabilities_como_se_leen(escrito))
+  escrito <- pasivos_liabilities_como_se_leen(escrito)
+  # T143: after the write worked, the Pasivos suppliers' last day seen
+  # (R/pasivos_proveedores.R). Never takes the liability's save down: a
+  # failure leaves a message (no data) and the read rule covers the gap.
+  # get0(): fixtures that load this file by pieces do not have it;
+  # tests/test_t143_vida.R checks the app (autoload and app.R) does.
+  registrar <- get0("pasivos_proveedores_registrar", mode = "function")
+  if (!is.null(registrar))
+    tryCatch(registrar(client_id, antes = fresco, despues = escrito),
+             error = function(e) message("[T143] pasivos_proveedores: no se pudo registrar (", class(e)[1], ")"))   # never conditionMessage(): an aws.s3 error carries the key id
+  invisible(escrito)
 }
 
 # ── pasivos_provisions ────────────────────────────────────────────────────────
