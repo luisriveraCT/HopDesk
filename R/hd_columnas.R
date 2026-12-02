@@ -195,31 +195,38 @@ col_dinero <- function(campo, titulo = NULL, moneda = "Moneda", sumar = TRUE, op
 # (2,500 is "3K"): sprintf alone rounds them to even, and 1,500 and 2,500
 # both read "2K". One dictionary lookup per unit, filled in vectorized (a
 # matrix has tens of thousands of cells). No "$" since T55.
-# "5,000,121" (formato = "entero", T17c): whole units, halves up like
-# .hd_dinero_compacto() (sprintf alone would take 120.5 to 120); written by
+# "5,000,121" (formato = "entero", T17c): whole units by the app's one rule
+# (monto_redondear(), T134: halves away from zero, as Excel), written by
 # monto_moneda() with no decimals and no code (T55).
 .hd_dinero_entero <- function(x, moneda = NA_character_) {
   out <- character(length(x))
   ok  <- !is.na(x)
-  ent <- sign(x[ok]) * floor(abs(x[ok]) + 0.5 + 1e-9)
-  out[ok] <- monto_moneda(ent, rep_len(moneda, length(x))[ok], decimales = 0L, codigo = FALSE)
+  out[ok] <- monto_moneda(x[ok], rep_len(moneda, length(x))[ok], decimales = 0L, codigo = FALSE)
   out
 }
 
+# The unit is chosen by what the amount ROUNDS to (T134: monto_redondear(),
+# the same rule as the text): under 1,000 units -> "950"; under 1,000 K ->
+# "802K"; else "4.5M". So the cut and the text never disagree (999.5 is
+# "1K", 999,500 is "1.0M"). www/hdtable.js compacto() does the same.
 .hd_dinero_compacto <- function(x) {
   out <- character(length(x))
   ok  <- !is.na(x)
   ax  <- abs(x[ok])
-  m   <- ax >= 999500
-  k   <- !m & ax >= 999.5
-  u   <- !m & !k
-  arriba <- function(v) floor(v + 0.5 + 1e-9)   # 1e-9: 4,450,000 / 1e5 is 44.4999...
+  ru  <- monto_redondear(ax, 0L)
+  rk  <- monto_redondear(ax / 1e3, 0L)
+  u   <- ru < 1000
+  k   <- !u & rk < 1000
+  m   <- !u & !k
+  r   <- ru
+  r[k] <- rk[k]
+  r[m] <- monto_redondear(ax[m] / 1e6, 1L)
   txt <- character(length(ax))
-  txt[m] <- stringi::stri_replace_all_fixed(tr("tablas.dinero.millones"), "{n}", sprintf("%.1f", arriba(ax[m] / 1e5) / 10))
-  txt[k] <- stringi::stri_replace_all_fixed(tr("tablas.dinero.miles"), "{n}", sprintf("%.0f", arriba(ax[k] / 1e3)))
-  txt[u] <- gsub("(\\d)(?=(\\d{3})+$)", "\\1,", sprintf("%.0f", arriba(ax[u])), perl = TRUE)
-  # No "$" and the true minus sign, as monto_moneda() (T55).
-  out[ok] <- paste0(ifelse(x[ok] < 0 & ax >= 0.5, intToUtf8(0x2212L), ""), txt)
+  txt[m] <- stringi::stri_replace_all_fixed(tr("tablas.dinero.millones"), "{n}", sprintf("%.1f", r[m]))
+  txt[k] <- stringi::stri_replace_all_fixed(tr("tablas.dinero.miles"), "{n}", sprintf("%.0f", r[k]))
+  txt[u] <- gsub("(\\d)(?=(\\d{3})+$)", "\\1,", sprintf("%.0f", r[u]), perl = TRUE)
+  # No "$" and the true minus sign, as monto_moneda() (T55); never on what rounds to 0.
+  out[ok] <- paste0(ifelse(x[ok] < 0 & r > 0, intToUtf8(0x2212L), ""), txt)
   out
 }
 

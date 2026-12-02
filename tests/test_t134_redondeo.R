@@ -42,5 +42,31 @@ ok("B.2 a centavos: 2.675 -> '2.68 MXN', 1234567.125 -> '1,234,567.13 MXN'",
    identical(monto_moneda(c(2.675, 1234567.125), "MXN"), c("2.68 MXN", "1,234,567.13 MXN")))
 ok("B.3 sin monto sigue siendo '—'", identical(monto_moneda(NA, "MXN"), "—"))
 
+cat("== C. El motor en R y el Flujo ==\n")
+suppressMessages(source("R/i18n.R", encoding = "UTF-8"))
+.i18n_dir <- file.path(getwd(), "www", "i18n")
+cargar <- function(archivo, nombres) {
+  for (e in parse(archivo, keep.source = FALSE, encoding = "UTF-8"))
+    if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) && as.character(e[[2]]) %in% nombres)
+      eval(e, envir = globalenv())
+}
+cargar("R/hd_columnas.R", c(".hd_dinero_entero", ".hd_dinero_compacto"))
+cargar("R/cashflow_export_module.R", ".cf_fmt")
+ok("C.1 formato entero del motor: 2.5 -> '3', -2.5 -> '-3', 120.5 -> '121', -0.4 -> '0'",
+   identical(.hd_dinero_entero(c(2.5, -2.5, 120.5, -0.4)), c("3", paste0(M, "3"), "121", "0")))
+ok("C.2 compacto: el corte sigue a lo que se redondea (999.5 -> 1K, 999,500 -> 1.0M, 4,450,000 -> 4.5M, 802,499 -> 802K)",
+   identical(.hd_dinero_compacto(c(999.4, 999.5, 999500, 4450000, 802499)),
+             c("999", tr("tablas.dinero.miles", n = "1"), tr("tablas.dinero.millones", n = "1.0"),
+               tr("tablas.dinero.millones", n = "4.5"), tr("tablas.dinero.miles", n = "802"))))
+ok("C.3 compacto: un negativo que redondea a 0 no lleva signo; -2.5 -> '-3'",
+   identical(.hd_dinero_compacto(c(-0.4, -2.5)), c("0", paste0(M, "3"))))
+# The case of PENDIENTES ~76: the same 2.50 in the Flujo's preview (the
+# engine's whole format), its PDF/Word/HTML (.cf_fmt) and its Excel (a number
+# with numFmt "#,##0", which Excel shows with halves away from zero).
+xlsx_entero <- any(grepl('numFmt="#,##0"', readLines("R/cashflow_export_module.R", warn = FALSE), fixed = TRUE))
+ok("C.4 el .50 del Flujo: vista previa, PDF y Excel dicen lo mismo (3; -3 en negativo)",
+   identical(.hd_dinero_entero(c(2.5, -2.5)), c("3", paste0(M, "3"))) &&
+     identical(.cf_fmt(c(2.5, -2.5)), c("3", paste0(M, "3"))) && xlsx_entero)
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
