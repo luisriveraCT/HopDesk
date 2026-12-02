@@ -252,21 +252,21 @@ empresasUI <- function(id) {
                 fluidRow(
                   column(3,
                     textInput(ns("new_initials"), "Iniciales",
-                              placeholder = "Ej: NCS")
+                              placeholder = tr("tablas.empresas.ej.iniciales"))
                   ),
                   column(9,
                     textInput(ns("new_razon_social"), "Razón Social",
-                              placeholder = "Ej: Networks Crossdocking Services S de RL de CV")
+                              placeholder = tr("tablas.empresas.ej.razon_social"))
                   )
                 ),
                 fluidRow(
                   column(6,
                     textInput(ns("new_nombre_corto"), "Nombre corto para mostrar",
-                              placeholder = "Ej: Networks Crossdocking")
+                              placeholder = tr("tablas.empresas.ej.nombre_corto"))
                   ),
                   column(6,
                     textInput(ns("new_rfc"), "RFC",
-                              placeholder = "Ej: NCS123456AB1")
+                              placeholder = tr("tablas.empresas.ej.rfc"))
                   )
                 ),
                 textAreaInput(
@@ -1232,7 +1232,7 @@ empresasServer <- function(id, shared) {
           tags$h6(class = "fw-semibold", if (!is.null(editing)) "Editar conexión" else "Nueva conexión"),
           .erp_no_autofill(textInput(ns("erp_label"), "Nombre",
                     value = if (!is.null(editing)) editing$label[1] else "",
-                    placeholder = "Ej: SAP — Networks Group (NG)")),
+                    placeholder = tr("tablas.empresas.ej.conexion_erp"))),
           lapply(erp_connector_config_fields(erp_type), function(f) .erp_render_field("cfg", f, cfg[[f$name]])),
           tags$p(class = "text-muted small mb-1 mt-2", "Credenciales"),
           lapply(erp_connector_secret_fields(erp_type), function(f)
@@ -1513,8 +1513,11 @@ empresasServer <- function(id, shared) {
       req(req_authorized())
       if (!puede(shared$usuario(), "can_manage_group_branding")) return(NULL)
 
+      # TEMA 6-7: no config yet = an empty name, never another client's
+      # (it said "Networks Group", and the first save kept it). An empty name
+      # is refused on save with its notice.
       cfg <- tryCatch(shared$group_config(), error = function(e) NULL) %||%
-             list(group_name = "Networks Group", logo_raw = NULL, logo_ext = "png")
+             list(group_name = "", logo_raw = NULL, logo_ext = "png")
       has_logo <- !is.null(cfg$logo_raw) && length(cfg$logo_raw) > 0
 
       tagList(
@@ -1535,8 +1538,9 @@ empresasServer <- function(id, shared) {
                 tags$p(class = "text-muted small mb-1",
                        "Aparece en la portada del reporte Word y como prefijo del nombre de archivo."),
                 textInput(ns("group_name_input"), NULL,
-                          value = cfg$group_name %||% "Networks Group",
-                          placeholder = "Ej: Networks Group",
+                          value = if (is.character(cfg$group_name) && length(cfg$group_name) == 1L &&
+                                        !is.na(cfg$group_name)) cfg$group_name else "",
+                          placeholder = tr("tablas.empresas.ej.grupo"),
                           width = "100%")
               )
             ),
