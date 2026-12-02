@@ -832,6 +832,11 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # (eliminado_por) since it started, of a provision, as they reach the
     # session. Nothing is read in any other session; repetir = FALSE (and
     # `hechas`) keep each event to one notice.
+    # T135: a key goes into `hechas` only once req_publicar_pagos() worked. A
+    # failed publication (a read that failed) is tried again on the next
+    # cycle -- PANORAMA_REFRESCO_MS later, or sooner if the confirmations
+    # change -- without a duplicate: each notice's clave is the event's own
+    # id and repetir = FALSE.
     inicio_sesion <- Sys.time()
     hechas <- character()
     shiny::observe({
@@ -849,8 +854,9 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       llaves <- c(paste0(col("confirmacion_id")[pago], "|pagada"), paste0(col("confirmacion_id")[anul], "|anulada"))
       nuevas <- setdiff(llaves, hechas)
       if (!length(nuevas)) return()
-      hechas <<- c(hechas, nuevas)
-      req_publicar_pagos(c, unique(sub("\\|(pagada|anulada)$", "", nuevas)), u$user)
+      if (isTRUE(req_publicar_pagos(c, unique(sub("\\|(pagada|anulada)$", "", nuevas)), u$user)))
+        hechas <<- c(hechas, nuevas)
+      else shiny::invalidateLater(PANORAMA_REFRESCO_MS)
     })
 
     # ── Tu equipo hoy ─────────────────────────────────────────────────────────
