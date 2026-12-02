@@ -1455,19 +1455,6 @@ upsert_moves <- function(db, new_rows) {
   bind_rows(db, new_rows)
 }
 
-# Remove moves whose invoices no longer exist in the source data
-prune_moves <- function(moves_df, source_df, ledger) {
-  ledger <- toupper(ledger)
-  if (!nrow(source_df) || !nrow(moves_df)) return(moves_df)
-  valid_keys <- source_df |>
-    filter(!is.na(Documento)) |>
-    distinct(Empresa, Moneda, Documento)
-  moves_df |>
-    filter(.data$ledger == !!ledger) |>
-    semi_join(valid_keys, by = c("Empresa","Moneda","Documento")) |>
-    bind_rows(filter(moves_df, .data$ledger != !!ledger))
-}
-
 # ── Calendar notes ─────────────────────────────────────────────────────────────
 
 load_notes <- function(client_id = NULL) {
