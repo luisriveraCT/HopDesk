@@ -125,6 +125,9 @@ verify_password <- function(plain, hash) {
              default_client_id, cid_raw)
     },
     allowed_clients = raw$allowed_clients %||% "[]",
+    # T133: when the password last changed (ISO UTC, NA if never), so an
+    # open session can be checked against it from this cache (sesion_vieja()).
+    password_changed_at = raw$password_changed_at %||% NA_character_,
     stringsAsFactors = FALSE
   )
 }
@@ -551,6 +554,49 @@ auth_check_credentials <- function() {
       }
     }
 
+    # T133: the login moment rides in the token's user_info (.tok) and in
+    # res_auth, so a password changed after it closes this session.
+    if (isTRUE(res$result) && !is.null(res$user_info))
+      res$user_info$login_at <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
     res
   }
 }
+
+# ── T133: a session opened before the account's last password change ───────
+# TRUE only when both times read (ISO UTC, "%Y-%m-%dT%H:%M:%SZ") and the
+# change is strictly later than the login. NA, unreadable or a tie: FALSE --
+# an account that never changed its password, or a session with no login
+# moment, is never closed by this.
+sesion_vieja <- function(login_at, changed_at) {
+  leer <- function(x) {
+    x <- as.character(x %||% NA_character_)[1]
+    if (is.na(x) || !nzchar(x)) return(as.POSIXct(NA))
+    as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  }
+  l <- leer(login_at); c <- leer(changed_at)
+  !is.na(l) && !is.na(c) && c > l
+}
+
+# The decision for one session: its account's row in the credentials cache
+# (`creds`, auth_get_credentials(): user and client_id, the account's own
+# folder -- staff by their home), and sesion_vieja() on it. No row, two rows
+# or no times: FALSE.
+sesion_debe_cerrarse <- function(usuario, client_id, login_at, creds) {
+  if (!is.data.frame(creds) || !nrow(creds) || is.null(usuario) || !nzchar(usuario %||% "")) return(FALSE)
+  if (!"password_changed_at" %in% names(creds)) return(FALSE)
+  fila <- creds[tolower(creds$user) == tolower(usuario) & creds$client_id %in% client_id, , drop = FALSE]
+  nrow(fila) == 1L && isTRUE(sesion_vieja(login_at, fila$password_changed_at))
+}
+
+# The token's login moment, set after THIS session changed its own password
+# (to the same password_changed_at it wrote), so sesion_vieja() keeps it.
+# shinymanager keeps its tokens in a private field of its R6 registry
+# (.tok, shinymanager 1.0.410: private$tokens and private$tokens_user); this
+# is the one place that reaches in (tests/test_t133_sesiones.R pins the
+# fields). Any failure: FALSE, nothing changed.
+.tok_renovar_login <- function(token, login_at) tryCatch({
+  priv <- shinymanager:::.tok$.__enclos_env__$private
+  if (!is.character(token) || length(token) != 1L || !nzchar(token) || !token %in% priv$tokens) return(FALSE)
+  priv$tokens_user[[token]]$login_at <- login_at
+  TRUE
+}, error = function(e) FALSE)

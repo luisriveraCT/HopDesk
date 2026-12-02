@@ -1841,9 +1841,11 @@ tiersServer <- function(id, shared) {
           all_u[full_idx, "email"]  <- if (nzchar(new_email)) correo_normalizar(new_email) else NA_character_
         if (!is.null(extras_nuevos))
           all_u[full_idx, "emails_extra"] <- correos_extra_json(extras_nuevos)
+        cambio_en <- NULL
         if (nzchar(new_pass)) {
+          cambio_en <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
           all_u[full_idx, "password_hash"]       <- hash_password(new_pass)
-          all_u[full_idx, "password_changed_at"] <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+          all_u[full_idx, "password_changed_at"] <- cambio_en
         }
         all_u[full_idx, "activo"] <- isTRUE(input$edit_activo)
 
@@ -1892,6 +1894,13 @@ tiersServer <- function(id, shared) {
         }
         .usuarios_local(all_u)
         tryCatch(shared$permisos_version(shared$permisos_version() + 1L), error = function(e) NULL)
+        # T133: one's OWN password, saved: this session renews its login
+        # moment (any other session of the account closes). Another
+        # account's password: nothing here -- its sessions close.
+        if (!is.null(cambio_en) && is.function(shared$sesion_renovar_login) &&
+            identical(tolower(target_user), tolower(shared$current_user() %||% "")) &&
+            identical(current_client_id(), tryCatch(shared$home_client_id(), error = function(e) NULL)))
+          shared$sesion_renovar_login(cambio_en)
       }
 
       selected_user(NULL)
