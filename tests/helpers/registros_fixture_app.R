@@ -31,7 +31,7 @@ suppressPackageStartupMessages({ library(dplyr); library(shinyjs) })
 # app_scripts() + barra_menu_ui(): the ☰ menu that, since T51, holds the
 # tabs' links (app_styles() hides them until it opens). Without it the
 # fixture had hidden links and no way to open them (T98).
-cargar("R/ui_components.R", c("app_styles", "app_scripts", "barra_menu_ui"))
+cargar("R/ui_components.R", c("app_styles", "app_scripts", "barra_menu_ui", "hd_cerca_ui"))   # T145: app_scripts() calls hd_cerca_ui()
 cargar("R/app_audit.R", c(".APP_AUDIT_SCHEMA", "read_audit_log_scoped",
                           # T87: the client's view of its log reads the catalog and the staff directory
                           "ACCIONES_STAFF", "t87_clase_accion", ".T87_CASA_STAFF", ".T87_DIRECTORIO",

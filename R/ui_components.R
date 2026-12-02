@@ -1203,7 +1203,7 @@ app_styles <- function() {
 # Initializes Bootstrap 5 tooltips after every Shiny output update.
 # Cal tiles use data-bs-toggle="tooltip" for the abono breakdown.
 app_scripts <- function() {
-  tagList(barra_menu_ui(), tags$script(HTML("
+  tagList(hd_cerca_ui(), barra_menu_ui(), tags$script(HTML("
     $(document).on('shiny:connected', function() {
       Shiny.setInputValue('client_tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
     });
@@ -1212,7 +1212,7 @@ app_scripts <- function() {
     /* getBoundingClientRect() forces a layout reflow, giving us the real     */
     /* rendered rect (including transform) without needing requestAnimFrame.  */
     document.addEventListener('mouseenter', function(e) {
-      var wrap = e.target.closest('.emp-tooltip-wrap');
+      var wrap = hdCerca(e, '.emp-tooltip-wrap');
       if (!wrap) return;
       var tip = wrap.querySelector('.emp-tooltip');
       if (!tip) return;
@@ -1344,7 +1344,7 @@ app_scripts <- function() {
     }
 
     document.addEventListener('click', function(e) {
-      if (!e.target.closest('.cal-period-label') && !e.target.closest('.cal-currency-interactive')) {
+      if (!hdCerca(e, '.cal-period-label') && !hdCerca(e, '.cal-currency-interactive')) {
         _hopCloseAll(null);
       }
     }, true);
@@ -1367,7 +1367,7 @@ app_scripts <- function() {
       });
     }
     document.addEventListener('click', function(e) {
-      var toggle = e.target.closest('.navbar li.dropdown > [data-bs-toggle=\"dropdown\"]');
+      var toggle = hdCerca(e, '.navbar li.dropdown > [data-bs-toggle=\"dropdown\"]');
       if (toggle) {
         e.preventDefault();
         e.stopPropagation();
@@ -1441,6 +1441,23 @@ app_scripts <- function() {
 # every rule that hides or shows them by tier and permission (app.R) are the
 # same. The menu shows exactly the links that are visible today and adds no
 # logic of its own. Styles in app_styles() ("Barra en un renglón").
+# T145: hdCerca(e, sel), the one way a page-wide handler asks closest():
+# e.target when it is an Element, its parent when it is a text node, null
+# when it is the document or the window. e.target.closest() threw there
+# ("e.target.closest is not a function", in a loop in prod): mouseenter
+# listened in capture on the document also fires for the document itself
+# when the pointer comes into the page, and key/focus events can target it.
+# First in app_scripts(), before every script that uses it.
+hd_cerca_ui <- function() {
+  htmltools::singleton(tags$script(HTML("
+    window.hdCerca = function(e, sel) {
+      var t = e && e.target;
+      if (t && t.nodeType === 3) t = t.parentElement;
+      return (t && t.nodeType === 1 && typeof t.closest === 'function') ? t.closest(sel) : null;
+    };
+  ")))
+}
+
 # Keyboard: the ☰ is a <button> with aria-expanded/aria-controls; opening
 # moves the focus to the active tab, Esc closes and gives the focus back,
 # choosing a tab, clicking outside or tabbing out closes it.
@@ -1561,10 +1578,10 @@ barra_menu_ui <- function() {
         btn.addEventListener('click', function() { if (abierto()) cerrar(true); else abrir(); });
         // Choosing a tab (or a Grupo item) closes it.
         p.addEventListener('click', function(e) {
-          if (e.target.closest('a[data-bs-toggle=tab], a[data-toggle=tab]')) cerrar(false);
+          if (hdCerca(e, 'a[data-bs-toggle=tab], a[data-toggle=tab]')) cerrar(false);
         });
         document.addEventListener('click', function(e) {
-          if (abierto() && !e.target.closest('nav.navbar')) cerrar(false);
+          if (abierto() && !hdCerca(e, 'nav.navbar')) cerrar(false);
         });
         document.addEventListener('keydown', function(e) {
           if (e.key === 'Escape' && abierto()) cerrar(true);

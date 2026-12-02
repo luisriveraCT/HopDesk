@@ -20,7 +20,7 @@ ok <- function(label, expr) {
 source("R/i18n.R")
 for (e in parse("R/ui_components.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
-      as.character(e[[2]]) %in% c("app_styles", "app_scripts", "barra_menu_ui"))
+      as.character(e[[2]]) %in% c("app_styles", "app_scripts", "barra_menu_ui", "hd_cerca_ui"))   # T145
     eval(e, globalenv())
 css <- as.character(app_styles())
 js  <- paste(as.character(app_scripts()), collapse = "\n")
@@ -59,7 +59,7 @@ ok("Esc closes and gives the focus back; opening focuses the active tab",
    grepl("e.key === 'Escape' && abierto()) cerrar(true)", js, fixed = TRUE) &&
      grepl("if (destino) destino.focus()", js, fixed = TRUE) && grepl("if (devolverFoco) btn.focus()", js, fixed = TRUE))
 ok("choosing a tab, clicking outside or tabbing out closes it",
-   grepl("a[data-bs-toggle=tab]", js, fixed = TRUE) && grepl("!e.target.closest('nav.navbar')", js, fixed = TRUE) &&
+   grepl("a[data-bs-toggle=tab]", js, fixed = TRUE) && grepl("!hdCerca(e, 'nav.navbar')", js, fixed = TRUE) &&   # T145
      grepl("focusout", js, fixed = TRUE))
 ok("the active tab carries aria-current=page", grepl("setAttribute('aria-current', 'page')", js, fixed = TRUE))
 ok("a hidden tab is never named in the bar (the app loading, a tier without it)",
