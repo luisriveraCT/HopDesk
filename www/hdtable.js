@@ -73,19 +73,20 @@
   }
   function decimalesDe(m) { return m && DEC[m] != null ? DEC[m] : 2; }
   function conCodigo(txt, m) { return m && txt ? txt + ' ' + m : txt; }
-  // R's round(x, d) (src/nmath/fround.c, R >= 4.0): of the two candidates
-  // with d decimals, the one nearer x as a double; a tie to the even digit
-  // (0.5 -> 0, 2.5 -> 2, 2.675 -> 2.67), the same for negatives. Math.round()
-  // and Intl would round some of these the other way, and then a total in
-  // the browser would differ by a cent from the same amount written by R.
+  // The app's one rounding rule (T134), THE SAME formula as R's
+  // monto_redondear() (R/monedas.R), step by step: halves away from zero as
+  // Excel shows them (2.5 -> 3, -2.5 -> -3, 2.675 -> 2.68, 1.005 -> 1.01).
+  //   s = |x| * 10^d; read back at 15 significant digits (toPrecision(15),
+  //   R: sprintf("%.15g")); floor(s + 0.5) / 10^d with x's sign; -0 is 0;
+  //   s >= 1e15 is left as is. Math.round() and Intl round some halves the
+  //   other way. tests/test_t134_redondeo.R compares R and this in node.
   function redondear(x, d) {
     var a = Math.abs(x);
     if (!isFinite(a) || a === 0) return x;
-    if (0.30102999566398120 * (0.5 + Math.floor(Math.log2(a))) + d > 15) return x;
-    var p = Math.pow(10, d), x10 = p * a, i10 = Math.floor(x10),
-        xd = i10 / p, xu = Math.ceil(x10) / p, du = xu - a, dd = a - xd;
-    var r = (du < dd || (du === dd && i10 % 2 === 1)) ? xu : xd;
-    return x < 0 ? -r : r;
+    var p = Math.pow(10, d), s = a * p;
+    if (s >= 1e15) return x;
+    var r = Math.floor(Number(s.toPrecision(15)) + 0.5) / p;
+    return (x < 0 && r > 0) ? -r : r;
   }
   // sinCodigo: the currency's decimals, without its code (a group's sums
   // under a band that already names it).
@@ -1795,19 +1796,21 @@
                .filter(function (x) { return x; }).join(' · ');
   }
   // "4.5M" / "802K" / "950": R's .hd_dinero_compacto(), the same rule --
-  // the unit by what the amount rounds to, halves up, units from the dictionary.
-  // "5,000,121" (formato entero): R's .hd_dinero_entero(), halves up.
-  // No "$", the true minus sign, and the code after when `m` is given (T55).
+  // redondear() (T134), the unit by what the amount rounds to (under 1,000
+  // units, under 1,000 K, else M), units from the dictionary.
+  // "5,000,121" (formato entero): R's .hd_dinero_entero(), redondear(v, 0).
+  // No "$", the true minus sign (never on what rounds to 0), and the code
+  // after when `m` is given (T55).
   function entero(v, m) {
-    var e = Math.floor(Math.abs(Math.round(v * 100) / 100) + 0.5 + 1e-9);
+    var e = Math.abs(redondear(v, 0));
     return conCodigo((v < 0 && e > 0 ? MENOS : '') + FMT_N.format(e), m);
   }
   function compacto(v, m) {
-    var ax = Math.abs(Math.round(v * 100) / 100), arriba = function (x) { return Math.floor(x + 0.5 + 1e-9); }, txt;
-    if (ax >= 999500) txt = t('tablas.dinero.millones', { n: (arriba(ax / 1e5) / 10).toFixed(1) });
-    else if (ax >= 999.5) txt = t('tablas.dinero.miles', { n: String(arriba(ax / 1e3)) });
-    else txt = FMT_N.format(arriba(ax));
-    return conCodigo((v < 0 && ax >= 0.5 ? MENOS : '') + txt, m);
+    var ax = Math.abs(v), ru = redondear(ax, 0), rk = redondear(ax / 1e3, 0), r, txt;
+    if (ru < 1000) { r = ru; txt = FMT_N.format(ru); }
+    else if (rk < 1000) { r = rk; txt = t('tablas.dinero.miles', { n: String(rk) }); }
+    else { r = redondear(ax / 1e6, 1); txt = t('tablas.dinero.millones', { n: r.toFixed(1) }); }
+    return conCodigo((v < 0 && r > 0 ? MENOS : '') + txt, m);
   }
 
   // A group's row buttons: only the row actions with grupo = TRUE (＋),
@@ -2487,7 +2490,7 @@
       .replace(/[\s$]/g, '').replace(/,/g, '');
     if (s === '') return '';
     if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
-    return Math.round(Number(s) * 100) / 100;
+    return redondear(Number(s), 2);   // T134: the one rule
   }
   // editable$filas (T17c): only rows the data allows can be typed in.
   function editableFila(st, i) {
@@ -2527,7 +2530,7 @@
     }
     try {
       var v = suma();
-      return p === s.length && isFinite(v) ? Math.round(v * 100) / 100 : null;
+      return p === s.length && isFinite(v) ? redondear(v, 2) : null;   // T134: the one rule (Math.round took -2.675 to -2.67)
     } catch (e) { return null; }
   }
   function enviarEdiciones(st) {

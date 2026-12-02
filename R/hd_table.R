@@ -59,7 +59,7 @@ hd_table_deps <- function() {
     htmltools::tags$link(rel = "stylesheet", href = paste0("hd_temas.css?v=", v_tema)),
     htmltools::tags$link(rel = "stylesheet", href = paste0("hd_clasico_legado.css?v=", v_tema)),
     htmltools::tags$link(rel = "stylesheet", href = "hdtable.css?v=33"),
-    htmltools::tags$script(src = "hdtable.js?v=49")
+    htmltools::tags$script(src = "hdtable.js?v=50")
   ))
 }
 

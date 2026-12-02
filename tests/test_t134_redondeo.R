@@ -68,5 +68,50 @@ ok("C.4 el .50 del Flujo: vista previa, PDF y Excel dicen lo mismo (3; -3 en neg
    identical(.hd_dinero_entero(c(2.5, -2.5)), c("3", paste0(M, "3"))) &&
      identical(.cf_fmt(c(2.5, -2.5)), c("3", paste0(M, "3"))) && xlsx_entero)
 
+cat("== D. R y JS (node) dan lo mismo ==\n")
+# www/hdtable.js's real redondear(), entero() and compacto(), run in node over
+# thousands of values, against monto_redondear() and the engine's R
+# formatters. Numbers go to node with %.17g (the memory of R vs JS rounding:
+# toJSON's 15 digits would invent ties that R never sees).
+js <- paste(readLines("www/hdtable.js", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+funcion <- function(nombre) regmatches(js, regexpr(paste0("(?s)\\n  function ", nombre, "\\(.*?\\n  }\\n"), js, perl = TRUE))
+nodo <- Sys.which("node"); if (!nzchar(nodo)) nodo <- "node"
+set.seed(134)
+k <- sample(-2e6:2e6, 3000)
+centavos <- sample(-1e8:1e8, 3000)
+X <- c(k + 0.5,                                   # exact halves at 0 decimals, both signs
+       (centavos + 0.5) / 100,                    # .xx5 at 2 decimals (most are binary near-ties)
+       2.675, 1.005, -2.675, 0.125, 0.5, -0.5, 1e9 + 0.5, -1e9 - 0.5, 1e9 + 0.005, 999999.995, 999.5, 999500,
+       4450000, 802499, -0.4, -0.004, 0,
+       round(runif(2000, -1e9, 1e9), sample(0:4, 2000, TRUE)),     # big amounts, 0-4 decimals
+       cumsum(round(runif(2000, -1e4, 1e4), 2)))                   # sums with their float error
+D <- rep(c(0L, 2L), length.out = length(X))
+num <- function(v) paste0("[", paste(sprintf("%.17g", v), collapse = ","), "]")
+prog <- tempfile(fileext = ".js")
+writeLines(c("var MENOS = '\\u2212', FMT_N = new Intl.NumberFormat('es-MX');",
+             sprintf("var DIC = %s;", jsonlite::toJSON(list(`tablas.dinero.miles` = tr("tablas.dinero.miles"),
+                                                            `tablas.dinero.millones` = tr("tablas.dinero.millones")), auto_unbox = TRUE)),
+             "function t(k, v) { return DIC[k].replace('{n}', v.n); }",
+             funcion("conCodigo"), funcion("redondear"), funcion("entero"), funcion("compacto"),
+             sprintf("var x = %s, d = %s;", num(X), jsonlite::toJSON(D)),
+             "console.log(JSON.stringify({ r: x.map(function (v, i) { return redondear(v, d[i]); }),",
+             "  e: x.map(function (v) { return entero(v); }), c: x.map(function (v) { return compacto(v); }) }));"),
+           prog, useBytes = TRUE)
+salida <- tryCatch(suppressWarnings(system2(nodo, prog, stdout = TRUE, stderr = TRUE)), error = function(e) "sin node")
+de_js <- tryCatch(jsonlite::fromJSON(paste(salida, collapse = "")), error = function(e) NULL)
+unlink(prog)
+r_r <- monto_redondear(X, D)
+dif <- if (is.null(de_js)) NA else which(sprintf("%.17g", r_r) != sprintf("%.17g", as.numeric(de_js$r)))
+ok(sprintf("D.1 redondear() de JS = monto_redondear() de R en los %d valores (a 0 y 2 decimales, comparados con %%.17g)", length(X)),
+   !is.null(de_js) && !length(dif),
+   if (is.null(de_js)) paste(utils::head(salida, 3), collapse = " | ") else
+     paste(utils::head(sprintf("x=%.17g d=%d R=%.17g JS=%.17g", X[dif], D[dif], r_r[dif], as.numeric(de_js$r)[dif]), 3), collapse = " | "))
+dif_e <- if (is.null(de_js)) NA else which(.hd_dinero_entero(X) != de_js$e)
+ok("D.2 entero() de JS escribe el mismo texto que .hd_dinero_entero()", !is.null(de_js) && !length(dif_e),
+   if (length(dif_e) && !anyNA(dif_e)) paste(utils::head(sprintf("x=%.17g R=%s JS=%s", X[dif_e], .hd_dinero_entero(X)[dif_e], de_js$e[dif_e]), 3), collapse = " | "))
+dif_c <- if (is.null(de_js)) NA else which(.hd_dinero_compacto(X) != de_js$c)
+ok("D.3 compacto() de JS escribe el mismo texto que .hd_dinero_compacto()", !is.null(de_js) && !length(dif_c),
+   if (length(dif_c) && !anyNA(dif_c)) paste(utils::head(sprintf("x=%.17g R=%s JS=%s", X[dif_c], .hd_dinero_compacto(X)[dif_c], de_js$c[dif_c]), 3), collapse = " | "))
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
