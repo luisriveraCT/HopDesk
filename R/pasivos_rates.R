@@ -133,3 +133,21 @@
     date_yesterday = if (length(dates) >= 2L) dates[2L] else as.Date(NA)
   )
 }
+
+# T144 (prod OOM, 2026-12-02): the variable rates a session sets on sign-in,
+# from the market cache the background child fills (mercado_cache()$tasas,
+# R/mercado_datos.R: fecha, metric_id, valor -- the same series and scale as
+# .fetch_tiie28()/.fetch_sofr(): Banxico SF43783 and FRED SOFR, percent a
+# year). Signing in used to ask Banxico and FRED itself, in the app's only R
+# process (up to 20 s each): a slow source froze every user of the process,
+# they reloaded, and the reloads grew the memory until the container died.
+# Pure: the newest value of each metric, NA when the cache has none.
+tasas_variables_desde_cache <- function(tasas, metricas = c("sofr", "tiie28")) {
+  out <- stats::setNames(rep(NA_real_, length(metricas)), metricas)
+  if (!is.data.frame(tasas) || !nrow(tasas) || !all(c("fecha", "metric_id", "valor") %in% names(tasas))) return(out)
+  for (m in metricas) {
+    x <- tasas[tasas$metric_id %in% m & !is.na(tasas$fecha) & is.finite(suppressWarnings(as.numeric(tasas$valor))), , drop = FALSE]
+    if (nrow(x)) out[[m]] <- as.numeric(x$valor[which.max(as.Date(x$fecha))])
+  }
+  out
+}

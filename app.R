@@ -3092,7 +3092,12 @@ server <- function(input, output, session) {
   # public market rates, identical for every client, not client financial
   # data), but still a real cross-tenant scoping bug and needless repeated
   # writes to the wrong place.
-  .refresh_variable_rates <- function() {
+  # desde_cache = TRUE (T144, sign-in): the rates come from the market cache
+  # the background child keeps (tasas_variables_desde_cache()) -- no network
+  # in the app's process, so a slow Banxico or FRED never freezes every user
+  # of it again. FALSE (the Refrescar button, a person who asked): asks the
+  # sources, as before.
+  .refresh_variable_rates <- function(desde_cache = FALSE) {
     jobs <- list(list(fn = .fetch_sofr,   metric = "sofr"),
                  list(fn = .fetch_tiie28, metric = "tiie28"))
     cid <- tryCatch(effective_client_id(), error = function(e) NULL)
@@ -3101,6 +3106,16 @@ server <- function(input, output, session) {
     # rates into whichever prefix CLIENT_ID happens to name. The next manual
     # refresh picks them up.
     if (is.null(cid) || !nzchar(cid)) return(invisible(FALSE))
+    if (isTRUE(desde_cache)) {
+      tasas <- tryCatch(tasas_variables_desde_cache(mercado_cache()$tasas), error = function(e) NULL)
+      for (m in names(tasas)) {
+        if (is.na(tasas[[m]])) next
+        tryCatch(forecasting_set_estimate(m, hoy_cliente(shared), tasas[[m]],
+                                          source_method = "auto_refresh", client_id = cid),
+                 error = function(e) NULL)
+      }
+      return(invisible(TRUE))
+    }
     for (job in jobs) {
       res <- tryCatch(job$fn(), error = function(e) list(error = conditionMessage(e)))
       rate <- res$today %||% NA_real_
@@ -3113,8 +3128,8 @@ server <- function(input, output, session) {
     }
   }
 
-  # Fire once after first render so startup rate fetch doesn't block the UI
-  session$onFlushed(function() .refresh_variable_rates(), once = TRUE)
+  # Fire once after first render; from the market cache, never the network (T144).
+  session$onFlushed(function() .refresh_variable_rates(desde_cache = TRUE), once = TRUE)
   # T116 F3: the market caches, at most once an hour per process; the
   # requests run in a child process, so no session waits for them.
   session$onFlushed(function() tryCatch(mercado_datos_refrescar(), error = function(e) NULL), once = TRUE)
