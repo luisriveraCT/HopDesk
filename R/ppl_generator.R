@@ -166,16 +166,19 @@ validate_ppl <- function(payments, cuenta_origen) {
   if (length(bad_amt))
     problems <- c(problems, paste("Zero/missing importe rows:", paste(bad_amt, collapse = ",")))
 
-  spi       <- payments[payments$medio_pago == "SPI", ]
-  bad_clabe <- spi$alias[nchar(trimws(spi$clabe_dest)) != 18]
-  if (length(bad_clabe))
+  # EJD3: every row, not only SPI -- SPID pays by CLABE too, and the rule
+  # is generate_ppl()'s own (ppl_cuenta_pagable()). It was a length test on
+  # SPI rows only, and nothing called it.
+  malas <- which(!ppl_cuenta_pagable(payments$clabe_dest, payments$banco_dest %||% rep("", nrow(payments)),
+                                     payments$medio_pago))
+  if (length(malas))
     problems <- c(problems,
-      paste("SPI needs 18-digit CLABE, invalid for:", paste(bad_clabe, collapse = ", ")))
+      paste("Account is not a valid CLABE (nor a BanBajío account) for:", paste(payments$alias[malas], collapse = ", ")))
 
   if (nchar(trimws(as.character(cuenta_origen))) < 11)
     problems <- c(problems, "cuenta_origen debe tener al menos 11 dígitos")
 
-  list(valid = length(problems) == 0, problems = problems)
+  list(valid = length(problems) == 0, problems = problems, filas_cuenta = malas)
 }
 # ── BanBajío's PPL rules on currencies (monedas fase 3, T34) ─────────────────
 # These are the bank's rules, not a choice of the app, so the currency codes
@@ -250,6 +253,27 @@ ppl_es_bajio <- function(banco_dest, medio_pago) {
   m <- toupper(trimws(as.character(medio_pago)))
   m[is.na(m)] <- ""
   grepl("^030", b) | grepl("BAJIO", b, fixed = TRUE) | m == "BCO"
+}
+
+# TRUE per row whose account a payment line can carry (EJD3):
+#   - BanBajío (ppl_es_bajio(): bank 030 / BAJIO, or medio BCO): its own
+#     account, digits only, up to 18 -- the file pads it with zeros, so one
+#     that lost them in Excel still goes right;
+#   - any other bank (SPEI / SPID, account type "40"): only a CLABE, 18
+#     digits;
+#   - a line all in zeros: the app's own "no account" line (T21b, the ZIP's
+#     _002; BanBajío's platform completes it).
+# Anything else -- an account of 10-16 digits, a card -- would go in the file
+# padded with zeros as a false CLABE. The CLABE's check digit is not asked
+# here (Coordinador, 2026-12-02): with a wrong one SPEI refuses the payment,
+# so no money goes to another account, and the import already holds such a
+# row for review ("motivo_dv"). Asking it would need the tests' made-up
+# CLABEs and the byte references redone: a task of its own (PENDIENTES).
+ppl_cuenta_pagable <- function(clabe_dest, banco_dest, medio_pago) {
+  cl <- gsub("[[:space:]]", "", as.character(clabe_dest))
+  cl[is.na(cl)] <- ""
+  bajio <- ppl_es_bajio(banco_dest, medio_pago)
+  (bajio & grepl("^[0-9]{1,18}$", cl)) | grepl("^0{18}$", cl) | (!bajio & grepl("^[0-9]{18}$", cl))
 }
 
 # The 5-digit "Banco Receptor" per row; NA when the CLABE's bank is not in
