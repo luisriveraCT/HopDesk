@@ -839,7 +839,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     # ── HTML download — uses applied (committed) settings ────────────────────
     output$dl_html <- downloadHandler(
       filename = function() {
-        paste0("reporte_financiero_", format(Sys.Date(), "%Y%m%d"), ".html")
+        paste0("reporte_financiero_", format(hoy_usuario(), "%Y%m%d"), ".html")   # T131 C
       },
       content = function(file) {
         res   <- isolate(compute_balances())
@@ -871,7 +871,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     # ── PDF download — uses applied (committed) settings ─────────────────────
     output$dl_pdf <- downloadHandler(
       filename = function() {
-        paste0("reporte_financiero_", format(Sys.Date(), "%Y%m%d"), ".pdf")
+        paste0("reporte_financiero_", format(hoy_usuario(), "%Y%m%d"), ".pdf")   # T131 C
       },
       content = function(file) {
         res   <- isolate(compute_balances())

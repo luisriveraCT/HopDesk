@@ -75,7 +75,7 @@ fcs_method_manual_curve <- function(metric_id, target_date, params = list(),
     return(NA_real_)
   }
 
-  if (target_date <= Sys.Date()) {
+  if (target_date <= hoy_en()) {   # T131 D: today is spot on the client's day
     return(fcs_method_spot(metric_id, target_date, list(), observations))
   }
 
