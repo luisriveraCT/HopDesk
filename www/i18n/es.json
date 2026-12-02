@@ -193,6 +193,7 @@
   "permisos.can_edit_requisiciones": "Modificar requisiciones (evidencia, carpetas, mover)",
   "permisos.can_trash_own_requisiciones": "Mandar a papelera las requisiciones propias",
   "permisos.can_trash_others_requisiciones": "Mandar a papelera las requisiciones de otros",
+  "permisos.can_approve_requisiciones": "Aprobar, devolver o rechazar requisiciones de otros",
   "permisos.can_edit_provisiones": "Crear y editar provisiones",
   "permisos.can_convert_provisiones": "Convertir provisión en pago",
   "permisos.can_register_payments": "Registrar pagos reales (Agregar Item, gastos de tarjeta)",

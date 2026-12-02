@@ -54,6 +54,11 @@ PERMISOS <- list(
   can_edit_requisiciones         = list(grupo = "requisiciones", pendiente = "E"),
   can_trash_own_requisiciones    = list(grupo = "requisiciones", pendiente = "E"),
   can_trash_others_requisiciones = list(grupo = "requisiciones", pendiente = "E"),
+  # T138: approve, return or reject a requisition (never one's own: the
+  # server refuses it). Only when the client turned approvals on. By tier
+  # dev and admin. Read by the decision observers (R/requisiciones_module.R)
+  # and Panorama's Pendiente (requisiciones_pendientes_de()).
+  can_approve_requisiciones      = list(grupo = "requisiciones"),
   # ── Provisiones, pagos y pasivos ────────────────────────────────────────
   can_edit_provisiones           = list(grupo = "tesoreria"),
   can_convert_provisiones        = list(grupo = "tesoreria"),

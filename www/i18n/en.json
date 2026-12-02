@@ -193,6 +193,7 @@
   "permisos.can_edit_requisiciones": "Edit requisitions (evidence, folders, move)",
   "permisos.can_trash_own_requisiciones": "Trash own requisitions",
   "permisos.can_trash_others_requisiciones": "Trash other people's requisitions",
+  "permisos.can_approve_requisiciones": "Approve, return or reject other people's requisitions",
   "permisos.can_edit_provisiones": "Create and edit provisions",
   "permisos.can_convert_provisiones": "Convert a provision into a payment",
   "permisos.can_register_payments": "Record real payments (Add Item, card expenses)",
