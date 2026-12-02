@@ -11,6 +11,7 @@ suppressPackageStartupMessages({
 })
 source("tests/helpers/s3_memoria.R")
 `%||%` <- function(a, b) if (!is.null(a) && !all(is.na(a))) a else b
+source("R/zona.R")   # T131 A7: pausing drops from the client's day (hoy_cliente)
 for (f in c("R/pasivos_schemas.R", "R/bancos_persistence.R", "R/pasivos_persistence.R",
             "R/pasivos_capabilities.R", "R/pasivos_audit.R", "R/forecasting_resolve.R",
             "R/policy_engine.R", "R/pasivos_engine.R", "R/pasivos_wizard_validate.R",

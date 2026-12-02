@@ -271,6 +271,7 @@ if (length(dm_start) >= 1) {
 
   if (!is.null(compute_drop_mask)) {
     today <- Sys.Date()
+    hoy   <- today   # T131 A7: the module's drop_mask reads `hoy` (hoy_cliente(shared))
     provs <- data.frame(
       id             = c("p1", "p2", "p3", "p4", "p5", "p6"),
       liability_id   = c("L1", "L1", "L1", NA_character_, "L2", "L1"),
