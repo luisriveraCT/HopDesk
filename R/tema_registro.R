@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 26L
+HD_TEMAS_CSS_VERSION <- 27L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -157,6 +157,15 @@ HD_TEMAS <- list(
       `modo-pago-borde`  = "#EBD9CE",
       `modo-pago-dato`   = "#D4A98C",
       provision          = "#7C3AED",   # 8
+      # A currency's colour by its place in the client's order (T136,
+      # moneda_color() in R/monedas.R): the base, the 2nd, the 3rd, any other.
+      # Clásico keeps the colours Bancos and the Calendario showed for networks
+      # (MXN terracota, USD blue, EUR indigo, the other grey): the Coordinador's
+      # call, 2026-12-02. moneda-1 is below AA today (3.98), listed in the guardian.
+      `moneda-1`         = "#C0674A",
+      `moneda-2`         = "#185FA5",
+      `moneda-3`         = "#3C3489",
+      `moneda-otra`      = "#5F5E5A",
       seleccion          = "#D8E5FF",   # the table engine's (--hdt-sel)
       hover              = "#F0F4FF",   # the table engine's (--hdt-hover)
       `fuente-titulos` = .HD_LATO,
@@ -220,6 +229,11 @@ HD_TEMAS <- list(
       `modo-pago-borde`  = "#E8CBBB",   # ambar-bd
       `modo-pago-dato`   = "#D9B19C",
       provision          = "#6B3358",   # lila-fg
+      # Currencies by place (T136): warm base, blue 2nd, lila 3rd, grey (all >= 4.5).
+      `moneda-1`         = "#9A4524",   # ambar-fg
+      `moneda-2`         = "#24508F",   # cobro
+      `moneda-3`         = "#6B3358",   # lila-fg
+      `moneda-otra`      = "#5A6474",   # gris
       seleccion          = "#E3E8F0",
       hover              = "#F3F1EA",
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",

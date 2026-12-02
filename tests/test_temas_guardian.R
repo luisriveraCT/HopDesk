@@ -188,6 +188,12 @@ contraste <- tema$tema_contraste
   c("etq-c-texto", "etq-c-pastilla"),
   c("modo-pago", "superficie"), c("modo-pago", "modo-pago-suave"),
   c("primario-texto", "modo-pago"),
+  # A currency's colour (T136): as text on the page (Bancos, the Calendario's
+  # badge) and under white text (Pasivos' pills).
+  c("moneda-1", "superficie"), c("moneda-2", "superficie"), c("moneda-3", "superficie"),
+  c("moneda-otra", "superficie"),
+  c("texto-inverso", "moneda-1"), c("texto-inverso", "moneda-2"), c("texto-inverso", "moneda-3"),
+  c("texto-inverso", "moneda-otra"),
   # The access pages (common: the same pair in every theme): field text, the button.
   c("acceso-texto", "acceso-campo"), c("acceso-fondo", "acceso-oro"),
   c("acceso-carga-texto", "acceso-carga-fondo"),
@@ -204,7 +210,10 @@ contraste <- tema$tema_contraste
 .CLASICO_BAJO_AA <- c("oscuro-peligro/oscuro-fondo",   # 4.15: Bancos' red on its dark band today (TEMA_e4_mapas2 Q3)
                       # TEMA 6-7: Clásico's texto-tenue (#9CA3AF, 2.4-2.5) stays as it is: Clásico
                       # looks like today; a fix is a debt for later, with Luis's leave. Marca's passes.
-                      "texto-tenue/superficie", "texto-tenue/fondo", "texto-tenue/superficie-2")
+                      "texto-tenue/superficie", "texto-tenue/fondo", "texto-tenue/superficie-2",
+                      # T136: Bancos' and the Calendario's MXN terracota (3.98), kept by the
+                      # Coordinador's call (2026-12-02); Pasivos' white pill on it too.
+                      "moneda-1/superficie", "texto-inverso/moneda-1")
 ok("every listed Clásico exception is a pair this test checks",
    all(.CLASICO_BAJO_AA %in% vapply(.PARES, paste, character(1), collapse = "/")))
 for (t in names(tema$HD_TEMAS)) {
