@@ -22,6 +22,17 @@
 # Sourced by _run_saas.R.
 # =============================================================================
 
+# Run on its own (Rscript tests/test_bancos_activity_logging.R) it has none of _run_saas.R's
+# setup and stopped at "could not find function" (PENDIENTES ~139/~142).
+# Without the runner's per-module .pass, hand the run to the runner with only
+# this module (HD_RUNNER_SOLO, EJD2); the runner stop()s, and so exits
+# non-zero, on any failure.
+if (!exists(".pass", envir = environment(), inherits = FALSE)) {
+  Sys.setenv(HD_RUNNER_SOLO = "tests/test_bancos_activity_logging.R")
+  source("tests/_run_saas.R")
+  quit(save = "no", status = 0L)
+}
+
 cat("── Bancos structured activity logging (Stage 2) ─────────────────────────\n")
 
 .pass <- 0L

@@ -56,7 +56,23 @@ suppressPackageStartupMessages({
 .pass <- 0L
 .fail <- 0L
 
+# HD_RUNNER_SOLO=<tests/test_x.R> (EJD2): a module that is run on its own
+# hands the run to this runner with the variable set, and every other module
+# is skipped, so it gets this runner's setup and nothing else. Unset (the CI,
+# a normal run) it changes nothing. A name that is not a module here fails.
+.solo <- Sys.getenv("HD_RUNNER_SOLO")
+.solo_corrio <- FALSE
+if (nzchar(.solo)) cat(sprintf("  solo: %s (HD_RUNNER_SOLO)\n", .solo))
+.solo_salta <- function(file) {
+  if (!nzchar(.solo)) return(FALSE)
+  if (!identical(normalizePath(file, winslash = "/", mustWork = FALSE),
+                 normalizePath(.solo, winslash = "/", mustWork = FALSE))) return(TRUE)
+  .solo_corrio <<- TRUE
+  FALSE
+}
+
 .run_module <- function(file) {
+  if (.solo_salta(file)) return(invisible())
   e <- new.env(parent = globalenv())
   e$.pass <- 0L
   e$.fail <- 0L
@@ -125,5 +141,7 @@ cat("\n====================================================\n")
 cat(sprintf("  TOTAL: %d passed, %d failed\n", .pass, .fail))
 cat("====================================================\n\n")
 
+if (nzchar(.solo) && !.solo_corrio)
+  stop(sprintf("HD_RUNNER_SOLO=%s is not a module of this runner", .solo))
 if (.fail > 0L) stop(sprintf("%d test(s) failed", .fail))
 invisible(.pass)
