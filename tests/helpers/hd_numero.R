@@ -20,7 +20,7 @@ local({
   if (!exists("monto_moneda", envir = globalenv()))
     for (e in parse(sub("ui_components.R$", "monedas.R", archivo), keep.source = FALSE, encoding = "UTF-8"))
       if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) &&
-          identical(as.character(e[[2]]), "monto_moneda")) eval(e, envir = globalenv())
+          as.character(e[[2]]) %in% c("monto_moneda", "monto_redondear")) eval(e, envir = globalenv())   # T134: its rounding
   faltan <- setdiff(nombres, hallados)
   if (length(faltan)) stop("tests/helpers/hd_numero.R: not in R/ui_components.R: ", paste(faltan, collapse = ", "))
 })

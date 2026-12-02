@@ -125,6 +125,37 @@ moneda_normalizar <- function(x) {
   x
 }
 
+# ── The one rounding rule of the app (T134) ──────────────────────────────────
+# Halves away from zero, at any number of decimals: 2.5 -> 3, -2.5 -> -3,
+# 2.675 -> 2.68 -- what Excel shows, where every report is exported, and the
+# commercial rounding an accountant expects; symmetric for negatives (a charge
+# and its refund read the same). Totals are always computed with the exact
+# values; only the text is rounded, so round-half-even buys nothing here.
+#   s   = |x| * 10^d                       (one IEEE multiply)
+#   s15 = s rounded to 15 significant digits, as a correctly rounded decimal
+#         (sprintf("%.15g") here, toPrecision(15) in JS), read back
+#   r   = floor(s15 + 0.5) / 10^d, with x's sign; -0 is 0
+# The 15 digits are Excel's: 2.675 is 2.67499999999999982 as a double, its
+# s is 267.49999999999997, and s15 = 267.5 rounds up, as in Excel. With
+# s >= 1e15 the amount is returned as is (no digit left to round).
+# www/hdtable.js redondear() is THE SAME formula, step by step:
+# tests/test_t134_redondeo.R compares both over thousands of values.
+monto_redondear <- function(x, d = 2L) {
+  x <- suppressWarnings(as.numeric(x))
+  n <- length(x)
+  if (!n) return(x)
+  d <- rep_len(as.integer(d), n)
+  ok <- is.finite(x) & x != 0 & !is.na(d)
+  if (!any(ok)) return(x)
+  p <- 10^d[ok]
+  s <- abs(x[ok]) * p
+  r <- floor(as.numeric(sprintf("%.15g", s)) + 0.5) / p
+  grande <- s >= 1e15
+  r[grande] <- abs(x[ok])[grande]
+  x[ok] <- ifelse(x[ok] < 0 & r > 0, -r, r)
+  x
+}
+
 # "842,300.00 MXN": the number, then the code, for every currency (no "$":
 # it is wrong for most of them), with the catalog's minor units (2 when the
 # code is not in it) and a true minus sign ("−10,950,296.00 MXN").
@@ -148,7 +179,7 @@ monto_moneda <- function(x, moneda, decimales = NULL, codigo = TRUE) {
   dec[is.na(dec)] <- 2L
   ok <- !is.na(x)
   r  <- x
-  if (any(ok)) r[ok] <- round(x[ok], dec[ok])   # round() refuses empty digits
+  if (any(ok)) r[ok] <- monto_redondear(x[ok], dec[ok])   # T134: halves away from zero, as Excel
   cifra <- character(n)
   for (d in unique(dec[ok])) {
     k <- ok & dec == d
