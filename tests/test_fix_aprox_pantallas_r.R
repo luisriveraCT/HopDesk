@@ -159,8 +159,13 @@ ok("…el renglón dice el número solo y el total lleva el código; ningún \"$
 dd6 <- data.frame(Fecha = DIA, Moneda = "USD", Parte = paste("SOCIO", 1:6), Importe = c(1500.5, 2500.5, 300, 40, 5, 0.4),
                   stringsAsFactors = FALSE)
 h_us <- burbuja_en(calendar_html, dd6, "USD")
+# [CAMBIA T134] one more change, applied the same way: the app's one rounding
+# rule (halves away from zero, as Excel). 2500.5 and 1500.5 read 2,501 and
+# 1,501 where master's round() (halves to even) wrote 2,500 and 1,500.
+t134 <- function(h) gsub('<span class="cal-amount">1,500</span>', '<span class="cal-amount">1,501</span>',
+                         gsub('<span class="cal-amount">2,500</span>', '<span class="cal-amount">2,501</span>', h, fixed = TRUE), fixed = TRUE)
 ok("en USD, con más socios de los que caben: el HTML de master con el monto como única diferencia, y \"+ 2 más\"",
-   identical(h_us, t55(burbuja_en(maestro$calendar_html, dd6, "USD"), "USD")) &&
+   identical(h_us, t134(t55(burbuja_en(maestro$calendar_html, dd6, "USD"), "USD"))) &&
      grepl('<div class="cal-more">+ 2 más</div>', h_us, fixed = TRUE) &&
      grepl("<span>Total</span><span>4,346 USD</span>", h_us, fixed = TRUE))
 ok("\"Total\" y \"más\" salen del diccionario (es y en)",
