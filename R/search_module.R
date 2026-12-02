@@ -113,8 +113,8 @@ lupaServer <- function(id, shared, abrir, mes, accion_factura = handle_invoice_a
     })
 
     observeEvent(abrir(), {
-      m <- tryCatch(format(as.Date(isolate(mes()) %||% Sys.Date()), "%Y-%m"), error = function(e) NA_character_)
-      if (is.na(m)) m <- format(Sys.Date(), "%Y-%m")
+      m <- tryCatch(format(as.Date(isolate(mes()) %||% hoy_usuario()), "%Y-%m"), error = function(e) NA_character_)   # T131 B10
+      if (is.na(m)) m <- format(hoy_usuario(), "%Y-%m")
       cargar(m)
       t$ir_mes(m)
       # The table's window (T09): almost the whole screen, no "Cerrar" footer.

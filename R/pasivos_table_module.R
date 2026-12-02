@@ -327,8 +327,8 @@ pasivos_table_module_server <- function(id, shared) {
 
     # ── Visible window ──────────────────────────────────────────────────────
     vis_window <- shiny::reactiveVal(list(
-      start = Sys.Date() - 7L,
-      end   = Sys.Date() + 53L
+      start = hoy_usuario() - 7L,   # T131 B6: the user's day (CM27)
+      end   = hoy_usuario() + 53L
     ))
 
     shiny::observeEvent(input$extend_right, {
@@ -381,7 +381,8 @@ pasivos_table_module_server <- function(id, shared) {
           filters            = list(empresa = character(0), categorias = c("regular", "financiero", "tarjeta"),
                                     subcategorias = character(0), currency = "All", search = "",
                                     granularity = granularidad(), provision_type = "todas"),
-          base               = base()
+          base               = base(),
+          hoy                = hoy_usuario()   # T131 B6
         ),
         error = function(e) {
           message("[pasivos_table] build_long error: ", conditionMessage(e))
@@ -399,7 +400,8 @@ pasivos_table_module_server <- function(id, shared) {
         granularity  = granularidad(),
         window_start = w$start,
         window_end   = w$end,
-        base         = base()
+        base         = base(),
+        hoy          = hoy_usuario()   # T131 B6
       )
     })
     # ── The requisition clip (E3b) ──────────────────────────────────────────
@@ -442,7 +444,7 @@ pasivos_table_module_server <- function(id, shared) {
       }
       d
     })
-    cols_tabla  <- shiny::reactive(pasivos_tabla_columnas(wide(), Sys.Date(), granularidad()))
+    cols_tabla  <- shiny::reactive(pasivos_tabla_columnas(wide(), hoy_usuario(), granularidad()))
 
     tabla <- hd_table_server(
       "tabla", tabla = "pasivos_tabla", datos = filas_tabla, columnas = cols_tabla,
@@ -503,7 +505,7 @@ pasivos_table_module_server <- function(id, shared) {
           else if (length(ids) > 1L) {
             lista_celda(pasivos_tabla_lista_celda(
               ids, tryCatch(shared$pasivos_provisions_db(), error = function(e) NULL), liabs_visibles(),
-              tryCatch(shared$manual_inv(), error = function(e) NULL)))
+              tryCatch(shared$manual_inv(), error = function(e) NULL), hoy = hoy_usuario()))   # T131 B6 (E)
             shiny::showModal(hd_modal(titulo = tr("tablas.pasivos.lista_celda"), hd_table_ui(ns("lista_celda"))))
           }
         },
@@ -535,7 +537,7 @@ pasivos_table_module_server <- function(id, shared) {
       summary_text <- tr("tablas.pasivos.resumen.texto", pasivos = n_liabs, provisiones = n_provs, items = n_items)
 
       # Per-currency badges: provisions due in the next 7 natural days
-      today <- Sys.Date()
+      today <- hoy_usuario()   # T131 B6
       fut <- ldf[ldf$cell_kind == "provision" & !is.na(ldf$fecha) &
                    ldf$fecha >= today & ldf$fecha <= today + 7L,
                  , drop = FALSE]

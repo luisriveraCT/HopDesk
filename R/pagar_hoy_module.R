@@ -116,7 +116,7 @@ pagarHoyUI <- function(id) {
     div(class = "ph-summary-bar d-flex align-items-center gap-3 px-3 py-2 border-bottom bg-white",
       div(class = "d-flex align-items-center gap-2",
         tags$span(class = "text-muted small", "Fecha:"),
-        tags$strong(format(Sys.Date(), "%d %b %Y"))
+        tags$strong(format(hoy_en(), "%d %b %Y"))   # T131 B1: the client's day, as hoy() below
       ),
       div(class = "vr"),
       uiOutput(ns("global_total_ui")),

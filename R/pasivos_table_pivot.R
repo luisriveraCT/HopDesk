@@ -34,8 +34,8 @@
 pasivos_table_build_long <- function(provisions, manual_items,
                                      bancos_confirmados, liabilities,
                                      filters, fx = if (exists(".fx_para_mostrar", mode = "function")) .fx_para_mostrar() else NULL,
-                                     base = MONEDA_BASE_OMISION) {
-  today <- Sys.Date()
+                                     base = MONEDA_BASE_OMISION, hoy = hoy_en()) {
+  today <- as.Date(hoy)   # T131 B6: the module passes the user's day; never Sys.Date() (CM27)
 
   # ── 1. Apply liability filters ───────────────────────────────────────────────
   # An archived liability (estado "deleted") is out, provisions and all, as
@@ -322,7 +322,7 @@ pasivos_table_build_long <- function(provisions, manual_items,
 # Returns list(metadata_cols, date_cols, cells) where cells is indexed
 # [[row_id]][[date_col_label]].
 pasivos_table_pivot_wide <- function(long_df, granularity = "day",
-                                     window_start, window_end, base = MONEDA_BASE_OMISION) {
+                                     window_start, window_end, base = MONEDA_BASE_OMISION, hoy = hoy_en()) {
   # A long frame from before banxico-fix (no cell_aprox): nothing approximate.
   if (!"cell_aprox" %in% names(long_df)) long_df$cell_aprox <- rep(FALSE, nrow(long_df))
 
@@ -378,7 +378,7 @@ pasivos_table_pivot_wide <- function(long_df, granularity = "day",
   }
 
   # Build metadata: one row per row_id (using first occurrence for labels)
-  today_piv <- Sys.Date()
+  today_piv <- as.Date(hoy)   # T131 B6
   meta_raw <- long_df %>%
     dplyr::group_by(row_id) %>%
     dplyr::summarise(
@@ -534,7 +534,7 @@ pasivos_tabla_ids_celda <- function(wide, celda) {
 # for a converted one, else the override or the amount), currency and state;
 # ✎ opens it, ⚡ converts a provisional one, ↩ handles a converted one's
 # receipt (the same as the table's cells).
-pasivos_tabla_lista_celda <- function(ids, provisions, liabilities = NULL, manual_items = NULL, hoy = Sys.Date()) {
+pasivos_tabla_lista_celda <- function(ids, provisions, liabilities = NULL, manual_items = NULL, hoy = hoy_en()) {
   vacia <- data.frame(id = character(0), Fecha = as.Date(character(0)), Pasivo = character(0), Importe = numeric(0),
                       Moneda = character(0), Estado = character(0), .provision = logical(0), .acciones = character(0),
                       stringsAsFactors = FALSE, check.names = FALSE)
@@ -560,7 +560,7 @@ pasivos_tabla_lista_celda <- function(ids, provisions, liabilities = NULL, manua
 
 # The columns: the liability fixed at the left, its part and company, then
 # one money column per period (today's shaded), titled with its label.
-pasivos_tabla_columnas <- function(wide, hoy = Sys.Date(), granularidad = "day") {
+pasivos_tabla_columnas <- function(wide, hoy = hoy_en(), granularidad = "day") {
   hoy_lbl <- .pasivos_fecha_to_col(as.Date(hoy), granularidad)
   c(list(col_texto("Pasivo", "tablas.pasivos.col.pasivo", fija = TRUE),
          col_texto("Parte", "tablas.pasivos.col.parte"),

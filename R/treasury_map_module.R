@@ -770,7 +770,7 @@ treasuryMapServer <- function(id, shared, ic_invoices_rv) {
       if (is.null(sub)) sub <- tibble::tibble(Empresa = character(), Moneda = character(), Documento = character())
       amt_col <- if ("Saldo vencido" %in% names(sub)) "Saldo vencido" else "DocTotal"
       col <- function(n, def = NA) if (n %in% names(sub)) sub[[n]] else rep(def, nrow(sub))
-      dias  <- as.integer(Sys.Date() - as.Date(col("Fecha de vencimiento")))
+      dias  <- as.integer(hoy_usuario() - as.Date(col("Fecha de vencimiento")))   # T131 B5
       tramo <- ifelse(is.na(dias), "", ifelse(dias <= 0, "al_dia", ifelse(dias <= 30, "d1_30", "mas_30")))
       pagada <- col(".pagada", FALSE) %in% TRUE   # locked at $0: not selectable
       tramo[pagada] <- "pagada"

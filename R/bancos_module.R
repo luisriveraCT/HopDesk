@@ -89,8 +89,7 @@
 }
 
 # Filter movements by period
-.filter_periodo <- function(df, periodo, desde = NULL, hasta = NULL) {
-  hoy <- Sys.Date()
+.filter_periodo <- function(df, periodo, desde = NULL, hasta = NULL, hoy = hoy_en()) {   # T131 B8
   ms  <- function(d) as.Date(format(d, "%Y-%m-01"))
   switch(periodo,
     mes_actual   = dplyr::filter(df, fecha >= ms(hoy), fecha <= hoy),
@@ -765,7 +764,7 @@ bancosServer <- function(id, shared) {
         )
 
       # ── 30-day rolling sparkline data per account ────────────────────────────
-      hoy    <- Sys.Date()
+      hoy    <- hoy_usuario()   # T131 B8
       desde  <- hoy - 29L
       fechas <- seq.Date(desde, hoy, by = "day")
 
@@ -938,7 +937,8 @@ bancosServer <- function(id, shared) {
 
       movs <- .filter_periodo(movs, periodo,
         desde = if (length(rango) >= 1) rango[1] else NULL,
-        hasta = if (length(rango) >= 2) rango[2] else NULL
+        hasta = if (length(rango) >= 2) rango[2] else NULL,
+        hoy   = hoy_usuario()
       )
       movs <- dplyr::arrange(movs, dplyr::desc(fecha), dplyr::desc(hora))
 

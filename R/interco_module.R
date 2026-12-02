@@ -531,7 +531,7 @@ intercoServer <- function(id, shared) {
       due_col <- "Fecha de vencimiento"
       doc_col <- "Fecha de contabilizaci\u00f3n"
       col <- function(n, def = NA) if (n %in% names(sub)) sub[[n]] else rep(def, nrow(sub))
-      dias  <- as.integer(Sys.Date() - as.Date(col(due_col)))
+      dias  <- as.integer(hoy_usuario() - as.Date(col(due_col)))   # T131 B5
       tramo <- ifelse(is.na(dias), "", ifelse(dias <= 0, "al_dia", ifelse(dias <= 30, "d1_30", "mas_30")))
       # Confirmed ERP invoices: locked at $0 (not selectable, no ＋).
       pagada <- col(".pagada", FALSE) %in% TRUE

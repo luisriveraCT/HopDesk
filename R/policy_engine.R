@@ -131,7 +131,7 @@
 #            (the client's own adjustments; applied last, over both).
 get_holidays <- function(country = "MX", years = NULL, overrides = NULL) {
   if (is.null(years)) {
-    cur <- as.integer(format(Sys.Date(), "%Y"))
+    cur <- as.integer(format(hoy_en(), "%Y"))   # T131 B13: the client's year (CM27)
     years <- (cur - 1L):(cur + 1L)
   }
   country <- toupper(trimws(country))

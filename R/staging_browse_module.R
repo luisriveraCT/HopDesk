@@ -153,8 +153,8 @@ setup_abono_browse <- function(input, output, session,
     ledger <- input$ab_ledger %||% "AP"
     sap    <- sap_data()
     abono_facturas(if (ledger == "AR") sap$AR else sap$AP, abonos_db(), ledger,
-                   desde   = input$ab_desde %||% (Sys.Date() - 15),
-                   hasta   = input$ab_hasta %||% (Sys.Date() + 15),
+                   desde   = input$ab_desde %||% (hoy_usuario() - 15),   # T131 B11
+                   hasta   = input$ab_hasta %||% (hoy_usuario() + 15),
                    empresa = input$ab_empresa %||% "", moneda = input$ab_moneda %||% "")
   })
 

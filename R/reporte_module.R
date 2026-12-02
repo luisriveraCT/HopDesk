@@ -378,7 +378,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     # ── Applied settings (committed values used for rendering) ───────────────
     applied <- reactiveValues(
       desde    = floor_date_month(),
-      hasta    = Sys.Date(),
+      hasta    = hoy_usuario(),   # T131 B2: as the fecha_hasta field
       empresas = NULL,   # NULL → use all_empresas()
       trigger  = 0L
     )
@@ -649,7 +649,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
           ap_all <- dplyr::mutate(ap_all, is_urgent = FALSE, is_important = FALSE)
       }
 
-      today   <- Sys.Date()
+      today   <- hoy_usuario()   # T131 B3
       w0_cur  <- lubridate::floor_date(today, "week", week_start = 1)
       w1_cur  <- w0_cur + 6L
       w0_next <- w0_cur + 7L
