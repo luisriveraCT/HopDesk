@@ -471,6 +471,14 @@ panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NUL
   out[order(out$cuando, decreasing = TRUE, na.last = TRUE), , drop = FALSE]
 }
 
+# T138: who may have a requisition waiting in Panorama (requisiciones_pendientes_de()
+# decides which): whoever sees requisitions and provisions, approves or creates them.
+.pan_req_le_toca <- function(u) {
+  !is.null(u) && puede(u, "can_view_requisiciones") &&
+    (puede(u, "can_edit_provisiones") || puede(u, "can_approve_requisiciones") ||
+     puede(u, "can_create_requisiciones"))
+}
+
 # ── T95b: "Lo que ha pasado" in three blocks ─────────────────────────────────
 # How many seen avisos "Antes" shows before "ver N más".
 PANORAMA_ANTES_N <- 15L
@@ -487,21 +495,33 @@ PANORAMA_ANTES_N <- 15L
 # are a state). Clave "reqpend|<requisicion id>|<etapa>": one row per
 # requisition; it leaves Pendiente by itself once the requisition moves on.
 # "atencion", no expiry: requisitions carry no deadline. Pure.
+# T138: each stage says what is waiting and who may do it -- por_aprobar
+# (approve), devuelta (its requester corrects and sends it again), aprobada
+# and sin_provision (create or link its provision). The permission is the
+# one the action needs, checked again by avisos_visibles().
+.REQ_PEND_PERMISO <- c(sin_provision = "can_edit_provisiones", aprobada = "can_edit_provisiones",
+                       por_aprobar = "can_approve_requisiciones", devuelta = "can_view_requisiciones")
+.req_pend_texto <- function(etapa, que) {
+  sufijo <- if (etapa %in% c("por_aprobar", "devuelta")) paste0("_", etapa) else ""
+  paste0("panorama.req_pendiente.", que, sufijo)
+}
 requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time()) {
   vacio <- .schema_avisos()
   if (!is.data.frame(pend) || !nrow(pend)) return(vacio)
   ahora_utc <- as.POSIXct(ahora, tz = "UTC")
   txt <- function(x) ifelse(is.na(x), "", as.character(x))
   filas <- lapply(seq_len(nrow(pend)), function(i) {
-    clave <- paste("reqpend", pend$id[i], pend$etapa[i] %||% "sin_provision", sep = "|")
+    etapa <- pend$etapa[i] %||% "sin_provision"
+    if (is.na(etapa) || !etapa %in% names(.REQ_PEND_PERMISO)) etapa <- "sin_provision"
+    clave <- paste("reqpend", pend$id[i], etapa, sep = "|")
     creado <- if ("creado" %in% names(pend) && !is.na(pend$creado[i])) as.POSIXct(pend$creado[i], tz = "UTC") else ahora_utc
     tibble::tibble(
       id = clave, tipo = "automatico", clase = NA_character_,
-      titulo = tr("panorama.req_pendiente.titulo", folio = txt(pend$folio[i]), titulo = txt(pend$titulo[i])),
-      cuerpo = if (nzchar(trimws(txt(pend$empresa[i])))) tr("panorama.req_pendiente.cuerpo", empresa = trimws(txt(pend$empresa[i])))
-               else tr("panorama.req_pendiente.cuerpo_sin_empresa"),   # the company is optional text
+      titulo = tr(.req_pend_texto(etapa, "titulo"), folio = txt(pend$folio[i]), titulo = txt(pend$titulo[i])),
+      cuerpo = if (nzchar(trimws(txt(pend$empresa[i])))) tr(.req_pend_texto(etapa, "cuerpo"), empresa = trimws(txt(pend$empresa[i])))
+               else tr(.req_pend_texto(etapa, "cuerpo_sin_empresa")),   # the company is optional text
       severidad = "atencion", niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
-      permiso = "can_edit_provisiones", clave = clave, contador = 1L, enlace = "REQ", creado_por = "sistema",
+      permiso = unname(.REQ_PEND_PERMISO[etapa]), clave = clave, contador = 1L, enlace = "REQ", creado_por = "sistema",
       creado = creado, actualizado = creado, vence = as.POSIXct(NA, tz = "UTC"),
       retirado = FALSE, retirado_por = NA_character_, retirado_en = as.POSIXct(NA, tz = "UTC"),
       hechos = .json(character()))

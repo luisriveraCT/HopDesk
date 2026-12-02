@@ -40,7 +40,8 @@ REQ_KEYS <- list(
   comentarios   = "requisiciones_comentarios.rds",
   leidos        = "requisiciones_leidos.rds",
   evidencia     = "requisiciones_evidencia.rds",
-  historial     = "requisiciones_historial.rds"
+  historial     = "requisiciones_historial.rds",
+  aprobaciones  = "requisiciones_aprobaciones.rds"   # T138: the approval decisions
 )
 
 # Stages, in order (CM35). Deduced on read, never stored -- two sessions can
@@ -55,21 +56,91 @@ REQ_KEYS <- list(
 # The codes are the ones the screen, the history and the tests already used;
 # only the names changed ("Abierta", "Cancelada") and en_pago split in two.
 #
-# ── Approvals door (NOT built; CM35, Luis 2026-11-19) ──────────────────────
-# An ERP-style approval flow would enter HERE: two stages between
-# sin_provision and provisionada --
-#     "por_aprobar"  (requested, waiting for an approver)
-#     "aprobada"     (approved; only then can a provision be created)
-# -- deduced like the rest from an approvals table of its own (who asked,
-# who approved, when), never stored on the requisition. The single switch
-# is .req_aprobacion_requerida(): when it returns TRUE for a requisition,
-# requisiciones_vista_en() would place it in those stages and
-# requisicion_ligar_provision() would refuse until "aprobada". Today it
-# returns FALSE and nothing calls it with any effect.
-REQ_ETAPAS          <- c("sin_provision", "provisionada", "por_pagar", "en_agenda", "pagada", "papelera")
+# ── Approvals (T138, built on CM35's door) ─────────────────────────────────
+# Four stages take the place of sin_provision when the client turned
+# approvals on (group_config$req_aprobacion, Ajustes generales):
+#     por_aprobar  created (or sent again), waiting for an approver
+#     devuelta     the approver asks for a correction (comment required)
+#     aprobada     approved: only now can a provision be linked (the server
+#                  refuses it otherwise, requisicion_ligar_provision())
+#     rechazada    closed, never payable (comment required)
+# Deduced like the rest from a table of its own (requisiciones_aprobaciones,
+# who decided what and when), never stored on the requisition: the last
+# decision decides; none (or "reenviada") is por_aprobar. Nobody decides on
+# their own requisition. .req_aprobacion_requerida() says which ones need
+# it: switch on, created on or after its date, and not born linked to a
+# provision (evidence for one treasury already made). The switch off leaves
+# every stage exactly as before, except that a rejection stays (P5).
+REQ_ETAPAS          <- c("por_aprobar", "devuelta", "aprobada", "sin_provision", "provisionada",
+                         "por_pagar", "en_agenda", "pagada", "rechazada", "papelera")
 REQ_ETAPAS_VISIBLES <- REQ_ETAPAS   # paid ones stay in the list (CM35, P5)
+REQ_ETAPAS_APROBACION <- c("por_aprobar", "devuelta", "aprobada", "rechazada")
+# The decisions, and the stage each one leads to.
+REQ_DECISIONES <- c(aprobada = "aprobada", devuelta = "devuelta", rechazada = "rechazada",
+                    reenviada = "por_aprobar")
+# Changing one of these on an approved requisition sends it back to
+# por_aprobar (T138 P2): what was approved is no longer what it says.
+REQ_CAMPOS_APROBADOS <- c("monto", "moneda", "proveedor", "empresa")
 
-.req_aprobacion_requerida <- function(requisicion, client_id = NULL) FALSE
+# The switch, from group_config as read (a list, or NULL when there is no
+# file). Anything that is not TRUE is off; a date that cannot be read is NA.
+.req_config_de <- function(cfg) {
+  if (is.list(cfg) && !is.null(cfg$activo) && !is.null(cfg$desde) && is.null(cfg$req_aprobacion))
+    return(cfg)                                     # already resolved
+  activo <- is.list(cfg) && length(cfg$req_aprobacion) && isTRUE(cfg$req_aprobacion[[1]])   # only a logical TRUE
+  desde <- as.POSIXct(NA, tz = "UTC")
+  if (is.list(cfg) && length(cfg$req_aprobacion_desde))
+    desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde[[1]], tz = "UTC"), error = function(e) desde)
+  list(activo = activo, desde = desde)
+}
+
+# Strict: group_config as S3 holds it now (no file = off); stop() when it
+# cannot be read, so the door never opens on a failed read.
+.req_config <- function(cid) {
+  cfg <- .s3_leer_para_escribir(S3_KEYS$group_config, cid)
+  if (!is.null(cfg) && !is.list(cfg)) stop("[requisiciones] group_config is not a list", call. = FALSE)
+  .req_config_de(cfg)
+}
+
+# Which requisitions need an approval. Pure, vectorized. Switch on and its
+# date unreadable: every one does (fail closed).
+.req_aprobacion_requerida <- function(reqs, cfg = NULL) {
+  n <- NROW(reqs)
+  if (!n) return(logical())
+  cfg <- .req_config_de(cfg)
+  if (!isTRUE(cfg$activo)) return(rep(FALSE, n))
+  creado <- as.POSIXct(reqs$creado, tz = "UTC")
+  despues <- if (is.na(cfg$desde)) rep(TRUE, n) else !is.na(creado) & creado >= cfg$desde
+  ligada_en <- as.POSIXct(reqs$ligada_en, tz = "UTC")
+  nacio_ligada <- !is.na(ligada_en) & !is.na(creado) & ligada_en <= creado
+  despues & !nacio_ligada
+}
+
+# Row index (in `aprob`) of each requisition's last decision, NA without one.
+# Last = the newest `en`; a tie keeps the file's order.
+.req_ultima_decision_i <- function(aprob, ids) {
+  out <- rep(NA_integer_, length(ids))
+  if (!is.data.frame(aprob) || !nrow(aprob) || !length(ids)) return(out)
+  ok <- which(aprob$decision %in% names(REQ_DECISIONES) & !is.na(aprob$requisicion_id))
+  if (!length(ok)) return(out)
+  o <- ok[order(aprob$requisicion_id[ok], as.numeric(aprob$en[ok]), ok, method = "radix")]
+  ult <- o[!duplicated(aprob$requisicion_id[o], fromLast = TRUE)]
+  ult[match(ids, aprob$requisicion_id[ult])]
+}
+
+# Each requisition's approval stage (REQ_ETAPAS_APROBACION), NA when it needs
+# none. Pure. A rejection stays even with the switch off (P5).
+requisiciones_aprobacion_en <- function(reqs, aprob = NULL, cfg = NULL) {
+  n <- NROW(reqs)
+  out <- rep(NA_character_, n)
+  if (!n) return(out)
+  req <- .req_aprobacion_requerida(reqs, cfg)
+  i <- .req_ultima_decision_i(aprob, reqs$id)
+  ult <- if (is.data.frame(aprob) && nrow(aprob)) aprob$decision[i] else rep(NA_character_, n)
+  out[req] <- ifelse(is.na(ult[req]), "por_aprobar", unname(REQ_DECISIONES[ult[req]]))
+  out[!req & ult %in% "rechazada"] <- "rechazada"
+  out
+}
 
 REQ_MAX_TITULO     <- 200L
 REQ_MAX_NOTAS      <- 2000L
@@ -166,10 +237,22 @@ REQ_COLOR_DEFECTO  <- "#607d8b"
   en             = .req_t0()
 )
 
+# T138: one row per decision, never edited (the table only grows).
+.schema_req_aprobaciones <- function() tibble::tibble(
+  id             = character(),
+  requisicion_id = character(),
+  decision       = character(),    # names(REQ_DECISIONES)
+  comentario     = character(),    # required on devuelta and rechazada
+  motivo         = character(),    # NA, or "cambio:<fields>" (P2: sent back by an edit)
+  por            = character(),
+  en             = .req_t0()
+)
+
 .REQ_SCHEMAS <- list(
   requisiciones = .schema_requisiciones, carpetas = .schema_req_carpetas,
   comentarios = .schema_req_comentarios, leidos = .schema_req_leidos,
-  evidencia = .schema_req_evidencia, historial = .schema_req_historial)
+  evidencia = .schema_req_evidencia, historial = .schema_req_historial,
+  aprobaciones = .schema_req_aprobaciones)
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -459,6 +542,7 @@ requisicion_crear <- function(client_id, datos, por, home = NULL) {
   if (!is.na(provision_id)) .req_historial(cid, id, "ligada", por, provision_id)
   # After the write is in S3 (T62); a notice failing never fails the action.
   .req_publicar_evento(cid, id, h, "creada", por)
+  .req_avisar_por_aprobar(cid, id, por)   # T138: to the approvers, when it needs one (never throws)
   tryCatch(avisos_actividad(cid, "crear_requisicion", por,
                             list(cuerpo = paste(folio, v$titulo, sep = " \u00b7 "), enlace = "REQ")),
            error = function(e) message("[requisiciones] aviso de equipo (crear) no se publicó"))
@@ -470,10 +554,29 @@ requisicion_crear <- function(client_id, datos, por, home = NULL) {
 requisicion_editar <- function(client_id, id, cambios, por, home = NULL) {
   cid <- .req_cid(client_id)
   actual <- .req_editable(cid, id)
+  # T138: its approval stage, strictly (NA = it needs none). Rejected = closed (P5).
+  ap <- requisiciones_aprobacion_en(actual, .req_leer("aprobaciones", cid), .req_config(cid))[1]
+  if (ap %in% "rechazada") .req_error("requisiciones.error.rechazada")
   cambios <- as.list(cambios)
   if (!is.null(cambios$monto) && is.null(cambios$moneda)) cambios$moneda_actual <- actual$moneda
   v <- .req_validar(cambios, parcial = TRUE)
   if (!length(v)) return(invisible(FALSE))
+  # T138 P2: an approved one (without a live provision) whose amount,
+  # currency, supplier or company changes goes back to por_aprobar. Written
+  # BEFORE the edit: if the edit then fails it is only waiting for an
+  # approval again (fail closed), never approved with other data.
+  if (ap %in% "aprobada") {
+    difieren <- Filter(function(k) {
+      a <- actual[[k]][1]; b <- v[[k]]
+      !(identical(a, b) || (length(b) == 1L && is.na(a) && is.na(b)))
+    }, intersect(names(v), REQ_CAMPOS_APROBADOS))
+    sin_prov <- is.na(actual$provision_id) ||
+      .req_etapa_provision(cid, actual$provision_id) %in% c(NA_character_, "borrada")
+    if (length(difieren) && sin_prov)
+      tryCatch(.req_decidir(cid, id, "reenviada", por, home = home, sistema = TRUE,
+                            motivo = paste0("cambio:", paste(difieren, collapse = ","))),
+               req_error = function(e) if (!identical(e$clave, "requisiciones.error.ya_decidida")) stop(e))
+  }
   # T61: changing the company or the folder checks the pair; editing anything
   # else never forces a requisition already outside its folder to change.
   revisa <- any(c("empresa", "carpeta_id") %in% names(v))
@@ -591,6 +694,7 @@ requisicion_ligar_provision <- function(client_id, id, provision_id, por, home =
   if (!is.na(actual$provision_id) &&
       !(.req_etapa_provision(cid, actual$provision_id) %in% c(NA_character_, "borrada")))
     .req_error("requisiciones.error.ya_ligada")
+  .req_exigir_aprobada(cid, actual)   # T138: only an approved one (or one that needs no approval)
   .req_provision_libre(cid, provision_id)
   ahora <- .req_ahora()
   .req_modificar("requisiciones", cid, function(df) {
@@ -605,6 +709,150 @@ requisicion_ligar_provision <- function(client_id, id, provision_id, por, home =
   .req_log(cid, "ligar_provision", por, id, provision_id, home)
   .req_historial(cid, id, "ligada", por, provision_id)
   invisible(TRUE)
+}
+
+# ── Aprobación (T138) ────────────────────────────────────────────────────────
+
+# Refuses unless the requisition may get a provision: approved, or needing
+# none (and not rejected, P5). Strict reads of the decisions and the switch,
+# right before the caller writes; a failed read stop()s (the door stays shut).
+.req_exigir_aprobada <- function(cid, fila) {
+  ap <- requisiciones_aprobacion_en(fila, .req_leer("aprobaciones", cid), .req_config(cid))[1]
+  if (!is.na(ap) && ap != "aprobada")
+    .req_error("requisiciones.error.no_aprobada", etapa = requisiciones_etapa_nombre(ap))
+  invisible(TRUE)
+}
+
+.REQ_DECISION_LOG <- c(aprobada = "aprobar_requisicion", devuelta = "devolver_requisicion",
+                       rechazada = "rechazar_requisicion", reenviada = "reenviar_requisicion")
+
+# One decision on one requisition, checked on the server:
+#   - only on a requisition that needs an approval, alive, not paid, and
+#     without a live provision;
+#   - nobody approves, returns or rejects their own (separation of duties);
+#     only its creator sends a returned one again;
+#   - devuelta and rechazada carry a comment;
+#   - on the decisions as S3 holds them NOW (inside modificar_tabla): two
+#     approvers at once -> the first one wins, the second gets "ya_decidida"
+#     and nothing is written.
+# `sistema` = TRUE only for P2's automatic "reenviada" (an edit of an
+# approved one), from aprobada instead of devuelta.
+.req_decidir <- function(client_id, id, decision, por, comentario = NULL, home = NULL,
+                         motivo = NA_character_, sistema = FALSE) {
+  cid <- .req_cid(client_id)
+  if (length(decision) != 1L || !decision %in% names(REQ_DECISIONES))
+    stop("[requisiciones] decisión desconocida", call. = FALSE)
+  quien <- .req_txt(por)
+  if (is.na(quien)) .req_error("requisiciones.error.sin_usuario")
+  com <- .req_txt(comentario)
+  if (!is.na(com) && nchar(com) > REQ_MAX_COMENTARIO) .req_error("requisiciones.error.comentario", max = REQ_MAX_COMENTARIO)
+  if (decision %in% c("devuelta", "rechazada") && is.na(com)) .req_error("requisiciones.error.comentario_obligatorio")
+  fila <- .req_editable(cid, id)
+  if (!is.na(fila$provision_id) &&
+      !(.req_etapa_provision(cid, fila$provision_id) %in% c(NA_character_, "borrada")))
+    .req_error("requisiciones.error.decision_con_provision")
+  if (!isTRUE(.req_aprobacion_requerida(fila, .req_config(cid)))) .req_error("requisiciones.error.no_requiere")
+  yo <- tolower(quien); suyo <- tolower(trimws(fila$creado_por %||% ""))
+  if (decision != "reenviada" && identical(yo, suyo)) .req_error("requisiciones.error.propia")
+  if (decision == "reenviada" && !isTRUE(sistema) && !identical(yo, suyo))
+    .req_error("requisiciones.error.reenviar_solo_solicitante")
+  desde <- if (decision != "reenviada") "por_aprobar" else if (isTRUE(sistema)) "aprobada" else "devuelta"
+  aid <- uuid::UUIDgenerate(); ahora <- .req_ahora(); req_id <- as.character(id)
+  .req_modificar("aprobaciones", cid, function(df) {
+    i <- .req_ultima_decision_i(df, id)
+    actual <- if (is.na(i)) "por_aprobar" else unname(REQ_DECISIONES[df$decision[i]])
+    if (!identical(actual, desde))
+      .req_error("requisiciones.error.ya_decidida", etapa = requisiciones_etapa_nombre(actual))
+    # tibble() sees its own earlier columns: `id` there would be aid, so the
+    # requisition's id goes in under another name.
+    dplyr::bind_rows(df, tibble::tibble(
+      id = aid, requisicion_id = req_id, decision = decision, comentario = com,
+      motivo = as.character(motivo), por = quien, en = ahora))
+  })
+  .req_log(cid, .REQ_DECISION_LOG[[decision]], quien, id, fila$folio, home)
+  .req_historial(cid, id, decision, quien, if (is.na(com)) as.character(motivo) else com)
+  .req_publicar_decision(cid, fila, aid, decision, quien, com)   # after the write; never throws
+  invisible(list(id = aid, decision = decision))
+}
+
+requisicion_aprobar <- function(client_id, id, por, comentario = NULL, home = NULL)
+  .req_decidir(client_id, id, "aprobada", por, comentario, home)
+requisicion_devolver <- function(client_id, id, por, comentario, home = NULL)
+  .req_decidir(client_id, id, "devuelta", por, comentario, home)
+requisicion_rechazar <- function(client_id, id, por, comentario, home = NULL)
+  .req_decidir(client_id, id, "rechazada", por, comentario, home)
+requisicion_reenviar <- function(client_id, id, por, comentario = NULL, home = NULL)
+  .req_decidir(client_id, id, "reenviada", por, comentario, home)
+
+# A requisition's decisions, oldest first (the detail shows them).
+requisicion_aprobaciones <- function(client_id, requisicion_id) {
+  df <- .req_leer("aprobaciones", .req_cid(client_id))
+  df <- df[df$requisicion_id %in% requisicion_id, , drop = FALSE]
+  df[order(as.numeric(df$en), method = "radix"), , drop = FALSE]
+}
+
+# Who is told about approvals: live client users who may see requisitions
+# (their own overrides and the client's settings), optionally only those
+# who may approve, or only `quienes`; never `autor`. Pure. Not by their
+# req_avisos preference: a request for approval is a task, a decision is
+# the requester's answer (T138 P4).
+req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobadores = FALSE, quienes = NULL) {
+  if (!is.data.frame(usuarios) || !nrow(usuarios)) return(character())
+  col <- function(n, def) if (n %in% names(usuarios)) usuarios[[n]] else rep(def, nrow(usuarios))
+  user <- tolower(trimws(as.character(col("username", NA_character_))))
+  tier <- as.character(col("tier", NA_character_))
+  perm <- as.character(col("permisos", "{}"))
+  vivo <- !(col("deleted", FALSE) %in% TRUE) & !(col("activo", TRUE) %in% FALSE) &
+    tier %in% niveles_cliente() & !is.na(user) & nzchar(user)
+  if (!is.null(quienes)) vivo <- vivo & user %in% tolower(trimws(quienes))
+  autor <- tolower(trimws(autor %||% ""))
+  out <- character()
+  for (i in which(vivo)) {
+    if (identical(user[i], autor)) next
+    u <- list(user = user[i], tier = tier[i],
+              permisos = permisos_resueltos(tier[i], if (is.na(perm[i])) "{}" else perm[i], config))
+    if (!puede(u, "can_view_requisiciones")) next
+    if (isTRUE(aprobadores) && !puede(u, "can_approve_requisiciones")) next
+    out <- c(out, user[i])
+  }
+  unique(out)
+}
+
+.req_corto <- function(x) if (is.na(x)) NA_character_ else if (nchar(x) > 140L) paste0(substr(x, 1L, 140L), "\u2026") else x
+
+# T138: "{usuario} pide aprobar {folio}" to the approvers, when the new
+# requisition needs an approval. Its clave depends only on the requisition
+# (created once), not on a history row that may have failed. Never throws.
+.req_avisar_por_aprobar <- function(cid, id, por) {
+  tryCatch({
+    ctx <- .req_avisos_contexto(cid)
+    fila <- ctx$reqs[ctx$reqs$id %in% id, , drop = FALSE]
+    if (nrow(fila) && isTRUE(.req_aprobacion_requerida(fila[1, ], .req_config(cid)))) {
+      dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, aprobadores = TRUE)
+      .req_avisar(cid, ctx, id, por, paste("requisiciones", id, "por_aprobar", sep = "|"), "por_aprobar", dest = dest)
+    }
+    TRUE
+  }, error = function(e) { message("[requisiciones] aviso de por aprobar no se publicó"); FALSE })
+}
+
+# A decision's notice. Its clave is the decision's event id
+# (requisiciones_eventos_en(): "aprobaciones|<id>|<stage>"). Sent again ->
+# to the approvers; a decision -> to the requester, with the comment.
+# Never throws: the decision is already saved.
+.req_publicar_decision <- function(cid, fila, aprob_id, decision, por, comentario) {
+  etapa <- unname(REQ_DECISIONES[decision])
+  clave <- paste("aprobaciones", aprob_id, etapa, sep = "|")
+  tryCatch({
+    ctx <- .req_avisos_contexto(cid)
+    if (identical(decision, "reenviada")) {
+      dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, aprobadores = TRUE)
+      .req_avisar(cid, ctx, fila$id, por, clave, "por_aprobar", dest = dest)
+    } else {
+      dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, quienes = fila$creado_por)
+      .req_avisar(cid, ctx, fila$id, por, clave, decision, dest = dest, cuerpo = .req_corto(comentario))
+    }
+    TRUE
+  }, error = function(e) { message("[requisiciones] aviso de ", decision, " no se publicó"); FALSE })
 }
 
 # ── Carpetas ─────────────────────────────────────────────────────────────────
@@ -1009,20 +1257,25 @@ req_avisos_destinatarios <- function(usuarios, config, prefs, interesados, autor
 # One event of one requisition to whoever chose it (req_avisos_destinatarios()),
 # as avisos personales that never repeat (repetir = FALSE). `autor`: who did it
 # (NA: not recorded -- nobody is left out for it); `clave`: the event's id.
-.req_avisar <- function(cid, ctx, rid, autor, clave, evento) {
+# `dest` (T138): the recipients when the caller already chose them (approvals
+# are not by preference); `cuerpo`: the body when it is not the company.
+.req_avisar <- function(cid, ctx, rid, autor, clave, evento, dest = NULL, cuerpo = NULL) {
   fila <- ctx$reqs[ctx$reqs$id %in% rid, , drop = FALSE]
   if (!nrow(fila)) return(invisible(FALSE))
   fila <- fila[1, ]
   autor <- if (length(autor) && !is.na(autor[1])) autor[1] else ""
-  interesados <- unique(stats::na.omit(c(fila$creado_por, ctx$coms$autor[ctx$coms$requisicion_id %in% rid],
-                                         ctx$hist$por[ctx$hist$requisicion_id %in% rid])))
-  dest <- req_avisos_destinatarios(ctx$usuarios, ctx$config, ctx$prefs, interesados, autor,
-                                   setdiff(stats::na.omit(c(fila$creado_por, autor)), ""))
+  if (is.null(dest)) {
+    interesados <- unique(stats::na.omit(c(fila$creado_por, ctx$coms$autor[ctx$coms$requisicion_id %in% rid],
+                                           ctx$hist$por[ctx$hist$requisicion_id %in% rid])))
+    dest <- req_avisos_destinatarios(ctx$usuarios, ctx$config, ctx$prefs, interesados, autor,
+                                     setdiff(stats::na.omit(c(fila$creado_por, autor)), ""))
+  }
   if (!length(dest)) return(invisible(FALSE))
+  if (is.null(cuerpo) || is.na(cuerpo)) cuerpo <- fila$empresa %||% ""
   avisos_personales(cid, dest, list(
     titulo = tr(paste0("requisiciones.aviso.", evento), usuario = if (nzchar(autor)) autor else "\u2014",
                 folio = fila$folio %||% "", titulo = fila$titulo %||% ""),
-    cuerpo = fila$empresa %||% "", severidad = "info",
+    cuerpo = cuerpo, severidad = "info",
     clave = clave, enlace = "REQ", autor = autor, repetir = FALSE))
   invisible(TRUE)
 }
@@ -1265,7 +1518,9 @@ evidencia_tabla <- function(client_id, evid_id) {
   crear_requisicion = "creada", editar_requisicion = "editada", mover_requisiciones = "movida",
   papelera_requisiciones = "papelera", restaurar_requisiciones = "restaurada", ligar_provision = "ligada",
   comentar_requisicion = "comentario", adjuntar_evidencia = "evidencia", agregar_tabla_evidencia = "evidencia",
-  papelera_evidencia = "evidencia_papelera", restaurar_evidencia = "evidencia_restaurada")
+  papelera_evidencia = "evidencia_papelera", restaurar_evidencia = "evidencia_restaurada",
+  aprobar_requisicion = "aprobada", devolver_requisicion = "devuelta",          # T138
+  rechazar_requisicion = "rechazada", reenviar_requisicion = "reenviada")
 
 .req_historial_de_log <- function(lg, requisicion_id, hist) {
   vacio <- .schema_req_historial()
@@ -1323,7 +1578,10 @@ requisicion_historial <- function(client_id, requisicion_id, log = NULL) {
 # (requisiciones_vista_en()) and by Panorama's Pendiente
 # (requisiciones_pendientes_de(), T95b2). Pure. Returns list(etapa, ep):
 # ep is the provision's own stage (etapa_de_provision_en()), NA without one.
-requisiciones_etapas_en <- function(reqs, provs, conf, agenda = NULL, liabs = NULL) {
+# T138: `aprob` (requisiciones_aprobaciones) and `cfg` (the switch, group_config
+# or .req_config_de()) put the approval stages where sin_provision was; NULL
+# for both = exactly as before. Also returns `aprobacion` (NA = none needed).
+requisiciones_etapas_en <- function(reqs, provs, conf, agenda = NULL, liabs = NULL, aprob = NULL, cfg = NULL) {
   n <- nrow(reqs)
   pid <- reqs$provision_id
   ep <- rep(NA_character_, n)
@@ -1332,10 +1590,14 @@ requisiciones_etapas_en <- function(reqs, provs, conf, agenda = NULL, liabs = NU
   # The provision's "en_pago" (an item) splits by the live Agenda (CM35).
   en_ag <- .req_provisiones_en_agenda(agenda)
   ep_req <- ifelse(ep %in% "en_pago", ifelse(pid %in% en_ag, "en_agenda", "por_pagar"), ep)
+  # Without decisions nor switch, nothing new is called: a fixture that loads
+  # only some of this file's functions keeps working (T138 R3).
+  apr <- if (is.null(aprob) && is.null(cfg)) rep(NA_character_, n) else requisiciones_aprobacion_en(reqs, aprob, cfg)
   etapa <- ifelse(ep %in% "pagada", "pagada",
            ifelse(!is.na(reqs$papelera_en), "papelera",
-           ifelse(ep_req %in% c("provisionada", "por_pagar", "en_agenda"), ep_req, "sin_provision")))
-  list(etapa = unname(etapa), ep = unname(ep))
+           ifelse(ep_req %in% c("provisionada", "por_pagar", "en_agenda"), ep_req,
+           ifelse(!is.na(apr), apr, "sin_provision"))))
+  list(etapa = unname(etapa), ep = unname(ep), aprobacion = unname(apr))
 }
 
 # T95b2: the requisitions waiting for THIS user, for Panorama's Pendiente.
@@ -1347,26 +1609,43 @@ requisiciones_etapas_en <- function(reqs, provs, conf, agenda = NULL, liabs = NU
 # Pure: the caller passes what the session already holds (provisions,
 # confirmations, Agenda, liabilities) and requisiciones.rds; nothing is read.
 # Oldest first, then the highest prioridad.
-requisiciones_pendientes_de <- function(reqs, provs, conf, usuario, agenda = NULL, liabs = NULL) {
+# T138 (with `aprob` and `cfg`): an approved one waits for whoever creates
+# provisions too; por_aprobar for whoever may approve (never their own); a
+# returned one for its requester.
+requisiciones_pendientes_de <- function(reqs, provs, conf, usuario, agenda = NULL, liabs = NULL,
+                                        aprob = NULL, cfg = NULL) {
   vacio <- if (is.data.frame(reqs)) reqs[0, , drop = FALSE] else .schema_requisiciones()
   if (!is.data.frame(reqs) || !nrow(reqs) || is.null(usuario)) return(vacio)
-  if (!puede(usuario, "can_view_requisiciones") || !puede(usuario, "can_edit_provisiones")) return(vacio)
-  e <- requisiciones_etapas_en(reqs, provs, conf, agenda = agenda, liabs = liabs)
-  out <- reqs[e$etapa %in% "sin_provision", , drop = FALSE]
+  if (!puede(usuario, "can_view_requisiciones")) return(vacio)
+  e <- requisiciones_etapas_en(reqs, provs, conf, agenda = agenda, liabs = liabs, aprob = aprob, cfg = cfg)
+  suya <- tolower(trimws(reqs$creado_por)) %in% tolower(trimws(usuario$user %||% ""))
+  k <- (puede(usuario, "can_edit_provisiones") & e$etapa %in% c("sin_provision", "aprobada")) |
+       (puede(usuario, "can_approve_requisiciones") & e$etapa %in% "por_aprobar" & !suya) |
+       (e$etapa %in% "devuelta" & suya)
+  out <- reqs[k, , drop = FALSE]
   if (!nrow(out)) return(out)
-  out$etapa <- "sin_provision"
+  out$etapa <- e$etapa[k]
   out[order(out$creado, -dplyr::coalesce(as.integer(out$prioridad), 0L), na.last = TRUE), , drop = FALSE]
 }
 
 requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, coms,
                                    leidos = NULL, usuario = NULL, hoy = .req_hoy(), liabs = NULL,
-                                   empresas = NULL, agenda = NULL) {
+                                   empresas = NULL, agenda = NULL, aprob = NULL, cfg = NULL) {
   n <- nrow(reqs)
   pid <- reqs$provision_id
   con <- !is.na(pid)
-  et <- requisiciones_etapas_en(reqs, provs, conf, agenda = agenda, liabs = liabs)
+  et <- requisiciones_etapas_en(reqs, provs, conf, agenda = agenda, liabs = liabs, aprob = aprob, cfg = cfg)
   ep <- et$ep; etapa <- et$etapa
   reqs$etapa <- etapa
+  # T138: the approval stage (NA = none needed) and its last decision.
+  reqs$aprobacion <- et$aprobacion
+  ia <- if (is.null(aprob)) rep(NA_integer_, n) else .req_ultima_decision_i(aprob, reqs$id)
+  de_a <- function(col, vacio) if (is.data.frame(aprob) && nrow(aprob)) aprob[[col]][ia] else rep(vacio, n)
+  reqs$aprob_decision   <- de_a("decision", NA_character_)
+  reqs$aprob_por        <- de_a("por", NA_character_)
+  reqs$aprob_en         <- de_a("en", as.POSIXct(NA, tz = "UTC"))
+  reqs$aprob_comentario <- de_a("comentario", NA_character_)
+  reqs$aprob_motivo     <- de_a("motivo", NA_character_)
   reqs$provision_perdida <- con & !(ep %in% c("provisionada", "en_pago", "pagada"))
   reqs$confirmacion_id <- .req_confirmacion_viva(conf, pid, etapa == "pagada")
 
@@ -1395,7 +1674,8 @@ requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, co
   f_prov[!(etapa %in% c("provisionada", "por_pagar", "en_agenda", "pagada"))] <- as.Date(NA)
   reqs$fecha_provision <- f_prov
   creado_dia <- as.Date(format(reqs$creado, tz = .REQ_TZ))
-  reqs$dias_sin_provision <- ifelse(etapa == "sin_provision", as.integer(hoy - creado_dia), NA_integer_)
+  reqs$dias_sin_provision <- ifelse(etapa %in% c("sin_provision", "por_aprobar", "devuelta", "aprobada"),
+                                    as.integer(hoy - creado_dia), NA_integer_)
 
   ca <- requisiciones_carpetas_arbol(carpetas); cv <- ca[!ca$en_papelera, , drop = FALSE]
   icar <- match(reqs$carpeta_id, cv$id)
@@ -1452,7 +1732,9 @@ requisiciones_vista <- function(client_id, usuario = NULL, incluir_pagadas = TRU
     liabs    = .req_liabs(cid),
     usuario  = usuario,
     empresas = .req_empresas(cid),
-    agenda   = .req_agenda(cid, usuario))
+    agenda   = .req_agenda(cid, usuario),
+    aprob    = .req_leer("aprobaciones", cid),   # T138
+    cfg      = .req_config(cid))
   if (!incluir_pagadas) v <- v[v$etapa != "pagada", , drop = FALSE]
   v
 }
@@ -1483,7 +1765,12 @@ requisiciones_vista <- function(client_id, usuario = NULL, incluir_pagadas = TRU
 # provision.item_reversed (the confirmation's own undo already says it).
 # An event that would not change the stage is dropped, so the last event of
 # a requisition always lands on the stage requisiciones_vista_en() shows.
-requisiciones_eventos_en <- function(reqs, historial, audit, conf, agenda = NULL) {
+# T138: `aprob` adds each decision as a status event (fuente "aprobaciones",
+# id "aprobaciones|<decision id>|<stage>", the clave of its notice). With
+# `cfg`, a requisition that needs an approval starts at por_aprobar and
+# losing its provision leaves it aprobada; the ids of the events stay the
+# same (an aviso's clave never changes).
+requisiciones_eventos_en <- function(reqs, historial, audit, conf, agenda = NULL, aprob = NULL, cfg = NULL) {
   vacio <- tibble::tibble(id = character(), requisicion_id = character(), folio = character(),
                           titulo = character(), empresa = character(), en = .req_t0(),
                           por = character(), tipo = character(), de = character(), a = character(),
@@ -1514,6 +1801,17 @@ requisiciones_eventos_en <- function(reqs, historial, audit, conf, agenda = NULL
                          "requisiciones", ifelse(x$accion == "ligada", x$detalle, x$requisicion_id),
                          x$id, x$accion)
   }
+  req_ap <- if (is.null(cfg)) character() else reqs$id[.req_aprobacion_requerida(reqs, cfg)]   # T138
+  if (!is.null(partes$h_est) && length(req_ap)) {
+    k <- partes$h_est$detalle %in% "creada" & partes$h_est$requisicion_id %in% req_ap
+    partes$h_est$a[k] <- "por_aprobar"
+  }
+  if (is.data.frame(aprob) && nrow(aprob)) {
+    x <- aprob[aprob$requisicion_id %in% reqs$id & aprob$decision %in% names(REQ_DECISIONES), , drop = FALSE]
+    if (nrow(x))
+      partes$aprob <- fila(x$requisicion_id, x$en, x$por, "estatus", unname(REQ_DECISIONES[x$decision]),
+                           "aprobaciones", x$id, x$id, x$decision)
+  }
   es_otro <- h$accion %in% names(tipo_h)
   if (any(es_otro)) {
     x <- h[es_otro, , drop = FALSE]
@@ -1540,6 +1838,8 @@ requisiciones_eventos_en <- function(reqs, historial, audit, conf, agenda = NULL
             ifelse(.req_audit_a_agenda(au$payload_after), "en_agenda", "por_pagar")))
       partes$audit <- fila(rid_de(au$target_id), au$ts, au$user, "estatus", a_, "pasivos",
                            au$target_id, au$id, sub("^provision\\.", "", au$action_type))
+      k <- partes$audit$a %in% "sin_provision" & partes$audit$requisicion_id %in% req_ap   # T138
+      partes$audit$a[k] <- "aprobada"
     }
   }
 
@@ -1619,7 +1919,9 @@ requisiciones_eventos <- function(client_id, desde = NULL, usuario = NULL) {
     historial = .req_leer("historial", cid),
     audit     = leer_tabla_para_escribir(S3_KEYS$pasivos_audit, cid, .schema_pasivos_audit),
     conf      = leer_tabla_para_escribir(S3_KEYS$bancos_confirmados, cid, .schema_bancos_confirmados),
-    agenda    = .req_agenda(cid, usuario))
+    agenda    = .req_agenda(cid, usuario),
+    aprob     = .req_leer("aprobaciones", cid),   # T138
+    cfg       = .req_config(cid))
   if (!is.null(desde)) ev <- ev[!is.na(ev$en) & ev$en >= as.POSIXct(desde, tz = "UTC"), , drop = FALSE]
   ev
 }

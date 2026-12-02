@@ -40,7 +40,12 @@ cargar("R/pasivos_persistence.R", c("etapa_de_provision_en", "PROVISION_PAGADA")
 cargar("R/persistence.R", "confirmaciones_vigentes")
 cargar("R/requisiciones_persistence.R", c("REQ_KEYS", "REQ_ETAPAS", ".req_t0", ".schema_requisiciones",
                                           ".req_provisiones_en_agenda", ".req_confirmacion_viva",
-                                          "requisiciones_etapas_en", "requisiciones_pendientes_de"))
+                                          "requisiciones_etapas_en", "requisiciones_pendientes_de",
+                                          # T138: Panorama reads the approvals and the switch with them
+                                          ".schema_req_aprobaciones", ".req_t0", ".req_config", ".req_config_de",
+                                          "REQ_DECISIONES", ".req_aprobacion_requerida", ".req_ultima_decision_i",
+                                          "requisiciones_aprobacion_en"))
+if (!exists("S3_KEYS")) S3_KEYS <- list(group_config = "group_config.rds")
 if (!exists("PROVISION_PAGADA")) PROVISION_PAGADA <- "item_confirmed"
 
 # In-memory S3, local to this test; every read of requisiciones.rds counted.
@@ -63,7 +68,10 @@ con_permisos <- function(cambios = list()) {
   list(user = "ana", tier = TIER, permisos = p)
 }
 PUEDE  <- con_permisos(list(can_view_requisiciones = TRUE, can_edit_provisiones = TRUE))
-NO_PROV <- con_permisos(list(can_view_requisiciones = TRUE, can_edit_provisiones = FALSE))
+# T138: a creator (their returned ones) and an approver may have something
+# waiting too; "no puede provisionar" here is none of the three.
+NO_PROV <- con_permisos(list(can_view_requisiciones = TRUE, can_edit_provisiones = FALSE,
+                             can_create_requisiciones = FALSE, can_approve_requisiciones = FALSE))
 NO_VER  <- con_permisos(list(can_view_requisiciones = FALSE, can_edit_provisiones = TRUE))
 
 req <- function(id, folio, creado, provision_id = NA_character_, papelera = FALSE, prioridad = NA_integer_)

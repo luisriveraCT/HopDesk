@@ -120,17 +120,31 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       tryCatch(shared$req_version(), error = function(e) NULL)
       c <- cid(); u <- usr()
       if (is.null(c) || !nzchar(c) || is.null(u)) return(NULL)
-      if (!puede(u, "can_view_requisiciones") || !puede(u, "can_edit_provisiones")) return(NULL)
+      # T138: whoever provisions, approves or created one may have something waiting.
+      if (!.pan_req_le_toca(u)) return(NULL)
       tryCatch(leer_tabla_para_escribir(REQ_KEYS$requisiciones, c, .schema_requisiciones), error = function(e) {
         message("[panorama] requisiciones no leídas: ", conditionMessage(e)); NULL })
+    })
+    # T138: the approval decisions and the client's switch, read with the
+    # requisitions (same moments). A failed read hides the Pendiente of
+    # requisitions instead of showing a stage that may be wrong.
+    req_aprob <- shiny::reactive({
+      if (is.null(req_tabla())) return(NULL)
+      c <- cid()
+      tryCatch(list(aprob = leer_tabla_para_escribir(REQ_KEYS$aprobaciones, c, .schema_req_aprobaciones),
+                    cfg = .req_config(c)), error = function(e) {
+        message("[panorama] aprobaciones no leídas: ", conditionMessage(e)); "error" })
     })
     req_pendientes <- shiny::reactive({
       reqs <- req_tabla(); u <- usr(); c <- cid()
       if (is.null(reqs) || !nrow(reqs) || is.null(u)) return(NULL)
+      ap <- req_aprob()
+      if (identical(ap, "error")) return(NULL)
       tryCatch({
         pend <- requisiciones_pendientes_de(
           reqs, shared$pasivos_provisions_db(), shared$bancos_confirmados(), u,
-          liabs = tryCatch(shared$pasivos_liabilities_db(), error = function(e) NULL))
+          liabs = tryCatch(shared$pasivos_liabilities_db(), error = function(e) NULL),
+          aprob = ap$aprob, cfg = ap$cfg)
         avisos_visibles(c, u, df = requisiciones_pendientes_avisos(pend))
       }, error = function(e) { message("[panorama] requisiciones pendientes: ", conditionMessage(e)); NULL })
     })
@@ -332,8 +346,12 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       # Each thing by its name, never one "pendientes" adding payments and
       # solicitudes (T46b, E2).
       n_sol <- if (is.null(ms)) 0L else nrow(ms)
+      # T138: the requisitions waiting for this user's approval, from the same Pendiente.
+      rp <- req_pendientes()
+      n_apr <- if (is.null(rp) || !nrow(rp)) 0L else sum(grepl("[|]por_aprobar$", rp$clave))
       partes <- c(if (sum(p$n) > 0) tr_n("panorama.clima.cuenta.pagos", sum(p$n)),
-                  if (n_sol > 0) tr_n("panorama.clima.cuenta.solicitudes", n_sol))
+                  if (n_sol > 0) tr_n("panorama.clima.cuenta.solicitudes", n_sol),
+                  if (n_apr > 0) tr_n("panorama.clima.cuenta.por_aprobar", n_apr))
       urgentes <- if (cl$urgentes > 0) tr_n("panorama.clima.cuenta.urgentes", cl$urgentes)
                   else tr("panorama.clima.cuenta.ninguno_urgente")
       cuenta <- if (cl$clima == "neblina") tr("panorama.clima.cuenta_sap") else
