@@ -58,6 +58,11 @@
 }
 
 .reqm_mapa_etapas <- function() list(
+  # T138: the approval stages (only when the client turned approvals on).
+  por_aprobar   = list(texto = "requisiciones.etapa.por_aprobar",   tono = "aviso"),
+  devuelta      = list(texto = "requisiciones.etapa.devuelta",      tono = "naranja"),
+  aprobada      = list(texto = "requisiciones.etapa.aprobada",      tono = "exito"),
+  rechazada     = list(texto = "requisiciones.etapa.rechazada",     tono = "peligro"),
   sin_provision = list(texto = "requisiciones.etapa.sin_provision", tono = "neutro"),
   provisionada  = list(texto = "requisiciones.etapa.provisionada",  tono = "info"),
   por_pagar     = list(texto = "requisiciones.etapa.por_pagar",     tono = "morado"),   # CM35: en_pago splits
@@ -85,6 +90,10 @@
   col_texto("creado_por", "requisiciones.col.creado_por", opcional = TRUE, visible = FALSE)
 ))
 
+# T138: the stages pinned on top, and those that may get a provision.
+REQM_ETAPAS_FIJAS     <- c("sin_provision", "por_aprobar", "devuelta", "aprobada")
+REQM_ETAPAS_PROVISION <- c("sin_provision", "aprobada")
+
 # Rows for the list: the vista plus the engine's control columns.
 # crear: offer "Crear provisión" on Sin provisión rows (the app wired a
 # provision form and the user may create provisions).
@@ -101,9 +110,11 @@
            vapply(seq_len(nrow(v)), function(i) tr("requisiciones.comentarios.con_nuevos",
                   n = v$n_comentarios[i], nuevos = v$comentarios_sin_leer[i]), character(1)),
            as.character(v$n_comentarios)))
-  v$.fijar <- v$etapa == "sin_provision"      # Sin provisión: always shown, on top, whatever the month
+  # Sin provisión (and T138's waiting stages): always shown, on top, whatever the month.
+  v$.fijar <- v$etapa %in% REQM_ETAPAS_FIJAS
   v$.adjuntos <- as.integer(v$n_adjuntos + v$n_tablas)
-  v$.acciones <- ifelse(isTRUE(crear) & v$etapa == "sin_provision", "detalle,crear_provision", "detalle")
+  # T138: an approved one gets its provision like an open one; the others wait.
+  v$.acciones <- ifelse(isTRUE(crear) & v$etapa %in% REQM_ETAPAS_PROVISION, "detalle,crear_provision", "detalle")
   v
 }
 
@@ -187,7 +198,7 @@ requisicionesUI <- function(id) {
   ns <- shiny::NS(id)
   htmltools::tagList(
     htmltools::tags$head(
-      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=5"),
+      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=6"),
       htmltools::tags$script(src = "requisiciones_paste.js?v=2"),
       htmltools::tags$script(src = "requisiciones_carpetas.js?v=1")),
     htmltools::div(class = "hdreq",
@@ -945,7 +956,9 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       f <- f[1, , drop = FALSE]
       detalle_id(id); ev_destino(id); pegado(NULL); imagen_ver(NULL); tabla_ver_id(NULL)
       solo_lectura <- !is.null(externa) || f$etapa %in% c("pagada", "papelera")
-      solo_ver <- solo_lectura || !puede(usr(), "can_edit_requisiciones")
+      # T138: a rejected one is closed (comments still allowed); the server refuses edits too.
+      solo_ver <- solo_lectura || f$etapa %in% "rechazada" || !puede(usr(), "can_edit_requisiciones")
+      apr_pend(NULL)
       lectura(solo_lectura)
       if (puede(usr(), "can_view_requisiciones"))   # a write: only for whoever works the list
         tryCatch(requisiciones_marcar_leido(cid(), id, yo()), error = function(e)
@@ -957,6 +970,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
         bslib::navset_underline(id = ns("det_pestana"), selected = pestana,
           bslib::nav_panel(tr("requisiciones.det.datos"), value = "datos",
             htmltools::div(class = "hdreq-det-cuerpo",
+              if (!solo_lectura) shiny::uiOutput(ns("aprobacion")),   # T138
               campos_form(as.list(f), lectura = solo_ver),
               htmltools::div(class = "hdreq-det-pie",
                 htmltools::tags$span(class = "text-muted small",
@@ -1031,6 +1045,90 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
         texto(i))))
     })
 
+    # ── Aprobación (T138) ───────────────────────────────────────────────────
+    # In the detail, only while the requisition needs an approval: its stage,
+    # its decisions with their comments, and the buttons this user may use --
+    # Aprobar / Devolver / Rechazar for an approver who did not create it,
+    # "Mandar otra vez a aprobar" for the creator of a returned one. Every
+    # button asks to confirm first (apr_pend) and every observer checks the
+    # permission again; the server checks the rest (own one, comment, stage).
+    apr_pend <- shiny::reactiveVal(NULL)     # the decision waiting for its confirmation
+    aprobaciones_det <- shiny::reactive({
+      version(); otro()
+      id <- detalle_id(); if (is.null(id) || is.null(cid())) return(NULL)
+      requisicion_aprobaciones(cid(), id)
+    })
+    output$aprobacion <- shiny::renderUI({
+      f <- fila_det()
+      if (is.null(f) || is.na(f$aprobacion[1])) return(NULL)
+      f <- f[1, , drop = FALSE]; u <- usr()
+      propia <- tolower(trimws(f$creado_por %||% "")) == tolower(trimws(yo()))
+      ap <- tryCatch(aprobaciones_det(), error = function(e) "error")
+      lista <- if (identical(ap, "error")) htmltools::div(class = "alert alert-warning py-1 small", tr("requisiciones.error.leer"))
+        else if (!is.null(ap) && nrow(ap)) htmltools::tags$ul(class = "hdreq-aprob-lista", lapply(seq_len(nrow(ap)), function(i) {
+          mot <- ap$motivo[i]
+          nota <- if (!is.na(ap$comentario[i])) ap$comentario[i]
+                  else if (!is.na(mot) && startsWith(mot, "cambio:"))
+                    tr("requisiciones.aprobacion.por_cambio", campos = paste(vapply(strsplit(sub("^cambio:", "", mot), ",")[[1]],
+                       function(k) tr(paste0("requisiciones.campo.", k)), character(1)), collapse = ", "))
+          htmltools::tags$li(
+            htmltools::tags$span(class = "text-muted", .reqm_fecha_hora(ap$en[i])), " \u00b7 ",
+            htmltools::tags$strong(ap$por[i]), " ", tr(paste0("requisiciones.historial.", ap$decision[i])),
+            if (!is.null(nota)) htmltools::div(class = "hdreq-aprob-nota", nota))
+        }))
+      etapa <- f$aprobacion
+      decide <- etapa == "por_aprobar" && !propia && puede(u, "can_approve_requisiciones")
+      reenvia <- etapa == "devuelta" && propia
+      pend <- apr_pend()
+      botones <- if (!is.null(pend)) htmltools::div(class = "hdreq-aprob-confirmar",
+          htmltools::tags$span(tr(paste0("requisiciones.aprobacion.confirmar.", pend), folio = f$folio)),
+          shiny::actionButton(ns("apr_confirmar"), tr("comun.confirmar"),
+                              class = paste("btn btn-sm", if (pend %in% c("devuelta", "rechazada")) "btn-danger" else "btn-primary")),
+          shiny::actionButton(ns("apr_cancelar"), tr("comun.cancelar"), class = "btn btn-sm btn-outline-secondary"))
+        else if (decide) htmltools::div(class = "hdreq-aprob-botones",
+          shiny::actionButton(ns("apr_aprobar"), tr("requisiciones.aprobacion.aprobar"), class = "btn btn-sm btn-primary"),
+          shiny::actionButton(ns("apr_devolver"), tr("requisiciones.aprobacion.devolver"), class = "btn btn-sm btn-outline-secondary"),
+          shiny::actionButton(ns("apr_rechazar"), tr("requisiciones.aprobacion.rechazar"), class = "btn btn-sm btn-outline-danger"))
+        else if (reenvia) htmltools::div(class = "hdreq-aprob-botones",
+          shiny::actionButton(ns("apr_reenviar"), tr("requisiciones.aprobacion.reenviar"), class = "btn btn-sm btn-primary"))
+      ayuda <- if (etapa == "por_aprobar" && propia) tr("requisiciones.aprobacion.espera_propia")
+               else if (etapa == "por_aprobar" && !decide) tr("requisiciones.aprobacion.espera")
+      comentario <- if (decide || reenvia)
+        shiny::textAreaInput(ns("apr_comentario"), NULL, rows = 2, width = "100%",
+                             placeholder = tr(if (decide) "requisiciones.aprobacion.comentario_ayuda" else "requisiciones.aprobacion.comentario_opcional")) |>
+          htmltools::tagAppendAttributes(maxlength = REQ_MAX_COMENTARIO, .cssSelector = "textarea")
+      htmltools::div(class = "hdreq-aprob",
+        htmltools::div(class = "hdreq-aprob-cab", htmltools::tags$strong(tr("requisiciones.aprobacion.titulo")), " ",
+          htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", .reqm_mapa_etapas()[[etapa]]$tono),
+                               tr(.reqm_mapa_etapas()[[etapa]]$texto))),
+        if (!is.null(ayuda)) htmltools::div(class = "text-muted small", ayuda),
+        lista, comentario, botones)
+    })
+    REQM_BOTONES_APR <- c(aprobar = "aprobada", devolver = "devuelta", rechazar = "rechazada", reenviar = "reenviada")
+    for (b in names(REQM_BOTONES_APR)) local({
+      boton <- b; decision <- REQM_BOTONES_APR[[b]]
+      shiny::observeEvent(input[[paste0("apr_", boton)]], {
+        if (decision != "reenviada" && !puede_o_avisa(shared, "can_approve_requisiciones")) return()
+        if (decision == "reenviada" && !puede_o_avisa(shared, "can_view_requisiciones")) return()
+        apr_pend(decision)
+      }, ignoreInit = TRUE)
+    })
+    shiny::observeEvent(input$apr_cancelar, apr_pend(NULL))
+    shiny::observeEvent(input$apr_confirmar, {
+      decision <- apr_pend(); id <- detalle_id()
+      if (is.null(decision) || is.null(id)) return()
+      if (decision != "reenviada" && !puede_o_avisa(shared, "can_approve_requisiciones")) return()
+      if (decision == "reenviada" && !puede_o_avisa(shared, "can_view_requisiciones")) return()
+      f <- fila_det(); folio <- if (is.null(f)) "" else f$folio[1]
+      hacer <- switch(decision, aprobada = requisicion_aprobar, devuelta = requisicion_devolver,
+                      rechazada = requisicion_rechazar, reenviada = requisicion_reenviar)
+      com <- input$apr_comentario
+      r <- escribir(function() hacer(cid(), id, yo(), com, home = .req_home_de(shared)),
+                    tr(paste0("requisiciones.aprobacion.hecho.", decision), folio = folio))
+      apr_pend(NULL)
+      if (!is.null(r)) shiny::removeModal()
+    })
+
     # ── List actions ────────────────────────────────────────────────────────
     pend_mover <- shiny::reactiveVal(NULL)
     shiny::observeEvent(t$accion(), {
@@ -1087,8 +1185,11 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       if (is.null(v)) { shiny::showNotification(tr("requisiciones.error.leer"), type = "error"); return() }
       f <- v[v$id %in% req_id, , drop = FALSE]
       if (!nrow(f)) { shiny::showNotification(tr("requisiciones.error.no_existe"), type = "warning"); return() }
-      if (!identical(f$etapa[1], "sin_provision")) {
-        shiny::showNotification(tr("requisiciones.error.ya_ligada"), type = "warning"); recargar(); return()
+      if (!f$etapa[1] %in% REQM_ETAPAS_PROVISION) {
+        # T138: waiting for (or refused) an approval: the provision form never opens,
+        # so no provision is saved that the link would then refuse.
+        clave <- if (f$etapa[1] %in% REQ_ETAPAS_APROBACION) "requisiciones.error.no_aprobada" else "requisiciones.error.ya_ligada"
+        shiny::showNotification(tr(clave, etapa = requisiciones_etapa_nombre(f$etapa[1])), type = "warning"); recargar(); return()
       }
       folio <- f$folio[1]
       al_guardar <- function(provision_id) {

@@ -112,6 +112,14 @@
 .hdreq-historial li { font-size: .82rem; padding: 2px 0; }
 /* CM35: status changes stand out in the timeline (Panorama tokens). */
 .hdreq-historial li.hdreq-evento-estatus { color: var(--hd-marino); border-left: 2px solid var(--hd-oro); padding-left: 6px; }
+/* T138: the approval block at the top of the detail (theme tokens only). */
+.hdreq-aprob { border: 1px solid var(--hd-linea); border-left: 3px solid var(--hd-oro); border-radius: var(--hd-radio-sm);
+  padding: 8px 10px; margin: 0 0 10px; background: var(--hd-superficie); }
+.hdreq-aprob-cab { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.hdreq-aprob-lista { list-style: none; padding: 0; margin: 4px 0; font-size: .82rem; max-height: 18vh; overflow-y: auto; }
+.hdreq-aprob-nota { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--hd-tinta); padding-left: 8px; }
+.hdreq-aprob-botones, .hdreq-aprob-confirmar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.hdreq-aprob .shiny-input-container { margin: 4px 0 0; width: 100%; }
 .hdreq-comentar { display: flex; gap: 8px; align-items: flex-end; }
 .hdreq-comentar .shiny-input-container { flex: 1 1 auto; margin: 0; min-width: 0; }
 
