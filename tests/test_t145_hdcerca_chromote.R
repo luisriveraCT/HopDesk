@@ -58,7 +58,7 @@ clic <- function(js_el) {
   Sys.sleep(0.4)
 }
 
-b$Page$navigate(sprintf("http://127.0.0.1:%d/", PORT))
+invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d/", PORT)))
 ok("the page and its ☰ are drawn", espera(function() isTRUE(ev("!!document.getElementById('hd-menu-btn')")), 60))
 # Uncaught errors in listeners reach window 'error'; keep their messages.
 invisible(ev("window.__errs = []; window.addEventListener('error', function(e) { window.__errs.push(String(e.message)); }); 0"))
