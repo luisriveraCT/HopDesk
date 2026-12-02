@@ -708,6 +708,35 @@ tema_tokens <- function(tema = HD_TEMA_OMISION) {
   c(.HD_PALETA, .HD_COMUNES, HD_TEMAS[[tema]]$tokens, leg)
 }
 
+# ── The documents' typeface (T136) ──────────────────────────────────────────
+# The PDFs Chrome prints on the server (the financial report, the Flujo,
+# Actividad and Archivos de pago) write the app's text face, Lato, from the
+# app's own files (www/fonts, SIL OFL), embedded as data: URIs. Never a web
+# font: the report used to @import Inter from Google, so a server without
+# network (or a slow answer) printed it in Linux's generic sans; the Flujo
+# named 'Yoxall', a face only installed on one PC. Latin subset (U+0000-00FF,
+# € and quotes): Spanish and English. ~70 KB read on each export (no cache:
+# rule 29 keeps this file to literal data and functions). Files missing
+# (a script without www/) -> only the fallback stack, with a message.
+.DOC_FUENTE_ARCHIVOS <- list(
+  list(archivo = "lato-400-latin.woff2",        peso = 400L, estilo = "normal"),
+  list(archivo = "lato-700-latin.woff2",        peso = 700L, estilo = "normal"),
+  list(archivo = "lato-400-italic-latin.woff2", peso = 400L, estilo = "italic"))
+.doc_fuentes_dir <- function() file.path(Sys.getenv("HD_APP_DIR", getwd()), "www", "fonts")
+documento_fuentes_css <- function(dir = .doc_fuentes_dir()) {
+  rutas <- file.path(dir, vapply(.DOC_FUENTE_ARCHIVOS, `[[`, character(1), "archivo"))
+  if (!all(file.exists(rutas))) {
+    message("[TEMA] documento_fuentes_css: no font files in ", dir, "; the PDF uses the fallback face")
+    return("")
+  }
+  css <- paste(vapply(seq_along(rutas), function(i) {
+    f <- .DOC_FUENTE_ARCHIVOS[[i]]
+    sprintf("@font-face{font-family:'Lato';font-style:%s;font-weight:%d;src:url(data:font/woff2;base64,%s) format('woff2');}",
+            f$estilo, f$peso, gsub("[\r\n]", "", jsonlite::base64_enc(readBin(rutas[i], "raw", file.info(rutas[i])$size))))   # one line: base64_enc wraps at 76
+  }, character(1)), collapse = "\n")
+  css
+}
+
 # "<rol>-p<N>" (no legacy prefix): the role at N % over the surface,
 # flattened; what a retired tint leaves in R code.
 # A standalone document (a mail, the report's iframe, a receipt, a PDF) cannot

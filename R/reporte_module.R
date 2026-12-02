@@ -1796,10 +1796,9 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 
   # ── CSS ───────────────────────────────────────────────────────────────────────
   css <- '
-    @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
     *{box-sizing:border-box;margin:0;padding:0;}
     html{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    body{font-family:"Inter",system-ui,sans-serif;font-size:11px;color:{{leg-texto-1a1a2e}};
+    body{font-family:"Lato",system-ui,sans-serif;font-size:11px;color:{{leg-texto-1a1a2e}};
          background:{{superficie}};-webkit-print-color-adjust:exact;print-color-adjust:exact;
          margin:0;padding:0;}
     .page{width:8.5in;min-height:11in;background:{{superficie}};padding:0;margin:0;
@@ -2090,7 +2089,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 %s
 </body>
 </html>',
-    css,
+    paste0(documento_fuentes_css(), "\n", css),   # T136: Lato embedded, never a web font
     # header: period (title), period (subtitle), gen
     he(period_label), he(period_label), he(gen_label),
     # one total box per shown currency, then the note for the others

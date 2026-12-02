@@ -1245,7 +1245,7 @@ generate_cashflow_word_doc <- function(export_data, emp_initials, emp_full,
 
 .CF_CSS_PLANTILLA <- "
   @page { size: A4 landscape; margin: 1.5cm 1.5cm; }
-  body  { font-family: 'Yoxall', Calibri, Arial, sans-serif; font-size: 9pt;
+  body  { font-family: 'Lato', system-ui, sans-serif; font-size: 9pt;
           margin: 0; color: {{texto_cuerpo}}; }
   .pb   { page-break-after: always; }
   .cover{ text-align:center; padding: 50px 60px 30px; }
@@ -1267,7 +1267,7 @@ generate_cashflow_word_doc <- function(export_data, emp_initials, emp_full,
 .cf_css <- function(pal) {
   css <- .CF_CSS_PLANTILLA
   for (k in names(pal)) css <- gsub(paste0("{{", k, "}}"), pal[[k]], css, fixed = TRUE)
-  css
+  paste0(documento_fuentes_css(), "\n", css)   # T136: Lato embedded
 }
 
 generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,

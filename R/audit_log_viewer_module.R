@@ -668,7 +668,7 @@
 # tema_pintar(.AUDIT_PDF_CSS, tema).
 .AUDIT_PDF_CSS <- "
   @page { size: A4 portrait; margin: 1.5cm 1.4cm; }
-  body { font-family: Arial, Calibri, sans-serif; font-size: 9pt; margin: 0; color:{{leg-texto-222222}}; }
+  body { font-family: 'Lato', system-ui, sans-serif; font-size: 9pt; margin: 0; color:{{leg-texto-222222}}; }
   .pb { page-break-before: always; }
   .cover { text-align:center; padding: 60px 50px 30px; }
   .cover .wordmark { font-size:30pt; font-weight:bold; letter-spacing:2px; color:{{encabezado}}; }
@@ -811,6 +811,7 @@ generate_audit_log_html_doc <- function(export_df, meta_info = list(), tema = NU
     tags$head(
       tags$meta(charset = "UTF-8"),
       tags$title("Registro Oficial de Actividad — HopDesk"),
+      tags$style(HTML(documento_fuentes_css())),   # T136: Lato embedded
       tags$style(HTML(tema_pintar(.AUDIT_PDF_CSS, tema)))
     ),
     tags$body(cover, sections)
