@@ -715,6 +715,8 @@
   "tablas.pagos.motivo_sin_origen": "Sin cuenta de origen",
   "tablas.ppl.banco_fuera_catalogo": "Banco fuera del catálogo de BanBajío",
   "tablas.ppl.motivo_banco": "El banco de la CLABE ({prefijo}) no está en el catálogo de BanBajío",
+  "tablas.ppl.cuenta_no_clabe": "Cuenta no es CLABE",
+  "tablas.ppl.motivo_cuenta": "La cuenta no es una CLABE válida: pide al proveedor su CLABE de 18 dígitos",
   "tablas.ppl.clasificacion": "Clasificación de la operación (SPID)",
   "tablas.ppl.clasif_01": "01 · Liquidación de operaciones con valores",
   "tablas.ppl.clasif_02": "02 · Liquidación de operaciones derivadas",

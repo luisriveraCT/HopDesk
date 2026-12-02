@@ -1007,6 +1007,13 @@ pagarHoyServer <- function(id, shared) {
         is.na(ap_rows$alias)                                                       ~ "no_match",
         is.na(ap_rows$clabe_dest) | trimws(ap_rows$clabe_dest) == "" |
           ap_rows$clabe_dest == "000000000000000000"                               ~ "no_clabe",
+        # EJD3: an account the file can't carry -- not BanBajío and not a CLABE
+        # whose check digit holds (an account of another bank, a card) would go
+        # in padded as a false CLABE. Asked with the file's own rule and medio.
+        !ppl_cuenta_pagable(ap_rows$clabe_dest, dplyr::coalesce(as.character(ap_rows$banco_dest), ""),
+                            ppl_medio_pago(ap_rows[["Moneda"]] %||% rep(NA_character_, nrow(ap_rows)),
+                                           dplyr::coalesce(as.character(ap_rows$banco_dest), "")))
+                                                                                   ~ "cuenta_no_clabe",
         # T94: a CLABE whose bank is not in BanBajío's catalog (Anexo 4) cannot
         # go in the file. Asked with the file's own rule: the medio the file
         # will carry and its bank key (ppl_banco_en_catalogo, R/ppl_generator.R).
@@ -1078,6 +1085,7 @@ pagarHoyServer <- function(id, shared) {
         ok       = list(texto = "tablas.agenda.incluido",     tono = "exito"),
         no_clabe = list(texto = "tablas.agenda.sin_clabe",    tono = "aviso"),
         no_match = list(texto = "tablas.agenda.sin_catalogo", tono = "peligro"),
+        cuenta_no_clabe = list(texto = "tablas.ppl.cuenta_no_clabe", tono = "peligro"),   # EJD3
         banco_fuera_catalogo = list(texto = "tablas.ppl.banco_fuera_catalogo", tono = "peligro"))),
       col_texto("Proveedor", "tablas.agenda.proveedor"),
       col_texto("Cuenta", "tablas.agenda.cuenta"),
@@ -1784,7 +1792,11 @@ pagarHoyServer <- function(id, shared) {
                     if (identical(skip$ppl_status[i], "banco_fuera_catalogo"))
                       tags$span(class = "badge bg-danger-subtle text-danger-emphasis ms-1",
                                 tr("tablas.ppl.motivo_banco",
-                                   prefijo = substr(stringr::str_pad(trimws(as.character(skip$clabe_dest[i])), 18, "left", "0"), 1, 3)))
+                                   prefijo = substr(stringr::str_pad(trimws(as.character(skip$clabe_dest[i])), 18, "left", "0"), 1, 3))),
+                    # EJD3: the reason, when the account is not a CLABE.
+                    if (identical(skip$ppl_status[i], "cuenta_no_clabe"))
+                      tags$span(class = "badge bg-danger-subtle text-danger-emphasis ms-1",
+                                tr("tablas.ppl.motivo_cuenta"))
                   )
                 )
               ),
@@ -3190,6 +3202,7 @@ pagarHoyServer <- function(id, shared) {
           no_match = list(texto = "tablas.pagos.falta_alias", tono = "peligro"),
           no_clabe = list(texto = "tablas.pagos.falta_clabe", tono = "aviso"),
           sin_origen = list(texto = "tablas.pagos.motivo_sin_origen", tono = "peligro"),
+          cuenta_no_clabe = list(texto = "tablas.ppl.cuenta_no_clabe", tono = "peligro"),   # EJD3
           banco_fuera_catalogo = list(texto = "tablas.ppl.banco_fuera_catalogo", tono = "peligro"))),
         col_texto("Empresa", "tablas.pagos.empresa"),
         # Every catalog currency gets its badge: the base "info", the rest
@@ -3300,7 +3313,7 @@ pagarHoyServer <- function(id, shared) {
           Importe    = Importe
         ) |>
         as.data.frame()
-      tbl$.bloqueada <- tbl$zip == "entra" | tbl$motivo %in% c("sin_origen", "banco_fuera_catalogo")   # what goes in, and what cannot, has no choice
+      tbl$.bloqueada <- tbl$zip == "entra" | tbl$motivo %in% c("sin_origen", "banco_fuera_catalogo", "cuenta_no_clabe")   # what goes in, and what cannot, has no choice
       .descargar_vista(tbl)
 
       showModal(modalDialog(
