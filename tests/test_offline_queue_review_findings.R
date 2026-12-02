@@ -45,6 +45,13 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
              ".queue_stage_entry", ".queue_session_actual"))
   .extract_fn("R/offline_queue.R", fn)
 
+# .queue_stage_entry() records the bucket (.s3_bucket()). R1e used to pass
+# only inside _run_confirmed_logic, because test_offline_queue_stage1.R runs
+# first and leaves .s3_bucket in the global environment; run on its own, or
+# with the runner reordered, R1e's four checks failed (EJD2).
+.extract_fn("R/persistence.R", ".s3_bucket")
+Sys.setenv(S3_BUCKET = "mock-bucket")
+
 assign(".SYNC_REGISTRY", list(), envir = globalenv())
 .extract_fn("R/sync_bus.R", "register_synced")
 
