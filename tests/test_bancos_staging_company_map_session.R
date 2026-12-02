@@ -11,11 +11,14 @@
 # They now use the session's map (or start empty and let the server fill it).
 #
 # Run from project root:  Rscript tests/test_bancos_staging_company_map_session.R
+# Also a module of tests/_run_saas.R (EJD2), so the CI runs it: there it
+# reports to the runner's tally and never quit()s the runner.
 # =============================================================================
 cat("=== test_bancos_staging_company_map_session ===\n\n")
 suppressMessages({ library(shiny) })
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
+.sola <- !exists(".pass", envir = environment(), inherits = FALSE)   # run on its own, not by _run_saas.R
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
   result <- tryCatch(expr, error = function(e) { message("  ERROR: ", e$message); FALSE })
@@ -85,5 +88,7 @@ for (f in c("R/bancos_module.R", "R/staging_browse_module.R",
   ok(sprintf("%s does not read COMPANY_MAP", f), !any(grepl("COMPANY_MAP", src, fixed = TRUE)))
 }
 
-cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
-if (.fail > 0L) quit(status = 1L)
+if (.sola) {
+  cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
+  if (.fail > 0L) quit(status = 1L)
+}

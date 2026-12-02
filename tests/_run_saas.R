@@ -303,6 +303,7 @@ tryCatch({
   .run_module("tests/test_lower_urgency_hardening.R")
   .run_module("tests/test_minor_hardening.R")
   .run_module("tests/test_saas_manual_entry_client_scoping.R")
+  .run_module("tests/test_bancos_staging_company_map_session.R")   # EJD2: was in no runner, so not in the CI
   .run_module("tests/test_phase2_stale_preload_cache.R")
 
   cat("\n====================================================\n")
