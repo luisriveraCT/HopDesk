@@ -40,8 +40,10 @@ fn_txt <- paste(app_src[fn_start[1]:fn_end[1]], collapse = "\n")
 
 .chk_true(grepl("effective_client_id()", fn_txt, fixed = TRUE),
           ".refresh_variable_rates() reads the session's real effective_client_id()")
-.chk_true(grepl("forecasting_set_estimate(job$metric, Sys.Date(), rate,\n                                 source_method = \"auto_refresh\", client_id = cid)",
-                fn_txt, fixed = TRUE),
+# T131 A8: the date is the client's day (hoy_cliente(shared)), no longer
+# Sys.Date(); what this checks is the client_id.
+.chk_true(grepl("forecasting_set_estimate\\(job\\$metric, [^\n]*\n\\s*source_method = \"auto_refresh\", client_id = cid\\)",
+                fn_txt),
           "forecasting_set_estimate() is called with client_id = cid, not left to default to Sys.getenv(\"CLIENT_ID\")")
 
 cat(sprintf("\n  Subtotal: %d passed, %d failed\n", .pass, .fail))
