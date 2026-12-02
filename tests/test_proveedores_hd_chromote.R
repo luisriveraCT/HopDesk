@@ -116,14 +116,14 @@ ok("P1/T09b: columns Nombre / Alias / Banco / No. Cuenta / Moneda / Empresas / A
 # T09b: RFC and Vigencia are optional columns; RFC starts hidden (no sideways
 # scroll at Luis's 1293x632), Vigencia in sight (it carries "Expirado").
 clic(sprintf("document.querySelector('#%s .hdt-columnas')", CAT))
-ok("T09b: Columnas offers RFC (off) and Vigencia (on)",
+ok("T09b/T142: Columnas offers Tipo de cuenta (off), RFC (off) and Vigencia (on)",
    espera(function() identical(ev("[].map.call(document.querySelectorAll('.hdt-menu .hdt-menu-op input[data-campo]'), function (c) { return c.dataset.campo + ':' + (c.checked ? 1 : 0); }).join(' ')"),
-                               "rfc:0 vigencia:1")))
+                               "tipo_cuenta:0 rfc:0 vigencia:1")))
 invisible(ev("document.body.click(); 0"))
-ok("P6: Estado is Completo (green) or Incompleto (aviso)",
-   identical(insignia("p-acme"), "hdt-tono-exito Completo") && identical(insignia("p-papl"), "hdt-tono-aviso Incompleto"))
+ok("P6/T142: Estado is the payment state: Listo para pagar (green) or Incompleto (neutral)",
+   identical(insignia("p-acme"), "hdt-tono-exito Listo para pagar") && identical(insignia("p-papl"), "hdt-tono-neutro Incompleto"))
 ok("P7: only the expired date gets the red Expirado badge, next to its date; the rest say Indefinido",
-   identical(insignia("p-soft"), c("hdt-tono-rojo Expirado", "hdt-tono-exito Completo")) &&
+   identical(insignia("p-soft"), c("hdt-tono-rojo Expirado", "hdt-tono-exito Listo para pagar")) &&
    identical(celda("p-soft", "Activo hasta"), "2020-01-01") && identical(celda("p-acme", "Activo hasta"), "Indefinido") &&
    identical(celda("p-acme", "Vigencia"), ""))
 

@@ -160,6 +160,51 @@ proveedoresUI <- function(id) {
   out
 }
 
+# T142: whether a vendor can be paid by the BanBajío file, asked with the
+# Agenda's own rules (ppl_cuenta_pagable() and ppl_banco_en_catalogo(),
+# R/ppl_generator.R) on the account the Agenda reads, `clabe`:
+#   incompleto     no name, or no account (empty, or all zeros: the file's own
+#                  "sin cuenta" line, which ppl_cuenta_pagable() lets through)
+#   falta_clabe    not BanBajío and not a CLABE of 18 digits (a card, another
+#                  bank's account): the Agenda keeps it out of every file (EJD3)
+#   banco_fuera    a CLABE whose bank is not in BanBajío's catalog (T94)
+#   revisar_clabe  18 digits whose check digit doesn't hold: the Agenda lets
+#                  it through and SPEI refuses it -- a warning, not a block
+#   listo          everything else
+# BanBajío is decided by bank or medio, never by tipo_cuenta, as the Agenda
+# does. Computed for the tables, never stored.
+.prov_estado_pago <- function(nombre, cuenta, banco, moneda) {
+  cl  <- gsub("[[:space:]]", "", as.character(cuenta))
+  cl[is.na(cl)] <- ""
+  b   <- dplyr::coalesce(trimws(as.character(banco)), "")
+  mon <- .prov_moneda_mostrar(moneda)
+  medio <- ppl_medio_pago(mon, b)
+  sin_nombre <- is.na(nombre) | !nzchar(trimws(as.character(nombre)))
+  bajio <- ppl_es_bajio(b, medio)
+  dplyr::case_when(
+    sin_nombre | !nzchar(cl) | grepl("^0+$", cl)       ~ "incompleto",
+    !ppl_cuenta_pagable(cl, b, medio)                   ~ "falta_clabe",
+    !ppl_banco_en_catalogo(cl, b, mon)                  ~ "banco_fuera",
+    !bajio & !prov_clabe_valida(cl)                     ~ "revisar_clabe",
+    TRUE                                                ~ "listo")
+}
+
+# The tables' badge for .prov_estado_pago() (catalog, Inactivos).
+PROV_ESTADO_PAGO <- list(
+  listo         = list(texto = "tablas.proveedores.pago.listo",         tono = "exito"),
+  revisar_clabe = list(texto = "tablas.proveedores.pago.revisar_clabe", tono = "aviso"),
+  falta_clabe   = list(texto = "tablas.proveedores.pago.falta_clabe",   tono = "peligro"),
+  banco_fuera   = list(texto = "tablas.proveedores.pago.banco_fuera",   tono = "peligro"),
+  incompleto    = list(texto = "tablas.proveedores.incompleto",         tono = "neutro"))
+
+# A bank key with who it is, "012 · BBVA"; anything else as stored.
+.prov_banco_mostrar <- function(b) {
+  b <- as.character(b)
+  clave <- !is.na(b) & grepl("^[0-9]{3}$", b)
+  b[clave] <- paste0(b[clave], " · ", prov_banco_nombre(b[clave]))
+  b
+}
+
 proveedoresServer <- function(id, shared) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -310,15 +355,18 @@ proveedoresServer <- function(id, shared) {
         id           = col("id"),
         nombre       = col("nombre"),
         alias        = col("alias"),
-        banco        = col("banco"),
+        banco        = .prov_banco_mostrar(col("banco")),
         no_cuenta    = col("no_cuenta"),
+        tipo_cuenta  = prov_tipo_cuenta(col("tipo_cuenta")),
         rfc          = col("rfc"),
         moneda       = .prov_moneda_mostrar(col("moneda")),   # CM49
         empresas     = ifelse(!is.na(empresas) & nzchar(empresas), empresas, ifelse(is.na(emp_vieja), "", emp_vieja)),
         activo_hasta = ifelse(indef, tr("tablas.proveedores.indefinido"), ah),
         # Only an expired date shows a badge, as before ("EXPIRADO ...").
         vigencia     = ifelse(!is.na(fecha) & fecha < hoy_usuario(), "expirado", ""),
-        status       = ifelse(col("status") %in% "completo", "completo", "incompleto"),
+        # T142: whether it can be paid (the Agenda's rule), not the stored
+        # "completo" (four fields filled: a card was "Completo").
+        status       = .prov_estado_pago(col("nombre"), col("clabe"), col("banco"), col("moneda")),
         # Empty = no row button (the engine fails closed).
         .acciones    = rep(if (.puede_ver_escritura()) "editar,inactivar,eliminar" else "", nrow(provs)),
         stringsAsFactors = FALSE
@@ -336,15 +384,14 @@ proveedoresServer <- function(id, shared) {
         col_texto("alias",        "tablas.proveedores.alias"),
         col_texto("banco",        "tablas.proveedores.banco"),
         col_texto("no_cuenta",    "tablas.proveedores.no_cuenta", recorte = FALSE),
+        col_texto("tipo_cuenta",  "tablas.proveedores.tipo_cuenta", recorte = FALSE, opcional = TRUE, visible = FALSE),
         col_texto("rfc",          "tablas.proveedores.rfc", recorte = FALSE, opcional = TRUE, visible = FALSE),
         col_texto("moneda",       "tablas.proveedores.moneda", recorte = FALSE),
         col_texto("empresas",     "tablas.proveedores.empresas", recorte = FALSE),
         col_texto("activo_hasta", "tablas.proveedores.activo_hasta", recorte = FALSE),
         col_insignia("vigencia",  "tablas.proveedores.vigencia", opcional = TRUE, mapa = list(
           expirado = list(texto = "tablas.proveedores.expirado", tono = "rojo"))),
-        col_insignia("status",    "tablas.proveedores.estado", mapa = list(
-          completo   = list(texto = "tablas.proveedores.completo",   tono = "exito"),
-          incompleto = list(texto = "tablas.proveedores.incompleto", tono = "aviso")))
+        col_insignia("status",    "tablas.proveedores.estado", mapa = PROV_ESTADO_PAGO)
       ),
       filtros = list(list(campo = "status"), list(campo = "moneda"), list(campo = "empresas")),
       acciones_fila  = c("editar", "inactivar", "eliminar"),
@@ -849,7 +896,7 @@ proveedoresServer <- function(id, shared) {
 
     .campo_texto <- function(campo) tr(paste0("tablas.proveedores.", campo))
     # "012 · BBVA": the key and who it is.
-    .banco_txt <- function(b) ifelse(!is.na(b) & grepl("^[0-9]{3}$", b), paste0(b, " · ", prov_banco_nombre(b)), b)
+    .banco_txt <- .prov_banco_mostrar
     .detalle <- function(rows) vapply(seq_len(nrow(rows)), function(i) {
       cl <- rows$.banco_clabe[i]
       datos <- list(cuenta = rows$no_cuenta[i] %||% "", banco = rows$.banco_archivo[i] %||% "",
@@ -1216,10 +1263,12 @@ proveedoresServer <- function(id, shared) {
         id        = col("id"),
         nombre    = col("nombre"),
         alias     = col("alias"),
-        banco     = col("banco"),
+        banco     = .prov_banco_mostrar(col("banco")),
         no_cuenta = col("no_cuenta"),
         rfc       = col("rfc"),
-        moneda    = col("moneda"),
+        moneda    = .prov_moneda_mostrar(col("moneda")),   # CM49, missed here (T142)
+        # T142: what reactivating it would bring back.
+        status    = .prov_estado_pago(col("nombre"), col("clabe"), col("banco"), col("moneda")),
         .acciones = rep(if (.puede_ver_escritura()) "reactivar,eliminar" else "", nrow(inac)),
         stringsAsFactors = FALSE
       )
@@ -1233,9 +1282,10 @@ proveedoresServer <- function(id, shared) {
         col_texto("banco",     "tablas.proveedores.banco"),
         col_texto("no_cuenta", "tablas.proveedores.no_cuenta", recorte = FALSE),
         col_texto("rfc",       "tablas.proveedores.rfc", recorte = FALSE),
-        col_texto("moneda",    "tablas.proveedores.moneda", recorte = FALSE)
+        col_texto("moneda",    "tablas.proveedores.moneda", recorte = FALSE),
+        col_insignia("status", "tablas.proveedores.estado", mapa = PROV_ESTADO_PAGO)
       ),
-      filtros       = list(list(campo = "moneda")),
+      filtros       = list(list(campo = "status"), list(campo = "moneda")),
       acciones_fila = c("reactivar", "eliminar"),
       vacio         = "tablas.proveedores.vacio_inactivos"
     )
