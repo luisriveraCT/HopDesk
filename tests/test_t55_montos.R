@@ -19,6 +19,9 @@ source("R/monedas.R")
 MENOS <- "−"; RAYA <- "—"
 
 # The T46 version (R/ui_components.R at 3ec07df + ae31eb7), as the reference.
+# [CAMBIA T134] its rounding is the app's one rule now, monto_redondear()
+# (halves away from zero, as Excel), where T46 used R's round() (halves to
+# even): everything else -- digits, thousands, sign, code, dash -- as T46.
 t46 <- function(x, moneda) {
   n <- max(length(x), length(moneda))
   if (!n) return(character())
@@ -26,8 +29,8 @@ t46 <- function(x, moneda) {
   moneda <- rep_len(toupper(trimws(as.character(moneda))), n)
   dec <- moneda_decimales(moneda); dec[is.na(dec)] <- 2L
   cifra <- vapply(seq_len(n), function(i) if (is.na(x[i])) "" else
-    formatC(abs(round(x[i], dec[i])), format = "f", digits = dec[i], big.mark = ","), character(1))
-  signo <- ifelse(!is.na(x) & round(x, dec) < 0, "−", "")
+    formatC(abs(monto_redondear(x[i], dec[i])), format = "f", digits = dec[i], big.mark = ","), character(1))
+  signo <- ifelse(!is.na(x) & monto_redondear(x, dec) < 0, "−", "")
   codigo <- ifelse(is.na(moneda) | !nzchar(moneda), "", paste0(" ", moneda))
   ifelse(is.na(x), "—", paste0(signo, cifra, codigo))
 }
