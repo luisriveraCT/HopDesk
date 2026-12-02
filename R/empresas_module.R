@@ -1620,6 +1620,23 @@ empresasServer <- function(id, shared) {
                 )
               )
             },
+            # T138: requisitions need an approval. On = a new requisition waits
+            # for someone with can_approve_requisiciones before its provision;
+            # the ones that exist count as approved (nothing migrated).
+            {
+              desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde, tz = "UTC"), error = function(e) NA)
+              fluidRow(
+                column(8,
+                  tags$label(tr("requisiciones.aprobacion.ajuste.titulo"), class = "form-label small fw-semibold"),
+                  tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.ayuda")),
+                  checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
+                                value = isTRUE(cfg$req_aprobacion)),
+                  if (length(desde) == 1L && !is.na(desde))
+                    tags$p(class = "text-muted small mb-0", tr("requisiciones.aprobacion.ajuste.desde",
+                      fecha = format(desde, "%d/%m/%Y %H:%M UTC", tz = "UTC")))
+                )
+              )
+            },
             # TEMA stage 5: the client's theme, for every user of it (screen and
             # reports). Clients see the offered themes; HopDesk staff all of
             # them. The one it has now always shows, so saving never drops it.
@@ -1718,6 +1735,11 @@ empresasServer <- function(id, shared) {
         cfg$tema <- if (nzchar(t)) t else NA_character_
       }
 
+      # T138: the approvals switch. No input (card not drawn): unchanged. Its
+      # date is set the first time it goes on and never moves (see below).
+      if (!is.null(input$req_aprobacion_input))
+        cfg$req_aprobacion <- isTRUE(input$req_aprobacion_input)
+
       logo_file <- input$group_logo_upload
       if (!is.null(logo_file) && file.exists(logo_file$datapath)) {
         ext <- tolower(tools::file_ext(logo_file$name))
@@ -1745,8 +1767,10 @@ empresasServer <- function(id, shared) {
           descripcion = paste0("Configuración del grupo actualizada: nombre='", name, "'",
                                if (!is.null(logo_file)) ", logo actualizado" else ""),
           home        = tryCatch(shared$home_client_id(), error = function(e) NULL))
-        guardado <- modificar_group_config(function(fresco) .group_config_rebase(cfg, base, fresco),
-                                           client_id = shared$effective_client_id(), evento = evento)
+        # T138: the approvals' date is set once, on S3's current copy.
+        guardado <- modificar_group_config(function(fresco)
+          .group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco),
+          client_id = shared$effective_client_id(), evento = evento)
         shared$group_config(guardado)   # what S3 holds now, other sessions' changes included
         showNotification(tr("tablas.empresas.aviso.grupo_guardado"),
                          type = "message", duration = 4)

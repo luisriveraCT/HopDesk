@@ -2950,6 +2950,18 @@ modificar_group_config <- function(cambio, client_id, evento = NULL) {
   invisible(nuevo)
 }
 
+# T138: the date requisition approvals first went on. Set once -- the first
+# save that turns them on -- and never moved: turning them off and on again
+# keeps it, so what was created meanwhile needs an approval (nothing is
+# approved by itself), and another session's earlier date always stays.
+# `fresco` is S3's current copy (inside modificar_group_config()).
+.group_config_fecha_aprobacion <- function(nuevo, fresco, ahora = Sys.time()) {
+  fecha <- tryCatch(as.POSIXct(fresco$req_aprobacion_desde, tz = "UTC"), error = function(e) NA)
+  if (length(fecha) == 1L && !is.na(fecha)) nuevo$req_aprobacion_desde <- fecha
+  else if (isTRUE(nuevo$req_aprobacion)) nuevo$req_aprobacion_desde <- as.POSIXct(ahora, tz = "UTC")
+  nuevo
+}
+
 # What a group_config save changed, unit by unit: list(<campo> = list(antes,
 # despues)); the logo only says that it changed (its bytes stay out of the log).
 .group_config_diferencia <- function(antes, despues) {
