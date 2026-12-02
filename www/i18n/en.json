@@ -1228,7 +1228,7 @@
   "tablas.proveedores.importar.error_guardar": "The import couldn't be saved. Check the connection and try again.",
   "tablas.proveedores.importar.hecho": "Import done: {nuevos} new, {actualizados} updated, {movidos} moved to the other list.",
   "tablas.proveedores.importar.motivo_banco_clabe": "The CLABE belongs to {nombre_clabe} ({clabe}) but the file says “{banco}”.",
-  "tablas.proveedores.importar.aviso_numero": "⚠ Excel stored this account as a number; check whether leading zeros are missing.",
+  "tablas.proveedores.importar.aviso_numero": "⚠ Excel stored this account as a number; check whether leading zeros are missing. If the bank is not BanBajío, it can't be paid until it has its 18-digit CLABE.",
   "tablas.proveedores.error_guardar": "The change to the vendor catalog couldn't be saved. Check the connection and try again.",
   "tablas.proveedores.fuera_rango": "Outside the date range",
   "tablas.proveedores.importar.motivo_banco_bb": "It's a “Cuenta BB” (BanBajío, 030) but the file says “{banco}”.",
