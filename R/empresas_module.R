@@ -1634,7 +1634,7 @@ empresasServer <- function(id, shared) {
                   tags$label(tr("requisiciones.aprobacion.ajuste.titulo"), class = "form-label small fw-semibold"),
                   tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.ayuda")),
                   checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
-                                value = isTRUE(cfg$req_aprobacion)),
+                                value = isTRUE(cfg[["req_aprobacion"]])),
                   if (length(desde) == 1L && !is.na(desde))
                     tags$p(class = "text-muted small mb-0", tr("requisiciones.aprobacion.ajuste.desde",
                       fecha = format(desde, "%d/%m/%Y %H:%M UTC", tz = "UTC")))
@@ -1742,7 +1742,7 @@ empresasServer <- function(id, shared) {
       # T138: the approvals switch. No input (card not drawn): unchanged. Its
       # date is set the first time it goes on and never moves (see below).
       if (!is.null(input$req_aprobacion_input))
-        cfg$req_aprobacion <- isTRUE(input$req_aprobacion_input)
+        cfg[["req_aprobacion"]] <- isTRUE(input$req_aprobacion_input)
 
       logo_file <- input$group_logo_upload
       if (!is.null(logo_file) && file.exists(logo_file$datapath)) {

@@ -85,9 +85,10 @@ REQ_CAMPOS_APROBADOS <- c("monto", "moneda", "proveedor", "empresa")
 # The switch, from group_config as read (a list, or NULL when there is no
 # file). Anything that is not TRUE is off; a date that cannot be read is NA.
 .req_config_de <- function(cfg) {
-  if (is.list(cfg) && !is.null(cfg$activo) && !is.null(cfg$desde) && is.null(cfg$req_aprobacion))
+  if (is.list(cfg) && !is.null(cfg[["activo"]]) && !is.null(cfg[["desde"]]) && is.null(cfg[["req_aprobacion"]]))
     return(cfg)                                     # already resolved
-  activo <- is.list(cfg) && length(cfg$req_aprobacion) && isTRUE(cfg$req_aprobacion[[1]])   # only a logical TRUE
+  # [[ ]], never $: `$` matches partially (req_aprobacion -> req_aprobacion_desde).
+  activo <- is.list(cfg) && length(cfg[["req_aprobacion"]]) && isTRUE(cfg[["req_aprobacion"]][[1]])   # only a logical TRUE
   desde <- as.POSIXct(NA, tz = "UTC")
   if (is.list(cfg) && length(cfg$req_aprobacion_desde))
     desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde[[1]], tz = "UTC"), error = function(e) desde)

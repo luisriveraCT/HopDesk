@@ -2991,9 +2991,9 @@ modificar_group_config <- function(cambio, client_id, evento = NULL) {
 # approved by itself), and another session's earlier date always stays.
 # `fresco` is S3's current copy (inside modificar_group_config()).
 .group_config_fecha_aprobacion <- function(nuevo, fresco, ahora = Sys.time()) {
-  fecha <- tryCatch(as.POSIXct(fresco$req_aprobacion_desde, tz = "UTC"), error = function(e) NA)
-  if (length(fecha) == 1L && !is.na(fecha)) nuevo$req_aprobacion_desde <- fecha
-  else if (isTRUE(nuevo$req_aprobacion)) nuevo$req_aprobacion_desde <- as.POSIXct(ahora, tz = "UTC")
+  fecha <- tryCatch(as.POSIXct(fresco[["req_aprobacion_desde"]], tz = "UTC"), error = function(e) NA)
+  if (length(fecha) == 1L && !is.na(fecha)) nuevo[["req_aprobacion_desde"]] <- fecha
+  else if (isTRUE(nuevo[["req_aprobacion"]])) nuevo[["req_aprobacion_desde"]] <- as.POSIXct(ahora, tz = "UTC")
   nuevo
 }
 
