@@ -1272,6 +1272,13 @@ server <- function(input, output, session) {
   session$onSessionEnded(function() {
     .log_logout_once()
     tryCatch(.audit_flush_ahora(), error = function(e) NULL)
+    # T144 (prod OOM, 2026-12-02): collect the ended session's garbage right
+    # away. R grows its heap with dead sessions' objects before it collects
+    # them and never gives that memory back, so reloads and closes ratchet the
+    # process up to the container's 1 GB. Measured on dev (login, 4 reloads,
+    # 3 sessions, all closed): peak 887 -> 758 MB. A second later, once the
+    # session is torn down; it never fails the session's end.
+    later::later(function() tryCatch(invisible(gc()), error = function(e) NULL), delay = 1)
   })
 
   # ── Emergency lock: terminate active sessions of locked accounts ─────────────
