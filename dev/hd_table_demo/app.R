@@ -27,7 +27,9 @@ assign("%||%", function(x, y) {
 }, envir = globalenv())
 local({
   owd <- setwd(.raiz); on.exit(setwd(owd))
-  for (f in c("R/i18n.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R"))
+  # R/monedas.R: the engine writes amounts with monto_moneda() (T55) and
+  # monto_redondear() (T134); without it every money column failed.
+  for (f in c("R/i18n.R", "R/monedas.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R"))
     sys.source(f, envir = globalenv())
 })
 # i18n.R reads www/i18n/*.json relative to the working directory, and
