@@ -64,6 +64,11 @@ assign(".SYNC_REGISTRY", list(), envir = globalenv())
 .extract_fn("R/persistence.R", ".client_id")
 .extract_fn("R/persistence.R", ".s3_key")
 .extract_fn("R/persistence.R", ".s3_bucket")
+# The staging below records .s3_bucket(). The bucket used to come only from
+# test_s3_read_retry_hardening.R, the module before this one in
+# _run_confirmed_logic; run on its own, or with the runner reordered, it
+# stopped at "setup failure: entry 1 did not stage" (EJD2).
+Sys.setenv(S3_BUCKET = "mock-bucket")
 .extract_fn("R/persistence.R", ".s3_write")
 source("tests/helpers/s3_red_harness.R")   # CM09: the write net .s3_write() now calls
 assign(".s3_missing_cache", new.env(parent = emptyenv()), envir = globalenv())
