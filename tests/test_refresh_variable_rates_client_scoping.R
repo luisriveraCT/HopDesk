@@ -33,7 +33,8 @@ cat("── .refresh_variable_rates() client_id scoping (static) ─────
 
 app_src   <- readLines("app.R", warn = FALSE)
 fn_start  <- grep("^\\s*\\.refresh_variable_rates <- function", app_src)
-fn_end    <- grep("^\\s*session\\$onFlushed\\(function\\(\\) \\.refresh_variable_rates\\(\\)", app_src)
+# T144: the sign-in passes desde_cache = TRUE (the rates come from the market cache).
+fn_end    <- grep("^\\s*session\\$onFlushed\\(function\\(\\) \\.refresh_variable_rates\\((desde_cache = TRUE)?\\)", app_src)
 .chk_true(length(fn_start) == 1 && length(fn_end) == 1 && fn_start < fn_end,
           "located exactly one .refresh_variable_rates() definition, ending before its onFlushed registration")
 fn_txt <- paste(app_src[fn_start[1]:fn_end[1]], collapse = "\n")

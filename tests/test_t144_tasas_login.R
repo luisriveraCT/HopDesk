@@ -39,12 +39,15 @@ ok("2.1 el login pide las tasas del caché (desde_cache = TRUE)",
    grepl("session$onFlushed(function() .refresh_variable_rates(desde_cache = TRUE), once = TRUE)", src, fixed = TRUE))
 ok("2.2 ninguna llamada a .refresh_variable_rates() sin argumento en un onFlushed",
    !grepl("onFlushed\\(function\\(\\) \\.refresh_variable_rates\\(\\)", src))
-# The desde_cache branch, from its `if` to its `return`: no .fetch_*.
+# The desde_cache branch, from its `if` to the shared loop: no .fetch_*.
 ini <- regexpr("if (isTRUE(desde_cache)) {", src, fixed = TRUE)
-fin <- regexpr("return(invisible(TRUE))", substring(src, ini), fixed = TRUE)
+fin <- regexpr("for (job in jobs) {", substring(src, ini), fixed = TRUE)
 rama <- substring(src, ini, ini + fin)
 ok("2.3 la rama del caché no va a la red (.fetch_*) y usa tasas_variables_desde_cache()",
    ini > 0 && fin > 0 && !grepl(".fetch_", rama, fixed = TRUE) && grepl("tasas_variables_desde_cache(mercado_cache()$tasas)", rama, fixed = TRUE))
+ok("2.5 el caché y la red llegan al MISMO guardado (forecasting_set_estimate(job$metric, ...), uno solo: T131 A8)",
+   grepl("forecasting_set_estimate(job$metric, hoy_cliente(shared), rate", src, fixed = TRUE) &&
+     !grepl("forecasting_set_estimate(m,", src, fixed = TRUE))
 ok("2.4 el botón Refrescar sigue preguntando a las fuentes",
    grepl("observeEvent(input$btn_refresh, {\n    removeModal()\n    .refresh_variable_rates()", gsub("\r", "", src), fixed = TRUE))
 

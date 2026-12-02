@@ -3114,14 +3114,9 @@ server <- function(input, output, session) {
     # refresh picks them up.
     if (is.null(cid) || !nzchar(cid)) return(invisible(FALSE))
     if (isTRUE(desde_cache)) {
+      # The same jobs, each answering from the cache (no network); NA = skipped below.
       tasas <- tryCatch(tasas_variables_desde_cache(mercado_cache()$tasas), error = function(e) NULL)
-      for (m in names(tasas)) {
-        if (is.na(tasas[[m]])) next
-        tryCatch(forecasting_set_estimate(m, hoy_cliente(shared), tasas[[m]],
-                                          source_method = "auto_refresh", client_id = cid),
-                 error = function(e) NULL)
-      }
-      return(invisible(TRUE))
+      jobs <- lapply(names(tasas), function(m) { v <- tasas[[m]]; list(fn = function() list(today = v), metric = m) })
     }
     for (job in jobs) {
       res <- tryCatch(job$fn(), error = function(e) list(error = conditionMessage(e)))
