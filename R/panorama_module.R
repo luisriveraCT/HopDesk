@@ -162,6 +162,10 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       staff <- isTRUE(tryCatch(shared$current_user_info()$is_staff, error = function(e) FALSE))
       vig <- tryCatch(avisos_visibles(c, u, df = correo_vigia_avisos(c, u, staff = staff)), error = function(e) NULL)
       if (!is.null(v) && !is.null(vig) && nrow(vig)) v <- dplyr::bind_rows(vig, v)
+      # T138 F3: the Notificaciones queue running late (staff and the TI tier
+      # only; nobody else reads S3 for it), R/notificaciones.R.
+      nv <- tryCatch(avisos_visibles(c, u, df = notif_vigia_avisos(c, u)), error = function(e) NULL)
+      if (!is.null(v) && !is.null(nv) && nrow(nv)) v <- dplyr::bind_rows(nv, v)
       rp <- req_pendientes()   # T95b2: cached; the clock re-runs this without reading requisiciones.rds
       if (!is.null(v) && !is.null(rp) && nrow(rp)) v <- dplyr::bind_rows(rp, v)
       v
