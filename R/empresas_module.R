@@ -1637,7 +1637,8 @@ empresasServer <- function(id, shared) {
                                 value = isTRUE(cfg[["req_aprobacion"]])),
                   if (length(desde) == 1L && !is.na(desde))
                     tags$p(class = "text-muted small mb-0", tr("requisiciones.aprobacion.ajuste.desde",
-                      fecha = format(desde, "%d/%m/%Y %H:%M UTC", tz = "UTC")))
+                      # CM27: the hour in this user's browser zone, with the zone written.
+                      fecha = format(desde, "%d/%m/%Y %H:%M %Z", tz = zona_navegador())))
                 )
               )
             },

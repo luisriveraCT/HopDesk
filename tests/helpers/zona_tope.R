@@ -62,7 +62,7 @@ list(
     "R/avisos_correos.R" = 0L,
     "R/bancos_module.R" = 2L,
     "R/cashflow_export_module.R" = 3L,
-    "R/empresas_module.R" = 1L,
+    "R/empresas_module.R" = 2L,   # T138: the approval switch's "since", in the browser's zone with %Z
     "R/forecasting_module.R" = 2L,
     "R/fx_banxico.R" = 1L,
     "R/global.R" = 3L,
