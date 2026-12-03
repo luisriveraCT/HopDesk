@@ -22,6 +22,7 @@ class Falsos:
             "leer_token": lambda nombre: TOKEN,
             "corridas": self._corridas,
             "disparar": lambda tok, repo, wf, ref, modo: self.disparos.append((tok, repo, wf, ref, modo)),
+            "disparar_notif": lambda tok, repo, wf, ref: self.disparos.append((tok, repo, wf, ref, "notif")),
         }
 
     def _corridas(self, tok, repo, wf, desde):
@@ -73,6 +74,35 @@ class T80Disparo(unittest.TestCase):
         self.assertEqual(len(f.disparos), 1)
         fuente = open(lf.__file__, encoding="utf-8").read()
         self.assertNotIn("sns", fuente.lower())
+
+    # T138 F3: every 15 minutes, notificaciones.yml.
+    def test_notificaciones_sin_corridas_dispara_su_workflow(self):
+        os.environ.pop("WORKFLOW_NOTIF", None)
+        r, f = correr({"modo": "notificaciones"}, [])
+        self.assertEqual(r["decision"], "disparar")
+        self.assertEqual(f.disparos, [(TOKEN, "dueno/repo", "notificaciones.yml", "master", "notif")])
+
+    def test_notificaciones_una_en_curso_no_dispara_otra(self):
+        r, f = correr({"modo": "notificaciones"}, [{"name": "notificaciones real", "status": "queued", "conclusion": None}])
+        self.assertEqual(r["decision"], "en_curso")
+        self.assertEqual(f.disparos, [])
+
+    def test_notificaciones_mira_la_ultima_hora_no_la_semana(self):
+        ahora = datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc)
+        _, f = correr({"modo": "notificaciones"}, [{"status": "completed", "conclusion": "success"}], ahora=ahora)
+        self.assertEqual(f.pedido, datetime(2026, 12, 3, 14, 0, tzinfo=timezone.utc))
+        self.assertEqual(len(f.disparos), 1)   # a finished run does not stop the next one
+
+    def test_notificaciones_despacha_solo_el_input_prueba(self):
+        enviados = []
+        original = lf._pedir
+        lf._pedir = lambda metodo, url, token, cuerpo=None: (enviados.append((url, cuerpo)), (204, None))[1]
+        try:
+            lf.disparar_notif(TOKEN, "dueno/repo", "notificaciones.yml", "master")
+        finally:
+            lf._pedir = original
+        self.assertEqual(enviados[0][1], {"ref": "master", "inputs": {"prueba": "false"}})
+        self.assertTrue(enviados[0][0].endswith("/actions/workflows/notificaciones.yml/dispatches"))
 
     def test_modo_invalido_falla(self):
         with self.assertRaises(ValueError):

@@ -6,7 +6,7 @@ EventBridge Scheduler, in Mexico time, invokes this function; it starts
 .github/workflows/avisos.yml by workflow_dispatch, which GitHub runs in
 seconds.
 
-Event: {"modo": "lunes" | "viernes" | "archivo"}
+Event: {"modo": "lunes" | "viernes" | "archivo" | "notificaciones"}
   - It looks for this week's runs of the workflow whose name is
     "avisos <modo> real" (the workflow's run-name).
   - One finished with success: the email already went out; nothing to do.
@@ -19,9 +19,15 @@ Starting it more than once is safe: the job never resends (its
 correos_enviados.rds) and skips a client whose email already reached
 everyone (job_ya_salio).
 
+T138 F3, {"modo": "notificaciones"} (every 15 minutes): starts
+.github/workflows/notificaciones.yml (WORKFLOW_NOTIF) with prueba=false,
+unless one of its runs of the last hour is still queued or running. Its job
+never resends either (notificaciones_enviadas.rds).
+
 Environment:
   REPO          owner/name, e.g. luisriveraCT/HopDesk
   WORKFLOW      avisos.yml
+  WORKFLOW_NOTIF  notificaciones.yml (T138 F3)
   REF           the branch to run, master
   TOKEN_PARAM   name of the SSM SecureString holding a fine-grained GitHub
                 token (this repo only, Actions read and write). This code
@@ -37,6 +43,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 MODOS = ("lunes", "viernes", "archivo")
+NOTIF = "notificaciones"
+EN_CURSO = ("queued", "in_progress", "waiting", "requested", "pending")
 # Mexico has had no daylight saving time since 2022: always UTC-6, as the
 # workflow's crons and the job (UMBRAL_TZ) assume.
 MX = timezone(timedelta(hours=-6))
@@ -58,7 +66,15 @@ def decidir(corridas, modo):
     mias = [c for c in corridas if c.get("name") == nombre]
     if any(c.get("conclusion") == "success" for c in mias):
         return "listo"
-    if any(c.get("status") in ("queued", "in_progress", "waiting", "requested", "pending") for c in mias):
+    if any(c.get("status") in EN_CURSO for c in mias):
+        return "en_curso"
+    return "disparar"
+
+
+def decidir_notif(corridas):
+    """'en_curso' | 'disparar' for notificaciones.yml: one of its runs still
+    queued or running is enough (it processes the whole queue)."""
+    if any(c.get("status") in EN_CURSO for c in corridas):
         return "en_curso"
     return "disparar"
 
@@ -94,6 +110,14 @@ def disparar(token, repo, workflow, ref, modo):
         raise RuntimeError("workflow_dispatch devolvió HTTP %d" % estado)
 
 
+def disparar_notif(token, repo, workflow, ref):
+    """notificaciones.yml has one input, prueba: any other would be a 422."""
+    url = "%s/repos/%s/actions/workflows/%s/dispatches" % (API, repo, workflow)
+    estado, _ = _pedir("POST", url, token, {"ref": ref, "inputs": {"prueba": "false"}})
+    if estado != 204:
+        raise RuntimeError("workflow_dispatch devolvió HTTP %d" % estado)
+
+
 def leer_token(nombre):
     import boto3
     r = boto3.client("ssm").get_parameter(Name=nombre, WithDecryption=True)
@@ -103,12 +127,22 @@ def leer_token(nombre):
 def lambda_handler(event, context, ahora=None, deps=None):
     """deps (tests only): dict with leer_token, corridas, disparar."""
     modo = (event or {}).get("modo")
-    if modo not in MODOS:
-        raise ValueError("modo debe ser lunes, viernes o archivo")
+    if modo not in MODOS + (NOTIF,):
+        raise ValueError("modo debe ser lunes, viernes, archivo o notificaciones")
     ahora = ahora or datetime.now(timezone.utc)
     d = deps or {}
     repo, workflow = os.environ["REPO"], os.environ.get("WORKFLOW", "avisos.yml")
     ref = os.environ.get("REF", "master")
+    if modo == NOTIF:
+        workflow = os.environ.get("WORKFLOW_NOTIF", "notificaciones.yml")
+        token = d.get("leer_token", leer_token)(os.environ["TOKEN_PARAM"])
+        corridas = d.get("corridas", corridas_de_la_semana)(token, repo, workflow, ahora - timedelta(hours=1))
+        decision = decidir_notif(corridas)
+        if decision == "disparar":
+            d.get("disparar_notif", disparar_notif)(token, repo, workflow, ref)
+        resultado = {"modo": modo, "decision": decision, "corridas_hora": len(corridas)}
+        print(json.dumps(resultado))
+        return resultado
 
     token = d.get("leer_token", leer_token)(os.environ["TOKEN_PARAM"])
     corridas = d.get("corridas", corridas_de_la_semana)(token, repo, workflow, inicio_semana_utc(ahora))

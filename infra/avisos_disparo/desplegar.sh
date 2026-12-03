@@ -26,7 +26,8 @@
 #   - IAM role hopdesk-avisos-disparo-lambda: logs, read THAT parameter
 #   - Lambda hopdesk-avisos-disparo (python3.12, lambda_function.py)
 #   - IAM role hopdesk-avisos-disparo-scheduler: invoke THAT Lambda
-#   - Schedule group hopdesk-avisos and its 11 schedules (below)
+#   - Schedule group hopdesk-avisos and its 12 schedules (below; T138 F3
+#     added the Notificaciones one, every 15 minutes)
 # Touches nothing else: not the job's OIDC role, not the bucket.
 # =============================================================================
 set -euo pipefail
@@ -43,7 +44,7 @@ done
 [ -n "$PARAM" ] || { echo "uso: $0 --param <nombre ssm> [--aplicar]" >&2; exit 2; }
 case "$PARAM" in /*) ;; *) echo "--param es el NOMBRE del parámetro (empieza con /), nunca el token" >&2; exit 2 ;; esac
 
-REPO="luisriveraCT/HopDesk"; WORKFLOW="avisos.yml"; REF="master"
+REPO="luisriveraCT/HopDesk"; WORKFLOW="avisos.yml"; WORKFLOW_NOTIF="notificaciones.yml"; REF="master"
 FUNCION="hopdesk-avisos-disparo"
 ROL_LAMBDA="hopdesk-avisos-disparo-lambda"
 ROL_SCHED="hopdesk-avisos-disparo-scheduler"
@@ -69,6 +70,9 @@ HORARIOS=(
   "archivo-0030|cron(30 0 ? * SAT *)|{\"modo\":\"archivo\"}"
   "archivo-0300|cron(0 3 ? * SAT *)|{\"modo\":\"archivo\"}"
   "archivo-0600|cron(0 6 ? * SAT *)|{\"modo\":\"archivo\"}"
+  # T138 F3: the Notificaciones emails (30 min after a tag; this one starts
+  # notificaciones.yml, which never resends).
+  "notificaciones-15min|rate(15 minutes)|{\"modo\":\"notificaciones\"}"
 )
 
 aws_() { aws --region "$REGION" --output json "$@"; }
@@ -131,7 +135,7 @@ hacer "adjuntar AWSLambdaBasicExecutionRole (logs)" \
 # ── 2. The Lambda ───────────────────────────────────────────────────────────
 "$PY" -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w'); z.write(sys.argv[2],'lambda_function.py'); z.close()" \
   "$TMP/funcion.zip" "$DIR/lambda_function.py"
-ENTORNO="Variables={REPO=$REPO,WORKFLOW=$WORKFLOW,REF=$REF,TOKEN_PARAM=$PARAM}"
+ENTORNO="Variables={REPO=$REPO,WORKFLOW=$WORKFLOW,WORKFLOW_NOTIF=$WORKFLOW_NOTIF,REF=$REF,TOKEN_PARAM=$PARAM}"
 FUNCION_ARN="arn:aws:lambda:$REGION:$CUENTA:function:$FUNCION"
 if existe aws_ lambda get-function --function-name "$FUNCION"; then
   echo "  YA EXISTE: Lambda $FUNCION"
