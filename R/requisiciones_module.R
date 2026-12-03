@@ -74,8 +74,11 @@
 # so the list keeps its width the rest of the time (Luis's 1293 px screen).
 .reqm_columnas <- function(iniciales, aviso = FALSE) Filter(Negate(is.null), list(
   col_texto("folio", "requisiciones.col.folio", recorte = FALSE, ancho = 124),
-  col_texto("titulo", "requisiciones.col.titulo"),
+  # T138 F2: 180 px (was the 260 px cap) so the new Etiqueta column fits at
+  # 1293 x 632; the whole title shows on hover.
+  col_texto("titulo", "requisiciones.col.titulo", ancho = 180),
   .reqm_col_prioridad(),
+  col_etiqueta("etiqueta", "requisiciones.col.etiqueta"),   # T138 F2: A / B / C, the invoices' tags
   col_texto("carpeta_ruta", "requisiciones.col.carpeta", opcional = TRUE, visible = FALSE),
   col_texto("proveedor", "requisiciones.col.proveedor"),
   col_empresa("empresa", "requisiciones.col.empresa", iniciales = iniciales),
@@ -89,6 +92,11 @@
   col_texto("comentarios_txt", "requisiciones.col.comentarios", recorte = FALSE, opcional = TRUE),
   col_texto("creado_por", "requisiciones.col.creado_por", opcional = TRUE, visible = FALSE)
 ))
+
+# T138 F2: the tag actions and the tag each one puts (NA = takes it off).
+REQM_ACCIONES_ETIQUETA_VALOR <- list(etiqueta_a = "urgent", etiqueta_b = "both", etiqueta_c = "important",
+                                     quitar_etiqueta = NA_character_)
+REQM_ACCIONES_ETIQUETA <- names(REQM_ACCIONES_ETIQUETA_VALOR)
 
 # T138: the stages pinned on top, and those that may get a provision.
 REQM_ETAPAS_FIJAS     <- c("sin_provision", "por_aprobar", "devuelta", "aprobada")
@@ -343,19 +351,25 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
         .reqm_columnas(iniciales(), aviso = !is.null(v) && any(!is.na(v$empresa_aviso)))
       }),
       piezas = c("fichas", "detalle", "nav_periodo"),
+      filtros = list(list(campo = "etiqueta", titulo = "requisiciones.col.etiqueta")),   # T138 F2
       fichas = list(campo = "etapa", orden = REQ_ETAPAS_VISIBLES,
                     mostrar = "conteo"),
       periodo = list(campo = "fecha_mes", inicial = Sys.Date(), fijar_titulo = "requisiciones.fijadas"),
       acciones_fila = c("detalle", "crear_provision"),
       acciones_barra = list(
+        # T138 F2: the invoices' tags (Vencidos), without Editar mode.
+        list(accion = "etiqueta_a", texto = "tablas.accion.etiqueta_a", tono = HD_ETIQUETAS$urgent$tono, limpiar_tras = TRUE),
+        list(accion = "etiqueta_b", texto = "tablas.accion.etiqueta_b", tono = HD_ETIQUETAS$both$tono, limpiar_tras = TRUE),
+        list(accion = "etiqueta_c", texto = "tablas.accion.etiqueta_c", tono = HD_ETIQUETAS$important$tono, limpiar_tras = TRUE),
+        list(accion = "quitar_etiqueta", texto = "tablas.accion.quitar_etiqueta", limpiar_tras = TRUE),
         list(accion = "mover", texto = "requisiciones.accion.mover"),
         list(accion = "papelera", texto = "requisiciones.accion.papelera", confirmar = TRUE, peligro = TRUE,
              confirmar_texto = "requisiciones.confirmar_papelera"),
         list(accion = "restaurar", texto = "requisiciones.accion.restaurar")),
       acciones_ocultas = shiny::reactive({
         u <- usr()
-        c(if (ver_papelera()) c("mover", "papelera") else "restaurar",
-          if (!puede(u, "can_edit_requisiciones")) "mover",
+        c(if (ver_papelera()) c("mover", "papelera", REQM_ACCIONES_ETIQUETA) else "restaurar",
+          if (!puede(u, "can_edit_requisiciones")) c("mover", REQM_ACCIONES_ETIQUETA),
           if (!puede_papelera(u)) c("papelera", "restaurar"),
           if (!puede_crear_prov()) "crear_provision")
       }),
@@ -1140,6 +1154,19 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       }
       if (identical(a$accion, "crear_provision")) {
         crear_provision(a$ids[1])
+        return()
+      }
+      # T138 F2: put or take off a tag on the marked rows (by id).
+      if (a$accion %in% REQM_ACCIONES_ETIQUETA) {
+        if (!puede_o_avisa(shared, "can_edit_requisiciones")) return()
+        etq <- REQM_ACCIONES_ETIQUETA_VALOR[[a$accion]]
+        r <- escribir(function() requisiciones_etiquetar(cid(), a$ids, etq, yo(), home = .req_home_de(shared)))
+        if (is.null(r)) return()
+        if (length(r$hechas))
+          shiny::showNotification(tr_n(if (is.na(etq)) "requisiciones.etiqueta.quitada_n" else "requisiciones.etiqueta.puesta_n",
+                                       length(r$hechas)), type = "message", duration = 3)
+        if (length(r$omitidas))
+          shiny::showNotification(tr_n("requisiciones.etiqueta.omitidas_n", length(r$omitidas)), type = "warning", duration = 6)
         return()
       }
       if (identical(a$accion, "mover")) {

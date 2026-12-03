@@ -41,7 +41,8 @@ REQ_KEYS <- list(
   leidos        = "requisiciones_leidos.rds",
   evidencia     = "requisiciones_evidencia.rds",
   historial     = "requisiciones_historial.rds",
-  aprobaciones  = "requisiciones_aprobaciones.rds"   # T138: the approval decisions
+  aprobaciones  = "requisiciones_aprobaciones.rds",  # T138: the approval decisions
+  etiquetas     = "requisiciones_etiquetas.rds"      # T138 F2: the A/B/C tags
 )
 
 # Stages, in order (CM35). Deduced on read, never stored -- two sessions can
@@ -238,6 +239,20 @@ REQ_COLOR_DEFECTO  <- "#607d8b"
   en             = .req_t0()
 )
 
+# T138 F2: the tags A / B / C, the same three as the invoices (HD_ETIQUETAS,
+# R/hd_columnas.R; a test keeps both lists equal -- this file never reads that
+# one at load time). One row per change, never edited: the current tag is the
+# last row (`etiqueta` NA = taken off). The row's `en` is the moment it was
+# put, the key of F3's delayed email.
+REQ_ETIQUETAS <- c("urgent", "both", "important")
+.schema_req_etiquetas <- function() tibble::tibble(
+  id             = character(),
+  requisicion_id = character(),
+  etiqueta       = character(),    # REQ_ETIQUETAS, or NA = taken off
+  por            = character(),
+  en             = .req_t0()
+)
+
 # T138: one row per decision, never edited (the table only grows).
 .schema_req_aprobaciones <- function() tibble::tibble(
   id             = character(),
@@ -253,7 +268,7 @@ REQ_COLOR_DEFECTO  <- "#607d8b"
   requisiciones = .schema_requisiciones, carpetas = .schema_req_carpetas,
   comentarios = .schema_req_comentarios, leidos = .schema_req_leidos,
   evidencia = .schema_req_evidencia, historial = .schema_req_historial,
-  aprobaciones = .schema_req_aprobaciones)
+  aprobaciones = .schema_req_aprobaciones, etiquetas = .schema_req_etiquetas)
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -854,6 +869,94 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
     }
     TRUE
   }, error = function(e) { message("[requisiciones] aviso de ", decision, " no se publicó"); FALSE })
+}
+
+# ── Etiquetas (T138 F2) ──────────────────────────────────────────────────────
+
+# Each requisition's current tag row (index in `etq`), NA without one: the
+# newest `en`, a tie keeps the file's order. Pure.
+.req_etiqueta_vigente_i <- function(etq, ids) {
+  out <- rep(NA_integer_, length(ids))
+  if (!is.data.frame(etq) || !nrow(etq) || !length(ids)) return(out)
+  ok <- which(!is.na(etq$requisicion_id))
+  if (!length(ok)) return(out)
+  o <- ok[order(etq$requisicion_id[ok], as.numeric(etq$en[ok]), ok, method = "radix")]
+  ult <- o[!duplicated(etq$requisicion_id[o], fromLast = TRUE)]
+  ult[match(ids, etq$requisicion_id[ult])]
+}
+
+# Each requisition's current tag (REQ_ETIQUETAS), NA without one. Pure.
+requisiciones_etiqueta_en <- function(reqs, etq = NULL) {
+  n <- NROW(reqs)
+  if (!n || is.null(etq)) return(rep(NA_character_, n))
+  i <- .req_etiqueta_vigente_i(etq, reqs$id)
+  out <- if (is.data.frame(etq) && nrow(etq)) etq$etiqueta[i] else rep(NA_character_, n)
+  out[!out %in% REQ_ETIQUETAS] <- NA_character_
+  out
+}
+
+# Puts `etiqueta` (REQ_ETIQUETAS; NA = takes it off) on the requisitions
+# `ids`, with can_edit_requisiciones checked by the caller. Never on a paid
+# one or one in the trash; a rejected one may only lose its tag. A row is
+# written only where the tag changes (same tag again = nothing). Strict
+# reads; the write rebases on S3 as it is now. Returns list(hechas, filas =
+# the new rows' ids, omitidas). Then: one T72 entry, history, and (when a
+# tag is put) a Panorama notice to everyone who sees requisitions but the
+# author (T138 P-F2b).
+requisiciones_etiquetar <- function(client_id, ids, etiqueta, por, home = NULL) {
+  cid <- .req_cid(client_id)
+  etiqueta <- if (is.null(etiqueta) || !length(etiqueta) || is.na(etiqueta[[1]])) NA_character_ else as.character(etiqueta[[1]])
+  if (!is.na(etiqueta) && !etiqueta %in% REQ_ETIQUETAS) .req_error("requisiciones.error.etiqueta")
+  ids <- unique(as.character(ids))
+  reqs <- .req_leer("requisiciones", cid)
+  r <- reqs[reqs$id %in% ids & is.na(reqs$papelera_en), , drop = FALSE]
+  if (nrow(r) && any(!is.na(r$provision_id))) {
+    con <- !is.na(r$provision_id)
+    pagada <- rep(FALSE, nrow(r))
+    pagada[con] <- .req_etapa_provision(cid, r$provision_id[con]) %in% "pagada"
+    r <- r[!pagada, , drop = FALSE]
+  }
+  if (nrow(r) && !is.na(etiqueta)) {   # a rejected one only loses its tag (P5)
+    ap <- requisiciones_aprobacion_en(r, .req_leer("aprobaciones", cid), .req_config(cid))
+    r <- r[!(ap %in% "rechazada"), , drop = FALSE]
+  }
+  if (!nrow(r)) return(invisible(list(hechas = character(), filas = character(), omitidas = ids)))
+  ahora <- .req_ahora(); hechas <- character(); filas <- character()
+  .req_modificar("etiquetas", cid, function(df) {
+    vig <- requisiciones_etiqueta_en(r, df)
+    igual <- (is.na(vig) & is.na(etiqueta)) | (!is.na(vig) & !is.na(etiqueta) & vig %in% etiqueta)
+    cambia <- !igual
+    hechas <<- r$id[cambia]
+    if (!length(hechas)) return(df)
+    filas <<- vapply(hechas, function(x) uuid::UUIDgenerate(), character(1), USE.NAMES = FALSE)
+    dplyr::bind_rows(df, tibble::tibble(id = filas, requisicion_id = hechas, etiqueta = etiqueta,
+                                        por = por, en = ahora))
+  })
+  # The activity line says the letter people see (A / B / C), never the code.
+  # Like requisiciones_mover: .req_log writes nothing when nothing changed.
+  letra <- if (is.na(etiqueta)) tr("requisiciones.log.sin_etiqueta")
+           else tryCatch(tr(HD_ETIQUETAS[[etiqueta]]$texto), error = function(e) etiqueta)
+  .req_log(cid, "etiquetar_requisiciones", por, hechas, letra, home)
+  if (length(hechas)) {
+    .req_historial(cid, hechas, if (is.na(etiqueta)) "etiqueta_quitada" else "etiquetada", por,
+                   if (is.na(etiqueta)) NA_character_ else etiqueta)
+    if (!is.na(etiqueta)) .req_avisar_etiqueta(cid, hechas, filas, etiqueta, por)
+  }
+  invisible(list(hechas = hechas, filas = filas, omitidas = setdiff(ids, hechas)))
+}
+
+# "{usuario} puso la etiqueta A a {folio}" to every live client user who sees
+# requisitions, but the author. Clave "etiquetas|<row id>|<tag>": one per tag
+# put, never repeated. Never throws: the tag is already saved.
+.req_avisar_etiqueta <- function(cid, rids, filas, etiqueta, por) {
+  tryCatch({
+    ctx <- .req_avisos_contexto(cid)
+    dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por)
+    for (k in seq_along(rids))
+      .req_avisar(cid, ctx, rids[k], por, paste("etiquetas", filas[k], etiqueta, sep = "|"),
+                  paste0("etiqueta_", etiqueta), dest = dest)
+    TRUE
+  }, error = function(e) { message("[requisiciones] aviso de etiqueta no se publicó"); FALSE })
 }
 
 # ── Carpetas ─────────────────────────────────────────────────────────────────
@@ -1521,6 +1624,7 @@ evidencia_tabla <- function(client_id, evid_id) {
   comentar_requisicion = "comentario", adjuntar_evidencia = "evidencia", agregar_tabla_evidencia = "evidencia",
   papelera_evidencia = "evidencia_papelera", restaurar_evidencia = "evidencia_restaurada",
   aprobar_requisicion = "aprobada", devolver_requisicion = "devuelta",          # T138
+  etiquetar_requisiciones = "etiquetada",                                       # T138 F2
   rechazar_requisicion = "rechazada", reenviar_requisicion = "reenviada")
 
 .req_historial_de_log <- function(lg, requisicion_id, hist) {
@@ -1631,7 +1735,7 @@ requisiciones_pendientes_de <- function(reqs, provs, conf, usuario, agenda = NUL
 
 requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, coms,
                                    leidos = NULL, usuario = NULL, hoy = .req_hoy(), liabs = NULL,
-                                   empresas = NULL, agenda = NULL, aprob = NULL, cfg = NULL) {
+                                   empresas = NULL, agenda = NULL, aprob = NULL, cfg = NULL, etq = NULL) {
   n <- nrow(reqs)
   pid <- reqs$provision_id
   con <- !is.na(pid)
@@ -1647,6 +1751,7 @@ requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, co
   reqs$aprob_en         <- de_a("en", as.POSIXct(NA, tz = "UTC"))
   reqs$aprob_comentario <- de_a("comentario", NA_character_)
   reqs$aprob_motivo     <- de_a("motivo", NA_character_)
+  reqs$etiqueta <- if (is.null(etq)) rep(NA_character_, n) else requisiciones_etiqueta_en(reqs, etq)   # T138 F2
   reqs$provision_perdida <- con & !(ep %in% c("provisionada", "en_pago", "pagada"))
   reqs$confirmacion_id <- .req_confirmacion_viva(conf, pid, etapa == "pagada")
 
@@ -1735,7 +1840,8 @@ requisiciones_vista <- function(client_id, usuario = NULL, incluir_pagadas = TRU
     empresas = .req_empresas(cid),
     agenda   = .req_agenda(cid, usuario),
     aprob    = .req_leer("aprobaciones", cid),   # T138
-    cfg      = .req_config(cid))
+    cfg      = .req_config(cid),
+    etq      = .req_leer("etiquetas", cid))      # T138 F2
   if (!incluir_pagadas) v <- v[v$etapa != "pagada", , drop = FALSE]
   v
 }
@@ -1793,6 +1899,7 @@ requisiciones_eventos_en <- function(reqs, historial, audit, conf, agenda = NULL
   # 1. The requisition's own history.
   mapa_h <- REQ_HISTORIAL_ETAPA   # one place for the stage (T62: the avisos' clave reads it too)
   tipo_h <- c(editada = "edicion", movida = "edicion", comentario = "comentario",
+              etiquetada = "edicion", etiqueta_quitada = "edicion",   # T138 F2
               evidencia = "evidencia", evidencia_papelera = "evidencia",
               evidencia_restaurada = "evidencia")
   es_est <- h$accion %in% names(mapa_h)
