@@ -1,0 +1,98 @@
+name: Notificaciones (T138)
+# The run's name says whether it sent for real (the AWS trigger reads it).
+run-name: notificaciones ${{ (github.event_name == 'schedule' || inputs.prueba == false) && 'real' || 'prueba' }}
+
+# The Notificaciones emails (scripts/notificaciones_job.R): a requisition's
+# A/B/C tag, emailed 30 minutes after it was put if it is still the same.
+#
+# Three ways to start:
+#   - the main one, once Luis approves it: AWS EventBridge Scheduler every
+#     15 minutes starts it by workflow_dispatch with prueba=false
+#     (infra/avisos_disparo/, modo "notificaciones"). GitHub's cron came
+#     4.7 to 11.5 hours late for the weekly email (2026-11-20..23).
+#   - on schedule, every 15 minutes, off the busy :00/:30 minutes
+#     ("7,22,37,52 * * * *", UTC): the backup, and the only start until the
+#     AWS schedule exists. A scheduled run has no inputs and SENDS.
+#   - by hand (workflow_dispatch), where test mode is the default: "prueba"
+#     sends and records nothing and leaves each email's HTML in
+#     <cliente>/avisos/prueba/ for review.
+# Starting it many times is the design: the job never resends what it
+# already sent (notificaciones_enviadas.rds), and one run at a time.
+#
+# THE LOG IS PUBLIC. The job prints only "evento=<count>" lines. Nothing here
+# echoes a variable, and inputs reach the script through env, never pasted
+# into a command line. AWS is reached only through the OIDC role, which may
+# read the bucket and write only <cliente>/avisos/*. No stored AWS keys.
+# tests/test_t138_notif_workflow.R guards all of this.
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Modo prueba: no envía ni registra nada, deja el HTML en avisos/prueba/"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: notificaciones
+  cancel-in-progress: false
+
+jobs:
+  notificaciones:
+    runs-on: ubuntu-latest
+    environment: produccion
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.5.2'
+          use-public-rspm: true
+
+      - name: Install R packages
+        uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::dplyr
+            any::tibble
+            any::tidyr
+            any::stringr
+            any::lubridate
+            any::jsonlite
+            any::aws.s3
+            any::httr
+            any::uuid
+            any::htmltools
+            any::shiny
+            any::digest
+            any::openssl
+
+      - name: AWS role (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::496973234684:role/hopdesk-avisos-github
+          role-session-name: hopdesk-notificaciones
+          aws-region: us-east-1
+
+      - name: Run the job
+        env:
+          # By hand or by the AWS trigger: the input. On schedule: a real send.
+          NOTIF_PRUEBA: ${{ github.event_name == 'schedule' && 'false' || inputs.prueba }}
+          S3_BUCKET: antiguedad-rds-prod
+          AWS_REGION: us-east-1
+          AWS_DEFAULT_REGION: us-east-1
+          HOPDESK_APP_URL: ${{ vars.HOPDESK_APP_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          RESEND_FROM_NAME: ${{ secrets.RESEND_FROM_NAME }}
+        run: Rscript --vanilla scripts/notificaciones_job.R
