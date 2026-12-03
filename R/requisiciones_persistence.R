@@ -932,6 +932,13 @@ requisiciones_etiquetar <- function(client_id, ids, etiqueta, por, home = NULL) 
     dplyr::bind_rows(df, tibble::tibble(id = filas, requisicion_id = hechas, etiqueta = etiqueta,
                                         por = por, en = ahora))
   })
+  # T138 F3: each tag put waits in the Notificaciones queue (R/
+  # notificaciones.R); the job emails it after NOTIF_ESPERA_MIN if the tag is
+  # still the same. A queue that cannot be written leaves the tag put.
+  if (length(hechas) && !is.na(etiqueta))
+    tryCatch(.s3_modificar(NOTIF_PENDIENTES_KEY, cid, .schema_notif_pendientes, function(df)
+               notif_cola_agregar(df, hechas, filas, etiqueta, por, ahora)),
+             error = function(e) message("[requisiciones] la etiqueta no entró a la cola de Notificaciones"))
   # The activity line says the letter people see (A / B / C), never the code.
   # Like requisiciones_mover: .req_log writes nothing when nothing changed.
   letra <- if (is.na(etiqueta)) tr("requisiciones.log.sin_etiqueta")

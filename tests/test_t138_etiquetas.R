@@ -44,6 +44,7 @@ source("R/adjuntos_s3.R")
 source("R/empresas_identidad.R")
 source("R/agenda_filas.R")
 source("R/requisiciones_persistence.R")
+source("R/notificaciones.R")   # T138 F3: the queue a tag enters
 
 # ── In-memory S3 ─────────────────────────────────────────────────────────────
 .mem <- new.env()
@@ -169,6 +170,32 @@ test_that("E4. dos sesiones etiquetando a la vez: ninguna fila se pierde y manda
   .req_modificar <<- orig; rm(".carrera_hecha", envir = globalenv())
   expect_setequal(tabla("etiquetas")$etiqueta, c("urgent", "important"))
   expect_identical(etq(a), "important")
+})
+
+test_that("E6 (F3). poner una etiqueta la encola para Notificaciones; quitarla o repetirla no; la cola que falla no quita la etiqueta", {
+  reiniciar(encendido = FALSE)
+  a <- requisicion_crear(CID, base_req, "compras1")$id; b <- requisicion_crear(CID, base_req, "compras1")$id
+  cola <- function() .mem[[.s3_key(NOTIF_PENDIENTES_KEY, CID)]]
+  r <- requisiciones_etiquetar(CID, c(a, b), "urgent", "jefe")
+  expect_equal(nrow(cola()), 2L)
+  expect_setequal(cola()$requisicion_id, c(a, b))
+  expect_setequal(cola()$etiqueta_fila_id, r$filas)                 # the tag rows, the key of the decision
+  expect_true(all(cola()$etiqueta == "urgent") && all(cola()$por == "jefe"))
+  requisiciones_etiquetar(CID, c(a, b), "urgent", "jefe")           # the same again: nothing written
+  expect_equal(nrow(cola()), 2L)
+  requisiciones_etiquetar(CID, a, NA, "jefe")                       # taking it off queues nothing
+  expect_equal(nrow(cola()), 2L)
+  requisiciones_etiquetar(CID, a, "important", "jefe")
+  expect_equal(nrow(cola()), 3L)
+  # The queue's write fails: the tag is still put (and logged).
+  orig <- .s3_modificar
+  .s3_modificar <<- function(key, ...) if (identical(key, NOTIF_PENDIENTES_KEY)) stop("S3 caído") else orig(key, ...)
+  on.exit(.s3_modificar <<- orig, add = TRUE)
+  k <- length(LOG)
+  expect_message(requisiciones_etiquetar(CID, b, "both", "jefe"), "cola de Notificaciones")
+  expect_identical(etq(b), "both")
+  expect_equal(length(LOG), k + 1L)
+  expect_equal(nrow(cola()), 3L)
 })
 
 test_that("E5. T72, historial, línea del tiempo y aviso a todos los que ven Requisiciones menos el autor", {

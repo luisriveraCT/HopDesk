@@ -80,6 +80,11 @@ PERMISOS <- list(
   # tier dev and admin; per user for whoever else he names). Read by the
   # scheduled job (front D).
   can_receive_weekly_email       = list(grupo = "panorama"),
+  # T138 F3: the Notificaciones email (30 min after a requisition gets an
+  # A/B/C tag). No tier has it: while neither the client's tier config nor
+  # the user set it, it is what can_receive_weekly_email resolved to
+  # (PERMISOS_DEDUCIDOS). Read by notif_destinatarios() (R/notificaciones.R).
+  can_receive_notifications      = list(grupo = "panorama"),
   # ── Internos de Hopdesk ─────────────────────────────────────────────────
   can_approve_clients            = list(grupo = "interno", interno = TRUE),
   can_manage_hopdesk_perms       = list(grupo = "interno", interno = TRUE),
@@ -93,6 +98,31 @@ PERMISOS <- list(
 )
 
 PERMISOS_GRUPOS <- c("grupo", "tesoreria", "requisiciones", "panorama", "interno")
+
+# T138 F3: keys deduced from another while nobody set them (key -> source).
+# Not a migration: a key absent (or null) in both the client's tier config
+# and the user's overrides takes its source's resolved value, so it follows
+# the source until someone changes it on purpose.
+PERMISOS_DEDUCIDOS <- c(can_receive_notifications = "can_receive_weekly_email")
+
+# Whether `lista` (a tier config or a user's overrides) sets `k` to TRUE or
+# FALSE. Missing, NULL or NA: not set.
+.permiso_fijado <- function(lista, k) {
+  if (!is.list(lista) || !k %in% names(lista)) return(FALSE)
+  v <- lista[[k]]
+  length(v) == 1L && !is.na(suppressWarnings(as.logical(v)))
+}
+
+# What an editor stores for a deduced key (T138 F3). `val` is the box now,
+# `mostrado` what it showed when drawn, `fuente_val` its source's box now and
+# `previo` what was stored (NULL = nothing). Untouched: as it was (NULL keeps
+# it following its source). Changed to the source's value: NULL (it follows
+# again). Changed to anything else: that value. NULL = store nothing. Pure.
+permiso_deducido_guardar <- function(val, mostrado, fuente_val, previo = NULL) {
+  if (identical(isTRUE(val), isTRUE(mostrado))) return(previo)
+  if (identical(isTRUE(val), isTRUE(fuente_val))) return(NULL)
+  isTRUE(val)
+}
 
 permisos_claves  <- function() names(PERMISOS)
 permiso_interno  <- function(k) isTRUE(PERMISOS[[k]]$interno)
@@ -139,9 +169,13 @@ permisos_bloqueados <- function(tier) intersect(.nivel(tier)$bloqueados %||% cha
 permisos_resueltos <- function(tier, overrides_json = "{}", config_cliente = NULL) {
   base <- permisos_por_defecto(tier)
   if (!es_nivel(tier)) return(base)
-  if (!is.null(config_cliente) && !is.null(config_cliente[[tier]]))
-    base <- .aplicar_overrides(base, config_cliente[[tier]], tier)
-  base <- .aplicar_overrides(base, .json_a_lista(overrides_json), tier)
+  cfg <- if (!is.null(config_cliente)) config_cliente[[tier]] else NULL
+  ov  <- .json_a_lista(overrides_json)
+  if (!is.null(cfg)) base <- .aplicar_overrides(base, cfg, tier)
+  base <- .aplicar_overrides(base, ov, tier)
+  # T138 F3: a deduced key nobody set follows its source.
+  for (k in names(PERMISOS_DEDUCIDOS))
+    if (!.permiso_fijado(cfg, k) && !.permiso_fijado(ov, k)) base[[k]] <- base[[PERMISOS_DEDUCIDOS[[k]]]]
   base[permisos_bloqueados(tier)] <- TRUE
   base
 }

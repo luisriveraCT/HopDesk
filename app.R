@@ -54,6 +54,7 @@ source("R/requisiciones_module.R")
 # start-up failure there even when shinyapps' autoload would have found it.
 source("R/avisos_alertas_module.R")
 source("R/avisos_correo_vigia.R")   # T80b: the weekly email not gone out, in Panorama
+source("R/notificaciones.R")         # T138 F3: the Notificaciones email's queue, recipients and vigía
 # Banxico FIX (USD/MXN): Panorama's Cinta, Exportar, the Pasivos wizard and the
 # approximate USD amounts. Without this line T15 would not see it, and every
 # caller (each wraps it in tryCatch) would quietly show nothing.

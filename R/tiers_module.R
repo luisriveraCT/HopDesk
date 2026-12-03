@@ -319,6 +319,9 @@ tiersUI <- function(id) {
                 icon("lock", class = "fa-xs"), " ", tr("permisos.insignia.obligatorio"))
     } else if (is_override) {
       tags$span(class = "tiers-perm-override", tr("permisos.insignia.personalizado"))
+    } else if (k %in% names(PERMISOS_DEDUCIDOS)) {
+      # T138 F3: nobody set it here; it follows its source (the weekly email).
+      tags$span(class = "tiers-perm-default", tr("permisos.insignia.deducido"))
     } else {
       tags$span(class = "tiers-perm-default", tr("permisos.insignia.por_nivel"))
     }
@@ -1773,9 +1776,22 @@ tiersServer <- function(id, shared) {
       )
       overrides <- prev_ovr[setdiff(names(prev_ovr), vis_keys)]
 
+      # T138 F3: what the boxes showed -- the stored user, or the new tier's
+      # defaults once the tier was changed (the edit_tier observer).
+      mostrado <- if (identical(new_tier, usuarios[["tier"]][idx]))
+        permisos_resueltos(new_tier, usuarios[["permisos"]][idx] %||% "{}", tier_config_rv()) else base_perms
       for (k in vis_keys) {
         if (k %in% permisos_bloqueados(new_tier)) next
         val <- isTRUE(input[[paste0("perm_", k)]])
+        # A deduced key (Notificaciones) is stored only when the person
+        # changed its box; otherwise it keeps following its source.
+        if (k %in% names(PERMISOS_DEDUCIDOS)) {
+          fuente <- PERMISOS_DEDUCIDOS[[k]]
+          fuente_val <- fuente %in% permisos_bloqueados(new_tier) || isTRUE(input[[paste0("perm_", fuente)]])
+          overrides[[k]] <- permiso_deducido_guardar(val, mostrado[[k]], fuente_val,
+                                                     if (.permiso_fijado(prev_ovr, k)) prev_ovr[[k]] else NULL)
+          next
+        }
         if (!identical(val, isTRUE(base_perms[[k]]))) overrides[[k]] <- val
       }
 
@@ -4636,10 +4652,20 @@ tiersServer <- function(id, shared) {
       # Client keys only: internal keys are never the client's to set, and
       # saving them here used to switch them OFF for every user of the tier.
       claves <- perm_visible_keys(FALSE)
-      full_config[[tk]] <- lapply(setNames(claves, claves), function(k) {
+      mostrado <- get_tier_defaults(tk)   # what the cards showed (T138 F3)
+      full_config[[tk]] <- Filter(Negate(is.null), lapply(setNames(claves, claves), function(k) {
         if (k %in% permisos_bloqueados(tk)) return(TRUE)
-        isTRUE(input[[paste0("cfg_", tk, "_", k)]])
-      })
+        val <- isTRUE(input[[paste0("cfg_", tk, "_", k)]])
+        # T138 F3: a deduced key is stored only when the person changed it
+        # (NULL = not stored: it keeps following its source).
+        if (k %in% names(PERMISOS_DEDUCIDOS)) {
+          fuente <- PERMISOS_DEDUCIDOS[[k]]
+          fuente_val <- fuente %in% permisos_bloqueados(tk) || isTRUE(input[[paste0("cfg_", tk, "_", fuente)]])
+          return(permiso_deducido_guardar(val, mostrado[[k]], fuente_val,
+                                          if (.permiso_fijado(before_tk, k)) before_tk[[k]] else NULL))
+        }
+        val
+      }))
 
       # T72-B: a named function, so the write layer finds it in the call stack
       # (T72_DEUDA_EVENTO) and does not alarm; no evento= yet -- the hand

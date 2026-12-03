@@ -249,7 +249,9 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
                                 "contacts.rds",
                                 "adjuntos_documentos.rds",   # T106: documents are trashed by a mark, never removed
                                 .HD_ADMIN_SOLO_CRECEN,
-                                if (exists("REQ_KEYS")) unname(unlist(REQ_KEYS)))
+                                if (exists("REQ_KEYS")) unname(unlist(REQ_KEYS)),
+                                # T138 F3: the Notificaciones queue and the job's record.
+                                if (exists("NOTIF_PENDIENTES_KEY")) c(NOTIF_PENDIENTES_KEY, NOTIF_ENVIADAS_KEY))
 # Keys outside the net, each for a reason:
 #   pagar_hoy*: Agenda is a queue -- confirming the day's payments empties it;
 #               its writes rebase on strict reads since A2 (CM10).
