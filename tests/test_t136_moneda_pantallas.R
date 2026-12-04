@@ -40,6 +40,9 @@ ok("S: no base: SAP's order is kept",
 ok("S: an empty shared: the extra ones alone, never NULL",
    identical(monedas_orden_sesion(list(), c("MXN", "USD")), c("MXN", "USD")) &&
      identical(monedas_orden_sesion(NULL), character()))
+ok("S: a malformed base (two codes) makes the order fail: the extra ones alone, never NULL",
+   identical(monedas_orden_sesion(list(sap_data = function() sap, moneda_base_cliente = function() list(moneda = c("MXN", "USD"))),
+                                  c("CAD", "MXN")), c("CAD", "MXN")))
 
 # ── K. The Calendario's pill ─────────────────────────────────────────────────
 es_funcion <- function(e) is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&
