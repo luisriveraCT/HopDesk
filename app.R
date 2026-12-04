@@ -2627,9 +2627,9 @@ server <- function(input, output, session) {
                                      unname(unlist(S3_KEYS[c("sync_versions", "notes")]))))
           # A registered key is never taken from an earlier session's leftover:
           # cleared first, then read in this batch.
-          s3_lote_soltar(sinc_full)
+          s3_lote_soltar(sinc_full, cache = .s3_preload_cache)
           puestas <- s3_lote_precargar(c(llave(unlist(S3_KEYS[keys_needed], use.names = FALSE)), sinc_full),
-                                       etiqueta = "Phase 2 batch")
+                                       etiqueta = "Phase 2 batch", cache = .s3_preload_cache)
           intersect(puestas, sinc_full)
         } else if (length(keys_needed)) {
           bucket <- .s3_bucket()

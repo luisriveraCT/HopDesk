@@ -53,7 +53,7 @@ app_txt <- readLines(app_r_path, warn = FALSE)
 cat("\n-- Part A: static scan of app.R --\n")
 
 start_ln <- grep("\\.synced_s3_keys <- unique\\(vapply\\(\\.SYNC_REGISTRY", app_txt)
-local_start_ln <- grep("^\\s*local\\(\\{\\s*$", app_txt)
+local_start_ln <- grep("^\\s*([.A-Za-z_][.A-Za-z0-9_]*\\s*<-\\s*)?local\\(\\{\\s*$", app_txt)   # PERF2: the batch block returns a value
 end_ln <- grep("# Load aux objects with per-item timing", app_txt)
 clear_loop_ln <- grep("for \\(\\.rk in intersect\\(unname\\(S3_KEYS\\), \\.synced_s3_keys\\)\\)", app_txt)
 skip_preload_ln <- grep("SKIP_PRELOAD <- union\\(c\\(\"sync_versions\", \"notes\"\\)", app_txt)
@@ -173,6 +173,11 @@ make_sandbox <- function(registry, s3_keys, precache_all = TRUE, cid_lo = "netwo
 
 cached_keys <- function(env) ls(env$.s3_preload_cache)
 is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), envir = env$.s3_preload_cache, inherits = FALSE)
+# PERF2: with the S3 batch, a registered key may be in the cache right after the block -- read FRESH by
+# this session (released at the end of Phase 2). What the 2026-08-20 incident forbids is the STALE entry
+# surviving, so the "cleared" checks ask exactly that: still cached AND still the stale value.
+is_stale <- function(env, cid_lo, suffix) is_cached(env, cid_lo, suffix) &&
+  isTRUE(get(paste0(cid_lo, "/", suffix), envir = env$.s3_preload_cache)$stale_marker)
 
 # ── Scenario 1: the actual incident, reproduced and fixed ──────────────────
 {
@@ -197,11 +202,11 @@ is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), e
   .chk(sort(sbox$.synced_s3_keys), sort(c("invoice_moves.rds", "manual_invoices.rds", "invoice_tags.rds")),
        "Scenario 1: .synced_s3_keys correctly derived from the registry (3 entries)")
 
-  .chk(is_cached(sbox, "networks", "invoice_moves.rds"), FALSE,
+  .chk(is_stale(sbox, "networks", "invoice_moves.rds"), FALSE,
        "Scenario 1: invoice_moves.rds cache entry CLEARED after the fix (the exact incident's key)")
-  .chk(is_cached(sbox, "networks", "manual_invoices.rds"), FALSE,
+  .chk(is_stale(sbox, "networks", "manual_invoices.rds"), FALSE,
        "Scenario 1: manual_invoices.rds cache entry CLEARED (another registered key)")
-  .chk(is_cached(sbox, "networks", "invoice_tags.rds"), FALSE,
+  .chk(is_stale(sbox, "networks", "invoice_tags.rds"), FALSE,
        "Scenario 1: invoice_tags.rds cache entry CLEARED (another registered key)")
 
   .chk(is_cached(sbox, "networks", "erp_connections.rds"), TRUE,
@@ -248,7 +253,7 @@ is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), e
     # suffix to be wrongly matched (R's %in%/match() only matches NA against
     # an explicit NA in the table, never against a real string), which is
     # the actual property that matters here, not the vector's literal shape.
-    .chk(is_cached(sbox, "networks", "invoice_moves.rds"), FALSE,
+    .chk(is_stale(sbox, "networks", "invoice_moves.rds"), FALSE,
          "Scenario 3: the one well-formed registry entry (moves_db) is still correctly cleared despite the malformed siblings")
     .chk(is_cached(sbox, "networks", "calendar_notes.rds"), TRUE,
          "Scenario 3: a real S3_KEYS suffix ('calendar_notes.rds') is never wrongly matched by the NA/missing s3_key entries")
@@ -271,7 +276,7 @@ is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), e
   .chk(ran_ok, TRUE, "Scenario 4: duplicate s3_key values across two registry names does not error")
   .chk(length(sbox$.synced_s3_keys), 1L,
        "Scenario 4: duplicate s3_key values are collapsed via unique(), not double-counted")
-  .chk(is_cached(sbox, "networks", "invoice_moves.rds"), FALSE,
+  .chk(is_stale(sbox, "networks", "invoice_moves.rds"), FALSE,
        "Scenario 4: the duplicated key is still correctly cleared exactly once")
 }
 
@@ -324,7 +329,7 @@ is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), e
 
   registered_suffixes <- unname(unlist(lapply(real_registry, function(e) e$s3_key)))
   for (suffix in registered_suffixes) {
-    .chk(is_cached(sbox, "networks", suffix), FALSE,
+    .chk(is_stale(sbox, "networks", suffix), FALSE,
          sprintf("Scenario 6: registered key '%s' is cleared from the preload cache", suffix))
   }
   never_registered <- c("erp_connections.rds", "group_config.rds", "tiers_config.rds", "agenda_sync_config.rds")
@@ -341,14 +346,14 @@ is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), e
                    sync_versions = "sync_versions.rds")
   sbox <- make_sandbox(registry, s3_keys, cid_lo = "networks")
   eval(parse(text = real_block_text), envir = sbox)
-  .chk(is_cached(sbox, "networks", "invoice_moves.rds"), FALSE,
+  .chk(is_stale(sbox, "networks", "invoice_moves.rds"), FALSE,
        "Scenario 7: full-prefix key construction (\"networks/invoice_moves.rds\") matches .s3_key()'s own convention")
 
   # A different client prefix in the same run must not bleed across clients.
   sbox2 <- make_sandbox(registry, s3_keys, cid_lo = "hopdesk")
   assign("networks/invoice_moves.rds", list(stale = TRUE), envir = sbox2$.s3_preload_cache)
   eval(parse(text = real_block_text), envir = sbox2)
-  .chk(is_cached(sbox2, "hopdesk", "invoice_moves.rds"), FALSE,
+  .chk(is_stale(sbox2, "hopdesk", "invoice_moves.rds"), FALSE,
        "Scenario 7: this session's own client prefix (hopdesk) is correctly cleared")
   .chk(exists("networks/invoice_moves.rds", envir = sbox2$.s3_preload_cache, inherits = FALSE), TRUE,
        "Scenario 7: a DIFFERENT client's cache entry (networks) is left untouched -- no cross-client bleed")
@@ -369,7 +374,7 @@ is_cached <- function(env, cid_lo, suffix) exists(paste0(cid_lo, "/", suffix), e
   ran_ok <- tryCatch({ eval(parse(text = real_block_text), envir = sbox); TRUE },
                       error = function(e) FALSE)
   .chk(ran_ok, TRUE, "Scenario 8: running the block a second time in the same process does not error")
-  .chk(is_cached(sbox, "networks", "invoice_moves.rds"), FALSE,
+  .chk(is_stale(sbox, "networks", "invoice_moves.rds"), FALSE,
        "Scenario 8: a second run still correctly clears a re-populated stale entry")
 }
 

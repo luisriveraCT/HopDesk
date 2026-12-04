@@ -188,6 +188,17 @@ llamado <- FALSE
 rg3 <- s3_lote_leer(c("acme/a.rds"), bucket = "antiguedad-rds-prod", transporte = function(...) { llamado <<- TRUE; list() })
 ok("G4 cubeta_permitida: another bucket is falta and no request is made", identical(rg3[[1]]$estado, "falta") && !llamado)
 options(hopdesk.s3_lote_cubeta_permitida = NULL)
+# A test that swapped aws.s3::s3readRDS (an in-memory S3): the batch reads through it, never the network.
+orig_rds <- get("s3readRDS", asNamespace("aws.s3"))
+ok("G5 aws.s3 untouched: not seen as swapped", !.s3_lote_aws_sustituido())
+utils::assignInNamespace("s3readRDS", function(object, bucket, ...) {
+  if (identical(object, "acme/no_hay.rds")) stop("NoSuchKey") else paste("memoria", object) }, "aws.s3")
+red <- FALSE
+rg5 <- tryCatch(s3_lote_leer(c("acme/a.rds", "acme/no_hay.rds"), bucket = B, transporte = function(...) { red <<- TRUE; list() }),
+                finally = utils::assignInNamespace("s3readRDS", orig_rds, "aws.s3"))
+ok("G6 swapped s3readRDS: read through it, the transport (network) never called",
+   !red && identical(rg5[["acme/a.rds"]]$valor, "memoria acme/a.rds") && identical(rg5[["acme/no_hay.rds"]]$estado, "falta"))
+ok("G7 ... and aws.s3 is restored", !.s3_lote_aws_sustituido())
 
 # ── H: nothing is logged but counts ─────────────────────────────────────────
 salida <- character()

@@ -38,6 +38,9 @@
 #     any other error "no_se".
 #   options(hopdesk.s3_lote_cubeta_permitida = "<bucket>"): curl, but any
 #     other bucket answers "falta" without a request (for measuring).
+# And with neither: if aws.s3::s3readRDS is not aws.s3's own (a test swapped
+# it for an in-memory S3), the batch reads through the swap the same way --
+# a test never reaches the network through the batch.
 # =============================================================================
 
 S3_LOTE_ESTADOS <- c("ok", "falta", "no_se")
@@ -58,11 +61,13 @@ s3_lote_leer <- function(llaves, bucket = .s3_bucket(), conexiones = 8L, timeout
                                         status = NA_integer_, motivo = motivo)
   sin <- function(motivo, estado = "no_se") stats::setNames(lapply(llaves, function(k) res1(estado, motivo)), llaves)
   lector <- getOption("hopdesk.s3_lote_lector")
-  if (is.function(lector)) return(.s3_lote_por_lector(llaves, bucket, lector))
   permitida <- getOption("hopdesk.s3_lote_cubeta_permitida")
+  if (!is.function(lector) && is.null(permitida) && .s3_lote_aws_sustituido())
+    lector <- function(llave, bucket) aws.s3::s3readRDS(object = llave, bucket = bucket)
+  if (is.function(lector)) return(.s3_lote_por_lector(llaves, bucket, lector))
   if (!is.null(permitida) && !identical(as.character(bucket)[1], as.character(permitida)[1]))
     return(sin("cubeta no permitida", estado = "falta"))
-  conexiones <- max(1L, min(as.integer(conexiones), S3_LOTE_CONEXIONES_MAX))
+  conexiones <- max(1L, min(as.integer(conexiones), get0("S3_LOTE_CONEXIONES_MAX", ifnotfound = 10L)))
   dest <- tryCatch(.s3_lote_destino(bucket), error = function(e) NULL)
   if (is.null(dest)) return(sin("sin destino o credenciales"))
   # Only plain ASCII keys are signed here: an accent or a space could be
@@ -81,6 +86,11 @@ s3_lote_leer <- function(llaves, bucket = .s3_bucket(), conexiones = 8L, timeout
   for (k in simples) out[[k]] <- .s3_lote_clasificar(resp[[k]])
   out
 }
+
+# TRUE when aws.s3::s3readRDS is not the package's own function (a test's
+# in-memory S3, tests/helpers/arranque_app.R's dev-only net).
+.s3_lote_aws_sustituido <- function()
+  !identical(environment(get("s3readRDS", envir = asNamespace("aws.s3"))), asNamespace("aws.s3"))
 
 # A key the batch signs itself: letters, digits and . _ - / only.
 .s3_lote_llave_simple <- function(llaves) grepl("^[A-Za-z0-9._/-]+$", llaves) & !grepl("//", llaves, fixed = TRUE)
@@ -193,7 +203,7 @@ s3_lote_leer <- function(llaves, bucket = .s3_bucket(), conexiones = 8L, timeout
 # for both readers (.s3_read() looks up .s3_key(key), .s3_read_with() its
 # full_key). Returns the counts by state, invisibly.
 s3_lote_guardar <- function(res, guardar, marcar_falta, nombre = identity) {
-  n <- stats::setNames(integer(length(S3_LOTE_ESTADOS)), S3_LOTE_ESTADOS)
+  n <- c(ok = 0L, falta = 0L, no_se = 0L)
   for (k in names(res)) {
     r <- res[[k]]
     if (identical(r$estado, "ok")) guardar(nombre(k), r$valor)
