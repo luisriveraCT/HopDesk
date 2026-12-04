@@ -17,7 +17,8 @@
 #   - R/persistence.R is sourced, with S3_KEYS from R/global.R.
 #
 # The six keep aws.s3's contract, only as far as the app uses it:
-#   s3saveRDS(x, object, bucket)   stores the R object
+#   s3saveRDS(x, object, bucket, headers)  stores the R object (If-None-Match "*" on an
+#                                  existing object: a 412, nothing stored)
 #   s3readRDS(object, bucket)      the R object -- also of a .rds file put
 #                                  with put_object (.s3_write's fallback, the
 #                                  offline queue's replay)
@@ -75,7 +76,14 @@ reg.finalizer(.mem, function(e) s3_memoria_restaurar(), onexit = TRUE)
   tf <- tempfile(fileext = ".rds"); on.exit(unlink(tf))
   writeBin(x$bytes, tf); readRDS(tf)
 }
-.mem_falsos$s3saveRDS <- function(x, object, bucket, ...) .mem_escribir(object, x)
+# headers: If-None-Match "*" is honoured as S3 does -- the object already
+# there answers 412 (httr's condition classes), nothing stored or counted.
+.mem_falsos$s3saveRDS <- function(x, object, bucket, ..., headers = list()) {
+  if (identical(headers[["If-None-Match"]], "*") && exists(object, envir = .mem, inherits = FALSE))
+    stop(structure(class = c("http_412", "http_400", "http_error", "error", "condition"),
+                   list(message = "Precondition Failed (HTTP 412).", call = NULL)))
+  .mem_escribir(object, x)
+}
 # As aws.s3's HEAD: FALSE for any non-success, with the status in a message.
 .mem_falsos$object_exists <- function(object, bucket, ...) {
   if (object %in% .mem_falla_cabeza) stop("simulated network error (HEAD)")
