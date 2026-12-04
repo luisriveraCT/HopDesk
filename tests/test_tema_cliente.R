@@ -161,6 +161,29 @@ ok("3f without can_manage_group_branding: no card, and the server writes nothing
 quiet(guardar_empresas(leer(), list(tema_input = "clasico"), staff = FALSE))
 ok("3g a client may pick Clásico (offered)", identical(leer()$tema, "clasico"))
 
+# TEMA 6-7: the themes the client's users may pick (opciones_tema), next to
+# «Tema de la empresa». Checked on the server; all ticked = empty (every
+# offered theme, new ones too); none ticked = only the client's own theme.
+marcado <- function(html, t) grepl(sprintf('value="%s" checked', t), html, fixed = TRUE)
+s3_memoria_reset(); poner(semilla)
+r <- quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = c("clasico", "marca")), staff = FALSE))
+ok("3h the boxes are drawn, all ticked with nothing saved; all ticked saves empty",
+   grepl("opciones_tema_input", r$html, fixed = TRUE) && marcado(r$html, "clasico") && marcado(r$html, "marca") &&
+     identical(leer()$opciones_tema, character(0)))
+quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = "clasico"), staff = FALSE))
+ok("3i Marca unticked: only Clásico", identical(leer()$opciones_tema, "clasico"))
+r <- quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = "clasico"), staff = FALSE))
+ok("3j the card draws what is saved: Clásico ticked, Marca not", marcado(r$html, "clasico") && !marcado(r$html, "marca"))
+quiet(guardar_empresas(leer(), list(tema_input = "marca", opciones_tema_input = character(0)), staff = FALSE))
+ok("3k none ticked: only the client's own theme", identical(leer()$opciones_tema, "marca"))
+quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = c("clasico", "neon")), staff = TRUE))
+ok("3l a theme outside the registry is dropped on the server", identical(leer()$opciones_tema, "clasico"))
+HD_TEMAS$marca$ofrecer <- FALSE
+r <- quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = c("clasico", "marca")), staff = FALSE))
+HD_TEMAS$marca$ofrecer <- TRUE
+ok("3m one theme offered to clients: no boxes, and one not offered never reaches the list",
+   !grepl("opciones_tema_input", r$html, fixed = TRUE) && identical(leer()$opciones_tema, character(0)))
+
 # ── 4. The session's theme (app.R's own lines) ───────────────────────────────
 app <- readLines("app.R", warn = FALSE, encoding = "UTF-8")
 # TEMA 6-7: the hd_tema assignment, taken from app.R's parse tree (it spans
