@@ -65,6 +65,11 @@ servidor <- function(cfg, home = CID, salto = NULL, user = "ana") function(input
   output$t    <- renderText(hd_tema())
   output$menu <- renderUI(.menu_tema_usuario("Ana", !is.null(salto)))
 }
+# A real session always flushes once before the first click; testServer does
+# not until something is read or set. Every block flushes before it clicks or
+# loads: without it, observeEvent(input$mi_tema) and observeEvent(tema_cargado())
+# (both ignoreInit = TRUE) take the first event for their init, and the case
+# passes or fails for the wrong reason.
 correr <- function(...) suppressMessages(suppressWarnings(testServer(...)))
 CFG <- list(group_name = "Grupo Acme", tema = "clasico")
 
@@ -72,23 +77,23 @@ CFG <- list(group_name = "Grupo Acme", tema = "clasico")
 s3_memoria_reset(); suppressMessages(prefs_guardar(CID, "ana", list(tema = "marca")))
 v <- list()
 correr(servidor(CFG), {
-  v$antes <<- output$t; session$userData$cargar(); session$flushReact(); v$despues <<- output$t
+  v$antes <<- output$t; session$flushReact(); session$userData$cargar(); session$flushReact(); v$despues <<- output$t
 })
 ok("1a the saved preference (Marca) paints the session once the client is known",
    identical(v$antes, "clasico") && identical(v$despues, "marca"))
 .mem_falla <- paste0(CID, "/", .PREFERENCIAS_KEY)
-correr(servidor(CFG), { session$userData$cargar(); session$flushReact(); v$fallo <<- output$t })
+correr(servidor(CFG), { session$flushReact(); session$userData$cargar(); session$flushReact(); v$fallo <<- output$t })
 .mem_falla <- character()
 ok("1b a failed read of the preferences: the client's theme, and the session goes on",
    identical(v$fallo, "clasico"))
 s3_memoria_reset()
-correr(servidor(NULL), { session$userData$cargar(); session$flushReact(); v$nulo <<- output$t })
+correr(servidor(NULL), { session$flushReact(); session$userData$cargar(); session$flushReact(); v$nulo <<- output$t })
 ok("1c no preferences and no config (arranque NULL): the default", identical(v$nulo, HD_TEMA_OMISION))
 
 # ── 2. Saving ────────────────────────────────────────────────────────────────
 s3_memoria_reset(); LOGS <- list()
 correr(servidor(CFG), {
-  session$setInputs(mi_tema = "marca"); v$elegido <<- output$t
+  session$flushReact(); session$setInputs(mi_tema = "marca"); v$elegido <<- output$t
 })
 ev <- Filter(function(l) identical(l$action, "guardar_preferencias"), LOGS)
 ok("2a choosing Marca saves it in acme/preferencias.rds and repaints", identical(prefs_de(), "marca") &&
@@ -96,16 +101,16 @@ ok("2a choosing Marca saves it in acme/preferencias.rds and repaints", identical
 ok("2b with its T72 entry: client_id, the home, and the change", length(ev) == 1L &&
      identical(ev[[1]]$client_id, CID) && identical(ev[[1]]$viewer_home_client_id, CID) &&
      identical(ev[[1]]$metadata$cambios$tema$despues, "marca"))
-correr(servidor(CFG), { session$setInputs(mi_tema = ""); v$empresa <<- output$t })
+correr(servidor(CFG), { session$flushReact(); session$setInputs(mi_tema = ""); v$empresa <<- output$t })
 ok("2c «Como mi empresa» removes the preference: the client's theme", is.null(prefs_de()) &&
      identical(v$empresa, "clasico"))
 
 # ── 3. Checked on the server ─────────────────────────────────────────────────
 s3_memoria_reset(); n0 <- .mem_escrituras
-correr(servidor(c(CFG, list(opciones_tema = "clasico"))), { session$setInputs(mi_tema = "marca") })
-correr(servidor(CFG), { session$setInputs(mi_tema = "neon") })
+correr(servidor(c(CFG, list(opciones_tema = "clasico"))), { session$flushReact(); session$setInputs(mi_tema = "marca") })
+correr(servidor(CFG), { session$flushReact(); session$setInputs(mi_tema = "neon") })
 viejo <- HD_TEMAS$marca$ofrecer; HD_TEMAS$marca$ofrecer <- FALSE
-correr(servidor(CFG), { session$setInputs(mi_tema = "marca") })
+correr(servidor(CFG), { session$flushReact(); session$setInputs(mi_tema = "marca") })
 HD_TEMAS$marca$ofrecer <- viejo
 ok("3 a theme the client does not allow, an unknown one or a staff-only one: nothing written",
    .mem_escrituras == n0)
@@ -113,7 +118,7 @@ ok("3 a theme the client does not allow, an unknown one or a staff-only one: not
 # ── 4. A staff visit ─────────────────────────────────────────────────────────
 s3_memoria_reset(); suppressMessages(prefs_guardar("hd-admin", "luis", list(tema = "marca"))); n0 <- .mem_escrituras
 correr(servidor(CFG, home = "hd-admin", salto = CID, user = "luis"), {
-  session$userData$cargar(); session$flushReact(); v$visita <<- output$t
+  session$flushReact(); session$userData$cargar(); session$flushReact(); v$visita <<- output$t
   v$menu_visita <<- as.character(output$menu$html)
   session$setInputs(mi_tema = "clasico")
 })
@@ -122,7 +127,7 @@ ok("4b no «Tema» menu while visiting, and nothing written",
    !grepl("dropdown", v$menu_visita, fixed = TRUE) && .mem_escrituras == n0)
 
 # ── 5. The menu ──────────────────────────────────────────────────────────────
-correr(servidor(c(CFG, list(tema = "marca"))), { v$menu <<- as.character(output$menu$html) })
+correr(servidor(modifyList(CFG, list(tema = "marca"))), { v$menu <<- as.character(output$menu$html) })
 ok("5a the menu: «Como mi empresa (Marca)», Clásico and Marca",
    grepl(tr("comun.tema.como_empresa", tema = tr("comun.tema.marca")), v$menu, fixed = TRUE) &&
      grepl(tr("comun.tema.clasico"), v$menu, fixed = TRUE) && grepl("mi_tema", v$menu, fixed = TRUE))
