@@ -224,9 +224,9 @@ ok("I9-like: an empty catalog says so", espera(function() length(vis()) == 0L &&
 pestana("inactivos")
 ok("I1/I2: Inactivos shows the 4 inactive providers (VIEJO + the 3 moved)",
    espera(function() setequal(vis(INA), c("p-viej", "p-flet", "p-acme", "p-papl"))))
-ok("I1: columns Nombre / Alias / Banco / No. Cuenta / RFC / Moneda",
+ok("I1/T142: columns Nombre / Alias / Banco / No. Cuenta / RFC / Moneda / Estado (the payment state, as in the catalog)",
    identical(unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", INA))),
-             c("Nombre", "Alias", "Banco", "No. Cuenta", "RFC", "Moneda")))
+             c("Nombre", "Alias", "Banco", "No. Cuenta", "RFC", "Moneda", "Estado")))
 clic(fila("p-viej", ".children[0]", INA))
 ok("I5: a click selects nothing (nothing used that selection)", !length(sel(INA)))
 clic(boton("p-viej", "reactivar", INA))
@@ -238,6 +238,10 @@ invisible(espera(function() length(nuevas(n0)) >= 2L))
 r <- nuevas(n0)
 ok("I6/VP2: Activos is written first (with VIEJO), then Inactivos (without it)",
    length(r) == 2L && startsWith(r[1], "activos 1: ") && grepl("PROVEEDOR VIEJO", r[1]) && startsWith(r[2], "inactivos 3: "))
+# The reactivation also redraws Inactivos (VIEJO leaves); a redraw closes an
+# open confirm bar, so wait for it first, as a person sees the row go (T142:
+# with the Estado column the redraw lands after the next click).
+ok("I6: VIEJO leaves Inactivos without a reload", espera(function() !"p-viej" %in% vis(INA)))
 clic(boton("p-papl", "eliminar", INA))
 invisible(espera(function() isTRUE(ev(sprintf("!document.querySelector('#%s .hdt-confirmar').hidden", INA)))))
 n0 <- length(registro())
