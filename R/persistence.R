@@ -2924,9 +2924,13 @@ save_grupos <- function(df, client_id = NULL) {
   # FALSE = off). req_aprobacion_desde: when it was first turned on (POSIXct
   # UTC), set once and never moved; requisitions created before it count as
   # approved, nothing migrated. Read by .req_config() (R/requisiciones_persistence.R).
+  # opciones_tema (TEMA 6-7): the themes the client's users may pick for
+  # themselves; empty = every offered theme (temas_para_usuarios()). Never a
+  # name starting with "tema": cfg$tema would partially match it.
   list(group_name = "", logo_raw = NULL, logo_ext = "png", moneda_base = NA_character_,
        tema = NA_character_, convencion_dias = NA_character_, paises = character(0),
-       req_aprobacion = NA, req_aprobacion_desde = as.POSIXct(NA, tz = "UTC"))
+       req_aprobacion = NA, req_aprobacion_desde = as.POSIXct(NA, tz = "UTC"),
+       opciones_tema = character(0))
 }
 
 load_group_config <- function(client_id = NULL) {
@@ -2955,7 +2959,8 @@ load_group_config <- function(client_id = NULL) {
 # together: never one session's bytes with another's extension. Fields this
 # form does not know (a later stage's) are S3's.
 .GROUP_CONFIG_UNIDADES <- list("group_name", "moneda_base", "tema", "convencion_dias", "paises", c("logo_raw", "logo_ext"),
-                               c("req_aprobacion", "req_aprobacion_desde"))   # T138: switch and its date together
+                               c("req_aprobacion", "req_aprobacion_desde"),   # T138: switch and its date together
+                               "opciones_tema")   # TEMA 6-7
 .group_config_rebase <- function(nuevo, base, fresco) {
   nuevo <- .group_config_completar(nuevo); base <- .group_config_completar(base)
   out   <- .group_config_completar(fresco)

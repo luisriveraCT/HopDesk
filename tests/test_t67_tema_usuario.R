@@ -24,17 +24,17 @@ ok("0: Clásico and Marca are offered (TEMA 6-6)", all(c("clasico", "marca") %in
 # ── temas_para_usuarios ──────────────────────────────────────────────────────
 ok("A1: no config: every offered theme", identical(temas_para_usuarios(NULL), OFREC))
 ok("A2: nothing ticked (empty): every offered theme",
-   identical(temas_para_usuarios(list(temas_disponibles = character())), OFREC))
+   identical(temas_para_usuarios(list(opciones_tema = character())), OFREC))
 ok("A3: the dev ticked only Clásico: Clásico",
-   identical(temas_para_usuarios(list(temas_disponibles = "clasico")), "clasico"))
+   identical(temas_para_usuarios(list(opciones_tema = "clasico")), "clasico"))
 ok("A4: the client's own theme is always in, even unticked",
-   identical(temas_para_usuarios(list(temas_disponibles = "clasico", tema = "marca")), c("clasico", "marca")))
+   identical(temas_para_usuarios(list(opciones_tema = "clasico", tema = "marca")), c("clasico", "marca")))
 ok("A5: ticks it does not know are ignored (all unknown = every offered one)",
-   identical(temas_para_usuarios(list(temas_disponibles = c("neon", " MARCA "))), "marca") &&
-     identical(temas_para_usuarios(list(temas_disponibles = "neon")), OFREC))
+   identical(temas_para_usuarios(list(opciones_tema = c("neon", " MARCA "))), "marca") &&
+     identical(temas_para_usuarios(list(opciones_tema = "neon")), OFREC))
 viejo <- HD_TEMAS$marca$ofrecer; HD_TEMAS$marca$ofrecer <- FALSE
 ok("A6: a theme no longer offered leaves the list, unless it is the client's own",
-   identical(temas_para_usuarios(list(temas_disponibles = c("clasico", "marca"))), "clasico") &&
+   identical(temas_para_usuarios(list(opciones_tema = c("clasico", "marca"))), "clasico") &&
      identical(temas_para_usuarios(list(tema = "marca")), c("clasico", "marca")))
 HD_TEMAS$marca$ofrecer <- viejo
 
@@ -45,7 +45,7 @@ ok("B2: the client's when the user chose nothing",
 ok("B3: the user's own when allowed",
    identical(tema_de_usuario("marca", list(tema = "clasico")), "marca"))
 ok("B4: the user's own not allowed (dev unticked it): the client's",
-   identical(tema_de_usuario("marca", list(tema = "clasico", temas_disponibles = "clasico")), "clasico"))
+   identical(tema_de_usuario("marca", list(tema = "clasico", opciones_tema = "clasico")), "clasico"))
 ok("B5: a staff member visiting the client sees the client's, not their own",
    identical(tema_de_usuario("marca", list(tema = "clasico"), viendo_cliente = TRUE), "clasico"))
 ok("B6: an unknown choice (a theme removed later): the client's, never an error",

@@ -1665,7 +1665,20 @@ empresasServer <- function(id, shared) {
                   tags$label(tr("tablas.empresas.tema.titulo"), class = "form-label small fw-semibold"),
                   tags$p(class = "text-muted small mb-1", tr("tablas.empresas.tema.ayuda")),
                   radioButtons(ns("tema_input"), NULL, choiceNames = nombres, choiceValues = valores,
-                               selected = actual, width = "100%")
+                               selected = actual, width = "100%"),
+                  # TEMA 6-7: the themes this client's users may pick for
+                  # themselves (from the menu on their name). Only themes
+                  # offered to clients; all ticked = every one, new ones too.
+                  {
+                    ofrec_cli <- temas_ofrecidos(FALSE)
+                    if (length(ofrec_cli) > 1L) tagList(
+                      tags$label(tr("tablas.empresas.tema.opciones_titulo"), class = "form-label small fw-semibold mt-2"),
+                      tags$p(class = "text-muted small mb-1", tr("tablas.empresas.tema.opciones_ayuda")),
+                      checkboxGroupInput(ns("opciones_tema_input"), NULL, inline = TRUE,
+                                         choiceNames = lapply(ofrec_cli, function(t) tr(HD_TEMAS[[t]]$nombre)),
+                                         choiceValues = ofrec_cli,
+                                         selected = intersect(temas_para_usuarios(cfg), ofrec_cli)))
+                  }
                 )
               )
             },
@@ -1738,6 +1751,14 @@ empresasServer <- function(id, shared) {
           return()
         }
         cfg$tema <- if (nzchar(t)) t else NA_character_
+        # TEMA 6-7: the users' themes, checked here, never trusted from the
+        # browser: only themes offered to clients (a staff-only one never
+        # reaches a client's list). All ticked = empty (every offered theme,
+        # new ones too); none ticked = only the client's own theme.
+        ofrec_cli <- temas_ofrecidos(FALSE)
+        sel <- intersect(tolower(trimws(as.character(input$opciones_tema_input %||% character()))), ofrec_cli)
+        if (!length(sel)) sel <- intersect(tema_resolver(cliente = cfg$tema), ofrec_cli)
+        cfg$opciones_tema <- if (!length(sel) || setequal(sel, ofrec_cli)) character(0) else ofrec_cli[ofrec_cli %in% sel]
       }
 
       # T138: the approvals switch. No input (card not drawn): unchanged. Its

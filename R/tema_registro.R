@@ -596,16 +596,17 @@ temas_ofrecidos <- function(es_staff = FALSE) {
 }
 
 # TEMA 6-7: the themes a client's users may pick, from its group_config
-# (`temas_disponibles`, ticked by the client's dev next to «Tema de la
+# (`opciones_tema` -- never a name starting with "tema": `cfg$tema` would
+# partially match it in a config without `tema` -- ticked by the client's dev next to «Tema de la
 # empresa»). Empty, NULL or nothing it knows = every offered theme, so a new
 # theme reaches everyone without anyone doing anything. The client's own theme
 # is always in: an organisation is never left without one. Registry order.
 temas_para_usuarios <- function(cfg = NULL) {
   ofrec <- temas_ofrecidos(FALSE)
-  marcados <- tolower(trimws(as.character(unlist(cfg$temas_disponibles %||% character()))))
+  marcados <- tolower(trimws(as.character(unlist(cfg[["opciones_tema"]] %||% character()))))
   marcados <- intersect(marcados[!is.na(marcados)], ofrec)
   base <- if (length(marcados)) marcados else ofrec
-  propio <- if (tema_valido(cfg$tema)) tolower(trimws(cfg$tema)) else character()
+  propio <- if (tema_valido(cfg[["tema"]])) tolower(trimws(cfg[["tema"]])) else character()
   names(HD_TEMAS)[names(HD_TEMAS) %in% union(base, propio)]
 }
 
@@ -617,7 +618,7 @@ temas_para_usuarios <- function(cfg = NULL) {
 tema_de_usuario <- function(elegido = NULL, cfg = NULL, viendo_cliente = FALSE) {
   propio <- if (!isTRUE(viendo_cliente) && tema_valido(elegido) &&
                 tolower(trimws(elegido)) %in% temas_para_usuarios(cfg)) elegido else NULL
-  tema_resolver(usuario = propio, cliente = cfg$tema)
+  tema_resolver(usuario = propio, cliente = cfg[["tema"]])
 }
 
 # The theme of a Shiny session, for colours drawn in R (SVG in data: URIs,
