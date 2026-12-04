@@ -183,6 +183,65 @@ for (e in tr) if (is.call(e) && identical(as.character(e[[1]]), "<-") && identic
 ok("E1 la escribe el mismo nivel que escribe los pasivos (HD_ARCHIVOS_TESORERIA)",
    identical(unname(HD_ARCHIVOS_TESORERIA["pasivos_proveedores.rds"]), unname(HD_ARCHIVOS_TESORERIA["pasivos_liabilities.rds"])))
 
+cat("== F. sin tocar S3 si ya está al día (Velocidad) ==\n")
+# Counts the reads and writes of THIS table that reach the store.
+lecturas <- 0L; escrituras <- 0L
+.mem_leer_orig <- .mem_leer; .mem_escribir_orig <- .mem_escribir
+.mem_leer <- function(object) { if (identical(object, LLAVE)) lecturas <<- lecturas + 1L; .mem_leer_orig(object) }
+.mem_escribir <- function(object, valor) { if (identical(object, LLAVE)) escrituras <<- escrituras + 1L; .mem_escribir_orig(object, valor) }
+cuenta <- function(expr) { l0 <- lecturas; e0 <- escrituras; force(expr); c(lee = lecturas - l0, escribe = escrituras - e0) }
+guardar <- function(f) quieto(modificar_pasivos_liabilities("acme", f))
+t143_reset()
+t143_sembrar(L(id = "l1", parte = "Banco Uno", codigo_parte = "BUNO", estado = "active", updated_at = UTC("2026-11-01 12:00")))
+c1 <- cuenta(guardar(function(f) { f$notas[1] <- "a"; f }))
+c2 <- cuenta(guardar(function(f) { f$notas[1] <- "b"; f }))
+ok("F1 al día: el segundo guardado del día no lee ni escribe la tabla (el primero sí la escribió)",
+   c1[["escribe"]] == 1L && c1[["lee"]] >= 1L && all(c2 == 0L) && t143_liabs()$notas[1] == "b",
+   det = paste("primero", paste(c1, collapse = "/"), "segundo", paste(c2, collapse = "/")))
+t143_olvidar()
+c3 <- cuenta(guardar(function(f) { f$notas[1] <- "c"; f }))
+ok("F1b sin el salto (memoria vacía) el mismo guardado lee la tabla 1 vez y no escribe: el salto ahorra 1 lectura por guardado",
+   c3[["lee"]] == 1L && c3[["escribe"]] == 0L, det = paste(c3, collapse = "/"))
+c4 <- cuenta(quieto(pasivos_proveedores_registrar("acme", antes = t143_liabs()[0, ], despues = t143_liabs(), hoy = hoy_en() + 1L)))
+ok("F2 memoria vieja (otro día): lee y escribe; last_seen pasa al día nuevo",
+   c4[["lee"]] == 1L && c4[["escribe"]] == 1L &&
+     identical(load_pasivos_proveedores("acme")$last_seen[1], hoy_en() + 1L), det = paste(c4, collapse = "/"))
+t143_sembrar(L(id = "l2", parte = "Nuevo SA", estado = "active", updated_at = UTC("2026-11-01 12:00")), agregar = TRUE)
+c5 <- cuenta(guardar(function(f) { f$notas[f$id == "l2"] <- "n"; f }))
+ok("F2b una parte nueva el mismo día: lee y escribe, y nace su fila",
+   c5[["lee"]] == 1L && c5[["escribe"]] == 1L && "nuevo sa" %in% load_pasivos_proveedores("acme")$parte_clave,
+   det = paste(c5, collapse = "/"))
+c6 <- cuenta(guardar(function(f) { f$codigo_parte[f$id == "l1"] <- "BUNO2"; f }))
+t <- load_pasivos_proveedores("acme")
+ok("F3 cambio de código el mismo día: escribe el código nuevo",
+   c6[["escribe"]] == 1L && t$codigo_parte[t$parte_clave == "banco uno"] == "BUNO2", det = paste(c6, collapse = "/"))
+c7 <- cuenta(guardar(function(f) { f$parte[f$id == "l1"] <- "BANCO UNO"; f }))
+t <- load_pasivos_proveedores("acme")
+ok("F3b cambio de parte con la misma llave el mismo día: escribe el nombre nuevo",
+   c7[["escribe"]] == 1L && t$parte[t$parte_clave == "banco uno"] == "BANCO UNO", det = paste(c7, collapse = "/"))
+# The session-start preload (app.R) after a process restart: memory empty.
+t143_olvidar()
+assign(LLAVE, quieto(.s3_leer_para_escribir(S3_KEYS$pasivos_proveedores, "acme")), envir = .s3_preload_cache)
+c8 <- cuenta(guardar(function(f) { f$notas[1] <- "d"; f }))
+ok("F4 proceso nuevo con la tabla precargada al día: el guardado no lee ni escribe la tabla",
+   all(c8 == 0L), det = paste(c8, collapse = "/"))
+t143_olvidar()
+pre <- load_pasivos_proveedores("acme"); pre$last_seen <- hoy_en() - 1L
+assign(LLAVE, pre, envir = .s3_preload_cache)
+c9 <- cuenta(guardar(function(f) { f$notas[1] <- "e"; f }))
+ok("F4b precarga vieja (last_seen de ayer): sí lee (la escritura estricta de siempre)",
+   c9[["lee"]] == 1L, det = paste(c9, collapse = "/"))
+guarda_mem <- .pasivos_proveedores_memoria
+rm(".pasivos_proveedores_memoria", envir = globalenv())
+c10 <- cuenta(guardar(function(f) { f$notas[1] <- "g"; f }))
+c11 <- cuenta(guardar(function(f) { f$notas[1] <- "h"; f }))
+assign(".pasivos_proveedores_memoria", guarda_mem, envir = globalenv())
+ok("F5 sin la memoria cargada (fixtures por piezas): cada guardado lee, como antes, y no truena",
+   c10[["lee"]] == 1L && c11[["lee"]] == 1L && t143_liabs()$notas[1] == "h", det = paste(c10, c11, collapse = "/"))
+.mem_leer <- .mem_leer_orig; .mem_escribir <- .mem_escribir_orig
+ok("F6 la zona del día es la de omisión del proyecto (CM27), no un texto fijo",
+   identical(formals(.pasivos_proveedores_dia)$zona, quote(ZONA_OMISION)))
+
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 quit(status = if (.fail > 0L) 1L else 0L)

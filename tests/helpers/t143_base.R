@@ -24,6 +24,15 @@ t143_reset <- function() {
   rm(list = ls(.mem, all.names = TRUE), envir = .mem)
   for (env in list(.s3_missing_cache, .s3_preload_cache)) rm(list = ls(env, all.names = TRUE), envir = env)
   if (exists(".s3_cache_clear", mode = "function")) try(.s3_cache_clear(), silent = TRUE)
+  t143_olvidar()
+  invisible(TRUE)
+}
+# Empties the process memory of registrar()'s skip (an empty store must not
+# be taken as "already up to date").
+t143_olvidar <- function() {
+  if (exists(".pasivos_proveedores_memoria", mode = "function")) {
+    e <- .pasivos_proveedores_memoria(); rm(list = ls(e, all.names = TRUE), envir = e)
+  }
   invisible(TRUE)
 }
 t143_sembrar <- function(df, agregar = FALSE) {

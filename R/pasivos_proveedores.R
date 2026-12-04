@@ -38,7 +38,7 @@ pasivos_proveedores_clave <- function(parte) {
 pasivos_vivo <- function(estado) as.character(estado) %in% c("active", "paused")
 
 # The client's day of a POSIXct (as.Date() would take UTC's).
-.pasivos_proveedores_dia <- function(x, zona = "America/Mexico_City") {
+.pasivos_proveedores_dia <- function(x, zona = ZONA_OMISION) {
   if (!length(x)) return(as.Date(character()))
   if (inherits(x, "Date")) return(x)
   if (!inherits(x, "POSIXct")) x <- suppressWarnings(as.POSIXct(x, tz = "UTC"))
@@ -80,6 +80,9 @@ load_pasivos_proveedores <- function(client_id) {
 # `despues` (it just lost its last live liability, or was renamed) also gets
 # last_seen = hoy: its last live day. A rebased write (modificar_tabla); a
 # write only when something changed. Errors propagate: the caller wraps it.
+# Without touching S3 when it is already known to be up to date (see
+# .pasivos_proveedores_al_dia()): a liability saved again the same day costs
+# no S3 read for this table.
 pasivos_proveedores_registrar <- function(client_id, antes, despues, hoy = hoy_en()) {
   v_d <- .pasivos_proveedores_vivas(despues)
   v_a <- .pasivos_proveedores_vivas(antes)
@@ -88,6 +91,7 @@ pasivos_proveedores_registrar <- function(client_id, antes, despues, hoy = hoy_e
                  sueltas[, c("parte_clave", "parte", "codigo_parte")])
   if (!nrow(tocar)) return(invisible(NULL))
   hoy <- as.Date(hoy)
+  if (.pasivos_proveedores_al_dia(client_id, tocar, hoy)) return(invisible(NULL))
   cambio <- function(fresco) {
     for (i in seq_len(nrow(tocar))) {
       k <- tocar$parte_clave[i]
@@ -105,8 +109,68 @@ pasivos_proveedores_registrar <- function(client_id, antes, despues, hoy = hoy_e
     }
     fresco
   }
-  modificar_tabla(S3_KEYS$pasivos_proveedores, client_id, .schema_pasivos_proveedores, cambio,
-                  evento = evento_sistema("pasivos_proveedores", "pasivos_proveedores_last_seen"))
+  r <- modificar_tabla(S3_KEYS$pasivos_proveedores, client_id, .schema_pasivos_proveedores, cambio,
+                       evento = evento_sistema("pasivos_proveedores", "pasivos_proveedores_last_seen"))
+  .pasivos_proveedores_recordar(client_id, tocar, hoy)   # only reached if the write (or its no-op) worked
+  invisible(r)
+}
+
+# What this R process already knows is in S3: per client and parte_clave, the
+# day (last_seen >= dia), parte and codigo_parte it made sure of. True facts
+# stay true -- the table only grows (.S3_SOLO_CRECEN) and last_seen never goes
+# down --, so the memory is shared by every session of the process. A closure,
+# not a top-level env: fixtures that load loose functions just get no memory
+# (get0() below) and always go to S3, as before T143's skip.
+.pasivos_proveedores_memoria <- local({
+  e <- new.env(parent = emptyenv())
+  function() e
+})
+.pasivos_proveedores_memo_llave <- function(client_id, clave) paste0(tolower(client_id), "/", clave)
+
+.pasivos_proveedores_recordar <- function(client_id, tocar, hoy) {
+  mem <- get0(".pasivos_proveedores_memoria", mode = "function")
+  if (is.null(mem)) return(invisible(FALSE))
+  e <- mem()
+  for (i in seq_len(nrow(tocar))) {
+    k <- .pasivos_proveedores_memo_llave(client_id, tocar$parte_clave[i])
+    prev <- get0(k, envir = e, inherits = FALSE)
+    if (!is.null(prev) && prev$dia > hoy) next   # never step back (a late session's older day)
+    assign(k, list(dia = hoy, parte = tocar$parte[i], codigo_parte = tocar$codigo_parte[i]), envir = e)
+  }
+  invisible(TRUE)
+}
+
+# TRUE when every parte of `tocar` is already in S3 with last_seen >= hoy and
+# the same parte / codigo_parte registrar() would write (an empty one in
+# `tocar` is never written, so it does not count). It looks, without any S3
+# call, in (1) this process's memory and (2) the session-start preload cache
+# (app.R preloads every unsynced S3_KEYS table). Either can only be OLDER
+# than S3 (the table only grows), so "up to date" there is up to date in S3.
+# Anything unknown or different -> FALSE -> the strict rebased write, as before.
+.pasivos_proveedores_al_dia <- function(client_id, tocar, hoy) {
+  mem <- get0(".pasivos_proveedores_memoria", mode = "function")
+  e <- if (is.null(mem)) NULL else mem()
+  igual <- function(nuevo, guardado) !nzchar(nuevo) || identical(nuevo, as.character(guardado))
+  faltan <- vapply(seq_len(nrow(tocar)), function(i) {
+    if (is.null(e)) return(TRUE)
+    m <- get0(.pasivos_proveedores_memo_llave(client_id, tocar$parte_clave[i]), envir = e, inherits = FALSE)
+    !(!is.null(m) && m$dia >= hoy && igual(tocar$parte[i], m$parte) && igual(tocar$codigo_parte[i], m$codigo_parte))
+  }, logical(1))
+  if (!any(faltan)) return(TRUE)
+  full_key <- tryCatch(.s3_key(S3_KEYS$pasivos_proveedores, client_id = client_id), error = function(e) NA_character_)
+  pre <- if (!is.na(full_key) && exists(".s3_preload_cache") &&
+             exists(full_key, envir = .s3_preload_cache, inherits = FALSE)) .s3_preload_cache[[full_key]] else NULL
+  if (!is.data.frame(pre) || !nrow(pre)) return(FALSE)
+  pre <- tryCatch(.normalize(pre, .schema_pasivos_proveedores), error = function(e) NULL)
+  if (is.null(pre)) return(FALSE)
+  ok <- vapply(which(faltan), function(i) {
+    j <- which(pre$parte_clave == tocar$parte_clave[i])
+    length(j) >= 1L && !is.na(pre$last_seen[j[1]]) && pre$last_seen[j[1]] >= hoy &&
+      igual(tocar$parte[i], pre$parte[j[1]]) && igual(tocar$codigo_parte[i], pre$codigo_parte[j[1]])
+  }, logical(1))
+  if (!all(ok)) return(FALSE)
+  .pasivos_proveedores_recordar(client_id, tocar[faltan, , drop = FALSE], hoy)
+  TRUE
 }
 
 # The partes catalog says are suppliers: active (activo not FALSE and its
