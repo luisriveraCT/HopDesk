@@ -21,7 +21,8 @@ ADJ_TIPOS <- list(
   jpg  = list(mime = "image/jpeg", imagen = TRUE),
   webp = list(mime = "image/webp", imagen = TRUE),
   pdf  = list(mime = "application/pdf", imagen = FALSE),
-  xlsx = list(mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", imagen = FALSE)
+  xlsx = list(mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", imagen = FALSE),
+  docx = list(mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", imagen = FALSE)   # T149
 )
 
 ADJ_MAX_PEGADO   <- 4 * 1024^2     # pasted image (Ctrl+V)
@@ -46,10 +47,13 @@ TABLA_MAX_TEXTO  <- 2e6            # characters of clipboard text accepted at al
   length(b) >= desde + n - 1L && identical(as.integer(b[desde:(desde + n - 1L)]), as.integer(firma))
 }
 
-# "png" | "jpg" | "webp" | "pdf" | "xlsx", or NA for anything else (an .exe
-# renamed to .png is "MZ...", so NA). An xlsx is a zip: it must also look
-# like a workbook inside, and a workbook with macros (vbaProject.bin, i.e. an
-# .xlsm renamed) is refused.
+# "png" | "jpg" | "webp" | "pdf" | "xlsx" | "docx", or NA for anything else
+# (an .exe renamed to .png is "MZ...", so NA). xlsx and docx are zips: one
+# must look like a workbook inside (xl/workbook.xml), the other like a Word
+# document (word/document.xml) -- never both at once (T149) -- and any macro
+# project (vbaProject.bin, vbaData.xml: an .xlsm or .docm renamed) is
+# refused. A docx whose settings point to a remote template (the classic way
+# to fetch a macro .dotm when Word opens it) is refused too.
 adjunto_tipo_por_bytes <- function(b) {
   if (!is.raw(b) || length(b) < 8L) return(NA_character_)
   if (.adj_empieza(b, as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))) return("png")
@@ -59,13 +63,40 @@ adjunto_tipo_por_bytes <- function(b) {
   if (.adj_empieza(b, as.raw(c(0x50, 0x4B, 0x03, 0x04)))) {
     tf <- tempfile(fileext = ".zip"); on.exit(unlink(tf), add = TRUE)
     writeBin(b, tf)
-    nombres <- tryCatch(utils::unzip(tf, list = TRUE)$Name, error = function(e) character())
-    if ("[Content_Types].xml" %in% nombres && "xl/workbook.xml" %in% nombres &&
-        !any(grepl("vbaProject\\.bin$", nombres, ignore.case = TRUE)))
-      return("xlsx")
+    lista <- tryCatch(utils::unzip(tf, list = TRUE), error = function(e) NULL)
+    nombres <- if (is.data.frame(lista)) lista$Name else character()
+    if (!"[Content_Types].xml" %in% nombres) return(NA_character_)
+    if (any(grepl("(^|/)vba(Project\\.bin|Data\\.xml)$", nombres, ignore.case = TRUE))) return(NA_character_)
+    libro <- "xl/workbook.xml" %in% nombres; word <- "word/document.xml" %in% nombres
+    if (libro && word) return(NA_character_)   # T149: a zip that is both is neither
+    if (libro) return("xlsx")
+    if (word && !.adj_docx_plantilla_remota(tf, lista)) return("docx")
   }
   NA_character_
 }
+
+# T149: TRUE when a docx's settings relationships attach an EXTERNAL template
+# (attachedTemplate + TargetMode="External"). Reads only that one entry, and
+# only when it unzips to less than 1 MB (no zip bomb); bigger or unreadable
+# counts as TRUE (refused).
+.adj_docx_plantilla_remota <- function(zip_ruta, lista) {
+  ent <- "word/_rels/settings.xml.rels"
+  i <- match(ent, lista$Name)
+  if (is.na(i)) return(FALSE)
+  if (!is.finite(lista$Length[i]) || lista$Length[i] >= 1024^2) return(TRUE)
+  txt <- tryCatch({
+    con <- unz(zip_ruta, ent, open = "rb"); on.exit(close(con), add = TRUE)
+    rawToChar(readBin(con, "raw", n = lista$Length[i] + 1L))
+  }, error = function(e) NULL)
+  if (is.null(txt)) return(TRUE)
+  rels <- regmatches(txt, gregexpr("<[^<>]*Relationship\\b[^<>]*>", txt, perl = TRUE))[[1]]
+  any(grepl("attachedTemplate", rels, ignore.case = TRUE) &
+        grepl("TargetMode\\s*=\\s*[\"']External[\"']", rels, ignore.case = TRUE, perl = TRUE))
+}
+
+# T149: an old Office file (OLE2 compound document: .doc, .xls) -- refused
+# with "save it as .docx", like a .docm.
+.adj_es_ole2 <- function(b) .adj_empieza(b, as.raw(c(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)))
 
 # Width and height read from the header, before anything decodes the image.
 # NULL when the header cannot be read (the file is then refused).
@@ -148,7 +179,10 @@ adjunto_tipo_por_bytes <- function(b) {
 #   origen  "pegado" (Ctrl+V of an image, 4 MB) or "archivo" (10 MB)
 # Returns list(tipo, ext, mime, es_imagen, bytes, tamano, ancho, alto, nombre)
 # or stop()s with a req_error.
-adjunto_preparar <- function(ruta, nombre, origen = c("archivo", "pegado")) {
+#   revisar_nombre  T149: an .xlsx/.docx name that contradicts the bytes is
+#                   refused (Requisiciones). Pasivos' documents pass FALSE and
+#                   keep their behavior (adjdoc_preparar()).
+adjunto_preparar <- function(ruta, nombre, origen = c("archivo", "pegado"), revisar_nombre = TRUE) {
   origen <- match.arg(origen)
   limite <- if (origen == "pegado") ADJ_MAX_PEGADO else ADJ_MAX_ARCHIVO
   tam <- suppressWarnings(file.info(ruta)$size)
@@ -157,7 +191,13 @@ adjunto_preparar <- function(ruta, nombre, origen = c("archivo", "pegado")) {
   if (tam == 0) .req_error("requisiciones.evidencia.error_tipo")
   b <- readBin(ruta, "raw", n = tam)
   tipo <- adjunto_tipo_por_bytes(b)
-  if (is.na(tipo)) .req_error("requisiciones.evidencia.error_tipo")
+  ext_nombre <- tolower(tools::file_ext(.adj_nombre_limpio(nombre)))
+  if (is.na(tipo)) {
+    if (.adj_es_ole2(b) || ext_nombre %in% c("doc", "docm")) .req_error("requisiciones.evidencia.error_doc_viejo")   # T149
+    .req_error("requisiciones.evidencia.error_tipo")
+  }
+  if (isTRUE(revisar_nombre) && ext_nombre %in% c("xlsx", "docx") && tipo %in% c("xlsx", "docx") && ext_nombre != tipo)
+    .req_error("requisiciones.evidencia.error_nombre_tipo", nombre = .adj_nombre_limpio(nombre), tipo = tipo)   # T149
   if (origen == "pegado" && !ADJ_TIPOS[[tipo]]$imagen) .req_error("requisiciones.evidencia.error_tipo")
   ancho <- NA_integer_; alto <- NA_integer_
   if (ADJ_TIPOS[[tipo]]$imagen) {

@@ -180,8 +180,12 @@ adjdoc_preparar <- function(ruta, nombre, origen = c("archivo", "pegado")) {
   if (is.na(tam)) .adjdoc_error("comun.adjuntos.error_leer")
   if (tam == 0) .adjdoc_error("comun.adjuntos.error_tipo")
   if (tam > ADJ_MAX_ARCHIVO) .adjdoc_error("comun.adjuntos.error_tamano", mb = ADJ_MAX_ARCHIVO / 1024^2)
-  if (!is.na(adjunto_tipo_por_bytes(readBin(ruta, "raw", n = tam)))) {
-    p <- .adjdoc_traducir(adjunto_preparar(ruta, nombre, origen),
+  t_bytes <- adjunto_tipo_por_bytes(readBin(ruta, "raw", n = tam))
+  if (!is.na(t_bytes)) {
+    # T149: Word is Requisiciones' only (Luis): a type this table cannot store
+    # (no MIME in ADJDOC_EXT; images are re-encoded to one it has) is refused.
+    if (!ADJ_TIPOS[[t_bytes]]$imagen && !t_bytes %in% names(ADJDOC_EXT)) .adjdoc_error("comun.adjuntos.error_tipo")
+    p <- .adjdoc_traducir(adjunto_preparar(ruta, nombre, origen, revisar_nombre = FALSE),
                           mb = (if (origen == "pegado") ADJ_MAX_PEGADO else ADJ_MAX_ARCHIVO) / 1024^2)
     return(list(clase = "archivo", ext = p$ext, mime = unname(ADJDOC_EXT[p$ext]), bytes = p$bytes,
                 tamano = p$tamano, ancho = p$ancho, alto = p$alto, nombre = p$nombre))

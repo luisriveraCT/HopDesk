@@ -631,7 +631,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
           htmltools::div(class = "hdreq-zona-texto", tr("requisiciones.evidencia.zona")),
           shiny::fileInput(ns("archivo"), NULL, multiple = TRUE, width = "100%",
                            buttonLabel = tr("requisiciones.evidencia.elegir"), placeholder = "",
-                           accept = c(".png", ".jpg", ".jpeg", ".webp", ".pdf", ".xlsx"))),
+                           accept = c(".png", ".jpg", ".jpeg", ".webp", ".pdf", ".xlsx", ".docx"))),
         shiny::uiOutput(ns("ev_pegado")),
         shiny::uiOutput(ns("ev_lista")))
     }
