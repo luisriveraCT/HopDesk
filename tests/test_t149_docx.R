@@ -126,7 +126,7 @@ ok("3.6g subDocument External en document.xml.rels y frame External en webSettin
 ok("3.6h una liga normal (hyperlink External) se acepta", es_docx(con_rels(REL("hyperlink", "https://ejemplo.invalido/", EXT), "document.xml.rels")))
 ok("3.6i un .rels mal formado se rechaza", !es_docx(con_rels("<Relationships><Relationship Id=", "document.xml.rels")))
 ok("3.6j el nombre de la parte en otras mayúsculas (OPC) también se revisa",
-   !es_docx(con_rels(REL("attachedTemplate", "http://ejemplo.invalido/p.dotm", EXT), "Settings.XML.rels")))
+   !es_docx(con_rels(REL("attachedTemplate", "http://ejemplo.invalido/p.dotm", EXT), "Settings.XML.RELS")))
 dic <- lapply(c(es = "www/i18n/es.json", en = "www/i18n/en.json"), jsonlite::fromJSON)
 claves <- c("requisiciones.evidencia.error_doc_viejo", "requisiciones.evidencia.error_nombre_tipo")
 ok("3.6 los mensajes nuevos están en los dos idiomas y el de tipo ya nombra Word",
