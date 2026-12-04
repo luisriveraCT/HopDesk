@@ -70,28 +70,39 @@ adjunto_tipo_por_bytes <- function(b) {
     libro <- "xl/workbook.xml" %in% nombres; word <- "word/document.xml" %in% nombres
     if (libro && word) return(NA_character_)   # T149: a zip that is both is neither
     if (libro) return("xlsx")
-    if (word && !.adj_docx_plantilla_remota(tf, lista)) return("docx")
+    if (word && !.adj_docx_externo_peligroso(tf, lista)) return("docx")
   }
   NA_character_
 }
 
-# T149: TRUE when a docx's settings relationships attach an EXTERNAL template
-# (attachedTemplate + TargetMode="External"). Reads only that one entry, and
-# only when it unzips to less than 1 MB (no zip bomb); bigger or unreadable
-# counts as TRUE (refused).
-.adj_docx_plantilla_remota <- function(zip_ruta, lista) {
-  ent <- "word/_rels/settings.xml.rels"
-  i <- match(ent, lista$Name)
-  if (is.na(i)) return(FALSE)
-  if (!is.finite(lista$Length[i]) || lista$Length[i] >= 1024^2) return(TRUE)
-  txt <- tryCatch({
-    con <- unz(zip_ruta, ent, open = "rb"); on.exit(close(con), add = TRUE)
-    rawToChar(readBin(con, "raw", n = lista$Length[i] + 1L))
-  }, error = function(e) NULL)
-  if (is.null(txt)) return(TRUE)
-  rels <- regmatches(txt, gregexpr("<[^<>]*Relationship\\b[^<>]*>", txt, perl = TRUE))[[1]]
-  any(grepl("attachedTemplate", rels, ignore.case = TRUE) &
-        grepl("TargetMode\\s*=\\s*[\"']External[\"']", rels, ignore.case = TRUE, perl = TRUE))
+# T149: TRUE when a docx has a relationship that makes Word fetch something
+# active from outside when it opens: an EXTERNAL (TargetMode="External")
+# attachedTemplate (a remote .dotm with macros), oleObject (Follina,
+# CVE-2022-30190), subDocument or frame. External hyperlinks are ordinary
+# links and stay. Every word/_rels/*.rels part is read (OPC names: any case),
+# each only when it unzips to less than 1 MB (no zip bomb), with a real XML
+# parser (xml2: attributes decoded -- "&#69;xternal", a ">" inside a value --
+# and no external entities); bigger, unreadable or malformed counts as TRUE
+# (refused). Nothing else is extracted.
+.adj_docx_externo_peligroso <- function(zip_ruta, lista) {
+  partes <- which(grepl("^word/_rels/[^/]+\\.rels$", lista$Name, ignore.case = TRUE))
+  for (i in partes) {
+    if (!is.finite(lista$Length[i]) || lista$Length[i] >= 1024^2) return(TRUE)
+    crudo <- tryCatch({
+      con <- unz(zip_ruta, lista$Name[i], open = "rb")
+      x <- tryCatch(readBin(con, "raw", n = lista$Length[i] + 1L), finally = close(con))
+      x
+    }, error = function(e) NULL)
+    rels <- if (is.null(crudo)) NULL else tryCatch(
+      xml2::xml_find_all(xml2::read_xml(crudo, options = c("NONET", "NOBLANKS")), ".//*[local-name()='Relationship']"),
+      error = function(e) NULL)
+    if (is.null(rels)) return(TRUE)
+    tipo <- xml2::xml_attr(rels, "Type"); modo <- xml2::xml_attr(rels, "TargetMode")
+    externo <- !is.na(modo) & tolower(trimws(modo)) == "external"
+    activo <- grepl("/(attachedTemplate|oleObject|subDocument|frame)$", trimws(tipo), ignore.case = TRUE)
+    if (any(externo & activo, na.rm = TRUE)) return(TRUE)
+  }
+  FALSE
 }
 
 # T149: an old Office file (OLE2 compound document: .doc, .xls) -- refused

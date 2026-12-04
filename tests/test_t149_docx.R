@@ -97,19 +97,36 @@ ambos <- local({
 ok("3.6a un zip con xl/workbook.xml y word/document.xml a la vez no es ni xlsx ni docx",
    is.na(adjunto_tipo_por_bytes(leer(ambos))))
 # A remote template: word/_rels/settings.xml.rels attaching an external .dotm.
-con_rels <- function(rels) {
+con_rels <- function(rels, parte = "settings.xml.rels") {
   d <- tempfile(); dir.create(d); utils::unzip(docx, exdir = d)
   dir.create(file.path(d, "word", "_rels"), showWarnings = FALSE, recursive = TRUE)
-  writeLines(rels, file.path(d, "word", "_rels", "settings.xml.rels"), useBytes = TRUE)
+  writeLines(rels, file.path(d, "word", "_rels", parte), useBytes = TRUE)
   out <- tempfile(fileext = ".docx"); zip::zipr(out, list.files(d, full.names = TRUE, all.files = TRUE, no.. = TRUE)); out
 }
-REL <- '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="%s"%s/></Relationships>'
-remota <- con_rels(sprintf(REL, "http://ejemplo.invalido/plantilla.dotm", ' TargetMode="External"'))
-local_ <- con_rels(sprintf(REL, "plantilla.dotx", ""))
+RT <- "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+REL <- function(tipo, target, extra = "")
+  sprintf('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="%s%s" Target="%s"%s/></Relationships>',
+          RT, tipo, target, extra)
+EXT <- ' TargetMode="External"'
+es_docx <- function(f) identical(adjunto_tipo_por_bytes(leer(f)), "docx")
+remota <- con_rels(REL("attachedTemplate", "http://ejemplo.invalido/plantilla.dotm", EXT))
 ok("3.6b plantilla remota (attachedTemplate + TargetMode=External): rechazada con el mensaje de tipo",
-   is.na(adjunto_tipo_por_bytes(leer(remota))) &&
+   !es_docx(remota) &&
      identical(err(adjunto_preparar(copia(remota, "carta.docx"), "carta.docx", "archivo"))$clave, "requisiciones.evidencia.error_tipo"))
-ok("3.6c una plantilla local (sin TargetMode=External) no se rechaza", identical(adjunto_tipo_por_bytes(leer(local_)), "docx"))
+ok("3.6c una plantilla local (sin TargetMode=External) no se rechaza", es_docx(con_rels(REL("attachedTemplate", "plantilla.dotx"))))
+ok("3.6d bypass 1: un «>» dentro de Target (XML lo permite) no esconde el TargetMode External",
+   !es_docx(con_rels(REL("attachedTemplate", "http://ejemplo.invalido/?a&gt;b>c", EXT))))
+ok("3.6e bypass 2: TargetMode=\"&#69;xternal\" (referencia de carácter) cuenta como External",
+   !es_docx(con_rels(REL("attachedTemplate", "http://ejemplo.invalido/p.dotm", ' TargetMode="&#69;xternal"'))))
+ok("3.6f Follina: un oleObject External en document.xml.rels se rechaza",
+   !es_docx(con_rels(REL("oleObject", "http://ejemplo.invalido/x.html", EXT), "document.xml.rels")))   # inert target: the real exploit string trips the antivirus
+ok("3.6g subDocument External en document.xml.rels y frame External en webSettings.xml.rels se rechazan",
+   !es_docx(con_rels(REL("subDocument", "http://ejemplo.invalido/s.docx", EXT), "document.xml.rels")) &&
+     !es_docx(con_rels(REL("frame", "http://ejemplo.invalido/f.html", EXT), "webSettings.xml.rels")))
+ok("3.6h una liga normal (hyperlink External) se acepta", es_docx(con_rels(REL("hyperlink", "https://ejemplo.invalido/", EXT), "document.xml.rels")))
+ok("3.6i un .rels mal formado se rechaza", !es_docx(con_rels("<Relationships><Relationship Id=", "document.xml.rels")))
+ok("3.6j el nombre de la parte en otras mayúsculas (OPC) también se revisa",
+   !es_docx(con_rels(REL("attachedTemplate", "http://ejemplo.invalido/p.dotm", EXT), "Settings.XML.rels")))
 dic <- lapply(c(es = "www/i18n/es.json", en = "www/i18n/en.json"), jsonlite::fromJSON)
 claves <- c("requisiciones.evidencia.error_doc_viejo", "requisiciones.evidencia.error_nombre_tipo")
 ok("3.6 los mensajes nuevos están en los dos idiomas y el de tipo ya nombra Word",
