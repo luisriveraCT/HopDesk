@@ -37,7 +37,8 @@ TABLA_MAX_TEXTO  <- 2e6            # characters of clipboard text accepted at al
 # A validation failure the screen can show as is: message already translated.
 .req_error <- function(clave, ...) {
   stop(structure(class = c("req_error", "error", "condition"),
-                 list(message = tr(clave, ...), call = NULL, clave = clave)))
+                 list(message = tr(clave, ...), call = NULL, clave = clave,
+                      args = list(...))))   # T149: its parameters (a name, a type, a size; never bytes), for Pasivos' own words
 }
 
 # ── What a file is, by its first bytes ───────────────────────────────────────

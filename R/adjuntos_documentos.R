@@ -161,12 +161,16 @@ adjdoc_csv_escribir <- function(celdas) {
                     "requisiciones.evidencia.error_tipo" = "comun.adjuntos.error_tipo",
                     "requisiciones.evidencia.error_imagen" = "comun.adjuntos.error_imagen",
                     "requisiciones.tabla.error_vacia" = "comun.adjuntos.tabla.error_vacia",
-                    "requisiciones.tabla.error_grande" = "comun.adjuntos.tabla.error_grande")
+                    "requisiciones.tabla.error_grande" = "comun.adjuntos.tabla.error_grande",
+                    "requisiciones.evidencia.error_doc_viejo" = "comun.adjuntos.error_doc_viejo",       # T149
+                    "requisiciones.evidencia.error_nombre_tipo" = "comun.adjuntos.error_nombre_tipo")   # T149: {nombre}, {tipo}
 .adjdoc_traducir <- function(expr, mb = ADJ_MAX_ARCHIVO / 1024^2) {
   tryCatch(expr, req_error = function(e) {
     k <- unname(.ADJDOC_DE_REQ[e$clave])
     if (is.na(k)) .adjdoc_error("comun.adjuntos.error_leer")
     if (identical(k, "comun.adjuntos.error_tamano")) .adjdoc_error(k, mb = mb)
+    if (identical(k, "comun.adjuntos.error_nombre_tipo"))
+      .adjdoc_error(k, nombre = e$args$nombre %||% "", tipo = e$args$tipo %||% "")
     .adjdoc_error(k)
   })
 }
@@ -180,16 +184,22 @@ adjdoc_preparar <- function(ruta, nombre, origen = c("archivo", "pegado")) {
   if (is.na(tam)) .adjdoc_error("comun.adjuntos.error_leer")
   if (tam == 0) .adjdoc_error("comun.adjuntos.error_tipo")
   if (tam > ADJ_MAX_ARCHIVO) .adjdoc_error("comun.adjuntos.error_tamano", mb = ADJ_MAX_ARCHIVO / 1024^2)
-  t_bytes <- adjunto_tipo_por_bytes(readBin(ruta, "raw", n = tam))
+  b <- readBin(ruta, "raw", n = tam)
+  t_bytes <- adjunto_tipo_por_bytes(b)
   if (!is.na(t_bytes)) {
-    # T149: Word is Requisiciones' only (Luis): a type this table cannot store
-    # (no MIME in ADJDOC_EXT; images are re-encoded to one it has) is refused.
+    # T149 (Luis: Word here too, "es lo mismo"): Requisiciones' rules, the
+    # name-vs-bytes check included. A type this table has no MIME for is
+    # still refused, never stored with NA (images are re-encoded to one it has).
     if (!ADJ_TIPOS[[t_bytes]]$imagen && !t_bytes %in% names(ADJDOC_EXT)) .adjdoc_error("comun.adjuntos.error_tipo")
-    p <- .adjdoc_traducir(adjunto_preparar(ruta, nombre, origen, revisar_nombre = FALSE),
+    p <- .adjdoc_traducir(adjunto_preparar(ruta, nombre, origen),
                           mb = (if (origen == "pegado") ADJ_MAX_PEGADO else ADJ_MAX_ARCHIVO) / 1024^2)
     return(list(clase = "archivo", ext = p$ext, mime = unname(ADJDOC_EXT[p$ext]), bytes = p$bytes,
                 tamano = p$tamano, ancho = p$ancho, alto = p$alto, nombre = p$nombre))
   }
+  # T149: an old Office file (OLE2) or a .doc/.docm: "save it as .docx", before
+  # the text path (which would only say "type not accepted").
+  if (.adj_es_ole2(b) || tolower(tools::file_ext(.adj_nombre_limpio(nombre))) %in% c("doc", "docm"))
+    .adjdoc_error("comun.adjuntos.error_doc_viejo")
   if (origen == "pegado") .adjdoc_error("comun.adjuntos.error_tipo")
   txt <- .adjdoc_texto(readBin(ruta, "raw", n = tam))
   if (is.null(txt)) .adjdoc_error("comun.adjuntos.error_tipo")

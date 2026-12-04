@@ -6,8 +6,8 @@
 #   2  name vs bytes: an .xlsx renamed .docx (and a .docx renamed .xlsx) is
 #      refused with its own message
 #   3  .doc (OLE) and .docm (macros) are refused, saying "save it as .docx"
-#   4  Pasivos' documents (adjdoc_preparar, T106) still refuse a .docx: Luis
-#      asked for Requisiciones only (the guard)
+#   4  Pasivos' documents (adjdoc_preparar, T106) take Word too, with the
+#      same rules (Luis: "es lo mismo"), in their own words
 #   5  nothing else moved: xlsx, an xlsm renamed, a plain zip
 # Run from the repo root:  Rscript --vanilla tests/test_t149_docx.R
 # =============================================================================
@@ -133,11 +133,47 @@ ok("3.6 los mensajes nuevos están en los dos idiomas y el de tipo ya nombra Wor
    all(vapply(dic, function(d) all(claves %in% names(d)), logical(1))) &&
      grepl("docx", dic$es[["requisiciones.evidencia.error_tipo"]]) && grepl("docx", dic$en[["requisiciones.evidencia.error_tipo"]]))
 
-cat("== 4. Pasivos sigue igual (la guarda) ==\n")
-e <- err(adjdoc_preparar(copia(docx, "contrato.docx"), "contrato.docx", "archivo"))
-ok("4.1 adjdoc_preparar (documentos de Pasivos, T106) rechaza un .docx con su mensaje de tipo",
-   identical(e$clave, "comun.adjuntos.error_tipo"), detalle = if (!is.null(e)) e$clave %||% conditionMessage(e) else "(aceptado)")
+cat("== 4. Pasivos (documentos T106) con las mismas reglas ==\n")
+pd <- tryCatch(q(adjdoc_preparar(copia(docx, "Contrato arrendamiento.docx"), "Contrato arrendamiento.docx", "archivo")), error = function(e) e)
+ok("4.1 adjdoc_preparar acepta un .docx real: ext docx, su MIME (ADJDOC_EXT), los mismos bytes",
+   !inherits(pd, "error") && identical(pd$clase, "archivo") && identical(pd$ext, "docx") && identical(pd$mime, MIME_DOCX) &&
+     identical(pd$bytes, leer(docx)), detalle = if (inherits(pd, "error")) pd$clave %||% conditionMessage(pd))
 ok("4.2 y sigue aceptando un .xlsx", identical(q(adjdoc_preparar(copia(xlsx, "t.xlsx"), "t.xlsx", "archivo"))$ext, "xlsx"))
+e <- err(adjdoc_preparar(copia(ole, "minuta.doc"), "minuta.doc", "archivo"))
+ok("4.3 un .doc (OLE) en Pasivos: «Guárdalo como .docx»",
+   identical(e$clave, "comun.adjuntos.error_doc_viejo") && grepl(".docx", conditionMessage(e), fixed = TRUE),
+   detalle = if (!is.null(e)) e$clave %||% conditionMessage(e) else "(aceptado)")
+ok("4.4 un .docm en Pasivos: el mismo mensaje",
+   identical(err(adjdoc_preparar(copia(docm, "m.docm"), "m.docm", "archivo"))$clave, "comun.adjuntos.error_doc_viejo"))
+e <- err(adjdoc_preparar(copia(xlsx, "pagare.docx"), "pagare.docx", "archivo"))
+ok("4.5 un .xlsx renombrado a .docx en Pasivos se rechaza, y el mensaje nombra el archivo",
+   identical(e$clave, "comun.adjuntos.error_nombre_tipo") && grepl("pagare.docx", conditionMessage(e), fixed = TRUE),
+   detalle = if (!is.null(e)) paste(e$clave, conditionMessage(e)) else "(aceptado)")
+ok("4.5b el mensaje trae {nombre} y {tipo} ya puestos (sin llaves sueltas)",
+   !is.null(e) && grepl(".xlsx", conditionMessage(e), fixed = TRUE) && !grepl("{", conditionMessage(e), fixed = TRUE))
+ok("4.5c y al revés: un .docx renombrado a .xlsx en Pasivos también se rechaza (cambio para el xlsx, pedido por Luis)",
+   identical(err(adjdoc_preparar(copia(docx, "tabla.xlsx"), "tabla.xlsx", "archivo"))$clave, "comun.adjuntos.error_nombre_tipo"))
+ok("4.6 una plantilla remota en Pasivos se rechaza con el mensaje de tipo",
+   identical(err(adjdoc_preparar(copia(remota, "c.docx"), "c.docx", "archivo"))$clave, "comun.adjuntos.error_tipo"))
+follina <- con_rels(REL("oleObject", "http://ejemplo.invalido/x.html", EXT), "document.xml.rels")   # inert target (antivirus)
+ok("4.6b un oleObject External (Follina) en Pasivos se rechaza con el mensaje de tipo",
+   identical(err(adjdoc_preparar(copia(follina, "f.docx"), "f.docx", "archivo"))$clave, "comun.adjuntos.error_tipo"))
+pui <- readLines("R/adjuntos_pasivo_ui.R", warn = FALSE, encoding = "UTF-8")
+ok("4.6c Pasivos descarga el documento como archivo adjunto (downloadHandler), con su extensión guardada",
+   any(grepl("output$pdoc_descargar <- shiny::downloadHandler(", pui, fixed = TRUE)) &&
+     any(grepl('".", b$ext %||% "bin")', pui, fixed = TRUE)))
+er <- err(adjunto_preparar(copia(xlsx, "factura.docx"), "factura.docx", "archivo"))
+ok("4.6d .req_error: el mensaje de Requisiciones es el de siempre (tr con sus parámetros) y args lleva solo nombre y tipo, nunca bytes",
+   identical(conditionMessage(er), tr("requisiciones.evidencia.error_nombre_tipo", nombre = "factura.docx", tipo = "xlsx")) &&
+     identical(sort(names(er$args)), c("nombre", "tipo")) && !any(vapply(er$args, is.raw, logical(1))) &&
+     identical(conditionMessage(err(adjunto_preparar(copia(ole, "a.doc"), "a.doc", "archivo"))), tr("requisiciones.evidencia.error_doc_viejo")))
+ui_p <- grep("accept = c(", readLines("R/adjuntos_pasivo_ui.R", warn = FALSE, encoding = "UTF-8"), fixed = TRUE, value = TRUE)
+ok("4.7 el cuadro de carga de Pasivos ofrece .docx (nunca .doc ni .docm) y la llave de un documento acepta docx",
+   length(ui_p) == 1L && grepl('".docx"', ui_p, fixed = TRUE) && !grepl('".doc"', ui_p, fixed = TRUE) && !grepl("docm", ui_p) &&
+     grepl("\\.docx$", adjdoc_llave("demo", "pasivo", "11111111-aaaa-bbbb-cccc-000000000001", "22222222-aaaa-bbbb-cccc-000000000002", "docx")))
+ok("4.8 los mensajes comunes nuevos están en los dos idiomas y el de tipo nombra Word",
+   all(vapply(dic, function(d) all(c("comun.adjuntos.error_doc_viejo", "comun.adjuntos.error_nombre_tipo") %in% names(d)), logical(1))) &&
+     grepl("docx", dic$es[["comun.adjuntos.error_tipo"]]) && grepl("docx", dic$en[["comun.adjuntos.error_tipo"]]))
 
 cat("== 5. lo de antes no se movió ==\n")
 ok("5.1 un .xlsx sigue siendo xlsx (y se acepta con su nombre)",

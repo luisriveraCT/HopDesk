@@ -110,7 +110,7 @@ setup_adjuntos_pasivo <- function(input, output, session, shared, entidad_id) {
           htmltools::div(class = "hdreq-zona-texto", tr("comun.adjuntos.zona")),
           shiny::fileInput("pdoc_archivo", NULL, multiple = TRUE, width = "100%",
                            buttonLabel = tr("comun.adjuntos.elegir"), placeholder = "",
-                           accept = c(".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".csv", ".xml"))),
+                           accept = c(".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".docx", ".csv", ".xml"))),
         shiny::uiOutput("pdoc_pegado")),
       shiny::uiOutput("pdoc_lista"),
       htmltools::div(style = "display:none;", shiny::downloadLink("pdoc_descargar", "")))
