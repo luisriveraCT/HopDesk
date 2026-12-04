@@ -17,6 +17,7 @@ if (!exists("S3_KEYS")) {
   )
 }
 
+source("R/zona.R")   # hoy_en() in forecasting_methods.R (T131 D)
 source("R/forecasting_schemas.R")
 source("R/forecasting_persistence.R")
 source("R/forecasting_methods.R")
