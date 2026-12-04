@@ -1829,7 +1829,20 @@ server <- function(input, output, session) {
   # own; anything unknown or missing is the default. Only this session's
   # userData: nothing is shared between sessions. tema_de_sesion() (Word,
   # PDF, Excel, SVG) reads the same reactive.
-  hd_tema <- reactive(tema_resolver(cliente = group_config_rv()$tema))
+  # TEMA 6-7: the user's own theme (preferencias.rds of their home client)
+  # when their client allows it, else the client's (tema_de_usuario()). Read
+  # when this client's config is known (tema_cargado). No preference, or a
+  # failed read: NULL, the client's theme, and the start goes on. A HopDesk
+  # staff member visiting a client sees the client's.
+  tema_usuario_rv <- reactiveVal(NULL)
+  observeEvent(tema_cargado(), {
+    u   <- isolate(current_user_info())$user %||% ""
+    cid <- isolate(home_client_id()) %||% ""
+    t   <- if (nzchar(u) && nzchar(cid)) tryCatch(prefs_leer(cid, u)$tema, error = function(e) NULL) else NULL
+    tema_usuario_rv(if (is.character(t) && length(t) == 1L && !is.na(t)) t else NULL)
+  }, ignoreInit = TRUE)
+  hd_tema <- reactive(tema_de_usuario(tema_usuario_rv(), group_config_rv(),
+                                      viendo_cliente = !is.null(jump_client_id())))
   session$userData$hd_tema <- hd_tema
   # The page's <html data-hd-tema>: R/tema_registro.R's head script applies
   # it (closed list) and remembers it per client for the next first paint.
@@ -2184,9 +2197,54 @@ server <- function(input, output, session) {
         nivel_fondo(tier_color)   # TEMA 6-6: the tier colour mixed with the theme (data rule, R/tema_registro.R)
       )),
       client_pill,
-      ver_como_ui
+      ver_como_ui,
+      .menu_tema_usuario(in_jump)   # TEMA 6-7: its own line, last
     )
   })
+
+  # TEMA 6-7: «Mi tema» under the user's name, in the ☰ panel's foot: a
+  # one-line selector with «Como mi empresa (X)» and the themes their client
+  # allows. Not a dropdown: the panel lists every .dropdown-menu open (Grupo's
+  # rule, R/ui_components.R), so one there was a long list in dark ink on the
+  # navy foot (Chrome, 2026-12-03). A plain <select> with no id and no name:
+  # Shiny never binds it, so drawing it sends nothing; only a change does.
+  # Nothing while visiting a client (staff sees the client's) nor with a
+  # single theme to pick.
+  .menu_tema_usuario <- function(in_jump) {
+    cfg      <- group_config_rv()
+    opciones <- temas_para_usuarios(cfg)
+    if (isTRUE(in_jump) || length(opciones) < 2L) return(NULL)
+    elegido  <- tema_usuario_rv()
+    elegido  <- if (!is.null(elegido) && tolower(elegido) %in% opciones) tolower(elegido) else ""
+    empresa  <- tema_resolver(cliente = cfg[["tema"]])
+    opcion <- function(valor, texto) tags$option(value = valor, selected = if (identical(valor, elegido)) NA, texto)
+    tags$label(class = "hd-mi-tema",
+      style = "flex-basis:100%; display:flex; align-items:center; gap:8px; margin:2px 0 0; font-size:.75rem; font-weight:400;",
+      tags$span(tr("comun.tema.mi_tema"), style = "white-space:nowrap;"),
+      tags$select(class = "form-select form-select-sm", `aria-label` = tr("comun.tema.mi_tema"),
+        style = "flex:1; min-width:0; width:auto; font-size:.75rem; padding-top:2px; padding-bottom:2px;",
+        onchange = "Shiny.setInputValue('mi_tema', this.value, {priority: 'event'});",
+        opcion("", tr("comun.tema.como_empresa", tema = tr(HD_TEMAS[[empresa]]$nombre))),
+        lapply(opciones, function(t) opcion(t, tr(HD_TEMAS[[t]]$nombre)))))
+  }
+
+  # TEMA 6-7: saves the user's theme in preferencias.rds of their home client
+  # (prefs_guardar(): strict re-read, T72 entry). Checked on the server: ""
+  # (as the company) or a theme their client allows. A staff member visiting
+  # a client never writes; a failed save says so and changes nothing.
+  observeEvent(input$mi_tema, {
+    if (!is.null(jump_client_id())) return()
+    u   <- current_user_info()$user %||% ""
+    cid <- home_client_id() %||% ""
+    t   <- tolower(trimws(as.character(input$mi_tema %||% "")))[1]
+    if (is.na(t) || !nzchar(u) || u == "unknown" || !nzchar(cid)) return()
+    if (nzchar(t) && !(tema_valido(t) && t %in% temas_para_usuarios(group_config_rv()))) return()
+    valor <- if (nzchar(t)) t else NULL
+    guardado <- tryCatch({ prefs_guardar(cid, u, list(tema = valor), home = cid); TRUE },
+                         error = function(e) { message("[TEMA] mi_tema not saved: ", conditionMessage(e)); FALSE })
+    if (guardado) tema_usuario_rv(valor)
+    else showNotification(tr("comun.tema.no_guardado"), type = "error", duration = 8)
+  }, ignoreInit = TRUE)
 
   # Only a staff session inside a client may switch, and only to a client tier.
   observeEvent(input$ver_como, {

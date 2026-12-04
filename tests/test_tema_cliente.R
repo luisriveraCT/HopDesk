@@ -161,21 +161,59 @@ ok("3f without can_manage_group_branding: no card, and the server writes nothing
 quiet(guardar_empresas(leer(), list(tema_input = "clasico"), staff = FALSE))
 ok("3g a client may pick Clásico (offered)", identical(leer()$tema, "clasico"))
 
+# TEMA 6-7: the themes the client's users may pick (opciones_tema), next to
+# «Tema de la empresa». Checked on the server; all ticked = empty (every
+# offered theme, new ones too); none ticked = only the client's own theme.
+marcado <- function(html, t) grepl(sprintf('value="%s" checked', t), html, fixed = TRUE)
+s3_memoria_reset(); poner(semilla)
+r <- quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = c("clasico", "marca")), staff = FALSE))
+ok("3h the boxes are drawn, all ticked with nothing saved; all ticked saves empty",
+   grepl("opciones_tema_input", r$html, fixed = TRUE) && marcado(r$html, "clasico") && marcado(r$html, "marca") &&
+     identical(leer()$opciones_tema, character(0)))
+quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = "clasico"), staff = FALSE))
+ok("3i Marca unticked: only Clásico", identical(leer()$opciones_tema, "clasico"))
+r <- quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = "clasico"), staff = FALSE))
+ok("3j the card draws what is saved: Clásico ticked, Marca not", marcado(r$html, "clasico") && !marcado(r$html, "marca"))
+quiet(guardar_empresas(leer(), list(tema_input = "marca", opciones_tema_input = character(0)), staff = FALSE))
+ok("3k none ticked: only the client's own theme", identical(leer()$opciones_tema, "marca"))
+quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = c("clasico", "neon")), staff = TRUE))
+ok("3l a theme outside the registry is dropped on the server", identical(leer()$opciones_tema, "clasico"))
+HD_TEMAS$marca$ofrecer <- FALSE
+r <- quiet(guardar_empresas(leer(), list(tema_input = "clasico", opciones_tema_input = c("clasico", "marca")), staff = FALSE))
+HD_TEMAS$marca$ofrecer <- TRUE
+ok("3m one theme offered to clients: no boxes, and one not offered never reaches the list",
+   !grepl("opciones_tema_input", r$html, fixed = TRUE) && identical(leer()$opciones_tema, character(0)))
+
 # ── 4. The session's theme (app.R's own lines) ───────────────────────────────
 app <- readLines("app.R", warn = FALSE, encoding = "UTF-8")
-linea <- grep("^\\s*hd_tema <- reactive\\(", app, value = TRUE)
-ok("4a app.R derives hd_tema from group_config_rv() and puts it in session$userData",
-   length(linea) == 1L && grepl("group_config_rv()$tema", linea, fixed = TRUE) &&
+# TEMA 6-7: the hd_tema assignment, taken from app.R's parse tree (it spans
+# two lines now: the user's own theme, the client's, a visit).
+hd_tema_expr <- local({
+  out <- list()
+  visitar <- function(e) if (is.call(e)) {
+    if (identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("hd_tema"))) out[[length(out) + 1L]] <<- e
+    for (x in as.list(e)[-1]) if (!missing(x)) visitar(x)
+  }
+  for (e in parse("app.R", keep.source = FALSE, encoding = "UTF-8")) visitar(e)
+  out
+})
+texto_hd <- if (length(hd_tema_expr) == 1L) paste(deparse(hd_tema_expr[[1]]), collapse = " ") else ""
+ok("4a app.R derives hd_tema from group_config_rv() (and the user's theme) and puts it in session$userData",
+   length(hd_tema_expr) == 1L && grepl("group_config_rv()", texto_hd, fixed = TRUE) &&
+     grepl("tema_de_usuario(", texto_hd, fixed = TRUE) &&
      any(grepl("^\\s*session\\$userData\\$hd_tema <- hd_tema\\s*$", app)) &&
      any(grepl("sendCustomMessage(\"hdTema\"", app, fixed = TRUE)))
-# The same line, run in a mock server: group_config_rv() is what app.R's
+# The same expression, run in a mock server: group_config_rv() is what app.R's
 # context-switch observer reloads on a jump and on the return.
-servidor <- function(cfg_inicial) function(input, output, session) {
+servidor <- function(cfg_inicial, tema_usuario = NULL, salto = NULL) function(input, output, session) {
   group_config_rv <- reactiveVal(cfg_inicial)
-  eval(parse(text = linea))
+  tema_usuario_rv <- reactiveVal(tema_usuario)
+  jump_client_id  <- reactiveVal(salto)
+  eval(hd_tema_expr[[1]])
   session$userData$hd_tema <- hd_tema
   output$t <- renderText(tema_de_sesion(session))
   session$userData$gc <- group_config_rv
+  session$userData$tu <- tema_usuario_rv
 }
 vistos <- list()
 testServer(servidor(c(semilla, list(tema = "marca"))), {
@@ -201,6 +239,21 @@ ok("4d a jump to a Marca client turns it to Marca; a failed read (empty schema) 
    identical(vistos$antes, HD_TEMA_OMISION) && identical(vistos$salto, "marca") &&
      identical(vistos$fallo, HD_TEMA_OMISION) && identical(vistos$vuelta, HD_TEMA_OMISION))
 ok("4e no session: the default", identical(tema_de_sesion(NULL), HD_TEMA_OMISION))
+# TEMA 6-7: the user's own theme, through app.R's own expression.
+testServer(servidor(c(semilla, list(tema = "clasico")), tema_usuario = "marca"), {
+  vistos$propio <- output$t
+  session$userData$gc(c(semilla, list(tema = "clasico", opciones_tema = "clasico"))); session$flushReact()
+  vistos$desmarcado <- output$t
+  session$userData$gc(c(semilla, list(tema = "clasico"))); session$userData$tu(NULL); session$flushReact()
+  vistos$ninguno <- output$t
+  vistos <<- vistos
+})
+testServer(servidor(c(semilla, list(tema = "clasico")), tema_usuario = "marca", salto = CID), {
+  vistos$visita <<- output$t
+})
+ok("4h TEMA 6-7: the user's own (Marca) over the client's; unticked by the dev or none chosen: the client's; a staff visit: the client's",
+   identical(vistos$propio, "marca") && identical(vistos$desmarcado, "clasico") &&
+     identical(vistos$ninguno, "clasico") && identical(vistos$visita, "clasico"))
 # Chrome (2026-11-22) saw marca -> clasico -> marca at a second sign-in: the
 # message went out with the empty schema's default before the client's
 # group_config was read. It waits for both loads now.
