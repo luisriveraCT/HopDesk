@@ -98,7 +98,10 @@ leidas <- function() {
 }
 
 invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
-poll_until(function() isTRUE(ev("!!document.querySelector(\"a[data-value='importar']\")")), timeout_s = 60)
+# T147: the tab is born hidden and shows once the server says the user may
+# write: wait until it can be seen, as a person would, not until it exists.
+poll_until(function() isTRUE(ev("(function(){ var a = document.querySelector(\"a[data-value='importar']\"); return !!a && a.offsetParent !== null; })()")),
+           timeout_s = 60)
 Sys.sleep(1)
 clic("document.querySelector(\"a[data-value='importar']\")")
 ok("before a file: the review and the currency selector are hidden",

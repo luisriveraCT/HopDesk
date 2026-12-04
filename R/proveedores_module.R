@@ -7,17 +7,33 @@
 # ── UI ────────────────────────────────────────────────────────────────────────
 proveedoresUI <- function(id) {
   ns <- NS(id)
-  tagList(
+  # T147: the controls that write are born hidden (prov-escritura-pendiente
+  # on the root) and the server shows them only when puede() says so. If the
+  # server never answers -- ui_pintada lost, a JS error earlier in the page --
+  # whoever may not write sees nothing that writes (it failed open: the
+  # fixture showed ＋ Nuevo proveedor, Importar Excel and the bar).
+  div(id = ns("prov_raiz"), class = "prov-escritura-pendiente",
     tags$style(HTML("
       .prov-conflict-card { border:1px solid var(--hd-borde); border-radius:8px; padding:16px; margin-bottom:12px; }
-      /* Without can_manage_proveedores the catalog's bar (Inactivar selección) isn't shown. */
-      .prov-solo-lectura .hdt-acciones { display: none !important; }
+      /* Until the server says can_manage_proveedores: no ＋ Nuevo proveedor, no
+         Importar Excel (tab and pane), no catalog bar (Inactivar selección). */
+      .prov-escritura-pendiente .prov-escribe,
+      .prov-escritura-pendiente .nav-link[data-value=\"importar\"],
+      .prov-escritura-pendiente .tab-pane[data-value=\"importar\"],
+      .prov-escritura-pendiente .prov-catalogo .hdt-acciones { display: none !important; }
     ")),
     # Each time this UI is drawn anew (Ajustes reopened, or back from another
     # section) the server drops an upload left from before: its review was
-    # in the old DOM, and the same file chosen again changed nothing (T09b).
+    # in the old DOM, and the same file chosen again changed nothing (T09b);
+    # and it shows the controls that write again (T147). Drawn with the page,
+    # before Shiny connects, setInputValue does not exist yet: it goes on
+    # shiny:connected instead (T147: the static fixture never sent it).
     tags$script(HTML(sprintf(
-      "if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('%s', Math.random(), {priority: 'event'});",
+      "(function () {
+         var enviar = function () { Shiny.setInputValue('%s', Math.random(), {priority: 'event'}); };
+         if (window.Shiny && Shiny.setInputValue && Shiny.shinyapp && Shiny.shinyapp.isConnected()) enviar();
+         else $(document).one('shiny:connected', enviar);
+       })();",
       ns("ui_pintada")))),
     tabsetPanel(id = ns("prov_tabs"),
       tabPanel("Catálogo activo",  value = "catalogo",  .prov_catalogo_tab(ns)),
@@ -30,11 +46,11 @@ proveedoresUI <- function(id) {
 # ── Tab UIs ───────────────────────────────────────────────────────────────────
 
 .prov_catalogo_tab <- function(ns) {
-  div(class = "p-3", id = ns("catalogo_wrap"),
+  div(class = "p-3 prov-catalogo", id = ns("catalogo_wrap"),
     # Search, filters, selection and "Inactivar selección" are the table's own.
     div(class = "d-flex align-items-center gap-2 mb-2",
       actionButton(ns("cat_new"), tagList(icon("plus"), " Nuevo proveedor"),
-                   class = "btn btn-sm btn-outline-primary")
+                   class = "btn btn-sm btn-outline-primary prov-escribe")
     ),
     hd_table_ui(ns("catalogo"), alto = "auto")
   )
@@ -178,9 +194,9 @@ proveedoresUI <- function(id) {
   cl[is.na(cl)] <- ""
   b   <- dplyr::coalesce(trimws(as.character(banco)), "")
   mon <- .prov_moneda_mostrar(moneda)
-  medio <- ppl_medio_pago(mon, b)
+  medio <- ppl_medio_pago(mon, b, cl)   # the account too (T146): another bank's CLABE is never BanBajío
   sin_nombre <- is.na(nombre) | !nzchar(trimws(as.character(nombre)))
-  bajio <- ppl_es_bajio(b, medio)
+  bajio <- ppl_es_bajio(b, medio, cl)
   dplyr::case_when(
     sin_nombre | !nzchar(cl) | grepl("^0+$", cl)       ~ "incompleto",
     !ppl_cuenta_pagable(cl, b, medio)                   ~ "falta_clabe",
@@ -220,9 +236,9 @@ PROV_ESTADO_PAGO <- list(
 .prov_tipo_inicial <- function(cuenta, banco) {
   cl <- .prov_cuenta_limpia(cuenta)
   b  <- dplyr::coalesce(trimws(as.character(banco)), "")
-  # A stored "BanBajío" (accent) opens as BanBajío too; saving it then writes 030.
-  b  <- chartr("ÁÉÍÓÚáéíóú", "AEIOUaeiou", b)
-  if (ppl_es_bajio(b, "")) return("bb")
+  # "BanBajío" with its accent is BanBajío (T146, ppl_banco_bajio); a bank
+  # that says BAJIO over another bank's CLABE is not: it opens as CLABE.
+  if (ppl_es_bajio(b, "", cl)) return("bb")
   if (!nzchar(cl) || grepl("^[0-9]{18}$", cl)) return("clabe")
   "otra"
 }
@@ -249,7 +265,7 @@ prov_fila_pago <- function(tipo, cuenta, banco_otra, moneda, nombre) {
     bb    = "Cuenta BB",
     if (grepl("^[0-9]{16}$", cl)) "Tarjeta de Débito" else "Otra")
   list(no_cuenta = cl, clabe = cl, banco = banco, banco_destino = banco,
-       medio_pago = ppl_medio_pago(.prov_moneda_mostrar(moneda), banco), tipo_cuenta = tipo_cuenta,
+       medio_pago = ppl_medio_pago(.prov_moneda_mostrar(moneda), banco, cl), tipo_cuenta = tipo_cuenta,
        status = .prov_estado_pago(nombre, cl, banco, moneda))
 }
 
@@ -287,8 +303,8 @@ prov_fila_pago <- function(tipo, cuenta, banco_otra, moneda, nombre) {
 
 # How the file will pay it, in words (never the code): SPEI, SPID or a
 # BanBajío transfer, by ppl_medio_pago() -- the same rule the save uses.
-.prov_medio_texto <- function(moneda, banco) {
-  m <- ppl_medio_pago(.prov_moneda_mostrar(moneda), banco)
+.prov_medio_texto <- function(moneda, banco, cuenta = NULL) {
+  m <- ppl_medio_pago(.prov_moneda_mostrar(moneda), banco, cuenta)
   tr(paste0("tablas.proveedores.form.medio.", tolower(m)))
 }
 
@@ -299,12 +315,13 @@ prov_fila_pago <- function(tipo, cuenta, banco_otra, moneda, nombre) {
 .prov_cuenta_duena <- function(cuenta, banco, activos, inactivos, excluir_id = NULL) {
   cl <- .prov_cuenta_limpia(cuenta)
   if (!nzchar(cl) || grepl("^0+$", cl)) return(NULL)
-  llave <- prov_cuenta_bb12(cl, ppl_es_bajio(banco %||% "", ""))
+  llave <- prov_cuenta_bb12(cl, ppl_es_bajio(banco %||% "", "", cl))
   for (lista in c("activos", "inactivos")) {
     df <- if (lista == "activos") activos else inactivos
     if (is.null(df) || !nrow(df)) next
     b  <- if ("banco" %in% names(df)) dplyr::coalesce(as.character(df$banco), "") else rep("", nrow(df))
-    ll <- prov_cuenta_bb12(prov_cuenta_existente(df), ppl_es_bajio(b, ""))
+    cu <- prov_cuenta_existente(df)
+    ll <- prov_cuenta_bb12(cu, ppl_es_bajio(b, "", cu))
     otro <- !is.na(ll) & ll == llave & !(as.character(df$id) %in% (excluir_id %||% character(0)))
     if (any(otro)) return(list(nombre = as.character(df$nombre[which(otro)[1]]), lista = lista))
   }
@@ -383,13 +400,12 @@ proveedoresServer <- function(id, shared) {
       # to a tabset not yet there (staff at home: "There is no tabsetPanel ...
       # 'prov_mod-prov_tabs'" in the console) and, drawn later, the tab
       # Importar Excel stayed visible to whoever may not write.
+      # T147: one mechanism, failing closed. The UI is born with
+      # prov-escritura-pendiente (no ＋ Nuevo proveedor, no Importar Excel with
+      # its template, no Inactivar selección); only can_manage_proveedores
+      # takes it off. A redraw brings the class back until this runs again.
       req(input$ui_pintada)
-      ok <- .puede_ver_escritura()
-      shinyjs::toggle("cat_new", condition = ok)
-      shinyjs::toggleClass("catalogo_wrap", "prov-solo-lectura", condition = !ok)
-      # Importar Excel (with its template) is all writing: the whole tab goes.
-      if (ok) showTab("prov_tabs", "importar", session = session)
-      else    hideTab("prov_tabs", "importar", session = session)
+      shinyjs::toggleClass("prov_raiz", "prov-escritura-pendiente", condition = !.puede_ver_escritura())
     })
     .exigir_permiso <- function() {
       if (!puede(isolate(shared$usuario()), "can_manage_proveedores"))
@@ -697,7 +713,7 @@ proveedoresServer <- function(id, shared) {
                 tagList(" ", actionLink(ns("prov_usar_sugerida"),
                                         tr("tablas.proveedores.form.usar_sugerida", cuenta = a$sugerida)))),
         if (v$tipo != "otra" && nzchar(pago$banco))
-          div(class = "text-muted", .prov_medio_texto(v$moneda, pago$banco)))
+          div(class = "text-muted", .prov_medio_texto(v$moneda, pago$banco, pago$clabe)))
     })
 
     observeEvent(input$prov_usar_sugerida, {

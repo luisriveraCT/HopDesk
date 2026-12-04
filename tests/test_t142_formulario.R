@@ -69,6 +69,18 @@ test_that(".prov_tipo_inicial(): where a stored vendor opens", {
   expect_identical(.prov_tipo_inicial(NA, NA), "clabe")
 })
 
+# T146 (in T147): the module passes the account, so a bank that says BAJIO
+# (or 030) over another bank's CLABE is never BanBajío -- never saved, shown
+# or opened as BCO / Cuenta BanBajío.
+test_that("a BAJIO bank over another bank's CLABE is not BanBajío: opens as CLABE, saves SPI, says SPEI", {
+  expect_identical(.prov_tipo_inicial(bbva, "BAJIO"), "clabe")
+  expect_identical(.prov_tipo_inicial("012345678901", "030-BAJIO"), "bb")
+  expect_identical(prov_fila_pago("otra", bbva, "030", "MXN", "X")$medio_pago, "SPI")
+  expect_identical(prov_fila_pago("otra", "012345678901", "030", "MXN", "X")$medio_pago, "BCO")
+  expect_identical(.prov_medio_texto("MXN", "030", bbva), tr("tablas.proveedores.form.medio.spi"))
+  expect_identical(.prov_estado_pago("X", bbva, "BAJIO", "MXN"), "listo")
+})
+
 # ── Through the real proveedoresServer ──
 a1 <- prov_fila("p-1", "ACEROS SA", bbva, alias = "ACEROS")
 a2 <- prov_fila("p-2", "BAJIO SA", "012345678901", banco = "030", alias = "BAJIOSA")
