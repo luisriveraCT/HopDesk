@@ -147,6 +147,10 @@ pasivos_proveedores_registrar <- function(client_id, antes, despues, hoy = hoy_e
 # (app.R preloads every unsynced S3_KEYS table). Either can only be OLDER
 # than S3 (the table only grows), so "up to date" there is up to date in S3.
 # Anything unknown or different -> FALSE -> the strict rebased write, as before.
+# Known limit (Integrador): "only older" holds for last_seen, not for parte /
+# codigo_parte. With two R processes, A writes "Acme SA", B writes "ACME SA"
+# (same key), A saves "Acme SA" again and skips: S3 keeps "ACME SA" until the
+# next day. Only the shown name, only that day; accepted.
 .pasivos_proveedores_al_dia <- function(client_id, tocar, hoy) {
   mem <- get0(".pasivos_proveedores_memoria", mode = "function")
   e <- if (is.null(mem)) NULL else mem()
