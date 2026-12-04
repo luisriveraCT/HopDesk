@@ -69,7 +69,7 @@ archivos <- c("app.R",
   "R/ledger_module.R" = 0L,          # TEMA 6-2: the invoice search box to roles
   "R/pagos_audit_viewer_module.R" = 0L,       # TEMA 4: the receipt paints in R ({{rol}}, tema_pintar)
   "R/pasivos_table_module.R" = 0L,   # TEMA 6-2
-  "R/pasivos_table_styles.R" = 4L,    # stage 4: only the currency badges (.PASIVOS_CUR_COLORES), with TEMA 4b
+  "R/pasivos_table_styles.R" = 0L,    # stage 4; T136: the currency badges by moneda_color()
   "R/pasivos_wizard_module.R" = 0L,  # TEMA 6-2
   "R/pasivos_wizard_steps.R" = 0L,   # TEMA 6-2
   "R/proveedores_module.R" = 0L,     # TEMA 6-2
@@ -704,7 +704,6 @@ ok("every theme says whether it is offered (ofrecer TRUE/FALSE); the default one
 # it. The only colours allowed to stay are DATA, declared here one by one
 # with their reason: each keeps its count in .TRINQUETE, and is never a look.
 .DATOS <- c(
-  "R/pasivos_table_styles.R"      = "Pasivos' currency badges (.PASIVOS_CUR_COLORES)",
   "R/ui_components.R"             = "the currency pills .ph-ctr-* (Bancos' palette)",
   "R/tier_registry.R"             = "each tier's identity colour (its badge), the same in every theme",
   "R/requisiciones_persistence.R" = "a folder's default colour; the user picks the others",
