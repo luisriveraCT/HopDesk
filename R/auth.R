@@ -600,3 +600,26 @@ sesion_debe_cerrarse <- function(usuario, client_id, login_at, creds) {
   priv$tokens_user[[token]]$login_at <- login_at
   TRUE
 }, error = function(e) FALSE)
+
+# The session's token as its URL carries it (?token="..."), without the
+# quotes shinymanager puts around it; "" when there is none or on any error.
+# One reader for app.R: T133's renewal and T148's check at the start.
+sesion_token <- function(session) tryCatch({
+  qs <- session$clientData$url_search
+  if (is.null(qs)) qs <- ""
+  tk <- shiny::parseQueryString(qs)$token
+  if (is.null(tk)) "" else gsub("\"", "", tk)
+}, error = function(e) "")
+
+# T148: TRUE only while `token` is still in shinymanager's registry of live
+# tokens. "Salir" (.tok$remove) takes it out of there but leaves its user row
+# (tokens_user), and secure_server() fills res_auth from that row without
+# asking -- app.R's current_user_info() asks here first. is_valid_server(),
+# never is_valid(): is_valid() is single use (it counts each call).
+# `registro`: shinymanager's .tok (tests pass a broken one). Anything that is
+# not one live token, or any error: FALSE (fail closed: the login's "unknown").
+tok_sesion_vigente <- function(token, registro = NULL) tryCatch({
+  if (!is.character(token) || length(token) != 1L || is.na(token) || !nzchar(token)) return(FALSE)
+  if (is.null(registro)) registro <- shinymanager:::.tok
+  isTRUE(registro$is_valid_server(token))
+}, error = function(e) FALSE)
