@@ -188,17 +188,6 @@ llamado <- FALSE
 rg3 <- s3_lote_leer(c("acme/a.rds"), bucket = "antiguedad-rds-prod", transporte = function(...) { llamado <<- TRUE; list() })
 ok("G4 cubeta_permitida: another bucket is falta and no request is made", identical(rg3[[1]]$estado, "falta") && !llamado)
 options(hopdesk.s3_lote_cubeta_permitida = NULL)
-# A test that swapped aws.s3::s3readRDS (an in-memory S3): the batch reads through it, never the network.
-orig_rds <- get("s3readRDS", asNamespace("aws.s3"))
-ok("G5 aws.s3 untouched: not seen as swapped", !.s3_lote_aws_sustituido())
-utils::assignInNamespace("s3readRDS", function(object, bucket, ...) {
-  if (identical(object, "acme/no_hay.rds")) stop("NoSuchKey") else paste("memoria", object) }, "aws.s3")
-red <- FALSE
-rg5 <- tryCatch(s3_lote_leer(c("acme/a.rds", "acme/no_hay.rds"), bucket = B, transporte = function(...) { red <<- TRUE; list() }),
-                finally = utils::assignInNamespace("s3readRDS", orig_rds, "aws.s3"))
-ok("G6 swapped s3readRDS: read through it, the transport (network) never called",
-   !red && identical(rg5[["acme/a.rds"]]$valor, "memoria acme/a.rds") && identical(rg5[["acme/no_hay.rds"]]$estado, "falta"))
-ok("G7 ... and aws.s3 is restored", !.s3_lote_aws_sustituido())
 
 # ── H: nothing is logged but counts ─────────────────────────────────────────
 salida <- character()
@@ -219,6 +208,21 @@ rt <- .s3_lote_transporte_curl(pet, conexiones = 2L, timeout = 3)
 ok("T1 curl to a closed port: a failure, not an error", identical(rt[["acme/x.rds"]]$status_code, -1L))
 ok("T2 ... classified no_se", identical(.s3_lote_clasificar(rt[["acme/x.rds"]])$estado, "no_se"))
 ok("T3 ... within the timeout", (proc.time()[["elapsed"]] - t0) < 10)
+
+# ── M: a test with the in-memory S3 (tests/helpers/s3_memoria.R swaps aws.s3) ──
+# The batch reads through the swap, never the network. s3_memoria restores aws.s3
+# at the end (s3_memoria_restaurar()), before section R uses the real one.
+ok("M1 aws.s3 untouched: not seen as swapped", !.s3_lote_aws_sustituido())
+source("tests/helpers/s3_memoria.R")
+options(hopdesk.s3_lote_lector = NULL, hopdesk.s3_lote_cubeta_permitida = NULL)
+s3_memoria_reset(); assign("acme/a.rds", data.frame(m = "memoria"), envir = .mem)
+red <- FALSE
+rm5 <- s3_lote_leer(c("acme/a.rds", "acme/no_hay.rds"), bucket = B, transporte = function(...) { red <<- TRUE; list() })
+ok("M2 with the in-memory S3: the batch reads through it, the transport (network) never called",
+   .s3_lote_aws_sustituido() && !red && identical(rm5[["acme/a.rds"]]$valor$m, "memoria") &&
+   identical(rm5[["acme/no_hay.rds"]]$estado, "falta"))
+s3_memoria_restaurar()
+ok("M3 ... and aws.s3 is restored", !.s3_lote_aws_sustituido())
 
 # ── R (opt-in): the batch reads what aws.s3::s3readRDS() reads, on dev ──────
 if (identical(Sys.getenv("PERF2_RED"), "1")) {
