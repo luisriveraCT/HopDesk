@@ -2,7 +2,7 @@
 # tests/test_t67_tema_app.R
 # TEMA 6-7 (b): each user's own theme, through app.R's own code. The pieces
 # are taken from app.R's parse tree (never copied): the read of the user's
-# preference on tema_cargado, hd_tema, the «Tema» menu on the user's name and
+# preference on tema_cargado, hd_tema, the «Mi tema» selector under the user's name and
 # the observer that saves it. Run in testServer on the in-memory S3
 # (tests/helpers/s3_memoria.R, aws.s3 never patched).
 #   1 the saved preference paints the session; a failed read (or none) is the
@@ -12,9 +12,9 @@
 #   3 checked on the server: a theme the client does not allow, unknown or
 #     staff-only writes nothing;
 #   4 a HopDesk staff member visiting a client sees the client's theme, gets no
-#     menu and never writes;
-#   5 the menu: «Como mi empresa (X)» and the allowed themes; just the name
-#     with a single theme.
+#     selector and never writes;
+#   5 the selector: «Como mi empresa (X)» and the allowed themes, the chosen one
+#     selected; none with a single theme.
 # Run from project root:  Rscript tests/test_t67_tema_app.R
 # =============================================================================
 cat("=== test_t67_tema_app ===\n\n")
@@ -63,7 +63,7 @@ servidor <- function(cfg, home = CID, salto = NULL, user = "ana") function(input
   session$userData$hd_tema <- hd_tema
   session$userData$cargar  <- function() tema_cargado(tema_cargado() + 1L)
   output$t    <- renderText(hd_tema())
-  output$menu <- renderUI(.menu_tema_usuario("Ana", !is.null(salto)))
+  output$menu <- renderUI(.menu_tema_usuario(!is.null(salto)))
 }
 # A real session always flushes once before the first click; testServer does
 # not until something is read or set. Every block flushes before it clicks or
@@ -119,20 +119,25 @@ ok("3 a theme the client does not allow, an unknown one or a staff-only one: not
 s3_memoria_reset(); suppressMessages(prefs_guardar("hd-admin", "luis", list(tema = "marca"))); n0 <- .mem_escrituras
 correr(servidor(CFG, home = "hd-admin", salto = CID, user = "luis"), {
   session$flushReact(); session$userData$cargar(); session$flushReact(); v$visita <<- output$t
-  v$menu_visita <<- as.character(output$menu$html)
+  v$menu_visita <<- paste(as.character(output$menu$html), collapse = "")
   session$setInputs(mi_tema = "clasico")
 })
 ok("4a a staff member visiting acme sees acme's theme, not their own Marca", identical(v$visita, "clasico"))
-ok("4b no «Tema» menu while visiting, and nothing written",
-   !grepl("dropdown", v$menu_visita, fixed = TRUE) && .mem_escrituras == n0)
+ok("4b no «Mi tema» selector while visiting, and nothing written",
+   !grepl("<select", v$menu_visita, fixed = TRUE) && .mem_escrituras == n0)
 
 # ── 5. The menu ──────────────────────────────────────────────────────────────
-correr(servidor(modifyList(CFG, list(tema = "marca"))), { v$menu <<- as.character(output$menu$html) })
-ok("5a the menu: «Como mi empresa (Marca)», Clásico and Marca",
+correr(servidor(modifyList(CFG, list(tema = "marca"))), { v$menu <<- paste(as.character(output$menu$html), collapse = "") })
+ok("5a the selector: «Como mi empresa (Marca)», Clásico and Marca; «Como mi empresa» selected",
    grepl(tr("comun.tema.como_empresa", tema = tr("comun.tema.marca")), v$menu, fixed = TRUE) &&
-     grepl(tr("comun.tema.clasico"), v$menu, fixed = TRUE) && grepl("mi_tema", v$menu, fixed = TRUE))
-correr(servidor(c(CFG, list(opciones_tema = "clasico"))), { v$uno <<- as.character(output$menu$html) })
-ok("5b a single theme to pick: just the name", !grepl("dropdown", v$uno, fixed = TRUE) && grepl("Ana", v$uno))
+     grepl(tr("comun.tema.clasico"), v$menu, fixed = TRUE) && grepl("mi_tema", v$menu, fixed = TRUE) &&
+     grepl('<option value="" selected>', v$menu, fixed = TRUE) && !grepl('id=', v$menu, fixed = TRUE))
+s3_memoria_reset(); suppressMessages(prefs_guardar(CID, "ana", list(tema = "marca")))
+correr(servidor(CFG), { session$flushReact(); session$userData$cargar(); session$flushReact()
+  v$menu_marca <<- paste(as.character(output$menu$html), collapse = "") })
+ok("5c the saved Marca is the selected option", grepl('<option value="marca" selected>', v$menu_marca, fixed = TRUE))
+correr(servidor(c(CFG, list(opciones_tema = "clasico"))), { v$uno <<- paste(as.character(output$menu$html), collapse = "") })
+ok("5b a single theme to pick: no selector", !grepl("<select", v$uno, fixed = TRUE))
 
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))

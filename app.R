@@ -2146,39 +2146,42 @@ server <- function(input, output, session) {
       # pills and "Ver como" do not fit on one line; they wrap, never clip.
       style = "display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 4px 4px 0; font-size:.8rem; opacity:.9; color:var(--hd-barra-texto); min-width:0;",
       icon("user-circle"),
-      .menu_tema_usuario(name, in_jump),
+      tags$span(name),
       tags$span(nivel_nombre(tier), style = sprintf(
         "font-size:.65rem; font-weight:700; letter-spacing:1px; text-transform:uppercase;
          background:%s; border:1px solid color-mix(in srgb, var(--hd-barra-texto) 35%%, transparent); padding:2px 7px; border-radius:20px;",
         nivel_fondo(tier_color)   # TEMA 6-6: the tier colour mixed with the theme (data rule, R/tema_registro.R)
       )),
       client_pill,
-      ver_como_ui
+      ver_como_ui,
+      .menu_tema_usuario(in_jump)   # TEMA 6-7: its own line, last
     )
   })
 
-  # TEMA 6-7: the user's name opens «Tema»: «Como mi empresa (X)» and the
-  # themes their client allows. Not while visiting a client (staff sees the
-  # client's) nor with a single theme to pick: then it is just the name.
-  .menu_tema_usuario <- function(name, in_jump) {
+  # TEMA 6-7: «Mi tema» under the user's name, in the ☰ panel's foot: a
+  # one-line selector with «Como mi empresa (X)» and the themes their client
+  # allows. Not a dropdown: the panel lists every .dropdown-menu open (Grupo's
+  # rule, R/ui_components.R), so one there was a long list in dark ink on the
+  # navy foot (Chrome, 2026-12-03). A plain <select> with no id and no name:
+  # Shiny never binds it, so drawing it sends nothing; only a change does.
+  # Nothing while visiting a client (staff sees the client's) nor with a
+  # single theme to pick.
+  .menu_tema_usuario <- function(in_jump) {
     cfg      <- group_config_rv()
     opciones <- temas_para_usuarios(cfg)
-    if (isTRUE(in_jump) || length(opciones) < 2L) return(tags$span(name))
+    if (isTRUE(in_jump) || length(opciones) < 2L) return(NULL)
     elegido  <- tema_usuario_rv()
     elegido  <- if (!is.null(elegido) && tolower(elegido) %in% opciones) tolower(elegido) else ""
     empresa  <- tema_resolver(cliente = cfg[["tema"]])
-    item <- function(valor, texto) tags$li(tags$a(
-      class = paste("dropdown-item small", if (identical(valor, elegido)) "active"), href = "#",
-      onclick = sprintf("Shiny.setInputValue('mi_tema', %s, {priority:'event'}); return false;",
-                        jsonlite::toJSON(valor, auto_unbox = TRUE)),
-      texto))
-    tags$span(class = "dropdown",
-      tags$a(href = "#", class = "dropdown-toggle", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
-             title = tr("comun.tema.mi_tema"), style = "color:inherit; text-decoration:none;", name),
-      tags$ul(class = "dropdown-menu dropdown-menu-end",
-        tags$li(tags$h6(class = "dropdown-header", tr("comun.tema.mi_tema"))),
-        item("", tr("comun.tema.como_empresa", tema = tr(HD_TEMAS[[empresa]]$nombre))),
-        lapply(opciones, function(t) item(t, tr(HD_TEMAS[[t]]$nombre)))))
+    opcion <- function(valor, texto) tags$option(value = valor, selected = if (identical(valor, elegido)) NA, texto)
+    tags$label(class = "hd-mi-tema",
+      style = "flex-basis:100%; display:flex; align-items:center; gap:8px; margin:2px 0 0; font-size:.75rem; font-weight:400;",
+      tags$span(tr("comun.tema.mi_tema"), style = "white-space:nowrap;"),
+      tags$select(class = "form-select form-select-sm", `aria-label` = tr("comun.tema.mi_tema"),
+        style = "flex:1; min-width:0; width:auto; font-size:.75rem; padding-top:2px; padding-bottom:2px;",
+        onchange = "Shiny.setInputValue('mi_tema', this.value, {priority: 'event'});",
+        opcion("", tr("comun.tema.como_empresa", tema = tr(HD_TEMAS[[empresa]]$nombre))),
+        lapply(opciones, function(t) opcion(t, tr(HD_TEMAS[[t]]$nombre)))))
   }
 
   # TEMA 6-7: saves the user's theme in preferencias.rds of their home client
