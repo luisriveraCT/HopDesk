@@ -778,7 +778,8 @@ reporteServer <- function(id, shared, active_tab = NULL) {
         .build_report_html(bals, movs, desde, hasta, Sys.time(), pulse = pulse,
                            cmap = shared$company_map(), group_name = shared$group_name(),
                            monedas = monedas_en_datos(bals$moneda, moneda_base()),
-                           tema = tema_de_sesion())
+                           tema = tema_de_sesion(),
+                           orden_colores = monedas_orden_sesion(shared, bals$moneda))
       })
     })
 
@@ -858,7 +859,9 @@ reporteServer <- function(id, shared, active_tab = NULL) {
                              pulse = pulse_data,
                              cmap = isolate(shared$company_map()),
                              group_name = isolate(shared$group_name()),
-                             tema = tema_de_sesion()),
+                             monedas = monedas_en_datos(bals_sel$moneda, isolate(moneda_base())),
+                             tema = tema_de_sesion(),
+                             orden_colores = isolate(monedas_orden_sesion(shared, bals_sel$moneda))),
           file, useBytes = FALSE
         )
 
@@ -896,7 +899,9 @@ reporteServer <- function(id, shared, active_tab = NULL) {
           pulse       = pulse_data,
           cmap        = isolate(shared$company_map()),
           group_name  = isolate(shared$group_name()),
-          tema        = tema_de_sesion()
+          monedas     = monedas_en_datos(bals_sel$moneda, isolate(moneda_base())),
+          tema        = tema_de_sesion(),
+          orden_colores = isolate(monedas_orden_sesion(shared, bals_sel$moneda))
         )
 
         tmp_html <- tempfile(fileext = ".html")
@@ -1065,7 +1070,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     he(tr("tablas.reporte.monedas_extra", otras = paste(otras, collapse = ", "), mostradas = mostradas)))
 }
 
-.build_pulse_pages <- function(pulse, gen_label) {
+.build_pulse_pages <- function(pulse, gen_label, orden_colores = NULL) {
   if (is.null(pulse)) return("")
   he   <- htmltools::htmlEscape
   fmt  <- function(x, m) monto_moneda(abs(x), m, codigo = FALSE)   # the currency is beside it (T55b)
@@ -1175,7 +1180,10 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   build_currency_block <- function(pd, is_current_week, pos) {
     currency  <- pd$currency
     net_total <- pd$inflow_total - pd$outflow_total
-    lbl_class <- if (pos == 1L) "pulse-mon1-label" else "pulse-mon2-label"
+    # T136: the label by the currency's place in the client's order; with
+    # no order (a direct call), by its place in the report, as before.
+    lbl_rol   <- if (is.null(orden_colores)) (if (pos == 1L) "moneda-1" else "moneda-2") else moneda_rol(currency, orden_colores)
+    lbl_class <- paste0("pulse-", lbl_rol, "-label")
     in_col    <- if (pos == 1L) "{{leg-exito-0d9f8a}}" else "{{leg-info-0ea5e9}}"
     net_class <- if (net_total >= 0) "pulse-kpi-net-pos" else "pulse-kpi-net-neg"
 
@@ -1314,7 +1322,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 .build_report_html <- function(balances, movimientos = NULL, desde, hasta, generated,
                                 pulse = NULL, cmap = c(), group_name = "",
                                 monedas = monedas_en_datos(balances$moneda, MONEDA_BASE_OMISION),
-                                tema = NULL) {
+                                tema = NULL, orden_colores = monedas) {
 
   # monedas: the accounts' currencies, the base first (monedas_en_datos()).
   # The page holds two total boxes and two movement columns: the first two
@@ -1331,15 +1339,15 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 
   col_pos <- "{{leg-exito-059669}}"; col_neg <- "{{peligro}}"
   col_in  <- "{{leg-exito-059669}}"; col_out <- "{{peligro}}"
-  # Colors by place, not by code: the first currency (the base) blue, the
-  # second green, any other the grey fallback below.
-  por_lugar     <- function(...) stats::setNames(as.list(c(...)[seq_along(mostradas)]), mostradas)
-  moneda_colors <- por_lugar("{{encabezado}}", "{{leg-exito-texto-0d6b5e}}")
-  moneda_light  <- por_lugar("{{leg-primario-suave-dbeafe}}", "{{leg-exito-suave-d1fae5}}")
-  moneda_text   <- por_lugar("{{leg-primario-1e40af}}", "{{exito-texto}}")
+  # A currency's colour is its place in the client's order (T136,
+  # moneda_color(doc = TRUE), painted by the theme): the same roles as Bancos,
+  # the Calendario and Pasivos. `orden_colores` is that order
+  # (monedas_orden_sesion()); without it, the report's own.
+  mon_col   <- function(m) moneda_color(m, orden_colores, doc = TRUE)
+  mon_tinte <- function(m, pct = 13L) moneda_color(m, orden_colores, pct = pct, doc = TRUE)
+  mon_rol   <- function(m) moneda_rol(m, orden_colores)
   fondo_tarjeta <- function(mono)
-    if (identical(mono, monedas[1])) "linear-gradient(160deg,{{leg-primario-suave-e2eafc}} 0%,{{primario-suave}} 35%,{{superficie-2}} 100%)"
-    else                             "linear-gradient(160deg,{{leg-exito-suave-d9f0e8}} 0%,{{leg-exito-suave-e8f7f2}} 35%,{{leg-exito-suave-f4fdf9}} 100%)"
+    sprintf("linear-gradient(160deg,%s 0%%,%s 35%%,{{superficie-2}} 100%%)", mon_tinte(mono, 12L), mon_tinte(mono, 5L))
 
   # Movement type display labels
   tipo_label <- function(tipo) {
@@ -1526,10 +1534,11 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     }, character(1)), collapse = "")
   }
 
-  # ── One total box per shown currency (place 1 blue, place 2 green) ──────────
+  # ── One total box per shown currency (T136: both the header's navy, with a
+  # 4 px stripe of the currency's colour, .tot-box.moneda-k) ──────────────────
   caja_total <- function(currency, pos) {
     total <- sum(balances$saldo[balances$moneda == currency], na.rm = TRUE)
-    sprintf('      <div class="tot-box mon%d">
+    sprintf('      <div class="tot-box mon%d %s">
         <div class="tot-top-row">
           <div class="tot-left">
             <div class="tot-label">[[t:tablas.reporte.doc.saldo_total]] %s</div>
@@ -1540,7 +1549,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
         <div class="tot-spark">%s</div>
         <div class="tot-breakdown">%s</div>
       </div>',
-      pos, he(currency), he(monto_moneda(total, currency)),
+      pos, mon_rol(currency), he(currency), he(monto_moneda(total, currency)),
       delta_html(total, total - neto_periodo(currency)),
       make_balance_bars(global_series(currency), c("{{leg-oscuro-texto-2-7eb3f5}}", "{{leg-oscuro-exito-6ee7c4}}")[pos], 220, 44),
       make_acct_breakdown(currency))
@@ -1553,12 +1562,12 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   cards_html <- paste(vapply(seq_len(nrow(balances_sorted)), function(i) {
     row    <- balances_sorted[i, ]
     mono   <- row$moneda
-    col    <- moneda_colors[[mono]] %||% "{{texto}}"
+    col    <- mon_col(mono)
     is_neg <- row$saldo < 0
     sv     <- spark_for_account(row$cuenta_id, row$saldo_inicial %||% 0)
     svg    <- make_area_spark(sv, if (is_neg) col_neg else col)
-    badge_bg  <- moneda_light[[mono]] %||% "{{leg-borde-f3f4f6}}"
-    badge_col <- moneda_text[[mono]]  %||% "{{texto}}"
+    badge_bg  <- mon_tinte(mono)
+    badge_col <- mon_col(mono)
     card_bg   <- fondo_tarjeta(mono)
     brd_col   <- if (is_neg) col_neg else col
     # Period inflows/outflows for this account
@@ -1675,7 +1684,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 
       split_body <- paste0(
         paste(vapply(seq_along(mostradas), function(k)
-          make_currency_col(mostradas[k], paste0("group-col-mon", k)), character(1)), collapse = "")
+          make_currency_col(mostradas[k], paste0("group-col-", mon_rol(mostradas[k]))), character(1)), collapse = "")
       )
 
       if (nzchar(trimws(split_body))) {
@@ -1714,9 +1723,9 @@ reporteServer <- function(id, shared, active_tab = NULL) {
       tot_cargo <- sum(mv$cargo, na.rm = TRUE)
       tot_abono <- sum(mv$abono, na.rm = TRUE)
       mono  <- row$moneda
-      col   <- moneda_colors[[mono]] %||% "{{texto}}"
-      badge_bg  <- moneda_light[[mono]]  %||% "{{leg-borde-f3f4f6}}"
-      badge_col <- moneda_text[[mono]]   %||% "{{texto}}"
+      col   <- mon_col(mono)
+      badge_bg  <- mon_tinte(mono)
+      badge_col <- mon_col(mono)
       si  <- row$saldo_inicial %||% 0
       sv  <- spark_for_account(cid, si)
       svg <- make_line_spark(sv, col, w = 122L, h = 26L)
@@ -1839,10 +1848,12 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     .tot-box{flex:1;border-radius:12px;padding:20px 24px 16px;color:{{encabezado-texto}};
       position:relative;overflow:hidden;
       display:flex;flex-direction:column;gap:0;min-height:140px;}
-    .tot-box.mon1{background:linear-gradient(135deg,{{leg-encabezado-0d1b3e}} 0%,{{leg-encabezado-hover-1e4080}} 100%);
+    .tot-box.mon1,.tot-box.mon2{background:linear-gradient(135deg,{{leg-encabezado-0d1b3e}} 0%,{{leg-encabezado-hover-1e4080}} 100%);
       -webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    .tot-box.mon2{background:linear-gradient(135deg,{{leg-exito-texto-064e3b}} 0%,{{leg-exito-0d9f8a}} 100%);
-      -webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    .tot-box.moneda-1{border-top:4px solid {{moneda-1}};}
+    .tot-box.moneda-2{border-top:4px solid {{moneda-2}};}
+    .tot-box.moneda-3{border-top:4px solid {{moneda-3}};}
+    .tot-box.moneda-otra{border-top:4px solid {{moneda-otra}};}
     .tot-top-row{display:flex;justify-content:space-between;align-items:flex-start;
       margin-bottom:4px;}
     .tot-left{}
@@ -1884,8 +1895,10 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     .group-col-hdr{font-size:8.5px;font-weight:700;letter-spacing:1px;
       text-transform:uppercase;padding:6px 12px;
       -webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    .group-col-mon1{background:{{leg-primario-suave-e2eafc}};color:{{encabezado}};}
-    .group-col-mon2{background:{{leg-exito-suave-d9f0e8}};color:{{leg-exito-texto-0d6b5e}};}
+    .group-col-moneda-1{background:{{moneda-1@13}};color:{{moneda-1}};}
+    .group-col-moneda-2{background:{{moneda-2@13}};color:{{moneda-2}};}
+    .group-col-moneda-3{background:{{moneda-3@13}};color:{{moneda-3}};}
+    .group-col-moneda-otra{background:{{moneda-otra@13}};color:{{moneda-otra}};}
     .ctx-badge{font-size:8px;font-weight:700;color:{{texto}};
       background:{{superficie-2}};padding:1px 5px;border-radius:3px;}
     /* ── Group split table: fixed layout so IMPORTE column is never clipped ── */
@@ -1954,8 +1967,10 @@ reporteServer <- function(id, shared, active_tab = NULL) {
       text-transform:uppercase;padding:2px 10px;border-radius:4px;
       display:inline-block;margin-bottom:8px;
       -webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    .pulse-mon1-label{background:{{leg-primario-suave-dbeafe}};color:{{encabezado}};}
-    .pulse-mon2-label{background:{{leg-exito-suave-d1fae5}};color:{{exito-texto}};}
+    .pulse-moneda-1-label{background:{{moneda-1@13}};color:{{moneda-1}};}
+    .pulse-moneda-2-label{background:{{moneda-2@13}};color:{{moneda-2}};}
+    .pulse-moneda-3-label{background:{{moneda-3@13}};color:{{moneda-3}};}
+    .pulse-moneda-otra-label{background:{{moneda-otra@13}};color:{{moneda-otra}};}
     .pulse-kpi-row{display:flex;gap:8px;margin-bottom:8px;}
     .pulse-kpi{flex:1;border-radius:8px;padding:9px 13px;color:{{encabezado-texto}};
       -webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -1991,7 +2006,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   '
 
   # ── Pulse pages (current week + next week) ───────────────────────────────────
-  pulse_pages <- if (!is.null(pulse)) .build_pulse_pages(pulse, gen_label) else ""
+  pulse_pages <- if (!is.null(pulse)) .build_pulse_pages(pulse, gen_label, orden_colores) else ""
 
   # ── Assemble page 2 ──────────────────────────────────────────────────────────
   page2 <- if (nzchar(trimws(top_mov_blocks))) sprintf('

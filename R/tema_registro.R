@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 27L
+HD_TEMAS_CSS_VERSION <- 28L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -362,13 +362,9 @@ HD_TEMAS <- list(
   `exito-p46-a3d9b3` = "#A3D9B3",
   `exito-suave-6ee7b7` = "#6EE7B7",
   `exito-suave-d1fae5` = "#D1FAE5",
-  `exito-suave-d9f0e8` = "#D9F0E8",
   `exito-suave-e7f6ee` = "#E7F6EE",
-  `exito-suave-e8f7f2` = "#E8F7F2",
   `exito-suave-e9f7ef` = "#E9F7EF",
-  `exito-suave-f4fdf9` = "#F4FDF9",
   `exito-texto-064e3b` = "#064E3B",
-  `exito-texto-0d6b5e` = "#0D6B5E",
   `exito-texto-0f5132` = "#0F5132",
   `exito-texto-155724` = "#155724",
   `exito-texto-15804a` = "#15804A",
@@ -431,7 +427,6 @@ HD_TEMAS <- list(
   `primario-0d6efd` = "#0D6EFD",
   `primario-1a6cc4` = "#1A6CC4",
   `primario-1d4ed8` = "#1D4ED8",
-  `primario-1e40af` = "#1E40AF",
   `primario-2456d6` = "#2456D6",
   `primario-2563eb` = "#2563EB",
   `primario-6366f1` = "#6366F1",
@@ -439,8 +434,6 @@ HD_TEMAS <- list(
   `primario-p42-9db8e8` = "#9DB8E8",
   `primario-suave-d6e4f0` = "#D6E4F0",
   `primario-suave-d8e6f5` = "#D8E6F5",
-  `primario-suave-dbeafe` = "#DBEAFE",
-  `primario-suave-e2eafc` = "#E2EAFC",
   `primario-suave-e6edff` = "#E6EDFF",
   `provision-6d28d9` = "#6D28D9",
   `provision-p12-f1e9ff` = "#F1E9FF",
