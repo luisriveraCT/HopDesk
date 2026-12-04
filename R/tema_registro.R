@@ -724,7 +724,9 @@ tema_tokens <- function(tema = HD_TEMA_OMISION) {
 # named 'Yoxall', a face only installed on one PC. Latin subset (U+0000-00FF,
 # € and quotes): Spanish and English. ~70 KB read on each export (no cache:
 # rule 29 keeps this file to literal data and functions). Files missing
-# (a script without www/) -> only the fallback stack, with a message.
+# (a script without www/) -> only the fallback stack, silently: this file is
+# also loaded by the avisos job, whose public logs carry nothing but its log
+# (test_avisos_job_logs).
 .DOC_FUENTE_ARCHIVOS <- list(
   list(archivo = "lato-400-latin.woff2",        peso = 400L, estilo = "normal"),
   list(archivo = "lato-700-latin.woff2",        peso = 700L, estilo = "normal"),
@@ -732,10 +734,7 @@ tema_tokens <- function(tema = HD_TEMA_OMISION) {
 .doc_fuentes_dir <- function() file.path(Sys.getenv("HD_APP_DIR", getwd()), "www", "fonts")
 documento_fuentes_css <- function(dir = .doc_fuentes_dir()) {
   rutas <- file.path(dir, vapply(.DOC_FUENTE_ARCHIVOS, `[[`, character(1), "archivo"))
-  if (!all(file.exists(rutas))) {
-    message("[TEMA] documento_fuentes_css: no font files in ", dir, "; the PDF uses the fallback face")
-    return("")
-  }
+  if (!all(file.exists(rutas))) return("")
   css <- paste(vapply(seq_along(rutas), function(i) {
     f <- .DOC_FUENTE_ARCHIVOS[[i]]
     sprintf("@font-face{font-family:'Lato';font-style:%s;font-weight:%d;src:url(data:font/woff2;base64,%s) format('woff2');}",

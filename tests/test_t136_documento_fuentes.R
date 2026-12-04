@@ -6,7 +6,7 @@
 # or a slow answer: Linux's generic sans), the Flujo named 'Yoxall' (installed
 # on one PC only), Actividad and Archivos de pago named Arial (not on Linux).
 #   F  documento_fuentes_css(): three @font-face (400, 700, 400 italic), each a
-#      real woff2 ("wOF2"); without the files, "" and a message
+#      real woff2 ("wOF2"); without the files, "" and silent (the avisos job loads it)
 #   D  .cf_css(): the Flujo PDF's CSS carries them
 #   G  guardian: the five document builders call documento_fuentes_css() and
 #      name Lato; no @import / url(http...) / fonts.googleapis in R/ outside
@@ -31,7 +31,7 @@ test_that("F: three embedded Lato faces, real woff2, the same each time; no file
   expect_false(grepl("http", css, fixed = TRUE))
   expect_identical(documento_fuentes_css(), css)                     # the same text each time
   vacio <- tempfile(); dir.create(vacio)
-  expect_message(r <- documento_fuentes_css(vacio), "no font files")
+  expect_silent(r <- documento_fuentes_css(vacio))
   expect_identical(r, "")
 })
 
