@@ -7,17 +7,33 @@
 # ── UI ────────────────────────────────────────────────────────────────────────
 proveedoresUI <- function(id) {
   ns <- NS(id)
-  tagList(
+  # T147: the controls that write are born hidden (prov-escritura-pendiente
+  # on the root) and the server shows them only when puede() says so. If the
+  # server never answers -- ui_pintada lost, a JS error earlier in the page --
+  # whoever may not write sees nothing that writes (it failed open: the
+  # fixture showed ＋ Nuevo proveedor, Importar Excel and the bar).
+  div(id = ns("prov_raiz"), class = "prov-escritura-pendiente",
     tags$style(HTML("
       .prov-conflict-card { border:1px solid var(--hd-borde); border-radius:8px; padding:16px; margin-bottom:12px; }
-      /* Without can_manage_proveedores the catalog's bar (Inactivar selección) isn't shown. */
-      .prov-solo-lectura .hdt-acciones { display: none !important; }
+      /* Until the server says can_manage_proveedores: no ＋ Nuevo proveedor, no
+         Importar Excel (tab and pane), no catalog bar (Inactivar selección). */
+      .prov-escritura-pendiente .prov-escribe,
+      .prov-escritura-pendiente .nav-link[data-value=\"importar\"],
+      .prov-escritura-pendiente .tab-pane[data-value=\"importar\"],
+      .prov-escritura-pendiente .prov-catalogo .hdt-acciones { display: none !important; }
     ")),
     # Each time this UI is drawn anew (Ajustes reopened, or back from another
     # section) the server drops an upload left from before: its review was
-    # in the old DOM, and the same file chosen again changed nothing (T09b).
+    # in the old DOM, and the same file chosen again changed nothing (T09b);
+    # and it shows the controls that write again (T147). Drawn with the page,
+    # before Shiny connects, setInputValue does not exist yet: it goes on
+    # shiny:connected instead (T147: the static fixture never sent it).
     tags$script(HTML(sprintf(
-      "if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('%s', Math.random(), {priority: 'event'});",
+      "(function () {
+         var enviar = function () { Shiny.setInputValue('%s', Math.random(), {priority: 'event'}); };
+         if (window.Shiny && Shiny.setInputValue && Shiny.shinyapp && Shiny.shinyapp.isConnected()) enviar();
+         else $(document).one('shiny:connected', enviar);
+       })();",
       ns("ui_pintada")))),
     tabsetPanel(id = ns("prov_tabs"),
       tabPanel("Catálogo activo",  value = "catalogo",  .prov_catalogo_tab(ns)),
@@ -30,11 +46,11 @@ proveedoresUI <- function(id) {
 # ── Tab UIs ───────────────────────────────────────────────────────────────────
 
 .prov_catalogo_tab <- function(ns) {
-  div(class = "p-3", id = ns("catalogo_wrap"),
+  div(class = "p-3 prov-catalogo", id = ns("catalogo_wrap"),
     # Search, filters, selection and "Inactivar selección" are the table's own.
     div(class = "d-flex align-items-center gap-2 mb-2",
       actionButton(ns("cat_new"), tagList(icon("plus"), " Nuevo proveedor"),
-                   class = "btn btn-sm btn-outline-primary")
+                   class = "btn btn-sm btn-outline-primary prov-escribe")
     ),
     hd_table_ui(ns("catalogo"), alto = "auto")
   )
@@ -160,6 +176,158 @@ proveedoresUI <- function(id) {
   out
 }
 
+# T142: whether a vendor can be paid by the BanBajío file, asked with the
+# Agenda's own rules (ppl_cuenta_pagable() and ppl_banco_en_catalogo(),
+# R/ppl_generator.R) on the account the Agenda reads, `clabe`:
+#   incompleto     no name, or no account (empty, or all zeros: the file's own
+#                  "sin cuenta" line, which ppl_cuenta_pagable() lets through)
+#   falta_clabe    not BanBajío and not a CLABE of 18 digits (a card, another
+#                  bank's account): the Agenda keeps it out of every file (EJD3)
+#   banco_fuera    a CLABE whose bank is not in BanBajío's catalog (T94)
+#   revisar_clabe  18 digits whose check digit doesn't hold: the Agenda lets
+#                  it through and SPEI refuses it -- a warning, not a block
+#   listo          everything else
+# BanBajío is decided by bank or medio, never by tipo_cuenta, as the Agenda
+# does. Computed for the tables, never stored.
+.prov_estado_pago <- function(nombre, cuenta, banco, moneda) {
+  cl  <- gsub("[[:space:]]", "", as.character(cuenta))
+  cl[is.na(cl)] <- ""
+  b   <- dplyr::coalesce(trimws(as.character(banco)), "")
+  mon <- .prov_moneda_mostrar(moneda)
+  medio <- ppl_medio_pago(mon, b, cl)   # the account too (T146): another bank's CLABE is never BanBajío
+  sin_nombre <- is.na(nombre) | !nzchar(trimws(as.character(nombre)))
+  bajio <- ppl_es_bajio(b, medio, cl)
+  dplyr::case_when(
+    sin_nombre | !nzchar(cl) | grepl("^0+$", cl)       ~ "incompleto",
+    !ppl_cuenta_pagable(cl, b, medio)                   ~ "falta_clabe",
+    !ppl_banco_en_catalogo(cl, b, mon)                  ~ "banco_fuera",
+    !bajio & !prov_clabe_valida(cl)                     ~ "revisar_clabe",
+    TRUE                                                ~ "listo")
+}
+
+# The tables' badge for .prov_estado_pago() (catalog, Inactivos).
+PROV_ESTADO_PAGO <- list(
+  listo         = list(texto = "tablas.proveedores.pago.listo",         tono = "exito"),
+  revisar_clabe = list(texto = "tablas.proveedores.pago.revisar_clabe", tono = "aviso"),
+  falta_clabe   = list(texto = "tablas.proveedores.pago.falta_clabe",   tono = "peligro"),
+  banco_fuera   = list(texto = "tablas.proveedores.pago.banco_fuera",   tono = "peligro"),
+  incompleto    = list(texto = "tablas.proveedores.incompleto",         tono = "neutro"))
+
+# A bank key with who it is, "012 · BBVA"; anything else as stored.
+.prov_banco_mostrar <- function(b) {
+  b <- as.character(b)
+  clave <- !is.na(b) & grepl("^[0-9]{3}$", b)
+  b[clave] <- paste0(b[clave], " · ", prov_banco_nombre(b[clave]))
+  b
+}
+
+# ── The payment form (T142 F2) ───────────────────────────────────────────────
+# The account as typed, cleaned as the import cleans it: no spaces of any
+# kind, no hyphens. "" when empty.
+.prov_cuenta_limpia <- function(x) {
+  v <- prov_limpiar_campo("no_cuenta", x)
+  ifelse(is.na(v), "", v)
+}
+
+# The form's three kinds of account: "clabe" (another bank, 18 digits),
+# "bb" (a BanBajío account) and "otra" (a card, an account with no CLABE).
+# Where a stored vendor starts: BanBajío by its bank, as the Agenda decides;
+# 18 digits or nothing yet, CLABE; anything else, otra.
+.prov_tipo_inicial <- function(cuenta, banco) {
+  cl <- .prov_cuenta_limpia(cuenta)
+  b  <- dplyr::coalesce(trimws(as.character(banco)), "")
+  # "BanBajío" with its accent is BanBajío (T146, ppl_banco_bajio); a bank
+  # that says BAJIO over another bank's CLABE is not: it opens as CLABE.
+  if (ppl_es_bajio(b, "", cl)) return("bb")
+  if (!nzchar(cl) || grepl("^[0-9]{18}$", cl)) return("clabe")
+  "otra"
+}
+
+# The bank key of the form's selector value ("BBVA Bancomer|012" -> "012").
+.prov_banco_de_opcion <- function(x) {
+  x <- trimws(x %||% "")
+  if (grepl("\\|", x)) tail(strsplit(x, "|", fixed = TRUE)[[1]], 1L) else x
+}
+
+# What a vendor's payment saves, from the form's choices: the one place for
+# the fields the Agenda and the PPL read (clabe, banco, medio_pago), the
+# import's words for tipo_cuenta, the legacy copies (banco_destino) and the
+# payment state. tipo: "clabe" | "bb" | "otra"; banco_otra: the selector's
+# key, used only for "otra" (a CLABE says its bank; BanBajío is 030).
+prov_fila_pago <- function(tipo, cuenta, banco_otra, moneda, nombre) {
+  cl <- .prov_cuenta_limpia(cuenta)
+  banco <- switch(tipo,
+    clabe = if (grepl("^[0-9]{3}", cl)) substr(cl, 1L, 3L) else "",
+    bb    = "030",
+    trimws(banco_otra %||% ""))
+  tipo_cuenta <- switch(tipo,
+    clabe = "CLABE",
+    bb    = "Cuenta BB",
+    if (grepl("^[0-9]{16}$", cl)) "Tarjeta de Débito" else "Otra")
+  list(no_cuenta = cl, clabe = cl, banco = banco, banco_destino = banco,
+       medio_pago = ppl_medio_pago(.prov_moneda_mostrar(moneda), banco, cl), tipo_cuenta = tipo_cuenta,
+       status = .prov_estado_pago(nombre, cl, banco, moneda))
+}
+
+# The line under the account while it is typed: list(tono = "ok" | "aviso" |
+# "error" | "info", clave, datos (for tr()), sugerida = an account to offer
+# with one click, or NA). NULL when nothing is typed. The rule is R's, in one
+# place: no copy of it in JS.
+.prov_cuenta_aviso <- function(tipo, cuenta, moneda) {
+  cl <- .prov_cuenta_limpia(cuenta)
+  if (!nzchar(cl)) return(NULL)
+  # Dotted formals: a datum named like them (tr() has "clave") would land there.
+  r <- function(.tono, .clave, ..., sugerida = NA_character_)
+    list(tono = .tono, clave = paste0("tablas.proveedores.form.cuenta.", .clave), datos = list(...), sugerida = sugerida)
+  n <- nchar(cl)
+  # A valid CLABE typed as "Tarjeta u otra": say so, the file could pay it.
+  if (tipo == "otra") return(if (grepl("^[0-9]{18}$", cl) && prov_clabe_valida(cl)) r("aviso", "otra_es_clabe") else r("info", "otra"))
+  if (!grepl("^[0-9]+$", cl)) return(r("error", "solo_digitos"))
+  if (tipo == "bb") {
+    if (n == 12L) return(r("ok", "bb_ok"))
+    if (n %in% 10:11) return(r("aviso", "bb_corta", n = n, sugerida = prov_cuenta_bb12(cl, TRUE)))
+    return(r("aviso", "bb_largo", n = n))
+  }
+  if (n > 18L) return(r("error", "sobran", n = n))
+  if (n < 18L) {
+    con_ceros <- paste0(strrep("0", 18L - n), cl)
+    if (n >= 16L && prov_clabe_valida(con_ceros)) return(r("aviso", "faltan_cero", n = n, sugerida = con_ceros))
+    return(r("aviso", "faltan", n = n))
+  }
+  clave <- substr(cl, 1L, 3L)
+  if (!ppl_banco_en_catalogo(cl, clave, .prov_moneda_mostrar(moneda)))
+    return(r("error", "banco_fuera", codigo = clave))
+  if (!prov_clabe_valida(cl)) return(r("aviso", "dv", banco = .prov_banco_mostrar(clave)))
+  r("ok", "clabe_ok", banco = .prov_banco_mostrar(clave))
+}
+
+# How the file will pay it, in words (never the code): SPEI, SPID or a
+# BanBajío transfer, by ppl_medio_pago() -- the same rule the save uses.
+.prov_medio_texto <- function(moneda, banco, cuenta = NULL) {
+  m <- ppl_medio_pago(.prov_moneda_mostrar(moneda), banco, cuenta)
+  tr(paste0("tablas.proveedores.form.medio.", tolower(m)))
+}
+
+# The vendor that already has this account, other than `excluir_id`, in the
+# active list or the inactive one: list(nombre, lista) or NULL. Compared as
+# the import compares (prov_cuenta_existente(), a BanBajío account at its 12
+# digits), so the same account with and without its leading 0 is one.
+.prov_cuenta_duena <- function(cuenta, banco, activos, inactivos, excluir_id = NULL) {
+  cl <- .prov_cuenta_limpia(cuenta)
+  if (!nzchar(cl) || grepl("^0+$", cl)) return(NULL)
+  llave <- prov_cuenta_bb12(cl, ppl_es_bajio(banco %||% "", "", cl))
+  for (lista in c("activos", "inactivos")) {
+    df <- if (lista == "activos") activos else inactivos
+    if (is.null(df) || !nrow(df)) next
+    b  <- if ("banco" %in% names(df)) dplyr::coalesce(as.character(df$banco), "") else rep("", nrow(df))
+    cu <- prov_cuenta_existente(df)
+    ll <- prov_cuenta_bb12(cu, ppl_es_bajio(b, "", cu))
+    otro <- !is.na(ll) & ll == llave & !(as.character(df$id) %in% (excluir_id %||% character(0)))
+    if (any(otro)) return(list(nombre = as.character(df$nombre[which(otro)[1]]), lista = lista))
+  }
+  NULL
+}
+
 proveedoresServer <- function(id, shared) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -232,13 +400,12 @@ proveedoresServer <- function(id, shared) {
       # to a tabset not yet there (staff at home: "There is no tabsetPanel ...
       # 'prov_mod-prov_tabs'" in the console) and, drawn later, the tab
       # Importar Excel stayed visible to whoever may not write.
+      # T147: one mechanism, failing closed. The UI is born with
+      # prov-escritura-pendiente (no ＋ Nuevo proveedor, no Importar Excel with
+      # its template, no Inactivar selección); only can_manage_proveedores
+      # takes it off. A redraw brings the class back until this runs again.
       req(input$ui_pintada)
-      ok <- .puede_ver_escritura()
-      shinyjs::toggle("cat_new", condition = ok)
-      shinyjs::toggleClass("catalogo_wrap", "prov-solo-lectura", condition = !ok)
-      # Importar Excel (with its template) is all writing: the whole tab goes.
-      if (ok) showTab("prov_tabs", "importar", session = session)
-      else    hideTab("prov_tabs", "importar", session = session)
+      shinyjs::toggleClass("prov_raiz", "prov-escritura-pendiente", condition = !.puede_ver_escritura())
     })
     .exigir_permiso <- function() {
       if (!puede(isolate(shared$usuario()), "can_manage_proveedores"))
@@ -310,15 +477,18 @@ proveedoresServer <- function(id, shared) {
         id           = col("id"),
         nombre       = col("nombre"),
         alias        = col("alias"),
-        banco        = col("banco"),
+        banco        = .prov_banco_mostrar(col("banco")),
         no_cuenta    = col("no_cuenta"),
+        tipo_cuenta  = prov_tipo_cuenta(col("tipo_cuenta")),
         rfc          = col("rfc"),
         moneda       = .prov_moneda_mostrar(col("moneda")),   # CM49
         empresas     = ifelse(!is.na(empresas) & nzchar(empresas), empresas, ifelse(is.na(emp_vieja), "", emp_vieja)),
         activo_hasta = ifelse(indef, tr("tablas.proveedores.indefinido"), ah),
         # Only an expired date shows a badge, as before ("EXPIRADO ...").
         vigencia     = ifelse(!is.na(fecha) & fecha < hoy_usuario(), "expirado", ""),
-        status       = ifelse(col("status") %in% "completo", "completo", "incompleto"),
+        # T142: whether it can be paid (the Agenda's rule), not the stored
+        # "completo" (four fields filled: a card was "Completo").
+        status       = .prov_estado_pago(col("nombre"), col("clabe"), col("banco"), col("moneda")),
         # Empty = no row button (the engine fails closed).
         .acciones    = rep(if (.puede_ver_escritura()) "editar,inactivar,eliminar" else "", nrow(provs)),
         stringsAsFactors = FALSE
@@ -336,15 +506,14 @@ proveedoresServer <- function(id, shared) {
         col_texto("alias",        "tablas.proveedores.alias"),
         col_texto("banco",        "tablas.proveedores.banco"),
         col_texto("no_cuenta",    "tablas.proveedores.no_cuenta", recorte = FALSE),
+        col_texto("tipo_cuenta",  "tablas.proveedores.tipo_cuenta", recorte = FALSE, opcional = TRUE, visible = FALSE),
         col_texto("rfc",          "tablas.proveedores.rfc", recorte = FALSE, opcional = TRUE, visible = FALSE),
         col_texto("moneda",       "tablas.proveedores.moneda", recorte = FALSE),
         col_texto("empresas",     "tablas.proveedores.empresas", recorte = FALSE),
         col_texto("activo_hasta", "tablas.proveedores.activo_hasta", recorte = FALSE),
         col_insignia("vigencia",  "tablas.proveedores.vigencia", opcional = TRUE, mapa = list(
           expirado = list(texto = "tablas.proveedores.expirado", tono = "rojo"))),
-        col_insignia("status",    "tablas.proveedores.estado", mapa = list(
-          completo   = list(texto = "tablas.proveedores.completo",   tono = "exito"),
-          incompleto = list(texto = "tablas.proveedores.incompleto", tono = "aviso")))
+        col_insignia("status",    "tablas.proveedores.estado", mapa = PROV_ESTADO_PAGO)
       ),
       filtros = list(list(campo = "status"), list(campo = "moneda"), list(campo = "empresas")),
       acciones_fila  = c("editar", "inactivar", "eliminar"),
@@ -374,7 +543,9 @@ proveedoresServer <- function(id, shared) {
       nom_val <- if (!is_new) row$nombre      %||% "" else ""
       ali_val <- if (!is_new) row$alias       %||% "" else ""
       rfc_val <- if (!is_new) row$rfc         %||% "" else ""
-      nc_val  <- if (!is_new) row$no_cuenta %||% "" else ""
+      # The account where the import compares it: no_cuenta, else clabe (some
+      # vendors only have clabe, and saving the empty field wiped it, T142).
+      nc_val  <- if (!is_new) dplyr::coalesce(prov_cuenta_existente(row)[1], "") else ""
       # Normalize stored banco (3-digit clave or "Nombre|CLAVE") → matching choice value
       ban_raw <- if (!is_new) row$banco %||% "" else ""
       ban_val <- {
@@ -407,69 +578,94 @@ proveedoresServer <- function(id, shared) {
       ah_sel  <- if (ah_val %in% c("48h","1s","1m","1a","indefinido")) ah_val
                  else if (nzchar(ah_val)) "personalizado" else "indefinido"
 
+      # T142: the kind of account comes first; the bank only for "otra" (a
+      # CLABE says its bank, BanBajío is 030).
+      tipo_val <- if (is_new) "clabe" else .prov_tipo_inicial(nc_val, ban_raw)
+      alias_original(if (is_new) NULL else toupper(trimws(ali_val)))
+      etq <- function(clave, ...) tags$label(tr(paste0("tablas.proveedores.form.", clave)), class = "form-label small fw-semibold", ...)
+      bloque <- function(clave) tags$h6(class = "fw-semibold mt-1 mb-2", tr(paste0("tablas.proveedores.form.", clave)))
+      opciones_ah <- c("indefinido", "48h", "1s", "1m", "1a", "personalizado")
+
       showModal(modalDialog(
-        title = if (is_new) tagList(icon("plus"), " Nuevo proveedor")
-                else        tagList(icon("pencil"), " Editar proveedor"),
+        title = if (is_new) tagList(icon("plus"), " ", tr("tablas.proveedores.form.titulo_nuevo"))
+                else        tagList(icon("pencil"), " ", tr("tablas.proveedores.form.titulo_editar")),
         size = "l", easyClose = TRUE,
         footer = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("tablas.proveedores.form.cancelar")),
           actionButton(ns("prov_modal_save"),
-                       tagList(icon("floppy-disk"), if (is_new) " Agregar" else " Guardar"),
+                       tagList(icon("floppy-disk"), " ",
+                               tr(if (is_new) "tablas.proveedores.form.agregar" else "tablas.proveedores.form.guardar")),
                        class = "btn btn-primary")
         ),
-        div(class = "row g-2",
-          div(class = "col-md-8",
-            tags$label("Nombre", class = "form-label small fw-semibold"),
-            textInput(ns("prov_nombre"), NULL, value = nom_val, width = "100%")
+        # 1 · Who it is
+        bloque("quien"),
+        div(class = "row g-2 mb-2",
+          div(class = "col-md-6",
+            etq("nombre"),
+            tagAppendAttributes(textInput(ns("prov_nombre"), NULL, value = nom_val, width = "100%"),
+                                maxlength = 40, .cssSelector = "input")
           ),
-          div(class = "col-md-4",
-            tags$label("Alias (máx 15)", class = "form-label small fw-semibold"),
-            textInput(ns("prov_alias"), NULL, value = ali_val, width = "100%")
+          div(class = "col-md-3",
+            etq("alias"),
+            tagAppendAttributes(textInput(ns("prov_alias"), NULL, value = ali_val, width = "100%"),
+                                maxlength = 15, style = "text-transform: uppercase;", .cssSelector = "input"),
+            uiOutput(ns("prov_alias_info"))
           ),
-          div(class = "col-md-4",
-            tags$label("RFC", class = "form-label small fw-semibold"),
+          div(class = "col-md-3",
+            etq("rfc"),
             textInput(ns("prov_rfc"), NULL, value = rfc_val, width = "100%")
-          ),
+          )
+        ),
+        # 2 · How it is paid
+        bloque("como_paga"),
+        shinyWidgets::radioGroupButtons(
+          ns("prov_tipo_cuenta"), NULL,
+          choices  = stats::setNames(c("clabe", "bb", "otra"),
+                                     c(tr("tablas.proveedores.form.tipo.clabe"), tr("tablas.proveedores.form.tipo.bb"),
+                                       tr("tablas.proveedores.form.tipo.otra"))),
+          selected = tipo_val, size = "sm", status = "outline-primary"),
+        div(class = "row g-2 mt-1",
           div(class = "col-md-4",
-            tags$label("No. Cuenta / CLABE", class = "form-label small fw-semibold"),
+            etq("cuenta"),
             textInput(ns("prov_no_cuenta"), NULL, value = nc_val, width = "100%")
           ),
-          div(class = "col-md-4",
-            tags$label("Banco", class = "form-label small fw-semibold"),
+          (if (tipo_val == "otra") identity else shinyjs::hidden)(div(id = ns("prov_banco_wrap"), class = "col-md-4",
+            etq("banco"),
             selectInput(ns("prov_banco"), NULL,
-                        choices  = c("— Sin banco —" = "", .BANCOS_MX_CHOICES[-1]),
+                        choices  = c(stats::setNames("", tr("tablas.proveedores.form.sin_banco")), .BANCOS_MX_CHOICES[-1]),
                         selected = ban_val, width = "100%")
-          ),
-          div(class = "col-md-8",
-            tags$label("Correo (separados por coma)", class = "form-label small fw-semibold"),
-            textInput(ns("prov_correo"), NULL, value = cor_val, width = "100%")
-          ),
-          div(class = "col-md-4",
-            tags$label("Moneda", class = "form-label small fw-semibold"),
+          )),
+          div(class = "col-md-4",   # "MXN — Peso mexicano" in one line at 1293
+            etq("moneda"),
             selectInput(ns("prov_moneda"), NULL,
                         choices = monedas_opciones(primero = monedas_primero(), idioma = hd_idioma()),
                         selected = mon_val, width = "100%")
+          )
+        ),
+        uiOutput(ns("prov_cuenta_info")),
+        # 3 · Administration
+        bloque("administracion"),
+        div(class = "row g-2",
+          div(class = "col-md-8",
+            etq("correo"),
+            textInput(ns("prov_correo"), NULL, value = cor_val, width = "100%")
           ),
-          div(class = "col-md-12",
-            tags$label("Tipo de Relación", class = "form-label small fw-semibold"),
+          div(class = "col-md-4",
+            etq("tipo_relacion"),
             textInput(ns("prov_tipo_relacion"), NULL, value = tr_val, width = "100%")
           ),
           div(class = "col-md-12",
-            tags$label("Empresas", class = "form-label small fw-semibold"),
+            etq("empresas"),
             checkboxGroupInput(ns("prov_empresas"), NULL,
                                choices  = names(shared$company_map()),
                                selected = emp_val,
                                inline   = TRUE)
           ),
           div(class = "col-md-6",
-            tags$label("Activo hasta", class = "form-label small fw-semibold"),
+            etq("activo_hasta"),
             selectInput(ns("prov_activo_hasta_sel"), NULL,
-                        choices = c("Indefinido" = "indefinido",
-                                    "48 horas"   = "48h",
-                                    "1 semana"   = "1s",
-                                    "1 mes"      = "1m",
-                                    "1 año"      = "1a",
-                                    "Personalizado" = "personalizado"),
+                        choices = stats::setNames(opciones_ah,
+                                                  vapply(opciones_ah, function(k) tr(paste0("tablas.proveedores.form.ah.", k)), "")),
                         selected = ah_sel, width = "100%")
           ),
           div(class = "col-md-6",
@@ -481,9 +677,73 @@ proveedoresServer <- function(id, shared) {
 
     output$prov_fecha_personalizada_ui <- renderUI({
       if (input$prov_activo_hasta_sel %||% "indefinido" == "personalizado") {
-        dateInput(ns("prov_activo_hasta_date"), "Fecha personalizada",
+        dateInput(ns("prov_activo_hasta_date"), tr("tablas.proveedores.form.fecha_personalizada"),
                   value = hoy_usuario() + 30, width = "100%")
       }
+    })
+
+    # ── The form while it is typed (T142 F2) ──
+    # The alias the vendor had when the modal opened (NULL: a new one).
+    alias_original <- reactiveVal(NULL)
+    # The account offered with one click (the 0 Excel dropped), or NA.
+    cuenta_sugerida <- reactiveVal(NA_character_)
+
+    observe({
+      tipo <- input$prov_tipo_cuenta
+      req(tipo)
+      shinyjs::toggle("prov_banco_wrap", condition = identical(tipo, "otra"))
+    })
+
+    cuenta_vivo <- debounce(reactive(list(
+      tipo   = input$prov_tipo_cuenta %||% "clabe",
+      cuenta = input$prov_no_cuenta   %||% "",
+      moneda = input$prov_moneda      %||% "",
+      banco  = .prov_banco_de_opcion(input$prov_banco))), 300)
+
+    output$prov_cuenta_info <- renderUI({
+      v <- cuenta_vivo()
+      a <- .prov_cuenta_aviso(v$tipo, v$cuenta, v$moneda)
+      cuenta_sugerida(if (is.null(a)) NA_character_ else a$sugerida)
+      pago <- prov_fila_pago(v$tipo, v$cuenta, v$banco, v$moneda, "x")
+      clase <- c(ok = "text-success", aviso = "text-warning-emphasis", error = "text-danger", info = "text-muted")
+      div(class = "small mt-1 mb-2 prov-cuenta-info",
+        if (!is.null(a))
+          div(class = clase[[a$tono]], do.call(tr, c(list(a$clave), a$datos)),
+              if (!is.na(a$sugerida))
+                tagList(" ", actionLink(ns("prov_usar_sugerida"),
+                                        tr("tablas.proveedores.form.usar_sugerida", cuenta = a$sugerida)))),
+        if (v$tipo != "otra" && nzchar(pago$banco))
+          div(class = "text-muted", .prov_medio_texto(v$moneda, pago$banco, pago$clabe)))
+    })
+
+    observeEvent(input$prov_usar_sugerida, {
+      s <- cuenta_sugerida()
+      if (!is.na(s)) updateTextInput(session, "prov_no_cuenta", value = s)
+    }, ignoreInit = TRUE)
+
+    # Under the alias: another vendor with the same one (the PPL's key), and,
+    # when editing, the Partes linked to the old alias that would stop
+    # finding it -- with the box that lets it change anyway.
+    .vinculos_alias <- function(alias) {
+      m <- .alias_mapa()
+      if (is.null(alias) || !nzchar(alias) || is.null(m) || !nrow(m) || !"alias" %in% names(m)) return(0L)
+      sum(toupper(trimws(as.character(m$alias))) %in% alias)
+    }
+    output$prov_alias_info <- renderUI({
+      ali <- toupper(trimws(input$prov_alias %||% ""))
+      req(nzchar(ali))
+      orig  <- alias_original()
+      provs <- get_provs()
+      otros <- provs[toupper(trimws(dplyr::coalesce(as.character(provs$alias), ""))) == ali &
+                       !(as.character(provs$id) %in% (editing_id_cat() %||% character(0))), , drop = FALSE]
+      n_vinc <- if (!is.null(orig) && nzchar(orig) && !identical(ali, orig)) .vinculos_alias(orig) else 0L
+      tagList(
+        if (nrow(otros))
+          div(class = "small text-warning-emphasis", tr("tablas.proveedores.form.alias_repetido", nombre = otros$nombre[1])),
+        if (n_vinc > 0L)
+          div(class = "small text-warning-emphasis",
+              tr_n("tablas.proveedores.importar.alias_vinculos", n_vinc),
+              checkboxInput(ns("prov_alias_confirmar"), tr("tablas.proveedores.form.alias_confirmar"), value = FALSE)))
     })
 
     observeEvent(input$cat_new, {
@@ -626,19 +886,16 @@ proveedoresServer <- function(id, shared) {
     observeEvent(input$prov_modal_save, {
       if (!.puede_editar()) return()
       nom  <- trimws(input$prov_nombre    %||% "")
-      ali  <- trimws(input$prov_alias     %||% "")
+      ali  <- toupper(trimws(input$prov_alias %||% ""))   # the PPL's key, as the file writes it
       rfc  <- trimws(input$prov_rfc       %||% "")
-      nc   <- trimws(input$prov_no_cuenta %||% "")
-      ban  <- trimws(input$prov_banco     %||% "")
       cor  <- trimws(input$prov_correo    %||% "")
       mon  <- input$prov_moneda           %||% base_moneda()
-      # Extract 3-digit CECOBAN clave from "Nombre|CLAVE" choice value
-      ban_clave <- if (nzchar(ban) && grepl("\\|", ban)) {
-        tail(strsplit(ban, "\\|")[[1]], 1)
-      } else ban
-      # Derive transaction type from currency + destination bank: BanBajío's
-      # rule, the same as the PPL's.
-      derived_medio_pago <- ppl_medio_pago(mon, ban_clave)
+      tipo <- input$prov_tipo_cuenta      %||% "clabe"
+      if (!tipo %in% c("clabe", "bb", "otra")) tipo <- "clabe"
+      # T142: the account, its bank, the medio, tipo_cuenta and the payment
+      # state, in one place (the browser's limits are not the lock: this is).
+      pago <- prov_fila_pago(tipo, input$prov_no_cuenta %||% "", .prov_banco_de_opcion(input$prov_banco),
+                             mon, nom)
       tr   <- trimws(input$prov_tipo_relacion %||% "")
       emps <- paste(input$prov_empresas %||% character(0), collapse = ",")
       ah_sel <- input$prov_activo_hasta_sel %||% "indefinido"
@@ -651,14 +908,32 @@ proveedoresServer <- function(id, shared) {
       if (!nzchar(nom)) {
         showNotification(tr("tablas.proveedores.aviso.nombre_obligatorio"), type = "warning"); return()
       }
-
-      # Determine status (use ban_clave so empty-bank counts as incomplete)
-      st <- if (nzchar(nom) && nzchar(mon) && nzchar(ban_clave) && nzchar(nc))
-              "completo" else "incompleto"
+      if (nchar(nom) > 40L) {
+        showNotification(tr("tablas.proveedores.form.nombre_largo"), type = "warning"); return()
+      }
+      if (nchar(ali) > 15L) {
+        showNotification(tr("tablas.proveedores.form.alias_largo"), type = "warning"); return()
+      }
 
       eid   <- editing_id_cat()
       provs <- get_provs()
       now   <- as.character(Sys.time())
+
+      # The same account on another vendor, active or inactive: two vendors
+      # paying to one account is never what was meant.
+      duena <- .prov_cuenta_duena(pago$no_cuenta, pago$banco, provs, get_inac(), excluir_id = eid)
+      if (!is.null(duena)) {
+        showNotification(tr(paste0("tablas.proveedores.form.cuenta_repetida_", duena$lista), nombre = duena$nombre),
+                         type = "warning", duration = 8)
+        return()
+      }
+      # A new alias breaks the Partes linked to the old one: only with the box.
+      orig <- alias_original()
+      if (!is.null(eid) && !is.null(orig) && nzchar(orig) && !identical(ali, orig) &&
+          .vinculos_alias(orig) > 0L && !isTRUE(input$prov_alias_confirmar)) {
+        showNotification(tr("tablas.proveedores.form.alias_sin_confirmar"), type = "warning", duration = 8)
+        return()
+      }
 
       new_row <- tibble::tibble(
         id            = if (is.null(eid)) uuid::UUIDgenerate() else eid,
@@ -666,19 +941,20 @@ proveedoresServer <- function(id, shared) {
         codigo        = "",
         nombre        = nom,
         alias         = ali,
-        clabe         = nc,  # keep clabe = no_cuenta for PPL compatibility
-        medio_pago    = derived_medio_pago,
+        clabe         = pago$clabe,          # what the Agenda and the PPL read
+        medio_pago    = pago$medio_pago,
         rfc           = rfc,
         tipo          = "012",
-        banco_destino = ban_clave,
+        banco_destino = pago$banco_destino,
         activo        = TRUE,
-        no_cuenta     = nc,
-        banco         = ban_clave,
+        no_cuenta     = pago$no_cuenta,
+        banco         = pago$banco,
+        tipo_cuenta   = pago$tipo_cuenta,
         correo        = cor,
         moneda        = mon,
         tipo_relacion = tr,
         empresas      = emps,
-        status        = st,
+        status        = pago$status,
         fuente        = "manual",
         upload_batch  = NA_character_,
         activo_hasta  = ah,
@@ -849,7 +1125,7 @@ proveedoresServer <- function(id, shared) {
 
     .campo_texto <- function(campo) tr(paste0("tablas.proveedores.", campo))
     # "012 · BBVA": the key and who it is.
-    .banco_txt <- function(b) ifelse(!is.na(b) & grepl("^[0-9]{3}$", b), paste0(b, " · ", prov_banco_nombre(b)), b)
+    .banco_txt <- .prov_banco_mostrar
     .detalle <- function(rows) vapply(seq_len(nrow(rows)), function(i) {
       cl <- rows$.banco_clabe[i]
       datos <- list(cuenta = rows$no_cuenta[i] %||% "", banco = rows$.banco_archivo[i] %||% "",
@@ -1216,10 +1492,12 @@ proveedoresServer <- function(id, shared) {
         id        = col("id"),
         nombre    = col("nombre"),
         alias     = col("alias"),
-        banco     = col("banco"),
+        banco     = .prov_banco_mostrar(col("banco")),
         no_cuenta = col("no_cuenta"),
         rfc       = col("rfc"),
-        moneda    = col("moneda"),
+        moneda    = .prov_moneda_mostrar(col("moneda")),   # CM49, missed here (T142)
+        # T142: what reactivating it would bring back.
+        status    = .prov_estado_pago(col("nombre"), col("clabe"), col("banco"), col("moneda")),
         .acciones = rep(if (.puede_ver_escritura()) "reactivar,eliminar" else "", nrow(inac)),
         stringsAsFactors = FALSE
       )
@@ -1233,9 +1511,10 @@ proveedoresServer <- function(id, shared) {
         col_texto("banco",     "tablas.proveedores.banco"),
         col_texto("no_cuenta", "tablas.proveedores.no_cuenta", recorte = FALSE),
         col_texto("rfc",       "tablas.proveedores.rfc", recorte = FALSE),
-        col_texto("moneda",    "tablas.proveedores.moneda", recorte = FALSE)
+        col_texto("moneda",    "tablas.proveedores.moneda", recorte = FALSE),
+        col_insignia("status", "tablas.proveedores.estado", mapa = PROV_ESTADO_PAGO)
       ),
-      filtros       = list(list(campo = "moneda")),
+      filtros       = list(list(campo = "status"), list(campo = "moneda")),
       acciones_fila = c("reactivar", "eliminar"),
       vacio         = "tablas.proveedores.vacio_inactivos"
     )

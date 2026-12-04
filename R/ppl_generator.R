@@ -90,7 +90,10 @@ generate_ppl <- function(payments, cuenta_origen, fecha = Sys.Date(),
     # For BCO: banco=030, pfx=0100. The clabe field already holds the account
     # number zero-padded to 18 — no change needed to that field.
     medio_raw   <- toupper(trimws(as.character(p$medio_pago %||% "SPI")))
-    is_bajio    <- ppl_es_bajio(p$banco_dest %||% "", medio_raw)
+    is_bajio    <- ppl_es_bajio(p$banco_dest %||% "", medio_raw, p$clabe_dest)
+    # T146: a "BCO" that is not BanBajío (another bank's CLABE under a bank
+    # that says BAJIO) goes as its currency's interbank medio, never as BCO.
+    if (!is_bajio && identical(medio_raw, "BCO")) medio_raw <- ppl_medio_pago(moneda %||% "MXN", "")
     # T94: the receiving bank's 5-digit key from BanBajío's catalog -- it was
     # "40" + the CLABE's first 3 digits, right only for the 40xxx banks.
     banco_s <- ppl_banco_destino(p$clabe_dest, p$banco_dest %||% "", medio_raw)
@@ -166,16 +169,19 @@ validate_ppl <- function(payments, cuenta_origen) {
   if (length(bad_amt))
     problems <- c(problems, paste("Zero/missing importe rows:", paste(bad_amt, collapse = ",")))
 
-  spi       <- payments[payments$medio_pago == "SPI", ]
-  bad_clabe <- spi$alias[nchar(trimws(spi$clabe_dest)) != 18]
-  if (length(bad_clabe))
+  # EJD3: every row, not only SPI -- SPID pays by CLABE too, and the rule
+  # is generate_ppl()'s own (ppl_cuenta_pagable()). It was a length test on
+  # SPI rows only, and nothing called it.
+  malas <- which(!ppl_cuenta_pagable(payments$clabe_dest, payments$banco_dest %||% rep("", nrow(payments)),
+                                     payments$medio_pago))
+  if (length(malas))
     problems <- c(problems,
-      paste("SPI needs 18-digit CLABE, invalid for:", paste(bad_clabe, collapse = ", ")))
+      paste("Account is not a valid CLABE (nor a BanBajío account) for:", paste(payments$alias[malas], collapse = ", ")))
 
   if (nchar(trimws(as.character(cuenta_origen))) < 11)
     problems <- c(problems, "cuenta_origen debe tener al menos 11 dígitos")
 
-  list(valid = length(problems) == 0, problems = problems)
+  list(valid = length(problems) == 0, problems = problems, filas_cuenta = malas)
 }
 # ── BanBajío's PPL rules on currencies (monedas fase 3, T34) ─────────────────
 # These are the bank's rules, not a choice of the app, so the currency codes
@@ -244,12 +250,57 @@ PPL_BANCOS <- c(
 # TRUE per row when the payment is an internal BanBajío transfer (BCO): the
 # supplier's bank says 030 / BAJIO, or its medio is BCO. generate_ppl()'s own
 # rule, here so the Agenda asks the same thing before the file is written.
-ppl_es_bajio <- function(banco_dest, medio_pago) {
-  b <- toupper(trimws(as.character(banco_dest)))
-  b[is.na(b)] <- ""
+# T146: `cuenta` (optional, the account as stored, before any padding): an
+# 18-digit CLABE of another bank is never BanBajío, whatever the bank or the
+# medio say (Networks had one "BAJIO" vendor with another bank's CLABE).
+ppl_es_bajio <- function(banco_dest, medio_pago, cuenta = NULL) {
   m <- toupper(trimws(as.character(medio_pago)))
   m[is.na(m)] <- ""
-  grepl("^030", b) | grepl("BAJIO", b, fixed = TRUE) | m == "BCO"
+  (ppl_banco_bajio(banco_dest) | m == "BCO") & !.ppl_clabe_otro_banco(cuenta, length(banco_dest))
+}
+
+# TRUE per row when the bank, as stored, is BanBajío: one rule for the file
+# (ppl_es_bajio) and the screen (ppl_medio_pago), T146. Accents removed first
+# -- "BanBajío" upper-cased is "BANBAJÍO", which never matched "BAJIO" and
+# went to the file as SPEI to bank 40000 -- then "030..." or "BAJIO".
+# Stored banks are mostly text: "030-BAJIO", "BAJIO", "BanBajío", "030".
+ppl_banco_bajio <- function(banco_dest, cuenta = NULL) {
+  b <- as.character(banco_dest)
+  b[is.na(b)] <- ""
+  b <- toupper(trimws(stringi::stri_trans_general(b, "Latin-ASCII")))
+  (grepl("^030", b) | grepl("BAJIO", b, fixed = TRUE)) & !.ppl_clabe_otro_banco(cuenta, length(b))
+}
+
+# TRUE per row whose account is an 18-digit CLABE of a bank other than
+# BanBajío (030). A BanBajío account padded to 18 starts with 000 (no bank
+# has key 000): not a CLABE of another bank. NULL cuenta: FALSE everywhere.
+.ppl_clabe_otro_banco <- function(cuenta, n) {
+  if (is.null(cuenta)) return(rep(FALSE, n))
+  cl <- gsub("[[:space:]-]", "", as.character(cuenta))
+  cl[is.na(cl)] <- ""
+  cl <- rep_len(cl, max(n, length(cl)))
+  grepl("^[0-9]{18}$", cl) & !startsWith(cl, "030") & !startsWith(cl, "000")
+}
+
+# TRUE per row whose account a payment line can carry (EJD3):
+#   - BanBajío (ppl_es_bajio(): bank 030 / BAJIO, or medio BCO): its own
+#     account, digits only, up to 18 -- the file pads it with zeros, so one
+#     that lost them in Excel still goes right;
+#   - any other bank (SPEI / SPID, account type "40"): only a CLABE, 18
+#     digits;
+#   - a line all in zeros: the app's own "no account" line (T21b, the ZIP's
+#     _002; BanBajío's platform completes it).
+# Anything else -- an account of 10-16 digits, a card -- would go in the file
+# padded with zeros as a false CLABE. The CLABE's check digit is not asked
+# here (Coordinador, 2026-12-02): with a wrong one SPEI refuses the payment,
+# so no money goes to another account, and the import already holds such a
+# row for review ("motivo_dv"). Asking it would need the tests' made-up
+# CLABEs and the byte references redone: a task of its own (PENDIENTES).
+ppl_cuenta_pagable <- function(clabe_dest, banco_dest, medio_pago) {
+  cl <- gsub("[[:space:]]", "", as.character(clabe_dest))
+  cl[is.na(cl)] <- ""
+  bajio <- ppl_es_bajio(banco_dest, medio_pago)
+  (bajio & grepl("^[0-9]{1,18}$", cl)) | grepl("^0{18}$", cl) | (!bajio & grepl("^[0-9]{18}$", cl))
 }
 
 # The 5-digit "Banco Receptor" per row; NA when the CLABE's bank is not in
@@ -272,7 +323,7 @@ ppl_banco_destino <- function(clabe_dest, banco_dest, medio_pago) {
   out[ppl_banco_como_antes(clabe_dest, banco_dest, medio_pago)] <-
     paste0("40", pref[ppl_banco_como_antes(clabe_dest, banco_dest, medio_pago)])
   out[grepl("^0+$", cl)] <- "40000"
-  out[ppl_es_bajio(banco_dest, medio_pago)] <- "40030"
+  out[ppl_es_bajio(banco_dest, medio_pago, clabe_dest)] <- "40030"
   out
 }
 
@@ -285,7 +336,7 @@ ppl_banco_como_antes <- function(clabe_dest, banco_dest, medio_pago) {
   cl <- substr(stringr::str_pad(cl, 18, "left", "0"), 1, 18)
   pref <- substr(cl, 1, 3)
   !pref %in% names(PPL_BANCOS) & grepl("^[01][0-9]{2}$", pref) & !grepl("^0+$", cl) &
-    !ppl_es_bajio(banco_dest, medio_pago)
+    !ppl_es_bajio(banco_dest, medio_pago, clabe_dest)
 }
 
 # TRUE per Agenda row whose payment can go in the file as far as its bank
@@ -294,7 +345,7 @@ ppl_banco_como_antes <- function(clabe_dest, banco_dest, medio_pago) {
 # keeps a copy of the medio rule.
 ppl_banco_en_catalogo <- function(clabe_dest, banco_dest, moneda) {
   b <- dplyr::coalesce(as.character(banco_dest), "")
-  !is.na(ppl_banco_destino(clabe_dest, b, ppl_medio_pago(moneda, b)))
+  !is.na(ppl_banco_destino(clabe_dest, b, ppl_medio_pago(moneda, b, clabe_dest)))
 }
 
 # BanBajío asks for the "Clasificación de transacción" when the file is
@@ -304,8 +355,11 @@ ppl_requiere_clasificacion <- function(moneda) toupper(moneda) != "MXN"
 # medio_pago of each row: USD -> SPD (SPID); MXN to a BanBajío account
 # (destination bank 030) -> BCO; anything else -> SPI (SPEI). `moneda` is
 # one value or one per row; `banco_dest`, one per row ("" when unknown).
-ppl_medio_pago <- function(moneda, banco_dest) {
-  is_bajio <- grepl("^030$", trimws(banco_dest))
+ppl_medio_pago <- function(moneda, banco_dest, cuenta = NULL) {
+  # T146: the bank as the file reads it (ppl_banco_bajio: "030-BAJIO",
+  # "BanBajío"...), not only "030" -- 92 Networks vendors showed SPI on
+  # screen while the file sent them BCO.
+  is_bajio <- ppl_banco_bajio(banco_dest, cuenta)
   dplyr::case_when(
     toupper(moneda) == "USD"            ~ "SPD",
     toupper(moneda) == "MXN" & is_bajio ~ "BCO",

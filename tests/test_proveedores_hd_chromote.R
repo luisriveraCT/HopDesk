@@ -116,14 +116,14 @@ ok("P1/T09b: columns Nombre / Alias / Banco / No. Cuenta / Moneda / Empresas / A
 # T09b: RFC and Vigencia are optional columns; RFC starts hidden (no sideways
 # scroll at Luis's 1293x632), Vigencia in sight (it carries "Expirado").
 clic(sprintf("document.querySelector('#%s .hdt-columnas')", CAT))
-ok("T09b: Columnas offers RFC (off) and Vigencia (on)",
+ok("T09b/T142: Columnas offers Tipo de cuenta (off), RFC (off) and Vigencia (on)",
    espera(function() identical(ev("[].map.call(document.querySelectorAll('.hdt-menu .hdt-menu-op input[data-campo]'), function (c) { return c.dataset.campo + ':' + (c.checked ? 1 : 0); }).join(' ')"),
-                               "rfc:0 vigencia:1")))
+                               "tipo_cuenta:0 rfc:0 vigencia:1")))
 invisible(ev("document.body.click(); 0"))
-ok("P6: Estado is Completo (green) or Incompleto (aviso)",
-   identical(insignia("p-acme"), "hdt-tono-exito Completo") && identical(insignia("p-papl"), "hdt-tono-aviso Incompleto"))
+ok("P6/T142: Estado is the payment state: Listo para pagar (green) or Incompleto (neutral)",
+   identical(insignia("p-acme"), "hdt-tono-exito Listo para pagar") && identical(insignia("p-papl"), "hdt-tono-neutro Incompleto"))
 ok("P7: only the expired date gets the red Expirado badge, next to its date; the rest say Indefinido",
-   identical(insignia("p-soft"), c("hdt-tono-rojo Expirado", "hdt-tono-exito Completo")) &&
+   identical(insignia("p-soft"), c("hdt-tono-rojo Expirado", "hdt-tono-exito Listo para pagar")) &&
    identical(celda("p-soft", "Activo hasta"), "2020-01-01") && identical(celda("p-acme", "Activo hasta"), "Indefinido") &&
    identical(celda("p-acme", "Vigencia"), ""))
 
@@ -224,9 +224,9 @@ ok("I9-like: an empty catalog says so", espera(function() length(vis()) == 0L &&
 pestana("inactivos")
 ok("I1/I2: Inactivos shows the 4 inactive providers (VIEJO + the 3 moved)",
    espera(function() setequal(vis(INA), c("p-viej", "p-flet", "p-acme", "p-papl"))))
-ok("I1: columns Nombre / Alias / Banco / No. Cuenta / RFC / Moneda",
+ok("I1/T142: columns Nombre / Alias / Banco / No. Cuenta / RFC / Moneda / Estado (the payment state, as in the catalog)",
    identical(unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", INA))),
-             c("Nombre", "Alias", "Banco", "No. Cuenta", "RFC", "Moneda")))
+             c("Nombre", "Alias", "Banco", "No. Cuenta", "RFC", "Moneda", "Estado")))
 clic(fila("p-viej", ".children[0]", INA))
 ok("I5: a click selects nothing (nothing used that selection)", !length(sel(INA)))
 clic(boton("p-viej", "reactivar", INA))
@@ -238,6 +238,10 @@ invisible(espera(function() length(nuevas(n0)) >= 2L))
 r <- nuevas(n0)
 ok("I6/VP2: Activos is written first (with VIEJO), then Inactivos (without it)",
    length(r) == 2L && startsWith(r[1], "activos 1: ") && grepl("PROVEEDOR VIEJO", r[1]) && startsWith(r[2], "inactivos 3: "))
+# The reactivation also redraws Inactivos (VIEJO leaves); a redraw closes an
+# open confirm bar, so wait for it first, as a person sees the row go (T142:
+# with the Estado column the redraw lands after the next click).
+ok("I6: VIEJO leaves Inactivos without a reload", espera(function() !"p-viej" %in% vis(INA)))
 clic(boton("p-papl", "eliminar", INA))
 invisible(espera(function() isTRUE(ev(sprintf("!document.querySelector('#%s .hdt-confirmar').hidden", INA)))))
 n0 <- length(registro())

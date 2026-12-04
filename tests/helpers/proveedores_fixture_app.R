@@ -76,10 +76,19 @@ inactivos0 <- .normalize(rbind(
 # startup (tests/test_hd_table_arranque_null.R; incident 2026-11-03).
 if (identical(Sys.getenv("HD_ARRANQUE_NULL"), "1")) { activos0 <- NULL; inactivos0 <- NULL }
 
+# T147. PROV_MONTAJE = "render": the module's UI comes from renderUI once
+# the session is connected, as Ajustes draws it in the app (settings_hub.R);
+# by default it is in the page from the start. PROV_BLOQUEAR_PINTADA = 1:
+# the browser never sends prov_mod-ui_pintada (shiny:inputchanged cancelled),
+# so the server never answers on the permission: the controls that write
+# must stay hidden (they fail closed).
+montaje_render <- identical(Sys.getenv("PROV_MONTAJE"), "render")
 ui <- bslib::page_fluid(
   theme = bslib::bs_theme(version = 5, bootswatch = "flatly", primary = "#0A58CA"),
   shinyjs::useShinyjs(), app_styles(),
-  proveedoresUI("prov_mod"),
+  if (identical(Sys.getenv("PROV_BLOQUEAR_PINTADA"), "1"))
+    tags$script(HTML("$(document).on('shiny:inputchanged', function (e) { if (e.name === 'prov_mod-ui_pintada') e.preventDefault(); });")),
+  if (montaje_render) uiOutput("prov_montaje") else proveedoresUI("prov_mod"),
   tags$pre(id = "registro", style = "font-size:.7rem; max-height:200px; overflow:auto;"),
   tags$style("#registro:empty { display: none; }"),
   tags$script(HTML("Shiny.addCustomMessageHandler('registro', function (t) { document.getElementById('registro').textContent = t; });"))
@@ -96,6 +105,7 @@ server <- function(input, output, session) {
     usuario                  = function() "luis"
   )
   proveedoresServer("prov_mod", shared)
+  if (montaje_render) output$prov_montaje <- renderUI(proveedoresUI("prov_mod"))
   observe(session$sendCustomMessage("registro", paste(registro(), collapse = "\n")))
 }
 
