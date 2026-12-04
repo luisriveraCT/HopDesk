@@ -211,8 +211,10 @@ lit <- unlist(regmatches(src, gregexpr("[\"'][A-Z]{3}[\"']", src)))
 ok("no currency code written by hand in pagar_hoy_module.R", sum(substr(lit, 2, 4) %in% monedas_catalogo()) == 0L)
 # (The old short list's name is built, so a search for it across tests/ is 0, T39.)
 ok("no old short list left in pagar_hoy_module.R", !any(grepl(paste0("\\b", "CURREN", "CIES\\b"), src)))
-ok("medio_pago: only ppl_medio_pago, three times, no copy of the rule left",
-   sum(grepl("ppl_medio_pago(", src, fixed = TRUE)) == 3L && !any(grepl("\"SPD\"|\"BCO\"", src)))
+# T146: the fourth is the Agenda's annotation (the medio the file will carry,
+# not the vendor's stored copy) -- a call, never a copy of the rule.
+ok("medio_pago: only ppl_medio_pago, four times, no copy of the rule left",
+   sum(grepl("ppl_medio_pago(", src, fixed = TRUE)) == 4L && !any(grepl("\"SPD\"|\"BCO\"", src)))
 glob <- unlist(lapply(c("app.R", list.files("R", "\\.R$", full.names = TRUE, recursive = TRUE)), function(f)
   vapply(parse(f, keep.source = FALSE), function(e) is.call(e) && identical(e[[1]], as.name("<-")) &&
            as.character(e[[2]])[1] %in% c("moneda_base", "moneda_sel", "monedas_cuentas"), logical(1))))

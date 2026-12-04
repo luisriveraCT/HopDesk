@@ -993,6 +993,15 @@ pagarHoyServer <- function(id, shared) {
         ap_rows$banco_dest[needs_idx] <- emp_provs$banco[idx[needs_idx]]
         ap_rows$medio_pago[needs_idx] <- emp_provs$medio_pago[idx[needs_idx]]
       }
+      # T146: the medio the file will carry, from the bank and the account
+      # (ppl_medio_pago, R/ppl_generator.R) -- never the vendor's stored
+      # copy (88 of Networks' BanBajío vendors had "SPI" stored while the
+      # file sent them BCO). Only rows with a vendor and a currency: an
+      # unmatched row keeps NA, a row without Moneda keeps the stored medio.
+      mon_t146 <- ap_rows[["Moneda"]] %||% rep(NA_character_, nrow(ap_rows))
+      con_prov <- !is.na(ap_rows$alias) & !is.na(mon_t146)
+      ap_rows$medio_pago[con_prov] <- ppl_medio_pago(
+        mon_t146[con_prov], dplyr::coalesce(ap_rows$banco_dest[con_prov], ""), ap_rows$clabe_dest[con_prov])
       # ppl_status: check actual column values so Pass -1 rows are classified correctly
       ap_rows$ppl_status <- dplyr::case_when(
         is.na(ap_rows$alias)                                                       ~ "no_match",
@@ -1904,7 +1913,7 @@ pagarHoyServer <- function(id, shared) {
               alias      = alias,
               clabe_dest = clabe_dest,
               banco_dest = banco_dest,
-              medio_pago = ppl_medio_pago(cur_sel, banco_dest),
+              medio_pago = ppl_medio_pago(cur_sel, banco_dest, clabe_dest),
               importe    = Importe,
               concepto   = {
                 doc <- trimws(as.character(Documento))
@@ -3349,7 +3358,7 @@ pagarHoyServer <- function(id, shared) {
             ppl_rows <- ann |> dplyr::transmute(
               alias = alias, clabe_dest = clabe_dest,
               banco_dest = banco_dest,
-              medio_pago = ppl_medio_pago(cur, banco_dest),
+              medio_pago = ppl_medio_pago(cur, banco_dest, clabe_dest),
               importe = Importe,
               concepto = {
                 doc <- trimws(as.character(Documento))
