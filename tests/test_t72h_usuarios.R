@@ -213,6 +213,9 @@ assign("hd-admin/emergency_lock.rds", data.frame(username = character(), strings
 .emergency_lock_cache$data <- NULL; .emergency_lock_cache$ts <- NULL
 .reset_invalidos$t <- NULL
 correos <- list()
+# T133: the e-mail fingerprint needs the server's key: a test key of this
+# process only (never a real one).
+Sys.setenv(HOPDESK_SECRETS_KEY = openssl::base64_encode(openssl::rand_bytes(32)))
 pedir <- reset_solicitar("carla@x.mx", ahora = T0, base_url = "https://hopdesk.app")
 tk <- regmatches(correos[[1]]$html, regexpr("(?<=\\?reset=)[0-9a-f]{64}", correos[[1]]$html, perl = TRUE))
 LOGS <- list()

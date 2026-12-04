@@ -38,6 +38,10 @@ source("R/tema_registro.R")   # the mails resolve their colours with tema_color(
 suppressMessages(source("R/email_service.R"))
 source("R/usuarios_cuentas.R")
 source(Sys.getenv("RESET_R", "R/auth_reset.R"))
+# T133: the e-mail fingerprint is an HMAC with a subkey of HOPDESK_SECRETS_KEY:
+# a test key of this process only (never a real one).
+suppressMessages(source("R/secrets_encryption.R"))
+Sys.setenv(HOPDESK_SECRETS_KEY = openssl::base64_encode(openssl::rand_bytes(32)))
 auth_invalidate_credentials <- function() invisible(NULL)
 .migrate_legacy_passwords <- function(raw, cid) raw
 
@@ -163,6 +167,17 @@ ok("... y una falla de lectura avisa al staff", any(vapply(alertas, function(a) 
 reiniciar(); r <- pedir("ana@x.mx", base = "")
 ok("sin HOPDESK_APP_URL: nada enviado y aviso al staff", identical(r$motivo, "sin_url") && !length(correos) &&
      any(vapply(alertas, function(a) identical(a$cid, "hd-admin") && grepl("sin_url", a$clave), logical(1))))
+# T133: without the server's key (HOPDESK_SECRETS_KEY) nothing is read,
+# sent or written, the log says why and staff hear it -- the page answers
+# the same sentence anyway (app.R).
+reiniciar(); llave <- Sys.getenv("HOPDESK_SECRETS_KEY"); Sys.unsetenv("HOPDESK_SECRETS_KEY")
+antes_sk <- .mem_escrituras; r <- pedir("ana@x.mx"); Sys.setenv(HOPDESK_SECRETS_KEY = llave)
+ok("sin la llave del servidor: nada enviado ni escrito, registro reset_sin_secreto y aviso al staff",
+   identical(r$motivo, "sin_secreto") && !length(correos) && .mem_escrituras == antes_sk &&
+     any(vapply(registro, function(x) identical(x$action, "reset_sin_secreto"), logical(1))) &&
+     any(vapply(alertas, function(a) identical(a$cid, "hd-admin") && grepl("sin_secreto", a$clave), logical(1))))
+ok("...y la llave nunca sale en el registro ni en el aviso",
+   !any(grepl(llave, c(unlist(lapply(registro, unlist)), unlist(lapply(alertas, unlist))), fixed = TRUE)))
 reiniciar(); envio_ok <- FALSE; r <- pedir("ana@x.mx")
 ok("si el correo no sale, queda en el log como envio_fallido",
    identical(r$motivo, "envio_fallido") && any(vapply(registro, function(x) x$action == "reset_envio_fallido", logical(1))))
@@ -208,7 +223,7 @@ ok("el log no trae el token, la contraseña ni el correo",
      !grepl("ana@x.mx", todo_log, fixed = TRUE) && !grepl("nadie@x.mx", todo_log, fixed = TRUE))
 ok("la solicitud sin cuenta queda como anonimo con un hash corto del correo",
    any(vapply(registro, function(x) identical(x$user, "anonimo") &&
-                grepl(substr(reset_hash("nadie@x.mx"), 1, 8), x$metadata, fixed = TRUE), logical(1))))
+                grepl(substr(correo_huella("nadie@x.mx"), 1, 8), x$metadata, fixed = TRUE), logical(1))))
 
 # ── 7. Injection and forged tokens ───────────────────────────────────────────
 reiniciar(); antes <- .mem_escrituras
@@ -233,8 +248,8 @@ ok("comparación en tiempo constante: igual/distinto/largo distinto",
 claves <- unique(unlist(regmatches(paste(readLines(Sys.getenv("RESET_R", "R/auth_reset.R"), warn = FALSE), collapse = "\n"),
                                    gregexpr("cuentas\\.[a-z_]+\\.[a-z_.]+[a-z]", paste(readLines(Sys.getenv("RESET_R", "R/auth_reset.R"), warn = FALSE), collapse = "\n")))))
 es <- jsonlite::fromJSON("www/i18n/es.json"); en <- jsonlite::fromJSON("www/i18n/en.json")
-reglas <- c("sin_url", "lectura", "bloqueada", "staff", "ti", "repetidas", "limite_global", "invalidos", "cambiada")
-acc <- c("solicitado", "sin_url", "lectura_fallida", "limite", "enviado", "envio_fallido", "enlace_invalido", "contrasena_cambiada")
+reglas <- c("sin_url", "sin_secreto", "lectura", "bloqueada", "staff", "ti", "repetidas", "limite_global", "invalidos", "cambiada")
+acc <- c("solicitado", "sin_url", "sin_secreto", "lectura_fallida", "limite", "enviado", "envio_fallido", "enlace_invalido", "contrasena_cambiada")
 todas <- unique(c(setdiff(claves, c("cuentas.reset.log", "cuentas.reset.alerta")),   # paste0() prefixes
                   paste0("cuentas.reset.alerta.", rep(reglas, each = 2), c(".titulo", ".cuerpo")),
                   paste0("cuentas.reset.log.", acc)))

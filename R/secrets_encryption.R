@@ -43,6 +43,8 @@
 # and the HMAC key are never the same bytes.
 .secrets_enc_key <- function(master_key) openssl::sha256(c(as.raw(0x01), master_key))
 .secrets_mac_key <- function(master_key) openssl::sha256(c(as.raw(0x02), master_key))
+# T133: a third one, for the e-mail fingerprint of R/auth_reset.R (correo_huella()).
+.secrets_correo_key <- function(master_key) openssl::sha256(c(as.raw(0x03), master_key))
 
 #' Encrypt a named list of secret fields into a single base64 ciphertext blob.
 encrypt_secret <- function(named_list) {

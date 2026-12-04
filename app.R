@@ -1310,6 +1310,44 @@ server <- function(input, output, session) {
     }
   })
 
+  # ── T133: sessions opened before the account's last password change ──────
+  # The login moment (login_at, put in the token by auth_check_credentials())
+  # against the account's password_changed_at, from the credentials cache
+  # (auth_get_credentials(): one S3 read a minute per process at most, never
+  # one per session). Checked when the session starts (a refresh, a new tab
+  # or a copied link come in with an old token), when the accounts change
+  # (shared$usuarios_db, T83) and every 5 minutes (another process, or a
+  # staff member inside a client). An old one leaves through the same path
+  # as "Salir". Manual flag, never once + req (the emergency lock's lesson).
+  # The session that changed its own password renewed its login_at first
+  # (.t133_renovar_login), so it stays.
+  .t133_token <- function() tryCatch(
+    gsub("\"", "", shiny::parseQueryString(session$clientData$url_search %||% "")$token %||% ""),
+    error = function(e) "")
+  .t133_renovar_login <- function(changed_at) {
+    .tok_renovar_login(.t133_token(), changed_at)
+    tryCatch(res_auth$login_at <- changed_at, error = function(e) NULL)
+    invisible(NULL)
+  }
+  sesion_vieja_cerrada <- reactiveVal(FALSE)
+  observe({
+    if (isTRUE(sesion_vieja_cerrada())) return()
+    invalidateLater(5 * 60 * 1000)
+    tryCatch({
+      tryCatch(shared$usuarios_db(), error = function(e) NULL)   # T83 signal: re-check when accounts change
+      info <- current_user_info()
+      if (is.null(info) || identical(info$user, "unknown")) return()
+      login_at <- isolate(tryCatch(res_auth$login_at, error = function(e) NULL))
+      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_get_credentials())) return()
+      sesion_vieja_cerrada(TRUE)
+      message("[SECURITY] Session closed: password changed after this login (", info$user, ")")
+      log_action(user = info$user, module = "auth", action = "sesion_cerrada_contrasena",
+                 description = tr("cuentas.log.sesion_cerrada_contrasena"), target_id = info$user,
+                 client_id = info$client_id, viewer_home_client_id = info$client_id)
+      shinyjs::runjs("Shiny.setInputValue('.shinymanager_logout', Math.random(), {priority: 'event'});")
+    }, error = function(e) message("[SECURITY] password-change session check skipped: ", conditionMessage(e)))
+  })
+
   # ── First-login password change gate ─────────────────────────────────────────
   # Accounts created via direct script (not the invite flow) have
   # requires_password_change = TRUE. If set, intercept navigation here and show
@@ -1394,7 +1432,8 @@ server <- function(input, output, session) {
     base_usuarios <- usuarios
     usuarios$password_hash[idx]            <- hash_password(pw1)
     usuarios$requires_password_change[idx] <- FALSE
-    usuarios$password_changed_at[idx]      <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+    cambio_en <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+    usuarios$password_changed_at[idx]      <- cambio_en
     tryCatch({
       # T72-H: the change leaves its row (it left none): who and that it was
       # changed -- never the password, its hash or anything from them.
@@ -1403,6 +1442,7 @@ server <- function(input, output, session) {
                                        usuario = info$user, home = info$client_id,
                                        descripcion = tr("cuentas.log.contrasena_obligatoria"),
                                        target_id = info$user))
+      .t133_renovar_login(cambio_en)   # T133: this session changed it, so it stays
       removeModal()
       showNotification(tr("niveles.usuarios.aviso.contrasena_actualizada"), type = "message", duration = 4)
     }, error = function(e) {
@@ -1728,6 +1768,9 @@ server <- function(input, output, session) {
     # T83: signals only (a number that changes), not tables: Usuarios and
     # Invitaciones re-read their own lists when another session changed them.
     usuarios_db       = reactiveVal(0),
+    # T133: after a session changes its OWN password (Usuarios), it renews
+    # its login moment so it is not closed as an old one.
+    sesion_renovar_login = .t133_renovar_login,
     invitaciones_db   = reactiveVal(0),
     # T103 F2: same kind of signal -- an ERP snapshot was saved elsewhere.
     erp_foto_db       = reactiveVal(0),

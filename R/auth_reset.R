@@ -50,6 +50,13 @@ RESET_LIMITES <- list(correo_hora = 3L, cuenta_dia = 5L, global_15 = 30L, invali
 .reset_de_iso <- function(x) as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 
 reset_hash <- function(x) as.character(openssl::sha256(enc2utf8(x)))
+# T133: the e-mail's fingerprint is an HMAC-SHA256 keyed with a subkey of
+# the server's HOPDESK_SECRETS_KEY (R/secrets_encryption.R), so a list of
+# known e-mails cannot confirm one (a plain sha256 could). stop()s without
+# the key; the key is never printed. The token keeps reset_hash(): 32
+# random bytes need no key.
+correo_huella <- function(x)
+  as.character(openssl::sha256(enc2utf8(x), key = .secrets_correo_key(.secrets_master_key())))
 reset_token_nuevo <- function() paste(as.character(openssl::rand_bytes(32)), collapse = "")
 # Only what a real token looks like reaches the table: 64 lowercase hex.
 reset_token_formato <- function(t)
@@ -169,7 +176,14 @@ reset_solicitar <- function(correo, ahora = Sys.time(), base_url = app_public_ur
     .reset_log("solicitado", detalle = list(motivo = "formato"))
     return(list(motivo = "formato", enviados = 0L))
   }
-  ch <- reset_hash(c0)
+  # T133: without the server's key nothing is sent (fail closed, as sin_url);
+  # the page says the same sentence anyway.
+  ch <- tryCatch(correo_huella(c0), error = function(e) NULL)
+  if (is.null(ch)) {
+    .reset_log("sin_secreto")
+    .reset_alertar("sin_secreto")
+    return(list(motivo = "sin_secreto", enviados = 0L))
+  }
   corto <- substr(ch, 1, 8)
   if (!nzchar(base_url %||% "")) {
     .reset_log("sin_url", detalle = list(correo = corto))
