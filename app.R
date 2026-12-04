@@ -2618,14 +2618,19 @@ server <- function(input, output, session) {
                   type = "output"
                 )
               )
-              out
-            }, error = function(e) NULL)
+              list(ok = TRUE, valor = out)
+            }, error = function(e) list(ok = FALSE))
           })
           for (i in seq_along(keys_needed)) {
+            # A2 (PERF2): only a read that worked is cached. A failed one (a
+            # timeout, a 403, a 404) leaves the key out, so its load_*() reads
+            # S3 the usual way, with retries; it used to cache NULL here, an
+            # empty table for every later session of the process.
+            if (!isTRUE(raw[[i]]$ok)) next
             # Store under full prefix key so .s3_read_with() gets a cache hit
             # without cross-client collisions in the shared global cache.
             full_key <- paste0(cid_lo, "/", S3_KEYS[[keys_needed[i]]])
-            assign(full_key, raw[[i]], envir = .s3_preload_cache)
+            assign(full_key, raw[[i]]$valor, envir = .s3_preload_cache)
           }
           message(sprintf("[LOAD] %d deferred objects fetched in %.1fs",
                           length(keys_needed),
