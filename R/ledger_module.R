@@ -557,7 +557,8 @@ ledgerModuleServer <- function(id, config, shared) {
         input_id     = ns("cal_click"),
         tags_day             = tags_day_map,
         staged_keys          = staged_keys_cur,
-        available_currencies = available
+        available_currencies = available,
+        monedas_orden        = monedas_orden_sesion(shared, available)
       )
       elapsed_cal <- round((proc.time() - t0)[["elapsed"]], 2)
       message("[CAL_HTML] render complete ledger=", ledger, " cur=", cur,

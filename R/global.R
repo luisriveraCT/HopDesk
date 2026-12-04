@@ -866,19 +866,22 @@ calendar_html <- function(
     tags_day     = list(),     # named list: "2026-02-14" -> "urgent"|"important"|"both"
     staged_keys  = NULL,       # data.frame with cols Empresa, Moneda, Documento — staged invoices
     party_tags          = list(),     # named list: "2026-02-14|Parte" -> "urgent"|"important"|"both"|""
-    available_currencies = character(0) # currencies active this month for inline selector
+    available_currencies = character(0), # currencies active this month for inline selector
+    monedas_orden        = NULL        # the client's colour order (monedas_orden_sesion(), T136)
 ) {
 
   ms    <- as.Date(floor_date(as.Date(month_start), "month"))
   me    <- as.Date(ceiling_date(ms, "month") - days(1))
   cur      <- toupper(trimws(currency))
-  # Currency-specific color for the badge: the one helper (R/bancos_module.R,
-  # sourced above; its fallback is the "other currency" grey), and its tint
-  # by color-mix: the same colour at 13 % alpha as before (TEMA 6-1). A
-  # fixture that loads global.R by pieces may not have the helper: then the
-  # text's own colour (currentColor), never a hex of its own.
-  cur_col  <- tryCatch(.currency_color(cur), error = function(e) "currentColor")
-  cur_tint <- sprintf("color-mix(in srgb, %s 13%%, transparent)", cur_col)
+  # The badge's colour: the currency's place in the client's order
+  # (moneda_color(), R/monedas.R, T136) -- the same as Bancos, Pasivos and the
+  # Reporte -- and its tint at 13 % (TEMA 6-1). With monedas_orden = NULL
+  # every currency is moneda-otra (grey): the one caller (R/ledger_module.R)
+  # passes it. A fixture that loads global.R by pieces may not have
+  # R/monedas.R: then the text's own colour (currentColor), never a hex.
+  cur_col  <- tryCatch(moneda_color(cur, monedas_orden), error = function(e) "currentColor")
+  cur_tint <- tryCatch(moneda_color(cur, monedas_orden, pct = 13),
+                       error = function(e) "color-mix(in srgb, currentColor 13%, transparent)")
   # T6-12: the user's day (CM27, R/zona.R, sourced above), never the
   # server's Sys.Date(). A fixture that loads this file by pieces sources
   # R/zona.R too.

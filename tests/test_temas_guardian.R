@@ -58,7 +58,7 @@ archivos <- c("app.R",
   "R/audit_sticky_ui.R" = 0L,         # TEMA 6-3
   "R/auth_reset.R" = 0L,              # TEMA 6-9: the reset mail by {{rol}}
   "R/avisos_correos.R" = 0L,                 # TEMA 4b: CORREO_COLORES from the registry (Marca roles + the mails' palette tones)
-  "R/bancos_module.R" = 11L,          # TEMA-Bancos: dead CSS (-50), then the migration: only the 11 currency colours (data, exempt)
+  "R/bancos_module.R" = 0L,           # TEMA-Bancos: dead CSS (-50), then the migration; T136: the currency palette by code gone (moneda_color())
   "R/cashflow_export_module.R" = 0L,           # TEMA 4b: the documents' colours are roles (.cf_doc_colores)
   "R/cashflow_preview_module.R" = 0L,         # TEMA 5b: the Flujo preview's toolbar, var(--hd-*)
   "R/email_service.R" = 0L,                  # TEMA 4b: the mails' colours are roles ({{rol}}, .email_pintar)
@@ -704,7 +704,6 @@ ok("every theme says whether it is offered (ofrecer TRUE/FALSE); the default one
 # it. The only colours allowed to stay are DATA, declared here one by one
 # with their reason: each keeps its count in .TRINQUETE, and is never a look.
 .DATOS <- c(
-  "R/bancos_module.R"             = "the currency palette (.CURRENCY_COLORS + the other-currency grey): the same in every theme",
   "R/pasivos_table_styles.R"      = "Pasivos' currency badges (.PASIVOS_CUR_COLORES)",
   "R/ui_components.R"             = "the currency pills .ph-ctr-* (Bancos' palette)",
   "R/tier_registry.R"             = "each tier's identity colour (its badge), the same in every theme",

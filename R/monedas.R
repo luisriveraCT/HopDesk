@@ -111,6 +111,17 @@ moneda_color <- function(moneda, orden, pct = NULL, doc = FALSE) {
   v <- sprintf("var(--hd-%s)", rol)
   if (is.null(pct)) v else sprintf("color-mix(in srgb, %s %d%%, transparent)", v, as.integer(pct))
 }
+# The session's order: the one place that reads it (Bancos, the Calendario,
+# Pasivos and the Reporte call it). `shared` gives sap_data() and
+# moneda_base_cliente(); `extra` is the screen's own currencies. Each one that
+# cannot be read (an old shared, a fixture) is left out on its own; at worst
+# the order is the extra ones alone -- never NULL.
+monedas_orden_sesion <- function(shared, extra = character()) {
+  sap  <- tryCatch(monedas_de_sap(shared$sap_data()), error = function(e) character())
+  base <- tryCatch(shared$moneda_base_cliente()$moneda, error = function(e) NULL) %||% NA_character_
+  tryCatch(monedas_orden_colores(sap, base, extra),
+           error = function(e) monedas_orden_colores(extra = extra))
+}
 
 # ── Moneda base del cliente ──────────────────────────────────────────────────
 # The default base currency when a client has not chosen one. Luis,

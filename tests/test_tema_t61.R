@@ -23,28 +23,30 @@ ok(sprintf("1: CALENDAR_THEME is neither defined nor read anywhere (%d files loo
            length(codigo), if (length(donde)) paste0("; found in ", paste(donde, collapse = ", ")) else ""),
    length(codigo) > 50L && !length(donde))
 
-# ── 2. The calendar's currency pill: one helper, its tint by color-mix ──────
-# .currency_color() and its palette are taken from R/bancos_module.R itself
-# (only those two definitions, evaluated alone).
-b <- new.env(); b$`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
-for (ex in parse("R/bancos_module.R", keep.source = FALSE))
-  if (is.call(ex) && identical(ex[[1]], as.name("<-")) && deparse(ex[[2]]) %in% c(".CURRENCY_COLORS", ".currency_color"))
-    eval(ex, b)
-ok("2: the currency helper is in R/bancos_module.R", is.function(b$.currency_color))
+# ── 2. The calendar's currency pill: moneda_color(), its tint by color-mix ──
+# T136: the colour is the currency's place in the client's order, the same
+# rule as Bancos, Pasivos and the Reporte (R/monedas.R). The palette by code
+# (.CURRENCY_COLORS / .currency_color) is gone.
+m <- new.env(); m$`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
+sys.source("R/monedas.R", envir = m)
+bancos <- paste(leer("R/bancos_module.R"), collapse = "\n")
+ok("2: the palette by code is gone from R/bancos_module.R",
+   !grepl(".CURRENCY_COLORS", bancos, fixed = TRUE) && !grepl(".currency_color", bancos, fixed = TRUE))
 g <- paste(leer("R/global.R"), collapse = "\n")
 cuerpo <- regmatches(g, regexpr("calendar_html <- function\\([\\s\\S]*?\\n\\}\\n", g, perl = TRUE))
-ok("2: calendar_html() takes the colour from .currency_color(), with no hex fallback of its own (currentColor if the helper is not loaded)",
+ok("2: calendar_html() takes the colour and its tint from moneda_color() with the order it is given (currentColor if R/monedas.R is not loaded), with no hex of its own",
    length(cuerpo) == 1L &&
-     grepl('cur_col  <- tryCatch(.currency_color(cur), error = function(e) "currentColor")', cuerpo, fixed = TRUE) &&
+     grepl("monedas_orden        = NULL", cuerpo, fixed = TRUE) &&
+     grepl('cur_col  <- tryCatch(moneda_color(cur, monedas_orden), error = function(e) "currentColor")', cuerpo, fixed = TRUE) &&
+     grepl("moneda_color(cur, monedas_orden, pct = 13)", cuerpo, fixed = TRUE) &&
      !grepl("#[0-9A-Fa-f]{6}", cuerpo) && !grepl("rgba(", cuerpo, fixed = TRUE))
-tinte <- function(cur) sprintf("color-mix(in srgb, %s 13%%, transparent)", b$.currency_color(cur))
-ok("2: the tint is color-mix at 13 % over transparent (the same colour at alpha 0.13 as before)",
-   grepl('cur_tint <- sprintf("color-mix(in srgb, %s 13%%, transparent)", cur_col)', cuerpo, fixed = TRUE))
-ok("2: MXN, USD and a currency with no colour (the grey fallback) keep today's colours",
-   identical(b$.currency_color("MXN"), "#C0674A") && identical(b$.currency_color(" usd "), "#185FA5") &&
-     identical(b$.currency_color("XYZ"), "#5F5E5A") && identical(b$.currency_color(NULL), "#5F5E5A") &&
-     identical(tinte("MXN"), "color-mix(in srgb, #C0674A 13%, transparent)") &&
-     identical(tinte("XYZ"), "color-mix(in srgb, #5F5E5A 13%, transparent)"))
+ok("2: its one caller passes the session's order",
+   any(grepl("monedas_orden        = monedas_orden_sesion(shared, available)", leer("R/ledger_module.R"), fixed = TRUE)))
+o <- m$monedas_orden_colores(c("MXN", "USD", "USD", "EUR"), "MXN")
+ok("2: the pill's colour and tint by place (MXN base, USD 2nd, any other grey)",
+   identical(m$moneda_color("MXN", o), "var(--hd-moneda-1)") && identical(m$moneda_color(" usd ", o), "var(--hd-moneda-2)") &&
+     identical(m$moneda_color("XYZ", o), "var(--hd-moneda-otra)") && identical(m$moneda_color("MXN", NULL), "var(--hd-moneda-otra)") &&
+     identical(m$moneda_color("MXN", o, pct = 13), "color-mix(in srgb, var(--hd-moneda-1) 13%, transparent)"))
 
 # ── 3. A color-mix percentage inside sprintf() is written %% ────────────────
 # color-mix(... 30%, ...) in a sprintf() format is an invalid format: the

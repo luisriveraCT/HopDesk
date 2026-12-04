@@ -98,7 +98,6 @@ PALETA <- unique(c(colores_de(css[i0:i1]), colores_de(unlist(tema$.HD_COMUNES[!s
                      toupper(vapply(names(niv$TIER_REGISTRY), function(n) tema$nivel_fondo_hex(niv$nivel_color(n), "marca", niv$.NIVEL_MEZCLA), ""))
                    }))
 DATOS <- unique(c(
-  colores_de(lineas("R/bancos_module.R", "^\\s*[A-Z]{3}\\s*=\\s*\"#|#5F5E5A")),
   colores_de(lineas("R/pasivos_table_styles.R", "^\\.PASIVOS_CUR_")),
   colores_de(lineas("R/ui_components.R", "ph-ctr|^\\s*background: #[0-9A-Fa-f]{6};$")),
   colores_de(leer("R/requisiciones_persistence.R"))))
