@@ -31,7 +31,7 @@ case "$a" in
   *"get-bucket-lifecycle-configuration"*)
     if [ "$e" = 1 ]; then
       echo '{"Rules":[{"ID":"otra-regla","Status":"Enabled","Filter":{},"Expiration":{"Days":7}},{"ID":"hopdesk-versiones-viejas","Status":"Enabled","Filter":{},"NoncurrentVersionExpiration":{"NoncurrentDays":90,"NewerNoncurrentVersions":20}}]}'
-    else echo '{"Rules":[{"ID":"otra-regla","Status":"Enabled","Filter":{},"Expiration":{"Days":7}}]}'; fi ;;
+    else echo '{"Rules":[{"ID":"otra-regla","Status":"Enabled","Filter":{},"Expiration":{"Days":7}},{"ID":"regla-vieja","Status":"Enabled","Prefix":"tmp/","Expiration":{"Days":3}}]}'; fi ;;
   *"get-parameters-by-path"*) echo 0 ;;
   *"put-bucket-lifecycle-configuration"*)   # keep what would be sent, to check the merge
     f="${a##*file://}"; f="${f%% *}"; cat "$f" >> "$FAKE_LOG.ciclo"; echo >> "$FAKE_LOG.ciclo" ;;
@@ -79,6 +79,10 @@ limpiar; FAKE_EXISTE=0 bash "$DIR/desplegar.sh" --correos a@x --aplicar > /dev/n
 ok "la regla que ya tenía el bucket se conserva junto a la nueva" \
   "grep 'otra-regla' '$FAKE_LOG.ciclo' | grep -q 'NewerNoncurrentVersions\": 20'"
 
+ok "una regla vieja con Prefix en la raíz pasa a Filter (S3 rechaza la mezcla)" \
+  "grep 'regla-vieja' '$FAKE_LOG.ciclo' | grep -q '\"Filter\": {\"Prefix\": \"tmp/\"}' && ! grep 'regla-vieja' '$FAKE_LOG.ciclo' | grep -q '\"Prefix\": \"tmp/\", \"Expiration\"'"
+limpiar; bash "$DIR/desplegar.sh" --correos a@x > "$T/out5" 2>&1
+ok "la vista previa muestra las reglas actuales y su formato" "grep -q 'regla actual: regla-vieja | Prefix viejo -> Filter' '$T/out5'"
 ok "ningún correo escrito en el guion" "! grep -qE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}' '$DIR/desplegar.sh'"
 ok "sintaxis de bash" "bash -n '$DIR/desplegar.sh'"
 

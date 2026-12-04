@@ -228,6 +228,15 @@ for b in "${BUCKETS_DATOS[@]}"; do
 import json, sys
 actual, salida, rid = sys.argv[1:]
 reglas = json.load(open(actual)).get("Rules", [])
+# S3 refuses a mix of the old root "Prefix" format and "Filter" rules: an old
+# rule is rewritten to the same thing as Filter.Prefix (equivalent).
+for r in reglas:
+    if "Prefix" in r and "Filter" not in r:
+        r["Filter"] = {"Prefix": r.pop("Prefix")}
+        r["_convertida"] = True
+for r in reglas:
+    fmt = "Prefix viejo -> Filter" if r.pop("_convertida", False) else "Filter"
+    print(f"    regla actual: {r.get('ID', '(sin ID)')} | {fmt}", file=sys.stderr)
 nueva = {"ID": rid, "Status": "Enabled", "Filter": {},
          "NoncurrentVersionExpiration": {"NoncurrentDays": 90, "NewerNoncurrentVersions": 20}}
 otras = [r for r in reglas if r.get("ID") != rid]
