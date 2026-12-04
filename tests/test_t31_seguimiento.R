@@ -72,6 +72,11 @@ modales <- 0L; avisos <- character()
 showModal <- function(ui) { modales <<- modales + 1L; invisible(NULL) }
 removeModal <- function(...) invisible(NULL)
 showNotification <- function(ui, ...) { avisos <<- c(avisos, paste(ui, collapse = "")); invisible("id") }
+# T133: the block renews the session's login moment after saving; that
+# function lives in another block of app.R (the old-sessions observer), so
+# here it only records the value it gets.
+renovado <- character()
+.t133_renovar_login <- function(changed_at) { renovado <<- c(renovado, changed_at); invisible(NULL) }
 Sys.setenv(CLIENT_ID = "hd-admin")   # as in production
 reiniciar <- function() {
   rm(list = ls(.mem), envir = .mem); modales <<- 0L; avisos <<- character()
@@ -97,6 +102,8 @@ correr("ana", "acme", function(session) {
        !is.na(fila$password_changed_at))
   ok("A: la tabla de hd-admin no se toca", identical(get("hd-admin/usuarios.rds", envir = .mem), hd_antes))
   ok("A: y avisa que se actualizó", any(grepl(tr("niveles.usuarios.aviso.contrasena_actualizada"), avisos, fixed = TRUE)))
+  ok("A: T133 -- la sesión renueva su login con el mismo password_changed_at que guardó",
+     identical(renovado, fila$password_changed_at))
 })
 reiniciar()
 correr("beto", "acme", function(session)
