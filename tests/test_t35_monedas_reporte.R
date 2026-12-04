@@ -7,7 +7,8 @@
 #
 #   A. Networks Group (MXN base, MXN/USD accounts, MXN/USD/EUR documents):
 #      the report HTML (4 pages) and the settings summary are byte-for-byte
-#      a5c696a's (tests/fixtures/t35/, with the classes mxn->mon1, usd->mon2).
+#      a5c696a's (tests/fixtures/t35/), translated by a closed list: the
+#      currencies by place (moneda-k, T136) and Lato embedded (T136).
 #   B. A COP client with COP/USD/EUR: COP and USD get the boxes, EUR the note.
 #   C. Only MXN: one box, no "USD $0.00", no note.
 #   D. SAP without a currency column: the documents are in the base.
@@ -51,9 +52,42 @@ norm_col <- function(x) {
   gsub("(?<![&\\w])#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})(?![0-9A-Za-z_-])", "§color", x, perl = TRUE)
 }
 a$html <- norm_col(a$html); ref <- norm_col(ref)
-for (k in c("tot-box mxn", "tot-box usd", ".tot-box.mxn{", ".tot-box.usd{", "group-col-mxn",
-            "group-col-usd", "pulse-mxn-label", "pulse-usd-label"))
-  ref <- gsub(k, sub("usd", "mon2", sub("mxn", "mon1", k, fixed = TRUE), fixed = TRUE), ref, fixed = TRUE)
+# [CAMBIA T136] The report embeds Lato (documento_fuentes_css(): three
+# @font-face) instead of importing Inter from Google Fonts. Both sides drop
+# their font rules -- the new one must have exactly those three -- and the
+# body's family is read as Lato; tests/test_t136_documento_fuentes.R checks
+# the fonts themselves.
+FUENTE_LATO <- "@font-face\\{font-family:'Lato';[^}]*\\}"
+n_lato <- cuenta("@font-face{font-family:'Lato';", a$html)
+a$html <- gsub(FUENTE_LATO, "", a$html, perl = TRUE)
+ref <- sub('@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");',
+           "", ref, fixed = TRUE)
+ref <- sub('font-family:"Inter"', 'font-family:"Lato"', ref, fixed = TRUE)
+# [CAMBIA T136] Every currency is painted by its place in the client's order
+# (moneda-k), never by its code. The reference is translated by exactly this
+# list:
+#   - the two total boxes share one rule (both navy) and each gets a 4 px strip
+#     of its currency: .tot-box.mxn{..} .tot-box.usd{..} ->
+#     .tot-box.mon1,.tot-box.mon2{..} + .tot-box.moneda-1/2/3/otra{border-top}
+#     and class "tot-box mxn" -> "tot-box mon1 moneda-1" (usd -> mon2 moneda-2);
+#   - the column headers and the pulse's labels: mxn/usd -> moneda-1/moneda-2,
+#     plus the rules for moneda-3 and moneda-otra.
+CAJA_FIN <- "\\s*-webkit-print-color-adjust:exact;print-color-adjust:exact;\\}"
+ref <- sub(paste0("\\.tot-box\\.mxn\\{(background:[^;]*;)", CAJA_FIN,
+                  "\\s*\\.tot-box\\.usd\\{background:[^;]*;", CAJA_FIN),
+           paste0(".tot-box.mon1,.tot-box.mon2{\\1\n-webkit-print-color-adjust:exact;print-color-adjust:exact;}\n",
+                  paste0(".tot-box.moneda-", c("1", "2", "3", "otra"), "{border-top:4px solid §color;}", collapse = "\n")),
+           ref, perl = TRUE)
+for (p in c("group-col-%s", "pulse-%s-label")) {
+  regla <- function(m) sprintf(paste0(".", p, "{background:§color;color:§color;}"), m)
+  literal <- function(x) gsub("([.{}()])", "\\\\\\1", x)
+  ref <- sub(paste0(literal(regla("mxn")), "\\s*", literal(regla("usd"))),
+             paste(regla(paste0("moneda-", c("1", "2", "3", "otra"))), collapse = "\n"), ref, perl = TRUE)
+}
+for (k in list(c("tot-box mxn", "tot-box mon1 moneda-1"), c("tot-box usd", "tot-box mon2 moneda-2"),
+               c("group-col-mxn", "group-col-moneda-1"), c("group-col-usd", "group-col-moneda-2"),
+               c("pulse-mxn-label", "pulse-moneda-1-label"), c("pulse-usd-label", "pulse-moneda-2-label")))
+  ref <- gsub(k[1], k[2], ref, fixed = TRUE)
 # [CAMBIA TEMA 4b] The report's words come from the dictionary (Spanish here):
 # its English titles, labels and IN/OUT in Spanish, the accents as UTF-8
 # instead of entities, one "Reporte financiero", the months from comun.mes.*
@@ -91,8 +125,8 @@ solo_montos <- function(nuevo, viejo) {
   d <- which(n != v)
   length(d) > 0L && all(grepl(monto_viejo, v[d])) && all(grepl(monto_nuevo, n[d]))
 }
-ok("A1: NG's report (4 pages) is a5c696a's (classes mxn/usd -> mon1/mon2) with the amounts as the only change [T55b]",
-   solo_montos(a$html, ref))
+ok("A1: NG's report (4 pages) is a5c696a's (currencies as moneda-k, Lato embedded) with the amounts as the only change [T55b, T136]",
+   n_lato == 3L && solo_montos(a$html, ref))
 ok("A2: NG's settings summary (Total MXN, Total USD, Cuentas, Período) is a5c696a's with the amounts as the only change [T55b]",
    solo_montos(a$resumen, leer("tests/fixtures/t35/ng_resumen_a5c696a.html")))
 ok("A1c: …and the rule catches anything else: one word changed, or an amount moved to another place, fails it",
@@ -113,8 +147,9 @@ cop$cuentas$Moneda <- c("COP", "USD", "USD", "EUR")   # COP base; USD 2 accounts
 cop$sap$AR$Moneda  <- c("COP", "USD", "COP", "COP", "USD", "EUR")
 cop$sap$AP$Moneda  <- c("COP", "USD", "COP", "USD", "EUR")
 b <- reporte_correr(cop$cuentas, cop$movs, cop$sap, base = "COP")
-ok("B1: the boxes are COP (first, blue) and USD (second, green)",
-   tiene(b$html, '<div class="tot-box mon1">', TB("COP"), '<div class="tot-box mon2">', TB("USD")) &&
+ok("B1: the boxes are COP (first, moneda-1 strip) and USD (second, moneda-2 strip), both on one navy rule [T136]",
+   tiene(b$html, '<div class="tot-box mon1 moneda-1">', TB("COP"), '<div class="tot-box mon2 moneda-2">', TB("USD"),
+         ".tot-box.mon1,.tot-box.mon2{") &&
      regexpr(TB("COP"), b$html) < regexpr(TB("USD"), b$html))
 ok("B2: no box for EUR, and none for MXN (the client has none)",
    nada(b$html, TB("EUR"), TB("MXN"), "tot-box mxn", "tot-box usd"))
@@ -122,9 +157,9 @@ ok("B3: page 1 names EUR in the note: 'se muestran solo COP y USD'",
    tiene(b$html, "Monedas adicionales detectadas: EUR — se muestran solo COP y USD."))
 ok("B4: the EUR account still gets its card (every account shows)", tiene(b$html, "NRS USD — EUR"))
 ok("B5: the pulse's blocks are COP and USD, on both weeks",
-   cuenta('pulse-currency-label pulse-mon1-label">COP<', b$html) == 2L &&
-     cuenta('pulse-currency-label pulse-mon2-label">USD<', b$html) == 2L &&
-     nada(b$html, 'pulse-mon1-label">MXN<', 'pulse-mon2-label">MXN<'))
+   cuenta('pulse-currency-label pulse-moneda-1-label">COP<', b$html) == 2L &&
+     cuenta('pulse-currency-label pulse-moneda-2-label">USD<', b$html) == 2L &&
+     nada(b$html, 'pulse-moneda-1-label">MXN<', 'pulse-moneda-2-label">MXN<'))
 ok("B6: the settings summary gives one total per currency, COP first, EUR too",
    tiene(b$resumen, "Total COP", "Total USD", "Total EUR") && nada(b$resumen, "Total MXN") &&
      regexpr("Total COP", b$resumen) < regexpr("Total USD", b$resumen))
@@ -139,7 +174,8 @@ c_ <- reporte_correr(mx$cuentas, mx$movs, mx$sap, base = "MXN")
 ok("C1: one box, MXN; no 'Total Balance USD' at $0.00", cuenta('<div class="tot-box mon', c_$html) == 1L &&
      tiene(c_$html, TB("MXN")) && nada(c_$html, TB("USD")))
 ok("C2: no note, and the pulse has only the MXN block", nada(c_$html, "Monedas adicionales") &&
-     cuenta('<span class="pulse-currency-label', c_$html) == 2L && nada(c_$html, 'pulse-mon2-label">'))
+     cuenta('<span class="pulse-currency-label pulse-moneda-1-label">MXN<', c_$html) == 2L &&
+     cuenta('<span class="pulse-currency-label', c_$html) == 2L && nada(c_$html, 'pulse-moneda-2-label">'))
 ok("C3: the settings summary has Total MXN and no Total USD", tiene(c_$resumen, "Total MXN") && nada(c_$resumen, "Total USD"))
 
 # ── D. SAP without a currency column ────────────────────────────────────────
@@ -147,7 +183,7 @@ sin <- cop
 sin$sap$AR$Moneda <- NULL; sin$sap$AP$Moneda <- NULL
 d <- reporte_correr(sin$cuentas, sin$movs, sin$sap, base = "COP")
 ok("D1: documents without a currency are the base's (COP), not MXN",
-   cuenta('pulse-currency-label pulse-mon1-label">COP<', d$html) == 2L && nada(d$html, 'pulse-mon1-label">MXN<'))
+   cuenta('pulse-currency-label pulse-moneda-1-label">COP<', d$html) == 2L && nada(d$html, 'pulse-moneda-1-label">MXN<'))
 
 # ── E. The note in English ──────────────────────────────────────────────────
 op <- options(hopdesk.idioma = "en")
