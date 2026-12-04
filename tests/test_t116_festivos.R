@@ -22,6 +22,7 @@ ok <- function(label, expr, detalle = NULL) {
 }
 suppressPackageStartupMessages({ library(dplyr); library(shiny) })
 `%||%` <- function(a, b) if (is.null(a)) b else a
+source("R/zona.R")   # T131 b: hoy_usuario() / hoy_en() (CM27)
 source(Sys.getenv("T116_MOTOR", "R/policy_engine.R"))
 suppressMessages(source("R/settings/settings_companies.R", local = FALSE))
 for (e in parse("R/data_pipeline.R", keep.source = FALSE))

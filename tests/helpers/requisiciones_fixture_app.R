@@ -46,7 +46,7 @@ tomar("R/ui_components.R", c("HD_NUMERO_FORMATOS", ".hd_numero_decimales", "hd_n
                               "hd_numero_deps", "hd_numero_input", "hd_numero_update"))
 local({
   owd <- setwd(raiz); on.exit(setwd(owd))
-  for (f in c("R/pasivos_schemas.R", "R/i18n.R", "R/monedas.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R",
+  for (f in c("R/zona.R", "R/pasivos_schemas.R", "R/i18n.R", "R/monedas.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R",
               "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
               "R/adjuntos_s3.R", "R/empresas_identidad.R", "R/agenda_filas.R", "R/requisiciones_persistence.R", "R/requisiciones_module.R"))
     sys.source(f, envir = globalenv())

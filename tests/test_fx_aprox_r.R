@@ -34,6 +34,7 @@ tomar <- function(f, nombres) for (e in parse(f, keep.source = FALSE, encoding =
 tomar("R/pasivos_engine.R", c("pasivos_pago_amount", "pasivos_pago_currency"))
 tomar("R/persistence.R", "unstage_pagar_hoy")
 source("R/monedas.R")   # T33: Pasivos orders currencies by the client's base (R/monedas.R)
+source("R/zona.R")   # T131 b: hoy_usuario() / hoy_en() (CM27)
 suppressMessages({ source("R/pasivos_calendar_glue.R"); source("R/pasivos_table_pivot.R") })
 tomar("R/cashflow_export_module.R", c(".aggregate_to_wide", ".bucket_labels"))
 has_capability <- function(...) TRUE

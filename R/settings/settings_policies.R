@@ -389,9 +389,10 @@
 # =============================================================================
 # Interactive dual-month calendar preview
 # =============================================================================
-.policy_cal_preview_render <- function(type, params, roll, hcache, offset, selected, ns = identity) {
+.policy_cal_preview_render <- function(type, params, roll, hcache, offset, selected, ns = identity,
+                                       hoy = hoy_en()) {
 
-  today   <- Sys.Date()
+  today   <- as.Date(hoy)   # T131 B13: the caller passes the user's day (CM27)
   m1_date <- lubridate::floor_date(today, "month") + months(as.integer(offset))
   m2_date <- m1_date + months(1L)
 
@@ -515,7 +516,7 @@
   holiday_panel <- if (type == "skip_holidays" && length(hcache) > 0L) {
     hols     <- sort(unique(as.Date(unlist(hcache, use.names = FALSE))))
     hols     <- hols[!is.na(hols)]
-    cur_yr   <- as.integer(format(Sys.Date(), "%Y"))
+    cur_yr   <- as.integer(format(today, "%Y"))   # T131 B13
 
     # Index of the first current-year holiday (for auto-scroll)
     first_cur_idx <- which(lubridate::year(hols) == cur_yr)[1L]
@@ -774,7 +775,8 @@
       hcache   = hcache,
       offset   = pol_cal_offset(),
       selected = pol_cal_selected(),
-      ns       = ns
+      ns       = ns,
+      hoy      = hoy_usuario()
     )
   })
 

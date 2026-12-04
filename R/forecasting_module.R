@@ -202,7 +202,7 @@ forecastingServer <- function(id, shared) {
 
       obs  <- .observations()
       obs  <- obs[!is.na(obs$metric_id) & obs$metric_id == metric_id, , drop = FALSE]
-      cutoff <- Sys.Date() - days
+      cutoff <- hoy_usuario() - days   # T131 D
       obs  <- obs[!is.na(obs$fecha) & obs$fecha >= cutoff, , drop = FALSE]
       if (!nrow(obs)) {
         plot(1, type = "n", xlab = "", ylab = "", main = "Sin datos — utilice 'Actualizar'")
@@ -237,7 +237,7 @@ forecastingServer <- function(id, shared) {
       obs <- obs[!is.na(obs$metric_id) & obs$metric_id == metric_id, , drop = FALSE]
       obs <- obs[!is.na(obs$value), , drop = FALSE]
       days <- as.integer(input$period_sel %||% "90")
-      recent <- obs[!is.na(obs$fecha) & obs$fecha >= Sys.Date() - days, , drop = FALSE]
+      recent <- obs[!is.na(obs$fecha) & obs$fecha >= hoy_usuario() - days, , drop = FALSE]   # T131 D
 
       if (!nrow(obs)) {
         return(shiny::p(class = "text-muted small", "Sin observaciones almacenadas."))
@@ -291,8 +291,8 @@ forecastingServer <- function(id, shared) {
       days <- as.integer(input$period_sel %||% "90")
       n_added <- tryCatch(
         fcs_fetch_and_store(metric_id,
-                            date_from    = Sys.Date() - days,
-                            date_to      = Sys.Date(),
+                            date_from    = hoy_en() - days,   # T131 D: the client's day
+                            date_to      = hoy_en(),
                             triggered_by = "manual_ui",
                             user         = user),
         error = function(e) {
@@ -341,7 +341,7 @@ forecastingServer <- function(id, shared) {
       fallidas <- 0L   # T74: a failed fetch-and-store used to count as 0 and vanish
       for (mid in active_metrics$metric_id) {
         total <- total + tryCatch(
-          fcs_fetch_and_store(mid, date_from = Sys.Date() - 30L,
+          fcs_fetch_and_store(mid, date_from = hoy_en() - 30L,   # T131 D
                               triggered_by = "manual_ui", user = user),
           error = function(e) { fallidas <<- fallidas + 1L; 0L }
         )

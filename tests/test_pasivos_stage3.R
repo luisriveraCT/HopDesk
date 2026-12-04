@@ -35,6 +35,7 @@ suppressPackageStartupMessages({
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L || (length(x) == 1L && is.na(x))) y else x
 
 source("R/persistence.R")
+source("R/zona.R")   # T131 b: hoy_usuario() / hoy_en() (CM27)
 source("R/pasivos_schemas.R")
 
 if (!exists("S3_KEYS")) {

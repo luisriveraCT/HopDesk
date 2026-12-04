@@ -19,8 +19,8 @@
     return(list(today = NA_real_, yesterday = NA_real_,
                 error = "BANXICO_TOKEN no configurado"))
 
-  fecha_fin    <- format(Sys.Date(), "%Y-%m-%d")
-  fecha_inicio <- format(Sys.Date() - .RATE_MAX_LOOKBACK_DAYS, "%Y-%m-%d")
+  fecha_fin    <- format(hoy_en(), "%Y-%m-%d")   # T131 D: the client's day (CM27)
+  fecha_inicio <- format(hoy_en() - .RATE_MAX_LOOKBACK_DAYS, "%Y-%m-%d")
   url <- sprintf(
     "https://www.banxico.org.mx/SieAPIRest/service/v1/series/SF43783/datos/%s/%s",
     fecha_inicio, fecha_fin

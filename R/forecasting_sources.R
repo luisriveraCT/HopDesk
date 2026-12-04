@@ -104,8 +104,8 @@ fcs_flush_caches <- function() {
 #' Returns a tibble matching .schema_forecasting_series_observations().
 #' Deduplication (by metric_id + fecha + source_id) is the caller's responsibility.
 fcs_fetch_metric <- function(metric_id,
-                              date_from    = Sys.Date() - 30L,
-                              date_to      = Sys.Date(),
+                              date_from    = hoy_en() - 30L,   # T131 D: the client's day (CM27)
+                              date_to      = hoy_en(),
                               triggered_by = "scheduled",
                               client_id    = NULL) {
   metric <- .lookup_metric(metric_id, client_id = client_id)
@@ -151,8 +151,8 @@ fcs_fetch_metric <- function(metric_id,
 
 # Fetch and APPEND to the observations store (dedup by metric_id + fecha + source_id).
 fcs_fetch_and_store <- function(metric_id,
-                                 date_from    = Sys.Date() - 30L,
-                                 date_to      = Sys.Date(),
+                                 date_from    = hoy_en() - 30L,   # T131 D
+                                 date_to      = hoy_en(),
                                  triggered_by = "manual_ui",
                                  user         = "system",
                                  client_id    = NULL) {

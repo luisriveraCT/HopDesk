@@ -45,7 +45,7 @@ pasivos_pedir_editar <- function(lid)
 # every company, character(0) = none), sorted by empresa, categoria, nombre.
 # Next provision: the liability's earliest provisional one from today on.
 # `acciones(estado)` gives each row's .acciones (empty = no button).
-pasivos_lista_filas <- function(liabs, provs, allowed = NULL, estados, acciones) {
+pasivos_lista_filas <- function(liabs, provs, allowed = NULL, estados, acciones, hoy = hoy_en()) {
   vacio <- data.frame(id = character(), nombre = character(), objeto = character(), categoria = character(),
                       tipo = character(), subcategoria = character(), empresa = character(),
                       parte = character(), moneda = character(), moneda_pago = character(),
@@ -65,7 +65,7 @@ pasivos_lista_filas <- function(liabs, provs, allowed = NULL, estados, acciones)
   if (is.null(provs) || !is.data.frame(provs)) provs <- .schema_pasivos_provision()
   de  <- function(lid) !is.na(provs$liability_id) & provs$liability_id == lid
   futura <- provs$estado %in% "provisional" & !is.na(provs$fecha_efectiva) &
-            provs$fecha_efectiva >= Sys.Date()
+            provs$fecha_efectiva >= hoy   # T131 B7: the caller's day, never Sys.Date() (CM27)
   prox_f <- rep(as.Date(NA), n); prox_m <- rep(NA_real_, n); n_prov <- integer(n)
   for (i in seq_len(n)) {
     mio <- de(liabs$id[i])
@@ -129,7 +129,7 @@ pasivos_list_module_server <- function(id, shared) {
       user <- usuario()
       edita  <- isTRUE(has_capability(user, "pasivos.edit_liability"))
       borra  <- isTRUE(has_capability(user, "pasivos.delete_liability"))
-      filas <- pasivos_lista_filas(liabs, provs, allowed, estados = c("active", "paused"),
+      filas <- pasivos_lista_filas(liabs, provs, allowed, estados = c("active", "paused"), hoy = hoy_usuario(),
         acciones = function(estado) paste(c(
           if (edita) "editar",
           if (edita) (if (identical(estado, "active")) "inactivar" else "reactivar"),

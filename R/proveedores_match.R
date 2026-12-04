@@ -63,11 +63,11 @@ score_proveedor_match <- function(query, candidate) {
 # Find top matches for a query against a proveedores data frame.
 # Returns candidates with score >= threshold, sorted descending.
 # Only searches active suppliers (activo == TRUE, activo_hasta not expired).
-find_proveedor_matches <- function(query, proveedores_df, threshold = 30L, top_n = 8L) {
+find_proveedor_matches <- function(query, proveedores_df, threshold = 30L, top_n = 8L, hoy = hoy_en()) {
   if (is.null(proveedores_df) || !nrow(proveedores_df)) return(proveedores_df[0, ])
 
   # Filter to truly active: activo == TRUE AND activo_hasta not expired
-  today <- as.character(Sys.Date())
+  today <- as.character(hoy)   # T131 B12: the client's day (CM27)
   active <- proveedores_df[
     !is.na(proveedores_df$activo) & proveedores_df$activo == TRUE &
     (is.na(proveedores_df$activo_hasta) |
@@ -87,10 +87,10 @@ find_proveedor_matches <- function(query, proveedores_df, threshold = 30L, top_n
 }
 
 # Check if a supplier's active window has expired. Returns TRUE if expired.
-proveedor_expirado <- function(activo_hasta) {
+proveedor_expirado <- function(activo_hasta, hoy = hoy_en()) {
   if (is.na(activo_hasta) || activo_hasta == "indefinido" || !nzchar(activo_hasta))
     return(FALSE)
-  tryCatch(as.Date(activo_hasta) < Sys.Date(), error = function(e) FALSE)
+  tryCatch(as.Date(activo_hasta) < hoy, error = function(e) FALSE)   # T131 B12
 }
 
 # Parse activo_hasta from a duration choice string.

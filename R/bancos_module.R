@@ -89,8 +89,7 @@
 }
 
 # Filter movements by period
-.filter_periodo <- function(df, periodo, desde = NULL, hasta = NULL) {
-  hoy <- Sys.Date()
+.filter_periodo <- function(df, periodo, desde = NULL, hasta = NULL, hoy = hoy_en()) {   # T131 B8
   ms  <- function(d) as.Date(format(d, "%Y-%m-01"))
   switch(periodo,
     mes_actual   = dplyr::filter(df, fecha >= ms(hoy), fecha <= hoy),
@@ -765,7 +764,7 @@ bancosServer <- function(id, shared) {
         )
 
       # ── 30-day rolling sparkline data per account ────────────────────────────
-      hoy    <- Sys.Date()
+      hoy    <- hoy_usuario()   # T131 B8
       desde  <- hoy - 29L
       fechas <- seq.Date(desde, hoy, by = "day")
 
@@ -938,7 +937,8 @@ bancosServer <- function(id, shared) {
 
       movs <- .filter_periodo(movs, periodo,
         desde = if (length(rango) >= 1) rango[1] else NULL,
-        hasta = if (length(rango) >= 2) rango[2] else NULL
+        hasta = if (length(rango) >= 2) rango[2] else NULL,
+        hoy   = hoy_usuario()
       )
       movs <- dplyr::arrange(movs, dplyr::desc(fecha), dplyr::desc(hora))
 
@@ -1045,7 +1045,7 @@ bancosServer <- function(id, shared) {
       .bnc_log_libro_excel("tabla", n_items = length(ids),
         empresa = if (todas) "Todas" else (movs$empresa[1] %||% NA_character_),
         moneda  = if (todas || !nzchar(mon)) NA_character_ else mon,
-        fname   = paste0("libro_banco_", format(Sys.Date(), "%Y-%m-%d"), ".xlsx"))
+        fname   = paste0("libro_banco_", format(hoy_usuario(), "%Y-%m-%d"), ".xlsx"))   # T131 C
     }, ignoreInit = TRUE)
 
     # "Exportar (formato BanBajío)": the Libro in the bank's own layout, used
@@ -1062,7 +1062,7 @@ bancosServer <- function(id, shared) {
           row <- dplyr::filter(cts, cuenta_id == cuenta_sel)
           if (nrow(row)) gsub("[^A-Za-z0-9_-]", "_", row$alias[1]) else "banco"
         } else "banco"
-        BANCOS_FORMATOS_EXPORT$banbajio$archivo(alias_str)
+        BANCOS_FORMATOS_EXPORT$banbajio$archivo(alias_str, hoy_usuario())   # T131 C
       },
       content = function(file) {
         cuenta_sel <- input$libro_cuenta %||% "__todas__"
@@ -1079,7 +1079,7 @@ bancosServer <- function(id, shared) {
         res <- formato$escribir(movs, file, todas = todas_exp, company_map = shared$company_map())
 
         .bnc_log_libro_excel("banbajio", n_items = res$n, empresa = res$empresa, moneda = res$moneda,
-          fname = paste0("movimientos_", format(Sys.Date(), "%Y%m%d"), ".xlsx"))
+          fname = paste0("movimientos_", format(hoy_usuario(), "%Y%m%d"), ".xlsx"))   # T131 C
       }
     )
 

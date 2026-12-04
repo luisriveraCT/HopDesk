@@ -2764,7 +2764,7 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
                             intercompania = ic_val, agrupacion = grouping,
                             modo_moneda = cur_mode, empresas = emp_sel),
         n_items = length(emp_sel),
-        fname = paste0("cashflow_", format(Sys.Date(), "%d%m%Y"), ".docx")
+        fname = paste0("cashflow_", format(hoy_usuario(), "%d%m%Y"), ".docx")   # T131 C
       )
 
       print(doc, target = file)
@@ -3196,7 +3196,7 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
                             intercompania = ic_val, agrupacion = grouping,
                             modo_moneda = cur_mode, empresas = emp_sel),
         n_items = length(emp_sel),
-        fname = paste0("cashflow_", format(Sys.Date(), "%d%m%Y"), ".pdf")
+        fname = paste0("cashflow_", format(hoy_usuario(), "%d%m%Y"), ".pdf")   # T131 C
       )
 
       # Linux Shiny servers need --no-sandbox to run Chrome headless

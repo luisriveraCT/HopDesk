@@ -354,7 +354,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       filtros = list(list(campo = "etiqueta", titulo = "requisiciones.col.etiqueta")),   # T138 F2
       fichas = list(campo = "etapa", orden = REQ_ETAPAS_VISIBLES,
                     mostrar = "conteo"),
-      periodo = list(campo = "fecha_mes", inicial = Sys.Date(), fijar_titulo = "requisiciones.fijadas"),
+      periodo = list(campo = "fecha_mes", inicial = hoy_usuario(), fijar_titulo = "requisiciones.fijadas"),
       acciones_fila = c("detalle", "crear_provision"),
       acciones_barra = list(
         # T138 F2: the invoices' tags (Vencidos), without Editar mode.
@@ -1269,7 +1269,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
         col_dinero("monto", "requisiciones.col.monto", moneda = "moneda"),
         col_insignia("etapa", "requisiciones.col.etapa", mapa = .reqm_mapa_etapas()))),
       piezas = c("casillas", "nav_periodo"),
-      periodo = list(campo = "fecha", inicial = Sys.Date()),
+      periodo = list(campo = "fecha", inicial = hoy_usuario()),   # T131 B9
       acciones_barra = list(list(accion = "convertir", texto = "requisiciones.selector.convertir", confirmar = TRUE,
                                  confirmar_texto = "requisiciones.selector.confirmar")),
       textos = list(contador = "requisiciones.selector.contador"),

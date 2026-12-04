@@ -1018,7 +1018,7 @@ proveedoresServer <- function(id, shared) {
     # The round-trip template: the active catalog with every column the import
     # reads, accounts / RFC / bank as text cells.
     output$descargar_plantilla <- downloadHandler(
-      filename = function() paste0("proveedores_", format(Sys.Date(), "%Y%m%d"), ".xlsx"),
+      filename = function() paste0("proveedores_", format(hoy_usuario(), "%Y%m%d"), ".xlsx"),   # T131 C
       content  = function(file) prov_plantilla_escribir(get_provs(), file, .catalogo_bancos())
     )
 

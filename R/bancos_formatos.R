@@ -20,7 +20,7 @@
 BANCOS_FORMATOS_EXPORT <- list(
   banbajio = list(
     nombre  = "tablas.bancos.exportar_banbajio",
-    archivo = function(alias) paste0("movimientos_", alias, "_", format(Sys.Date(), "%Y%m%d"), ".xlsx"),
+    archivo = function(alias, hoy = hoy_en()) paste0("movimientos_", alias, "_", format(hoy, "%Y%m%d"), ".xlsx"),   # T131 C
     # BanBajío's own statement layout: Fecha Movimiento, Hora, Recibo,
     # Descripcion, Cargos, Abonos, Saldo (Empresa first and Moneda last
     # with every account); debits in red, credits in green.

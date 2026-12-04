@@ -365,7 +365,7 @@ vencidos_crudos <- function(shared) {
     if (is.null(r) || !nrow(r)) return(NULL)
     date_col <- if ("Fecha de vencimiento" %in% names(r)) "Fecha de vencimiento"
                 else if ("FechaEff" %in% names(r)) "FechaEff" else NULL
-    if (!is.null(date_col)) r <- r[!is.na(r[[date_col]]) & as.Date(r[[date_col]]) <= Sys.Date(), , drop = FALSE]
+    if (!is.null(date_col)) r <- r[!is.na(r[[date_col]]) & as.Date(r[[date_col]]) <= hoy_usuario(), , drop = FALSE]   # T131 B4: as the globo
     if (length(emp) && "Empresa" %in% names(r)) r <- r[r[["Empresa"]] %in% emp, , drop = FALSE]
     if (nrow(r)) { r[["Ledger"]] <- ldg; r } else NULL
   }))
@@ -407,7 +407,7 @@ vencidosServer <- function(id, shared, accion_factura = handle_invoice_action) {
       tags       <- shared$tags_db()
       ic_mode_ar <- tryCatch(shared$ic_mode[["AR"]](), error = function(e) "exclude")
       ic_mode_ap <- tryCatch(shared$ic_mode[["AP"]](), error = function(e) "exclude")
-      today      <- Sys.Date()
+      today      <- hoy_usuario()   # T131 B4
 
       build_one <- function(ledger_name, ic_mode_val = "exclude") {
         df <- tryCatch(
