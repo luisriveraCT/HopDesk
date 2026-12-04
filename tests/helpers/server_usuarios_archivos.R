@@ -35,6 +35,7 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   # T100: the rest of what the server reaches; only definitions at top level.
   "R/app_audit.R", "R/audit_sticky_ui.R", "R/avisos.R", "R/avisos_alertas_module.R",
   "R/erp_connector_registry.R", "R/offline_queue.R", "R/requisiciones_persistence.R",
+  "R/notificaciones.R",            # T138 F3: NOTIF_PENDIENTES_KEY / NOTIF_ENVIADAS_KEY (.S3_SOLO_CRECEN, the tag's queue)
   "R/sync_bus.R", "R/ui_components.R"
 )
 

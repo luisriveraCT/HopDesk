@@ -22,12 +22,11 @@ ok <- function(label, expr) {
   if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
   else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
-source("scripts/avisos_job.R")
-cargado <- tryCatch({ suppressMessages(suppressWarnings({
-  job_cargar()
-  for (f in c("R/requisiciones_persistence.R", "R/notificaciones.R")) sys.source(f, envir = globalenv())
-})); TRUE }, error = function(e) { message("  ERROR al cargar: ", conditionMessage(e)); FALSE })
-ok("0 R/notificaciones.R loads with the job's files, without shiny", cargado && exists("notif_destinatarios"))
+source("scripts/notificaciones_job.R")   # defines; runs nothing (sourced, not Rscript)
+cargado <- tryCatch({ suppressMessages(suppressWarnings(notif_cargar())); TRUE },   # the job's own list (NOTIF_JOB_ARCHIVOS)
+                    error = function(e) { message("  ERROR al cargar: ", conditionMessage(e)); FALSE })
+ok("0 R/notificaciones.R and R/notificaciones_correo.R load with the job's files, without shiny",
+   cargado && exists("notif_destinatarios") && exists("notif_vigia_avisos"))
 
 T0 <- as.POSIXct("2026-12-03 15:00:00", tz = "UTC")
 cat("== A. queue ==\n")

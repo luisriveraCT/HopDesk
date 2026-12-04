@@ -32,6 +32,7 @@ EXCEPCIONES <- c(
   "avisos_logros.R"           = "only the weekly emails job (scripts/avisos_job.R)",
   "avisos_umbrales.R"         = "only the weekly emails job (scripts/avisos_job.R); Panorama's vigia keeps its own copy of the week",
   "hopdesk_ops_placeholder.R" = "a design marker (Stage 5), no code",
+  "notificaciones_correo.R"   = "only the Notificaciones job (scripts/notificaciones_job.R, NOTIF_JOB_ARCHIVOS): the decision, the recipients and the email, over R/avisos_correos.R (T138 F3)",
   "tema_contraste.R"          = "only the theme tests (test_temas_guardian, test_tema_contraste)"
 )
 
@@ -73,10 +74,14 @@ llamadas <- unlist(lapply(names(EXCEPCIONES), function(b) {
   if (length(usadas)) paste0("R/", b, ": ", paste(usadas, collapse = ", ")) else character()
 }))
 ok("no file the app loads calls a function of an exception", !length(llamadas), llamadas)
-trabajo <- if (file.exists("scripts/avisos_job.R")) paste(readLines("scripts/avisos_job.R", warn = FALSE), collapse = "\n") else ""
-del_job <- names(EXCEPCIONES)[grepl("avisos_job", EXCEPCIONES, fixed = TRUE)]
-ok("the job's exceptions are loaded by the job", all(vapply(del_job, function(b) grepl(paste0("R/", b), trabajo, fixed = TRUE), logical(1))),
-   del_job[!vapply(del_job, function(b) grepl(paste0("R/", b), trabajo, fixed = TRUE), logical(1))])
+# An exception whose reason names a job (scripts/<x>_job.R) is loaded by that
+# job: its "R/<file>" is written there (T138 F3 added the second job).
+texto_de <- function(f) if (file.exists(f)) paste(readLines(f, warn = FALSE), collapse = "\n") else ""
+del_job <- names(EXCEPCIONES)[grepl("scripts/[A-Za-z0-9_]+_job\\.R", EXCEPCIONES)]
+su_job <- vapply(del_job, function(b) regmatches(EXCEPCIONES[[b]], regexpr("scripts/[A-Za-z0-9_]+_job\\.R", EXCEPCIONES[[b]])), "")
+cargada <- vapply(del_job, function(b) grepl(paste0("R/", b), texto_de(su_job[[b]]), fixed = TRUE), logical(1))
+ok(sprintf("the job's exceptions are loaded by their job (%d, %s)", length(del_job), paste(unique(su_job), collapse = ", ")),
+   length(del_job) >= 7L && all(cargada), paste0("R/", del_job[!cargada], " is not loaded by ", su_job[!cargada]))
 
 cat("== 3. The T109 case ==\n")
 ok("R/pasivos_engine.R is loaded from app.R", "pasivos_engine.R" %in% en_app)

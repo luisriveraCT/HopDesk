@@ -83,7 +83,7 @@ PERMISOS <- list(
   # T138 F3: the Notificaciones email (30 min after a requisition gets an
   # A/B/C tag). No tier has it: while neither the client's tier config nor
   # the user set it, it is what can_receive_weekly_email resolved to
-  # (PERMISOS_DEDUCIDOS). Read by notif_destinatarios() (R/notificaciones.R).
+  # (PERMISOS_DEDUCIDOS). Read by notif_destinatarios() (R/notificaciones_correo.R).
   can_receive_notifications      = list(grupo = "panorama"),
   # ── Internos de Hopdesk ─────────────────────────────────────────────────
   can_approve_clients            = list(grupo = "interno", interno = TRUE),

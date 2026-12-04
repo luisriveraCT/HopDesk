@@ -35,6 +35,8 @@ x <- codigo("R/notificaciones.R")
 ok("R/notificaciones.R imprime solo el mensaje del vigía (que el job no llama)",
    identical(trimws(grep(IMPRIME, x, value = TRUE)),
              'if (is.null(cola) || is.null(env)) { message("[notificaciones] vigía: no se pudo leer la cola"); return(vacio) }'))
+ok("R/notificaciones_correo.R (solo del job) no imprime nada",
+   file.exists("R/notificaciones_correo.R") && !length(grep(IMPRIME, codigo("R/notificaciones_correo.R"))))
 
 source("tests/helpers/s3_memoria.R")
 source("scripts/notificaciones_job.R")     # defines; runs nothing (sourced, not Rscript)

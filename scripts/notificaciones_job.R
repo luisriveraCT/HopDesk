@@ -34,7 +34,7 @@
 # The weekly job's loader and helpers (job_cargar, job_clientes,
 # job_guardar_prueba, .ERRORES_KEY): sourcing it defines them and runs nothing.
 source("scripts/avisos_job.R")
-NOTIF_JOB_ARCHIVOS <- c("R/requisiciones_persistence.R", "R/notificaciones.R")
+NOTIF_JOB_ARCHIVOS <- c("R/requisiciones_persistence.R", "R/notificaciones.R", "R/notificaciones_correo.R")
 
 NOTIF_EVENTOS <- c(
   "clientes", "clientes_ok", "omitido_lectura", "error_cliente", "pendientes",
