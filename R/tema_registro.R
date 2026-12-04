@@ -595,6 +595,31 @@ temas_ofrecidos <- function(es_staff = FALSE) {
   names(HD_TEMAS)[vapply(HD_TEMAS, function(t) isTRUE(t$ofrecer), logical(1))]
 }
 
+# TEMA 6-7: the themes a client's users may pick, from its group_config
+# (`temas_disponibles`, ticked by the client's dev next to «Tema de la
+# empresa»). Empty, NULL or nothing it knows = every offered theme, so a new
+# theme reaches everyone without anyone doing anything. The client's own theme
+# is always in: an organisation is never left without one. Registry order.
+temas_para_usuarios <- function(cfg = NULL) {
+  ofrec <- temas_ofrecidos(FALSE)
+  marcados <- tolower(trimws(as.character(unlist(cfg$temas_disponibles %||% character()))))
+  marcados <- intersect(marcados[!is.na(marcados)], ofrec)
+  base <- if (length(marcados)) marcados else ofrec
+  propio <- if (tema_valido(cfg$tema)) tolower(trimws(cfg$tema)) else character()
+  names(HD_TEMAS)[names(HD_TEMAS) %in% union(base, propio)]
+}
+
+# TEMA 6-7: the theme a session paints. The user's own (preferencias.rds) when
+# their client allows it, else the client's, else the default. A HopDesk staff
+# member visiting a client (viendo_cliente = TRUE) sees the client's, to review
+# what the client sees. A choice the dev later unticks is not erased; it just
+# stops applying until it is allowed again.
+tema_de_usuario <- function(elegido = NULL, cfg = NULL, viendo_cliente = FALSE) {
+  propio <- if (!isTRUE(viendo_cliente) && tema_valido(elegido) &&
+                tolower(trimws(elegido)) %in% temas_para_usuarios(cfg)) elegido else NULL
+  tema_resolver(usuario = propio, cliente = cfg$tema)
+}
+
 # The theme of a Shiny session, for colours drawn in R (SVG in data: URIs,
 # vis.js, Word...). The server puts a reactive in session$userData$hd_tema:
 # the theme of the client being viewed (app.R, TEMA stage 5); read inside a
