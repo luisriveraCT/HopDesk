@@ -29,6 +29,7 @@
 # constant/function (re)definitions) -- there is no correctness reason to
 # ever skip re-running it, only a now-proven-dangerous one.
 options(hdt.esperar_vista = TRUE)   # T102: a table's data go only once it can be seen (R/hd_table.R)
+source("R/s3_lote.R")   # PERF2: the S3 reads of Phase 1 / Phase 2 in one batch
 source("R/global.R")
 
 source("R/pagar_hoy_module.R")
@@ -2500,9 +2501,19 @@ server <- function(input, output, session) {
       # Load SAP snapshots + policy_moves together so the first calendar render
       # already uses policy-adjusted dates for all previously-seen invoices.
       t0_snap <- proc.time()
+      # PERF2: the three in one batch (R/s3_lote.R), only for the reads right
+      # below: snapshots are written by other processes and policy_moves is
+      # sync-registered, so they leave the cache again straight after.
+      .p1_lote <- if (is.function(get0("s3_lote_precargar", mode = "function")))
+        tryCatch(s3_lote_precargar(vapply(c(S3_KEYS_CRITICAL$sap_snap_ar, S3_KEYS_CRITICAL$sap_snap_ap, S3_KEYS$policy_moves),
+                                          .s3_key, character(1), client_id = cid_p1, USE.NAMES = FALSE),
+                                   etiqueta = "Phase 1 batch"),
+                 error = function(e) character()) else character()
+      if (length(.p1_lote)) later::later(function() s3_lote_soltar(.p1_lote), 0)
       ar_snap <- tryCatch(load_sap_snapshot("AR", client_id = cid_p1), error = function(e) NULL)
       ap_snap <- tryCatch(load_sap_snapshot("AP", client_id = cid_p1), error = function(e) NULL)
       pm_snap <- tryCatch(load_policy_moves(client_id = cid_p1),       error = function(e) NULL)
+      s3_lote_soltar(.p1_lote)
       message(sprintf("[LOAD] SAP snapshots + policy_moves fetched in %.1fs",
                       (proc.time() - t0_snap)[["elapsed"]]))
 
@@ -2599,8 +2610,13 @@ server <- function(input, output, session) {
       .synced_s3_keys <- unique(vapply(.SYNC_REGISTRY, function(e) e$s3_key %||% NA_character_,
                                         character(1)))
 
-      # Batch-fetch all deferred S3 keys not already in the preload cache
-      local({
+      # Batch-fetch all deferred S3 keys not already in the preload cache.
+      # PERF2: one curl::multi batch (R/s3_lote.R) for those AND the session's
+      # sync-registered tables, read now, for this session's load_*() calls
+      # below; it returns the registered ones it stored, which are taken back
+      # out of the cache once Phase 2 has read them (s3_lote_soltar(), further
+      # down): later readers go to S3 as before (the 2026-08-20 incident).
+      .perf2_transitorias <- local({
         t0_fetch <- proc.time()
         message("[LOAD] Fetching deferred S3 objects...")
         # keys_needed: logical names whose file-suffix keys are not yet in cache.
@@ -2620,7 +2636,18 @@ server <- function(input, output, session) {
                   logical(1), envir = .s3_preload_cache, inherits = FALSE) &
           !names(S3_KEYS) %in% SKIP_PRELOAD
         ]
-        if (length(keys_needed)) {
+        if (is.function(get0("s3_lote_precargar", mode = "function"))) {
+          # "notes" and "sync_versions" stay out (always a direct read, above).
+          llave <- function(k) vapply(k, .s3_key, character(1), client_id = cid_lo, USE.NAMES = FALSE)
+          sinc_full <- llave(setdiff(intersect(unname(S3_KEYS), .synced_s3_keys),
+                                     unname(unlist(S3_KEYS[c("sync_versions", "notes")]))))
+          # A registered key is never taken from an earlier session's leftover:
+          # cleared first, then read in this batch.
+          s3_lote_soltar(sinc_full, cache = .s3_preload_cache)
+          puestas <- s3_lote_precargar(c(llave(unlist(S3_KEYS[keys_needed], use.names = FALSE)), sinc_full),
+                                       etiqueta = "Phase 2 batch", cache = .s3_preload_cache)
+          intersect(puestas, sinc_full)
+        } else if (length(keys_needed)) {
           bucket <- .s3_bucket()
           raw <- lapply(S3_KEYS[keys_needed], function(key_suffix) {
             tryCatch({
@@ -2634,20 +2661,27 @@ server <- function(input, output, session) {
                   type = "output"
                 )
               )
-              out
-            }, error = function(e) NULL)
+              list(ok = TRUE, valor = out)
+            }, error = function(e) list(ok = FALSE))
           })
           for (i in seq_along(keys_needed)) {
+            # A2 (PERF2): only a read that worked is cached. A failed one (a
+            # timeout, a 403, a 404) leaves the key out, so its load_*() reads
+            # S3 the usual way, with retries; it used to cache NULL here, an
+            # empty table for every later session of the process.
+            if (!isTRUE(raw[[i]]$ok)) next
             # Store under full prefix key so .s3_read_with() gets a cache hit
             # without cross-client collisions in the shared global cache.
             full_key <- paste0(cid_lo, "/", S3_KEYS[[keys_needed[i]]])
-            assign(full_key, raw[[i]], envir = .s3_preload_cache)
+            assign(full_key, raw[[i]]$valor, envir = .s3_preload_cache)
           }
           message(sprintf("[LOAD] %d deferred objects fetched in %.1fs",
                           length(keys_needed),
                           (proc.time() - t0_fetch)[["elapsed"]]))
+          character()
         } else {
           message("[LOAD] All S3 keys already cached")
+          character()
         }
       })
 
@@ -2660,10 +2694,18 @@ server <- function(input, output, session) {
       # calls below are a guaranteed live S3 read, exactly mirroring what
       # R/sync_bus.R's poll loop already does before every version-triggered
       # reload (see its own "found 2026-07-24" comment for the same pattern).
+      # (PERF2: except what THIS session's batch just read -- live S3 reads too.)
       for (.rk in intersect(unname(S3_KEYS), .synced_s3_keys)) {
         .rk_full <- paste0(cid_lo, "/", .rk)
+        if (.rk_full %in% .perf2_transitorias) next
         suppressWarnings(rm(list = intersect(.rk_full, ls(.s3_preload_cache)), envir = .s3_preload_cache))
       }
+      # PERF2: whatever happens below, the session's registered tables leave the
+      # cache as soon as this observer is done (later() runs after it, even
+      # if it errors); the explicit s3_lote_soltar() before "Phase 2 done" is
+      # the normal path.
+      if (length(.perf2_transitorias))
+        later::later(function() s3_lote_soltar(.perf2_transitorias), 0)
 
       # Load aux objects with per-item timing (non-registered keys are
       # guaranteed cache hits from the batch-prefetch above; sync-registered
@@ -2856,6 +2898,8 @@ server <- function(input, output, session) {
       # group_config (name, logo, base currency, theme) is no longer read here:
       # the observer right after Phase 1 does it, so the client's theme does
       # not wait behind the SAP dispatch (TEMA 5).
+
+      s3_lote_soltar(.perf2_transitorias)   # PERF2: see the batch above
 
       # Populate global cache so save_*() callbacks update it. Every call
       # passes cid_lo explicitly -- these keys are now client_id-scoped (see

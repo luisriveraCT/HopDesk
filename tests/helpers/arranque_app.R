@@ -233,6 +233,15 @@ utils::assignInNamespace("s3read_using", function(FUN, ..., object, bucket = NUL
     stop("NoSuchKey (prueba de arranque: solo se lee ", DEV, "): ", object)
   .arr_using_real(FUN, ..., object = object, bucket = bucket, opts = opts)
 }, "aws.s3")
+# PERF2: the app's S3 batch (R/s3_lote.R) would read with curl, round this net.
+# It reads through the patched s3readRDS above instead, key by key, so dev-only
+# and the modes (vacio, forced theme/tier/policy) still hold. ARR_LOTE_REAL=1
+# (measuring only, plain normal mode): the real curl batch, any bucket but dev
+# answering "missing" without a request.
+if (identical(Sys.getenv("ARR_LOTE_REAL"), "1") && identical(modo, "normal") &&
+    !nzchar(paste0(Sys.getenv("ARR_FORZAR_TEMA"), Sys.getenv("ARR_FORZAR_NIVEL"), Sys.getenv("ARR_FORZAR_POLITICA_CLIENTE")))) {
+  options(hopdesk.s3_lote_cubeta_permitida = DEV, hopdesk.s3_lote_lector = NULL)
+} else options(hopdesk.s3_lote_lector = function(llave, bucket) aws.s3::s3readRDS(object = llave, bucket = bucket))
 
 # ARR_TRACE (T69b): Shiny writes every message it sends ("send") to this
 # process's log, to tell "never written" from "lost on the way".
