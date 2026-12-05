@@ -523,6 +523,7 @@ source("R/proveedores_excel.R")   # Excel import helpers (T08); proveedores_modu
 source("R/proveedores_module.R")
 source("R/pasivos_schemas.R")
 source("R/pasivos_persistence.R")
+source("R/pasivos_proveedores.R")   # T143: Pasivos' suppliers in Políticas de pago (modificar_pasivos_liabilities() records them)
 # Requisiciones (front E): they use the pasivos schemas and etapa_de_provision_en().
 source("R/adjuntos_s3.R")
 source("R/adjuntos_registro.R")    # T106: the attachments layer -- what can have documents
@@ -633,6 +634,7 @@ S3_KEYS <- list(
   pasivos_estimates     = "pasivos_estimates.rds",
   pasivos_card_expenses = "pasivos_card_expenses.rds",
   pasivos_audit         = "pasivos_audit.rds",
+  pasivos_proveedores   = "pasivos_proveedores.rds",  # T143: last day each Pasivos parte had a live liability (only grows)
   app_audit             = "app_audit.rds",
   pagos_generados       = "pagos_generados.rds",  # structured payment-file audit trail (see R/pagos_generados_persistence.R)
   respuestas_banco      = "respuestas_banco.rds", # T93: what the bank's report said of each payment (append-only, R/bancos_respuesta.R)

@@ -157,6 +157,7 @@ C_CONOCIDAS <- c(
   "recuperar_papelera_fallo_guardado", "refrescar_metrica", "refrescar_todas_metricas", "reintentar_todo",
   "renombrar_iniciales", "reservar_renombre", "reset_contrasena_cambiada", "restaurar", "restaurar_aviso", "restaurar_documento", "revertir_confirmacion", "revocar_invitacion",
   "editar_publicacion", "editar_publicacion_fallido",   # T91b: the author of a publication (a client user)
+  "pasivos_proveedores_last_seen",   # T143: the system's record after a client user's liability save (like provisiones_refrescadas)
   "sembrar_catalogo", "solicitar_usuarios", "subir_reporte_banco", "vaciar_agenda", "vincular_proveedor",
   "sesion_cerrada_contrasena")   # T133: a client user's own session, closed because the password changed (Integrador)
 todas <- acciones_en_codigo(".")
