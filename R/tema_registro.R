@@ -1208,6 +1208,75 @@ hd_bs_theme <- function() {
                   primary = HD_TEMAS$clasico$tokens$primario)
 }
 
+# ── PERF5: that theme, compiled ahead (no Sass in a new process) ─────────────
+# Compiling hd_bs_theme() costs ~0.7 s of CPU on the first page of every new
+# process (a cold start on Connect Cloud). Five dependencies depend on it:
+# bootstrap and four that shiny/bslib compile with the session's theme
+# (bslib-component-css, selectize, bootstrap-datepicker, shiny-sass).
+# scripts/generar_bootstrap_css.R captures them from a live session with
+# hd_bs_theme() into www/hd_bs/, byte for byte, each with its version + ".1"
+# so it wins over the one compiled at run time wherever it sits on the page
+# (resolveDependencies keeps the highest). The pages then pass bslib's own
+# precompiled theme, bs_theme(version = 5), which compiles nothing.
+# Decided ONCE per process, for the 3 pages (app, login, invitation): with
+# no manifest, other package versions, another theme or any error, the pages
+# use hd_bs_theme() exactly as before, and the log says so in one fixed line.
+HD_BS_PAQUETES  <- c("bslib", "sass", "shiny", "shinyWidgets", "htmltools")
+HD_BS_TEMATICAS <- c("bootstrap", "bslib-component-css", "selectize", "bootstrap-datepicker", "shiny-sass")
+# Which of them each page asks for by itself (measured live,
+# test_perf5_ui_real_igual): a page gets only its own, so the precompiled
+# page links exactly the files the Sass one did. A page that starts using
+# another kind of control fails that test until it is added here.
+HD_BS_PAGINAS <- list(
+  app        = HD_BS_TEMATICAS,
+  login      = c("bootstrap", "shiny-sass", "selectize"),
+  invitacion = c("bootstrap", "shiny-sass"))
+.hd_bs_huella <- function() {   # what the compiled CSS depends on, besides the packages
+  t <- hd_bs_theme()
+  paste(bslib::theme_version(t), bslib::theme_bootswatch(t) %||% "", HD_TEMAS$clasico$tokens$primario, sep = "|")
+}
+.hd_bs_dir <- function() file.path(Sys.getenv("HD_APP_DIR", getwd()), "www", "hd_bs")
+.hd_bs_evaluar <- function(dir) {
+  man_p <- file.path(dir, "manifiesto.json")
+  if (!file.exists(man_p)) return(list(ok = FALSE, motivo = paste("no existe", man_p)))
+  man <- jsonlite::fromJSON(man_p, simplifyVector = FALSE)
+  inst <- vapply(HD_BS_PAQUETES, function(p) as.character(utils::packageVersion(p)), character(1))
+  esp  <- vapply(HD_BS_PAQUETES, function(p) as.character(man$versiones[[p]] %||% "?"), character(1))
+  if (!identical(unname(esp), unname(inst)))
+    return(list(ok = FALSE, motivo = paste0("versiones distintas: ",
+      paste(sprintf("%s %s (manifiesto %s)", HD_BS_PAQUETES, inst, esp)[esp != inst], collapse = ", "))))
+  if (!identical(man$huella, .hd_bs_huella()))
+    return(list(ok = FALSE, motivo = paste0("el tema cambió: ", .hd_bs_huella(), " (manifiesto ", man$huella, ")")))
+  faltan <- names(man$archivos)[!file.exists(file.path(dir, names(man$archivos)))]
+  if (length(faltan)) return(list(ok = FALSE, motivo = paste("faltan", length(faltan), "archivos, p. ej.", faltan[1])))
+  deps <- readRDS(file.path(dir, "dependencias.rds"))
+  if (!identical(sort(vapply(deps, `[[`, character(1), "name")), sort(HD_BS_TEMATICAS)))
+    return(list(ok = FALSE, motivo = "dependencias.rds no trae las 5 dependencias"))
+  deps <- lapply(deps, function(d) { d$src <- list(file = normalizePath(file.path(dir, d$src$file), winslash = "/")); d })
+  list(ok = TRUE, deps = deps, motivo = "")
+}
+.hd_bs_decidir <- function(dir = .hd_bs_dir()) {
+  d <- tryCatch(.hd_bs_evaluar(dir), error = function(e) list(ok = FALSE, motivo = paste("error:", conditionMessage(e))))
+  if (isTRUE(d$ok)) message("[PERF5] tema precompilado: ", length(d$deps), " dependencias de www/hd_bs, sin Sass")
+  else message("[PERF5] AVISO: SE USA SASS (respaldo, mas lento) -- ", d$motivo,
+               " -- regenerar con scripts/generar_bootstrap_css.R")
+  d
+}
+# The process's one decision (kept in an option: rule 29 keeps this file to
+# literal data and functions).
+hd_bs_decision <- function() {
+  d <- getOption("hd.perf5.decision")
+  if (is.null(d)) { d <- .hd_bs_decidir(); options(hd.perf5.decision = d) }
+  d
+}
+hd_bs_tema <- function() if (isTRUE(hd_bs_decision()$ok)) bslib::bs_theme(version = 5) else hd_bs_theme()
+hd_bs_dependencias <- function(pagina = c("app", "login", "invitacion")) {
+  pagina <- match.arg(pagina)
+  d <- hd_bs_decision()
+  if (!isTRUE(d$ok)) return(NULL)
+  Filter(function(x) x$name %in% HD_BS_PAGINAS[[pagina]], d$deps)
+}
+
 # The browser side of the theme (TEMA stage 5), one line of JavaScript:
 #  - first paint: the default theme, or the one this browser last saw for
 #    the last client it showed (localStorage "hd-tema:<client>"), if it is

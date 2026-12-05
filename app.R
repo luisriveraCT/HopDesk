@@ -118,11 +118,12 @@ HD_PESTANAS_FINANCIERAS <- c("PAN", "CAL", "VEN", "PH", "BNC", "IC", "PSV", "REQ
 # ── UI ─────────────────────────────────────────────────────────────────────────
 ui <- bslib::page_navbar(
   title    = "HopDesk",
-  theme    = hd_bs_theme(),
+  theme    = hd_bs_tema(),   # PERF5: precompiled (www/hd_bs) or hd_bs_theme(), decided once per process
   fillable = TRUE,
   id       = "nav",
   selected = if (PANORAMA_ES_INICIO) "PAN" else "CAL",
   header   = tagList(
+    hd_bs_dependencias(),   # PERF5: the 5 theme dependencies compiled ahead (NULL with the fallback)
     shinyjs::useShinyjs(),
     app_styles(),
     app_scripts(),
@@ -532,6 +533,7 @@ secured_ui <- shinymanager::secure_app(
   }),
   language = "es",
   tags_top = tagList(
+    hd_bs_dependencias("login"),   # PERF5 (see theme = below)
     tags$link(rel = "stylesheet", type = "text/css", href = paste0("hd_temas.css?v=", HD_TEMAS_CSS_VERSION)),   # TEMA: acceso-* (one sheet, not tema_head(): the login waits on nothing more)
     tags$style(HTML("
       /* ── HopDesk login skin ─────────────────────────────────── */
@@ -728,7 +730,7 @@ secured_ui <- shinymanager::secure_app(
     }
   ")),
   enable_admin     = FALSE,
-  theme = hd_bs_theme()
+  theme = hd_bs_tema()   # PERF5: the same decision as the app page
 )
 
 # ── Invitation activation page ───────────────────────────────────────────────
@@ -750,7 +752,8 @@ secured_ui <- shinymanager::secure_app(
 # (the mailed link); only its title changes.
 .invite_page_shell <- function(titulo = tr("cuentas.activacion.titulo_pagina")) {
   fluidPage(
-    theme = hd_bs_theme(),
+    theme = hd_bs_tema(),   # PERF5: the same decision as the app page
+    hd_bs_dependencias("invitacion"),
     tags$link(rel = "stylesheet", type = "text/css", href = paste0("hd_temas.css?v=", HD_TEMAS_CSS_VERSION)),   # TEMA: acceso-* (one sheet; this page is above secure_app)
     tags$head(
       tags$title(titulo),
