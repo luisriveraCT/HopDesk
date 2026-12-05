@@ -541,18 +541,20 @@ pasivos_table_module_server <- function(id, shared) {
       fut <- ldf[ldf$cell_kind == "provision" & !is.na(ldf$fecha) &
                    ldf$fecha >= today & ldf$fecha <= today + 7L,
                  , drop = FALSE]
-      # Badges and their colors follow the whole table's order (base first,
-      # present or not), as its sections do, so a currency keeps its place and
-      # color whatever falls in the next 7 days.
-      colores_orden <- unique(c(base(), .pasivos_cur_order(long_df()$row_moneda, base())))
+      # Badges follow the whole table's order (base first, present or not), as
+      # its sections do. Their colour is the client's one order (T136,
+      # moneda_color()): the same USD as in Bancos, the Calendario and the
+      # Reporte, whatever falls in the next 7 days.
+      orden_tabla   <- unique(c(base(), .pasivos_cur_order(long_df()$row_moneda, base())))
+      colores_orden <- monedas_orden_sesion(shared, orden_tabla)
       presentes  <- unique(fut$cell_currency[!is.na(fut$cell_currency)])
-      currencies <- c(intersect(colores_orden, presentes), setdiff(presentes, colores_orden))
+      currencies <- c(intersect(orden_tabla, presentes), setdiff(presentes, orden_tabla))
 
       badges <- lapply(currencies, function(cur) {
         rows_cur <- fut[fut$cell_currency == cur, , drop = FALSE]
         total    <- sum(rows_cur$cell_amount, na.rm = TRUE)
         n        <- nrow(rows_cur)
-        col      <- .pasivos_cur_color(cur, colores_orden)
+        col      <- moneda_color(cur, colores_orden)
         shiny::tags$span(
           class = "badge rounded-1",
           style = sprintf(

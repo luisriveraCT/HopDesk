@@ -4,7 +4,7 @@
 # base currency (shared$moneda_base_cliente()) and the data decide; a client
 # in MXN sees exactly what it saw before.
 #   1. Order: rows, sections and badges -- the base first, then the data's.
-#   2. Badge colors by position in that order.
+#   2. Badge colors by place in the client's order (T136, moneda_color()).
 # Pure, with tests/helpers/pasivos_datos_prueba.R.
 # Run from the repo root: Rscript tests/test_t33_monedas_pasivos.R
 # PIVOT_R / STYLES_R / TMOD_R = other copies (contraprueba).
@@ -70,13 +70,28 @@ test_that("the table's sections take their order from a function of the base, no
 })
 
 # ── 2. Badge colors ──────────────────────────────────────────────────────────
-test_that("colors by position: a client in MXN keeps MXN blue, USD green, EUR purple, the rest gray", {
-  o <- c("MXN", "USD", "EUR", "CAD")
-  expect_identical(vapply(o, .pasivos_cur_color, character(1), orden = o, USE.NAMES = FALSE),
-                   c("#2563eb", "#16a34a", "#7c3aed", "#6b7280"))
-  expect_identical(.pasivos_cur_color("USD", c("USD", "MXN")), "#2563eb")   # a client in USD: its base is blue
-  expect_identical(.pasivos_cur_color("JPY", o), "#6b7280")
-  expect_identical(.pasivos_cur_color(NA_character_, o), "#6b7280")
+# T136: by place in the client's ONE order (monedas_orden_sesion(): SAP's
+# currencies after the base, then the table's), through the theme roles --
+# the same USD as in Bancos, the Calendario and the Reporte.
+test_that("colors by place in the client's order, never by code nor a hex of its own", {
+  x <- paste(readLines(F_TMOD, warn = FALSE, encoding = "UTF-8"), collapse = "
+")
+  expect_match(x, "colores_orden <- monedas_orden_sesion(shared, orden_tabla)", fixed = TRUE)
+  expect_match(x, "col      <- moneda_color(cur, colores_orden)", fixed = TRUE)
+  expect_false(grepl(".pasivos_cur_color", x, fixed = TRUE))
+  st <- paste(readLines(F_STYLES, warn = FALSE, encoding = "UTF-8"), collapse = "
+")
+  expect_false(grepl("#[0-9A-Fa-f]{6}", st))
+  sh <- list(sap_data = function() list(AR = data.frame(Moneda = c("MXN", "USD", "USD")), AP = NULL),
+             moneda_base_cliente = function() list(moneda = "MXN"))
+  o <- monedas_orden_sesion(sh, c("MXN", "EUR", "CAD", "USD"))
+  expect_identical(o, c("MXN", "USD", "CAD", "EUR"))
+  expect_identical(vapply(o, moneda_color, character(1), orden = o, USE.NAMES = FALSE),
+                   c("var(--hd-moneda-1)", "var(--hd-moneda-2)", "var(--hd-moneda-3)", "var(--hd-moneda-otra)"))
+  # A client in USD: its base is moneda-1. An old shared: the table's order alone.
+  expect_identical(moneda_color("USD", monedas_orden_sesion(list(moneda_base_cliente = function() list(moneda = "USD")), "MXN")),
+                   "var(--hd-moneda-1)")
+  expect_identical(monedas_orden_sesion(list(), c("MXN", "USD")), c("MXN", "USD"))
 })
 
 # ── 3. The table's server: base from shared, and only a real change rebuilds ─

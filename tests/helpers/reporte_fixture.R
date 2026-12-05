@@ -26,6 +26,8 @@ Sys.Date <- function() REPORTE_HOY
 for (f in c("R/tema_registro.R", "R/i18n.R", "R/monedas.R", "R/zona.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R",
             "R/empresas_identidad.R", "R/data_pipeline.R", "R/reporte_module.R"))
   if (file.exists(f)) source(f, local = FALSE)
+# The user's day (R/zona.R, CM27) is the same fixed day.
+hoy_usuario <- function(...) REPORTE_HOY
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 load_ctas_bancos <- function(client_id = NULL)
   data.frame(id = c("b1", "b2"), nombre = c("BanBajío", "BBVA"), stringsAsFactors = FALSE)

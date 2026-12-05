@@ -766,7 +766,6 @@ app_styles <- function() {
     .cal-theme-ar .cal-toggle-btn:hover { background: color-mix(in srgb, var(--hd-primario) 8%, transparent); }
     .cal-theme-ar .cal-toggle-active { background: var(--hd-primario) !important; }
     .cal-theme-ar .cal-period-label { color: var(--hd-primario); }
-    .cal-theme-ar .cal-currency-badge { background: var(--hd-primario-suave); color: var(--hd-primario); border-radius: 3px; }
     .cal-theme-ar .cal-tile { border-color: var(--hd-leg-borde-d6e0f0); }
     .cal-theme-ar .cal-tile--weekend { background: var(--hd-superficie-2); border-color: var(--hd-leg-borde-dde7f7); }
     .cal-theme-ar .cal-tile--has-data { border-color: var(--hd-leg-primario-p42-9db8e8); }
@@ -781,7 +780,6 @@ app_styles <- function() {
     .cal-theme-ap .cal-toggle-btn:hover { background: color-mix(in srgb, var(--hd-modo-pago) 8%, transparent); }
     .cal-theme-ap .cal-toggle-active { background: var(--hd-modo-pago) !important; }
     .cal-theme-ap .cal-period-label { color: var(--hd-modo-pago); }
-    .cal-theme-ap .cal-currency-badge { background: var(--hd-modo-pago-suave); color: var(--hd-modo-pago); border-radius: 3px; }
     .cal-theme-ap .cal-tile { border-color: var(--hd-modo-pago-borde); }
     .cal-theme-ap .cal-tile--weekend { background: var(--hd-leg-modo-pago-p4-fdf8f5); border-color: var(--hd-leg-modo-pago-p20-f0e0d5); }
     .cal-theme-ap .cal-tile--has-data { border-color: var(--hd-modo-pago-dato); }

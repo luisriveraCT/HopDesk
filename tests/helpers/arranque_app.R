@@ -92,6 +92,53 @@ DEV <- "antiguedad-rds-dev"
   id = "t120-prueba-habiles", name = "Prueba T120: días hábiles", type = "weekdays",
   params = list(list(days = 1:5)), roll_direction = "forward", created_by = "arranque",
   created_at = Sys.time(), updated_at = Sys.time())
+# T136: invented bank movements and liabilities in several currencies, for
+# the client of ARR_FORZAR_DATOS_MONEDAS (dev's networks has accounts but no
+# movements and no liabilities). Everything is made up -- parties, concepts,
+# amounts, folios -- except the client's accounts, taken by their internal
+# id and company only (never a bank account number). The liabilities have no
+# rule (recurrence_type NA), so Pasivos' daily refresh has nothing to add and
+# writes nothing (tests/test_t136_datos_monedas_arranque.R).
+.arr_datos_monedas <- function(cuentas, hoy = Sys.Date()) {
+  hoy <- as.Date(hoy)
+  vacio <- list(bancos_movimientos = NULL, pasivos_liabilities = NULL, pasivos_provisions = NULL)
+  if (!is.data.frame(cuentas) || !nrow(cuentas) || !all(c("id", "Moneda") %in% names(cuentas))) return(vacio)
+  if ("activa" %in% names(cuentas)) cuentas <- cuentas[!(cuentas$activa %in% FALSE), , drop = FALSE]
+  elegidas <- do.call(rbind, lapply(split(cuentas, cuentas$Moneda), utils::head, 2L))
+  emp <- if ("Empresa" %in% names(cuentas)) as.character(stats::na.omit(cuentas$Empresa))[1] else NA_character_
+  d0 <- as.Date(format(hoy, "%Y-%m-01"))
+  dias <- pmin(hoy, d0 + c(0L, 4L, 9L))
+  partes <- c("Proveedor de Prueba Uno", "Cliente de Prueba Dos", "Servicio de Prueba Tres")
+  movs <- do.call(rbind, lapply(seq_len(nrow(elegidas)), function(i) {
+    k <- (i - 1L) * 3L + 1:3
+    data.frame(id = sprintf("t136-mov-%02d", k), cuenta_id = as.character(elegidas$id[i]), fecha = dias,
+               hora = "10:00:00", recibo = sprintf("T136-%04d", k), descripcion_raw = paste("PRUEBA T136", k),
+               tipo = c("spei_out", "spei_in", "comision"), parte = partes, rfc = NA_character_,
+               referencia = sprintf("T136-REF-%02d", k), clave_rastreo = NA_character_,
+               concepto = c("Pago de prueba", "Cobro de prueba", "Comisión de prueba"),
+               cargo = c(1250 * i, 0, 35), abono = c(0, 4800 * i, 0), saldo_banco = NA_real_, conciliado = FALSE,
+               doc_vinculado = NA_character_, agenda_id = NA_character_,
+               importado_at = as.POSIXct(paste(d0, "09:00:00"), tz = "UTC"), fuente = "manual", eliminado = FALSE,
+               eliminado_por = NA_character_, eliminado_at = as.POSIXct(NA, tz = "UTC"),
+               notas = "Dato inventado (T136, solo lectura)", stringsAsFactors = FALSE)
+  }))
+  monedas <- c("MXN", "USD", "EUR")
+  liabs <- data.frame(id = sprintf("t136-pasivo-%d", 1:3), categoria = "regular",
+                      subcategoria = c("renta", "servicios", "software"),
+                      nombre = c("Prueba T136 · Renta", "Prueba T136 · Servicio", "Prueba T136 · Licencias"),
+                      empresa = emp, parte = c("Arrendadora de Prueba", "Servicios de Prueba", "Software de Prueba"),
+                      moneda_pago = monedas, cotizado_en = NA_character_, recurrence_type = NA_character_,
+                      amount_default = c(18000, 950, 400), estado = "active", notas = "Dato inventado (T136, solo lectura)",
+                      created_by = "arranque", stringsAsFactors = FALSE)
+  provs <- do.call(rbind, lapply(1:3, function(i) data.frame(
+    id = sprintf("t136-prov-%d%d", i, 1:3), liability_id = liabs$id[i], origin = "manual", occurrence_index = NA_integer_,
+    estado = "provisional", fecha_calculada = hoy + c(3L, 12L, 26L), fecha_efectiva = hoy + c(3L, 12L, 26L),
+    empresa = emp, parte = liabs$parte[i], moneda_pago = monedas[i], cotizado_en = NA_character_,
+    amount_pago = liabs$amount_default[i] * c(1, 1.02, 1.05), documento = sprintf("T136-DOC-%d%d", i, 1:3),
+    referencia = sprintf("T136-%d%d", i, 1:3), reverted_count = 0L, generated_by = "arranque",
+    stringsAsFactors = FALSE)))
+  list(bancos_movimientos = movs, pasivos_liabilities = liabs, pasivos_provisions = provs)
+}
 .arr_leer <- function(nombre) {   # functions shaped (object, bucket, ...)
   real <- get(nombre, envir = asNamespace("aws.s3")); force(nombre)
   function(object, bucket = NULL, ...) {
@@ -100,6 +147,26 @@ DEV <- "antiguedad-rds-dev"
     if (identical(nombre, "s3readRDS") && identical(modo, "vacio")) {
       permitida <- grepl("^hd-admin/", object) || grepl("/(usuarios|tiers_config)[.]rds$", object)
       if (!permitida) stop("NoSuchKey (ARR_MODO = vacio): ", object)
+    }
+    # ARR_FORZAR_DATOS_MONEDAS (T136): in THIS process only, that client's
+    # bank movements and liabilities read as .arr_datos_monedas()'s invented
+    # rows (MXN, USD, EUR), so Bancos, Pasivos and their currency colours can
+    # be seen with rows. In memory only; writes stay voided, and logged.
+    cli_dm <- Sys.getenv("ARR_FORZAR_DATOS_MONEDAS")
+    if (nzchar(cli_dm) && grepl(paste0("(^|/)", cli_dm, "/(bancos_movimientos|pasivos_liabilities|pasivos_provisions)[.]rds$"), object)) {
+      if (nombre %in% c("object_exists", "head_object")) return(TRUE)
+      if (identical(nombre, "s3readRDS")) {
+        obj_cu <- sub("[a-z_]+[.]rds$", "ctas_cuentas.rds", object)
+        cu <- tryCatch(if (is.null(bucket)) real(object = obj_cu, ...) else real(object = obj_cu, bucket = bucket, ...),
+                       error = function(e) NULL)
+        tabla <- sub("^.*/([a-z_]+)[.]rds$", "\\1", object)
+        d <- .arr_datos_monedas(cu)[[tabla]]
+        # cat() to stderr, not message(): the app reads inside suppressMessages()
+        # (.s3_read_raw_with_retry), which would hide this line from the log.
+        cat("[ARRANQUE] datos de monedas T136 forzados: ", if (is.data.frame(d)) nrow(d) else 0L, " filas en ", object,
+            "\n", sep = "", file = stderr())
+        return(d)
+      }
     }
     # ARR_FORZAR_TEMA + ARR_FORZAR_TEMA_CLIENTE (TEMA 5a): in THIS process only,
     # that client's group_config.rds reads with that theme (a missing file

@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 26L
+HD_TEMAS_CSS_VERSION <- 28L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -157,6 +157,15 @@ HD_TEMAS <- list(
       `modo-pago-borde`  = "#EBD9CE",
       `modo-pago-dato`   = "#D4A98C",
       provision          = "#7C3AED",   # 8
+      # A currency's colour by its place in the client's order (T136,
+      # moneda_color() in R/monedas.R): the base, the 2nd, the 3rd, any other.
+      # Clásico keeps the colours Bancos and the Calendario showed for networks
+      # (MXN terracota, USD blue, EUR indigo, the other grey): the Coordinador's
+      # call, 2026-12-02. moneda-1 is below AA today (3.98), listed in the guardian.
+      `moneda-1`         = "#C0674A",
+      `moneda-2`         = "#185FA5",
+      `moneda-3`         = "#3C3489",
+      `moneda-otra`      = "#5F5E5A",
       seleccion          = "#D8E5FF",   # the table engine's (--hdt-sel)
       hover              = "#F0F4FF",   # the table engine's (--hdt-hover)
       `fuente-titulos` = .HD_LATO,
@@ -220,6 +229,11 @@ HD_TEMAS <- list(
       `modo-pago-borde`  = "#E8CBBB",   # ambar-bd
       `modo-pago-dato`   = "#D9B19C",
       provision          = "#6B3358",   # lila-fg
+      # Currencies by place (T136): warm base, blue 2nd, lila 3rd, grey (all >= 4.5).
+      `moneda-1`         = "#9A4524",   # ambar-fg
+      `moneda-2`         = "#24508F",   # cobro
+      `moneda-3`         = "#6B3358",   # lila-fg
+      `moneda-otra`      = "#5A6474",   # gris
       seleccion          = "#E3E8F0",
       hover              = "#F3F1EA",
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
@@ -348,13 +362,9 @@ HD_TEMAS <- list(
   `exito-p46-a3d9b3` = "#A3D9B3",
   `exito-suave-6ee7b7` = "#6EE7B7",
   `exito-suave-d1fae5` = "#D1FAE5",
-  `exito-suave-d9f0e8` = "#D9F0E8",
   `exito-suave-e7f6ee` = "#E7F6EE",
-  `exito-suave-e8f7f2` = "#E8F7F2",
   `exito-suave-e9f7ef` = "#E9F7EF",
-  `exito-suave-f4fdf9` = "#F4FDF9",
   `exito-texto-064e3b` = "#064E3B",
-  `exito-texto-0d6b5e` = "#0D6B5E",
   `exito-texto-0f5132` = "#0F5132",
   `exito-texto-155724` = "#155724",
   `exito-texto-15804a` = "#15804A",
@@ -417,7 +427,6 @@ HD_TEMAS <- list(
   `primario-0d6efd` = "#0D6EFD",
   `primario-1a6cc4` = "#1A6CC4",
   `primario-1d4ed8` = "#1D4ED8",
-  `primario-1e40af` = "#1E40AF",
   `primario-2456d6` = "#2456D6",
   `primario-2563eb` = "#2563EB",
   `primario-6366f1` = "#6366F1",
@@ -425,8 +434,6 @@ HD_TEMAS <- list(
   `primario-p42-9db8e8` = "#9DB8E8",
   `primario-suave-d6e4f0` = "#D6E4F0",
   `primario-suave-d8e6f5` = "#D8E6F5",
-  `primario-suave-dbeafe` = "#DBEAFE",
-  `primario-suave-e2eafc` = "#E2EAFC",
   `primario-suave-e6edff` = "#E6EDFF",
   `provision-6d28d9` = "#6D28D9",
   `provision-p12-f1e9ff` = "#F1E9FF",
@@ -706,6 +713,34 @@ tema_tokens <- function(tema = HD_TEMA_OMISION) {
   leg <- .tema_legado_valores(tema)
   if (length(leg)) names(leg) <- paste0("leg-", names(leg))
   c(.HD_PALETA, .HD_COMUNES, HD_TEMAS[[tema]]$tokens, leg)
+}
+
+# ── The documents' typeface (T136) ──────────────────────────────────────────
+# The PDFs Chrome prints on the server (the financial report, the Flujo,
+# Actividad and Archivos de pago) write the app's text face, Lato, from the
+# app's own files (www/fonts, SIL OFL), embedded as data: URIs. Never a web
+# font: the report used to @import Inter from Google, so a server without
+# network (or a slow answer) printed it in Linux's generic sans; the Flujo
+# named 'Yoxall', a face only installed on one PC. Latin subset (U+0000-00FF,
+# € and quotes): Spanish and English. ~70 KB read on each export (no cache:
+# rule 29 keeps this file to literal data and functions). Files missing
+# (a script without www/) -> only the fallback stack, silently: this file is
+# also loaded by the avisos job, whose public logs carry nothing but its log
+# (test_avisos_job_logs).
+.DOC_FUENTE_ARCHIVOS <- list(
+  list(archivo = "lato-400-latin.woff2",        peso = 400L, estilo = "normal"),
+  list(archivo = "lato-700-latin.woff2",        peso = 700L, estilo = "normal"),
+  list(archivo = "lato-400-italic-latin.woff2", peso = 400L, estilo = "italic"))
+.doc_fuentes_dir <- function() file.path(Sys.getenv("HD_APP_DIR", getwd()), "www", "fonts")
+documento_fuentes_css <- function(dir = .doc_fuentes_dir()) {
+  rutas <- file.path(dir, vapply(.DOC_FUENTE_ARCHIVOS, `[[`, character(1), "archivo"))
+  if (!all(file.exists(rutas))) return("")
+  css <- paste(vapply(seq_along(rutas), function(i) {
+    f <- .DOC_FUENTE_ARCHIVOS[[i]]
+    sprintf("@font-face{font-family:'Lato';font-style:%s;font-weight:%d;src:url(data:font/woff2;base64,%s) format('woff2');}",
+            f$estilo, f$peso, gsub("[\r\n]", "", jsonlite::base64_enc(readBin(rutas[i], "raw", file.info(rutas[i])$size))))   # one line: base64_enc wraps at 76
+  }, character(1)), collapse = "\n")
+  css
 }
 
 # "<rol>-p<N>" (no legacy prefix): the role at N % over the surface,
@@ -1145,6 +1180,23 @@ tema_puente_css <- function() {
     }
   }
   c(lineas, "")
+}
+
+# What goes to Chrome's printer (T136): the documents' Lato (www/fonts, Google's
+# v1) has no U+2212 MINUS SIGN, the one monto_moneda() writes before a negative
+# amount, so Chrome drew it with whatever face the machine had (Segoe UI on
+# Windows, another on shinyapps). Only in the PDFs it becomes U+2013 EN DASH,
+# which Lato has; screens, previews and the HTML downloads keep U+2212. In
+# place, on the HTML file about to be printed: both are 3 bytes in UTF-8
+# (E2 88 92 -> E2 80 93), so nothing else in the file can move.
+documento_pdf_preparar <- function(ruta) {
+  b <- readBin(ruta, "raw", file.size(ruta))
+  i <- grepRaw(as.raw(c(0xE2, 0x88, 0x92)), b, all = TRUE, fixed = TRUE)
+  if (length(i)) {
+    b[i + 1L] <- as.raw(0x80); b[i + 2L] <- as.raw(0x93)
+    writeBin(b, ruta)
+  }
+  invisible(ruta)
 }
 
 # ── Para app.R ───────────────────────────────────────────────────────────────

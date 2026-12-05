@@ -79,6 +79,50 @@ monedas_en_datos <- function(monedas, base = NA_character_) {
   if (!is.na(base) && moneda_valida(base)) c(base, setdiff(d, base)) else d
 }
 
+# ── El color de una moneda (T136) ────────────────────────────────────────────
+# One rule for every screen and document: a currency's colour is its PLACE in
+# the client's order, never its code (cero hardcoding, T33/T39): the base is
+# moneda-1, then moneda-2 and moneda-3, any other moneda-otra -- theme roles
+# (R/tema_registro.R). It replaced three rules: by code in Bancos and the
+# Calendario (.CURRENCY_COLORS), by place with fixed hex in Pasivos, by place
+# with other roles in the Reporte. The code is always written beside the
+# colour: the colour is never the only way to tell two currencies apart.
+#
+# The client's order: the base, then the SAP data's currencies by number of
+# documents (monedas_en_datos()); `extra` (a currency only in Pasivos or
+# Bancos) after them, alphabetical. Every screen computes it from the same
+# shared$sap_data() and base, so USD is the same colour everywhere.
+monedas_orden_colores <- function(monedas_sap = character(), base = NA_character_, extra = character()) {
+  o <- monedas_en_datos(monedas_sap, base)
+  x <- toupper(trimws(as.character(extra)))
+  c(o, sort(unique(setdiff(x[!is.na(x) & nzchar(x)], o))))
+}
+# The role of `moneda` (one) in `orden`: "moneda-1".."moneda-3" or "moneda-otra".
+moneda_rol <- function(moneda, orden) {
+  k <- match(toupper(trimws(as.character(moneda %||% NA_character_)))[1], orden)
+  if (is.na(k) || k > 3L) "moneda-otra" else paste0("moneda-", k)
+}
+# Its colour where it is used: on a screen, var(--hd-moneda-k) (and a tint,
+# `pct` % of it over transparent, by color-mix); in a document (doc = TRUE),
+# the {{moneda-k}} / {{moneda-k@pct}} mark tema_pintar() paints.
+moneda_color <- function(moneda, orden, pct = NULL, doc = FALSE) {
+  rol <- moneda_rol(moneda, orden)
+  if (isTRUE(doc)) return(if (is.null(pct)) paste0("{{", rol, "}}") else sprintf("{{%s@%d}}", rol, as.integer(pct)))
+  v <- sprintf("var(--hd-%s)", rol)
+  if (is.null(pct)) v else sprintf("color-mix(in srgb, %s %d%%, transparent)", v, as.integer(pct))
+}
+# The session's order: the one place that reads it (Bancos, the Calendario,
+# Pasivos and the Reporte call it). `shared` gives sap_data() and
+# moneda_base_cliente(); `extra` is the screen's own currencies. Each one that
+# cannot be read (an old shared, a fixture) is left out on its own; at worst
+# the order is the extra ones alone -- never NULL.
+monedas_orden_sesion <- function(shared, extra = character()) {
+  sap  <- tryCatch(monedas_de_sap(shared$sap_data()), error = function(e) character())
+  base <- tryCatch(shared$moneda_base_cliente()$moneda, error = function(e) NULL) %||% NA_character_
+  tryCatch(monedas_orden_colores(sap, base, extra),
+           error = function(e) monedas_orden_colores(extra = extra))
+}
+
 # ── Moneda base del cliente ──────────────────────────────────────────────────
 # The default base currency when a client has not chosen one. Luis,
 # 2026-11-16: "es una app mexicana". The one currency code written by hand

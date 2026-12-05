@@ -58,7 +58,7 @@ archivos <- c("app.R",
   "R/audit_sticky_ui.R" = 0L,         # TEMA 6-3
   "R/auth_reset.R" = 0L,              # TEMA 6-9: the reset mail by {{rol}}
   "R/avisos_correos.R" = 0L,                 # TEMA 4b: CORREO_COLORES from the registry (Marca roles + the mails' palette tones)
-  "R/bancos_module.R" = 11L,          # TEMA-Bancos: dead CSS (-50), then the migration: only the 11 currency colours (data, exempt)
+  "R/bancos_module.R" = 0L,           # TEMA-Bancos: dead CSS (-50), then the migration; T136: the currency palette by code gone (moneda_color())
   "R/cashflow_export_module.R" = 0L,           # TEMA 4b: the documents' colours are roles (.cf_doc_colores)
   "R/cashflow_preview_module.R" = 0L,         # TEMA 5b: the Flujo preview's toolbar, var(--hd-*)
   "R/email_service.R" = 0L,                  # TEMA 4b: the mails' colours are roles ({{rol}}, .email_pintar)
@@ -69,7 +69,7 @@ archivos <- c("app.R",
   "R/ledger_module.R" = 0L,          # TEMA 6-2: the invoice search box to roles
   "R/pagos_audit_viewer_module.R" = 0L,       # TEMA 4: the receipt paints in R ({{rol}}, tema_pintar)
   "R/pasivos_table_module.R" = 0L,   # TEMA 6-2
-  "R/pasivos_table_styles.R" = 4L,    # stage 4: only the currency badges (.PASIVOS_CUR_COLORES), with TEMA 4b
+  "R/pasivos_table_styles.R" = 0L,    # stage 4; T136: the currency badges by moneda_color()
   "R/pasivos_wizard_module.R" = 0L,  # TEMA 6-2
   "R/pasivos_wizard_steps.R" = 0L,   # TEMA 6-2
   "R/proveedores_module.R" = 0L,     # TEMA 6-2
@@ -188,6 +188,12 @@ contraste <- tema$tema_contraste
   c("etq-c-texto", "etq-c-pastilla"),
   c("modo-pago", "superficie"), c("modo-pago", "modo-pago-suave"),
   c("primario-texto", "modo-pago"),
+  # A currency's colour (T136): as text on the page (Bancos, the Calendario's
+  # badge) and under white text (Pasivos' pills).
+  c("moneda-1", "superficie"), c("moneda-2", "superficie"), c("moneda-3", "superficie"),
+  c("moneda-otra", "superficie"),
+  c("texto-inverso", "moneda-1"), c("texto-inverso", "moneda-2"), c("texto-inverso", "moneda-3"),
+  c("texto-inverso", "moneda-otra"),
   # The access pages (common: the same pair in every theme): field text, the button.
   c("acceso-texto", "acceso-campo"), c("acceso-fondo", "acceso-oro"),
   c("acceso-carga-texto", "acceso-carga-fondo"),
@@ -204,7 +210,10 @@ contraste <- tema$tema_contraste
 .CLASICO_BAJO_AA <- c("oscuro-peligro/oscuro-fondo",   # 4.15: Bancos' red on its dark band today (TEMA_e4_mapas2 Q3)
                       # TEMA 6-7: Clásico's texto-tenue (#9CA3AF, 2.4-2.5) stays as it is: Clásico
                       # looks like today; a fix is a debt for later, with Luis's leave. Marca's passes.
-                      "texto-tenue/superficie", "texto-tenue/fondo", "texto-tenue/superficie-2")
+                      "texto-tenue/superficie", "texto-tenue/fondo", "texto-tenue/superficie-2",
+                      # T136: Bancos' and the Calendario's MXN terracota (3.98), kept by the
+                      # Coordinador's call (2026-12-02); Pasivos' white pill on it too.
+                      "moneda-1/superficie", "texto-inverso/moneda-1")
 ok("every listed Clásico exception is a pair this test checks",
    all(.CLASICO_BAJO_AA %in% vapply(.PARES, paste, character(1), collapse = "/")))
 for (t in names(tema$HD_TEMAS)) {
@@ -349,7 +358,7 @@ ok("the generated CSS puts the default theme on :root",
 # A migration (stage 4) may add legacy tokens, but only by removing at least
 # as many hand-written colours: raise .TOPE_LEGADO and lower .TRINQUETE in
 # the same commit. Their sum never grows. Then the legacy only shrinks.
-.TOPE_LEGADO   <- 230L   # stage 4: cashflow_preview.css (70 -> 0) +22, pasivos_table_styles.R (39 -> 4) +13; TEMA-P1: pasivos' dead CSS gone, -13; treasury_map_module.R (76 -> 4) +37; bancos_module.R (62 -> 11) +18; cashflow_export_module.R (203 -> 0) +18, its tags to etq-* -2; ui_components.R Calendario (-125) +36, Notas (-35) +9; the rest (-64) +9; reporte_module.R (157 -> 0) +31; hdtable.css palette and bubble (23 -> 12) +18; the rest (12 -> 0) +5; requisiciones.css (28 -> 0) +1; email_service.R (79 -> 0) +9; settings_policies.R (20 -> 0) +8; app.R (99 -> 0) +2; pagos_audit_viewer_module.R (7 -> 0) +1; TEMA 5b (26 -> 0) +3; TEMA 6-2 Pasivos, Calendario, Proveedores (10 -> 0) +1; TEMA 6-1 tiers_module.R (34 -> 0) +7; TEMA 6-3 Actividad, its PDF and the sticky bar (21 -> 0) +1; TEMA 6-9 the limit warning's text by aviso-texto (aviso-texto-f59e0b) +1; the account mails readable (the Coordinador): 3 legacy tokens no longer used, -3
+.TOPE_LEGADO   <- 223L   # T136: the Reporte's currencies by moneda-k, 7 legacy tokens no longer used, -7; stage 4: cashflow_preview.css (70 -> 0) +22, pasivos_table_styles.R (39 -> 4) +13; TEMA-P1: pasivos' dead CSS gone, -13; treasury_map_module.R (76 -> 4) +37; bancos_module.R (62 -> 11) +18; cashflow_export_module.R (203 -> 0) +18, its tags to etq-* -2; ui_components.R Calendario (-125) +36, Notas (-35) +9; the rest (-64) +9; reporte_module.R (157 -> 0) +31; hdtable.css palette and bubble (23 -> 12) +18; the rest (12 -> 0) +5; requisiciones.css (28 -> 0) +1; email_service.R (79 -> 0) +9; settings_policies.R (20 -> 0) +8; app.R (99 -> 0) +2; pagos_audit_viewer_module.R (7 -> 0) +1; TEMA 5b (26 -> 0) +3; TEMA 6-2 Pasivos, Calendario, Proveedores (10 -> 0) +1; TEMA 6-1 tiers_module.R (34 -> 0) +7; TEMA 6-3 Actividad, its PDF and the sticky bar (21 -> 0) +1; TEMA 6-9 the limit warning's text by aviso-texto (aviso-texto-f59e0b) +1; the account mails readable (the Coordinador): 3 legacy tokens no longer used, -3
 .TOTAL_INICIAL <- 1338L   # sum(.TRINQUETE) + .TOPE_LEGADO on e2d3882 + TEMA stage 1
 leg <- tema$.HD_LEGADO
 ok(sprintf("legacy tokens: %d (ratchet %d)", length(leg), .TOPE_LEGADO), length(leg) <= .TOPE_LEGADO)
@@ -695,8 +704,6 @@ ok("every theme says whether it is offered (ofrecer TRUE/FALSE); the default one
 # it. The only colours allowed to stay are DATA, declared here one by one
 # with their reason: each keeps its count in .TRINQUETE, and is never a look.
 .DATOS <- c(
-  "R/bancos_module.R"             = "the currency palette (.CURRENCY_COLORS + the other-currency grey): the same in every theme",
-  "R/pasivos_table_styles.R"      = "Pasivos' currency badges (.PASIVOS_CUR_COLORES)",
   "R/ui_components.R"             = "the currency pills .ph-ctr-* (Bancos' palette)",
   "R/tier_registry.R"             = "each tier's identity colour (its badge), the same in every theme",
   "R/requisiciones_persistence.R" = "a folder's default colour; the user picks the others",

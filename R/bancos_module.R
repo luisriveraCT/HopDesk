@@ -26,28 +26,6 @@
   manual_in     = "Manual"
 )
 
-# ── Currency color palette ─────────────────────────────────────────────────────
-# Left border + legend text color per currency.
-# Follows world convention. Add currencies here as needed — unused ones
-# are defined but never rendered until an account with that currency exists.
-.CURRENCY_COLORS <- c(
-  MXN = "#C0674A",   # terracotta — warm, distinct
-  USD = "#185FA5",   # blue — convention
-  EUR = "#3C3489",   # indigo
-  GBP = "#6B3FA0",   # purple
-  CAD = "#B5451B",   # burnt orange
-  JPY = "#1A6B5A",   # deep teal
-  CHF = "#C0392B",   # swiss red
-  AUD = "#0E7A6E",   # teal-green
-  CNY = "#A0221C",   # deep red
-  BRL = "#1E6B3A"    # forest green
-)
-
-.currency_color <- function(moneda) {
-  col <- .CURRENCY_COLORS[toupper(trimws(moneda %||% ""))]
-  if (is.na(col) || !length(col)) "#5F5E5A" else unname(col)
-}
-
 .PERIODO_CHOICES <- c(
   "Mes actual"        = "mes_actual",
   "Mes anterior"      = "mes_anterior",
@@ -845,19 +823,23 @@ bancosServer <- function(id, shared) {
       }
 
       # ── Render cards ─────────────────────────────────────────────────────────
+      # A currency's colour is its place in the client's order (T136,
+      # moneda_color()): var() on the card, the session theme's hex in the SVG.
+      orden_col <- monedas_orden_sesion(shared, cts$moneda)
+      tema_svg  <- tema_de_sesion()
       cards <- lapply(seq_len(nrow(cts)), function(i) {
         ct      <- cts[i, ]
         row     <- dplyr::filter(saldos, cuenta_id == ct$cuenta_id)
         saldo   <- (ct$saldo_inicial %||% 0) +
                    (if (nrow(row)) row$total_abono - row$total_cargo else 0)
-        color   <- .currency_color(ct$moneda)
+        color   <- moneda_color(ct$moneda, orden_col)
         is_neg  <- saldo < 0
         # The number alone, the true minus sign: the card names its currency
         # right below ("Banco · MXN · alias") (T55b).
         bal_lbl <- monto_moneda(saldo, ct$moneda, codigo = FALSE)
 
         spark_vals <- spark_data(ct$cuenta_id)
-        spark_svg  <- make_spark_svg(spark_vals, color)
+        spark_svg  <- make_spark_svg(spark_vals, tema_pintar(moneda_color(ct$moneda, orden_col, doc = TRUE), tema_svg))
 
         detalle <- paste0(ct$banco, " \u00b7 ", ct$moneda, " \u00b7 ", ct$alias)
         div(

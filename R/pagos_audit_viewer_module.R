@@ -392,6 +392,7 @@ pagosAuditViewerServer <- function(id, shared) {
         }
 
         tryCatch({
+          documento_pdf_preparar(tmp_html)   # T136: the minus sign Lato has
           html_url <- paste0("file:///", gsub("\\\\", "/", normalizePath(tmp_html, winslash = "/")))
           pagedown::chrome_print(
             input = html_url, output = file,
@@ -465,6 +466,7 @@ pagosAuditViewerServer <- function(id, shared) {
           c("--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage") else character(0)
 
         tryCatch({
+          documento_pdf_preparar(html_path)   # T136: the minus sign Lato has
           pagedown::chrome_print(
             input = html_path, output = file, timeout = 120,
             extra_args = chrome_extra,
@@ -549,8 +551,8 @@ pagosAuditViewerServer <- function(id, shared) {
 
   tema_pintar(sprintf('
 <!DOCTYPE html><html lang="%s"><head><meta charset="utf-8">
-<style>
-  body { font-family: Arial, sans-serif; color: {{leg-texto-222222}}; padding: 24px; }
+<style>%s
+  body { font-family: Lato, system-ui, sans-serif; color: {{leg-texto-222222}}; padding: 24px; }
   h1 { font-size: 18px; margin-bottom: 4px; }
   .meta { font-size: 12px; color: {{leg-texto-444444}}; margin-bottom: 16px; }
   .meta div { margin-bottom: 2px; }
@@ -575,6 +577,7 @@ pagosAuditViewerServer <- function(id, shared) {
   <div class="footer">%s</div>
 </body></html>',
     hd_idioma(),
+    documento_fuentes_css(),   # T136: Lato embedded
     title_txt,
     T("generado_por"), htmltools::htmlEscape(row$user[1] %||% ""),
     T("fecha"), format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S"),
@@ -746,6 +749,7 @@ generate_pagos_audit_html_doc <- function(export_df, meta_info = list(), tema = 
     tags$head(
       tags$meta(charset = "UTF-8"),
       tags$title("Registro Oficial de Archivos de Pago — HopDesk"),
+      tags$style(HTML(documento_fuentes_css())),   # T136: Lato embedded
       tags$style(HTML(tema_pintar(.AUDIT_PDF_CSS, tema)))
     ),
     tags$body(cover, sections)
