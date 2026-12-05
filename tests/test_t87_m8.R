@@ -258,6 +258,9 @@ permitido <- list(
                           lineas_de("R/tier_registry.R", "menu_css_inicial")))
 archivos <- c("app.R", list.files("R", "[.]R$", recursive = TRUE, full.names = TRUE),
               list.files("www", "[.](js|css)$", recursive = TRUE, full.names = TRUE))
+# PERF5: www/hd_bs/ is bslib's and shiny's own Bootstrap, captured byte for byte (minified
+# third-party code, the same that was compiled at run time before): not the navbar's logic.
+archivos <- archivos[!startsWith(archivos, "www/hd_bs/")]
 hallados <- character()
 for (f in archivos) {
   txt <- readLines(f, warn = FALSE, encoding = "UTF-8")
