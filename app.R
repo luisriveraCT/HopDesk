@@ -1170,6 +1170,8 @@ server <- function(input, output, session) {
   # removed timeout_session on secure_app() above, which never did anything;
   # it isn't a real argument to secure_app()/auth_ui(), so it was silently
   # ignored the whole time).
+  # T148: "Salir" does kill the token (.tok$remove), so that trade-off holds
+  # only while the session that owns the link is still signed in.
   res_auth <- shinymanager::secure_server(
     check_credentials = auth_check_credentials(),
     keep_token         = TRUE
@@ -1177,11 +1179,30 @@ server <- function(input, output, session) {
   message(sprintf("[AUTH] secure_server() resolved at t+%.1fs (session #%d)",
                   (proc.time() - .t_session)[["elapsed"]], .sn))
 
+  # T148: the token this session started with (sesion_token(), R/auth.R),
+  # read once -- as secure_server() reads its own token_start. A signed-in
+  # session is always born from a page whose URL already carries its token
+  # (a login adds it and reloads), so the start is the moment to read it.
+  .t148_token_inicio <- isolate(sesion_token(session))
+  .usuario_desconocido <- function()
+    list(user = "unknown", name = "unknown", tier = "",
+         account_code = "", group_ids = "[]",
+         client_id = tolower(Sys.getenv("CLIENT_ID")),
+         allowed_clients = "[]", is_staff = FALSE)
+
   # Current authenticated user — available throughout server.
   # Uses res_auth (reactiveValues from secure_server) directly as both the
   # reactive trigger and data source. This is more reliable than get_session_info
   # which has no reactive dependency and only reflects static session state.
+  # T148: the ONLY reader of res_auth. secure_server() fills res_auth from the
+  # token's user row without asking whether the token is still alive, and
+  # "Salir" leaves that row behind: a copied link of a session that already
+  # left ran the whole server as its account (its companies, its bank
+  # accounts and its users reached the browser under the login screen, and
+  # any input it sent was obeyed). A token that is not alive gives the login
+  # page's own "unknown" (tok_sesion_vigente(), R/auth.R, fails closed).
   current_user_info <- reactive({
+    if (!tok_sesion_vigente(.t148_token_inicio)) return(.usuario_desconocido())
     user_val  <- tryCatch(res_auth$user,            error = function(e) NULL)
     tier_val  <- tryCatch(res_auth$tier,            error = function(e) NULL)
     name_val  <- tryCatch(res_auth$name,            error = function(e) NULL)
@@ -1191,10 +1212,7 @@ server <- function(input, output, session) {
     ac_val    <- tryCatch(res_auth$allowed_clients, error = function(e) NULL)
     .cid <- function(v) if (!is.null(v) && nzchar(v %||% "")) v else tolower(Sys.getenv("CLIENT_ID"))
     if (is.null(user_val) || !nzchar(user_val %||% ""))
-      return(list(user = "unknown", name = "unknown", tier = "",
-                  account_code = "", group_ids = "[]",
-                  client_id = tolower(Sys.getenv("CLIENT_ID")),
-                  allowed_clients = "[]", is_staff = FALSE))
+      return(.usuario_desconocido())
     list(
       user            = user_val %||% "unknown",
       name            = name_val %||% user_val %||% "unknown",
@@ -1321,9 +1339,7 @@ server <- function(input, output, session) {
   # as "Salir". Manual flag, never once + req (the emergency lock's lesson).
   # The session that changed its own password renewed its login_at first
   # (.t133_renovar_login), so it stays.
-  .t133_token <- function() tryCatch(
-    gsub("\"", "", shiny::parseQueryString(session$clientData$url_search %||% "")$token %||% ""),
-    error = function(e) "")
+  .t133_token <- function() sesion_token(session)   # R/auth.R (T148 reads it too)
   .t133_renovar_login <- function(changed_at) {
     .tok_renovar_login(.t133_token(), changed_at)
     tryCatch(res_auth$login_at <- changed_at, error = function(e) NULL)
