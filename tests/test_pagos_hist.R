@@ -59,14 +59,8 @@ ok("P2 la llamada avisa que falló (no un ok silencioso)", identical(r$ok, FALSE
 
 # ── P3 ────────────────────────────────────────────────────────────────────────
 s3_memoria_reset(); pon(CUR, filas(1:5))
-lecturas <- 0L
-leer_real <- .mem_falsos$s3readRDS
-utils::assignInNamespace("s3readRDS", function(object, bucket, ...) {
-  if (identical(object, CUR)) { lecturas <<- lecturas + 1L; if (lecturas == 1L) stop("simulated S3 timeout") }
-  leer_real(object, bucket, ...)
-}, "aws.s3")
+.mem_falla_veces <- stats::setNames(1L, CUR)   # the first read fails, the retry answers
 r <- agrega(6)
-s3_memoria_reinstalar()
 ok("P3 lectura que falla una vez: el reintento agrega al bloque REAL (6 filas)",
    isTRUE(r$ok) && identical(lee(CUR)$id, sprintf("p-%03d", 1:6)))
 

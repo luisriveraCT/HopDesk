@@ -5,7 +5,9 @@
 #     fails; .mem_escrituras: how many writes reached the store;
 #     .mem_falla_escritura: full keys whose WRITE fails (s3saveRDS and
 #     put_object; nothing is stored, nothing counted); .mem_falla_lista:
-#     prefixes whose listing (get_bucket) fails; .mem_subidas: how many
+#     prefixes whose listing (get_bucket) fails; .mem_falla_veces: key ->
+#     reads that fail before it answers (c(key = 1L): a transient error);
+#     .mem_subidas: how many
 #     put_object calls stored something;
 #   - aws.s3's s3readRDS / s3saveRDS / object_exists, and the three the app
 #     also uses -- put_object, get_object, get_bucket -- are swapped and
@@ -41,6 +43,7 @@ suppressMessages({ library(dplyr); library(tibble) })
 .mem <- new.env(); .mem_falla <- character(); .mem_escrituras <- 0L; .mem_subidas <- 0L
 .mem_falla_escritura <- character(); .mem_falla_lista <- character(); .mem_prohibido <- character()
 .mem_falla_cabeza <- character()   # keys whose HEAD (object_exists) fails like the network
+.mem_falla_veces <- integer()      # key -> how many more reads fail before it answers (a transient error)
 .mem_orig <-lapply(stats::setNames(nm = c("s3readRDS", "s3saveRDS", "object_exists", "put_object", "get_object",
                                            "get_bucket")),
                     function(nm) get(nm, asNamespace("aws.s3")))
@@ -56,6 +59,10 @@ reg.finalizer(.mem, function(e) s3_memoria_restaurar(), onexit = TRUE)
   saveRDS(x, tf); readBin(tf, "raw", file.info(tf)$size)
 }
 .mem_leer <- function(object) {
+  if (!is.na(.mem_falla_veces[object]) && .mem_falla_veces[object] > 0L) {
+    .mem_falla_veces[object] <<- .mem_falla_veces[object] - 1L
+    stop("simulated S3 timeout (transient)")
+  }
   if (object %in% .mem_falla) stop("simulated S3 timeout")
   if (object %in% .mem_prohibido) stop("simulated S3 AccessDenied (403)")
   if (!exists(object, envir = .mem, inherits = FALSE)) stop("NoSuchKey")
@@ -164,7 +171,7 @@ s3_memoria_reset <- function() {
   rm(list = ls(.mem, all.names = TRUE), envir = .mem); .mem_falla <<- character(); .mem_escrituras <<- 0L
   .mem_subidas <<- 0L
   .mem_falla_escritura <<- character(); .mem_falla_lista <<- character(); .mem_prohibido <<- character()
-  .mem_falla_cabeza <<- character()
+  .mem_falla_cabeza <<- character(); .mem_falla_veces <<- integer()
   for (env in Filter(Negate(is.null), list(get0(".s3_preload_cache"), get0(".s3_missing_cache"), get0(".s3_filas"))))
     rm(list = ls(env), envir = env)
   if (exists(".app_data_cache")) {   # a list in the app (R/global.R); an env in some tests
