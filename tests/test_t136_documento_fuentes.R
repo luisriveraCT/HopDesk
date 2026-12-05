@@ -84,6 +84,19 @@ test_that("G: every PDF builder embeds the faces and names Lato", {
   }
 })
 
+test_that("D2: the Flujo PDF's flextables name Lato, never the Word's Calibri nor flextable's default Arial", {
+  # Found printing the real PDF (T136 Chrome): its tables carried Calibri and
+  # Arial, and Chrome filled them with whatever the machine had.
+  src <- leer("R/cashflow_export_module.R")
+  cuerpo <- cuerpo_de(src, "generate_cashflow_html_doc")
+  expect_false(is.na(cuerpo))
+  expect_false(grepl(".CF_WORD_FUENTE", cuerpo, fixed = TRUE))
+  expect_true(grepl("flextable::set_flextable_defaults(font.family = .CF_PDF_FUENTE", cuerpo, fixed = TRUE))
+  expect_identical(lengths(regmatches(cuerpo, gregexpr("fontname = .CF_PDF_FUENTE", cuerpo, fixed = TRUE))), 4L)
+  e <- new.env(); eval(parse(text = grep("^\\.CF_PDF_FUENTE <- ", strsplit(src, "\n")[[1]], value = TRUE)), envir = e)
+  expect_identical(e$.CF_PDF_FUENTE, "Lato")
+})
+
 test_that("G2: no web font or remote stylesheet in R/ outside the mail", {
   for (f in setdiff(list.files("R", pattern = "[.]R$", recursive = TRUE, full.names = TRUE), "R/avisos_correos.R")) {
     src <- leer(f)

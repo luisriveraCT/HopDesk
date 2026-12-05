@@ -618,6 +618,11 @@ build_cashflow_export_data <- function(
 # (officer does not embed them; Word for Mac and LibreOffice ignore it). The
 # Excel exports use Calibri too; the PDFs embed Lato (documento_fuentes_css()).
 .CF_WORD_FUENTE <- "Calibri"
+# The PDF's tables are flextables too (the same builders as the Word), printed
+# by Chrome: they name Lato, the face documento_fuentes_css() embeds. With
+# Calibri (or flextable's own default face) Chrome fell back to whatever the
+# machine has -- shinyapps has neither.
+.CF_PDF_FUENTE <- "Lato"
 
 # Label lookup for bilingual support.
 # A tag's name in the report, "Etiqueta A" / "Tag A" (HD_ETIQUETAS in
@@ -1295,6 +1300,10 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
                                         group_logo_ext = "png",
                                         tema           = NULL) {
   pal <- .cf_doc_colores(tema)   # TEMA 4b: the document's colours, by role
+  # T136: Lato also where no table names a face (flextable's own default).
+  ft_antes <- flextable::set_flextable_defaults(font.family = .CF_PDF_FUENTE, hansi.family = .CF_PDF_FUENTE,
+                                                eastasia.family = .CF_PDF_FUENTE, cs.family = .CF_PDF_FUENTE)
+  on.exit(do.call(flextable::set_flextable_defaults, ft_antes), add = TRUE)
 
   bilingual <- !is.null(secondary_lang) && secondary_lang != primary_lang
   lang      <- primary_lang
@@ -1378,7 +1387,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     kpi_ft <- flextable::flextable(kpi_df) |>
       flextable::delete_part("header") |>
       flextable::width(j = 1:3, width = 5.4, unit = "cm") |>
-      flextable::fontsize(size = 11) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
+      flextable::fontsize(size = 11) |> flextable::font(fontname = .CF_PDF_FUENTE) |>
       flextable::bold(i = 2) |> flextable::fontsize(i = 2, size = 14) |>
       flextable::bg(i = 1:2, j = 1, bg = pal$cobro) |>
       flextable::bg(i = 1:2, j = 2, bg = pal$pago_kpi) |>
@@ -1399,7 +1408,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     names(summ_disp) <- c(L("period_col"), L("daily_inflow"),
                           L("daily_outflow"), L("net_day"), L("net_cum"))
     summ_ft <- flextable::flextable(summ_disp) |>
-      flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
+      flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_PDF_FUENTE) |>
       flextable::bold(i = 1, part = "header") |>
       flextable::bg(part = "header", bg = pal$encabezado) |>
       flextable::color(part = "header", color = pal$encabezado_texto) |>
@@ -1455,7 +1464,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
       full_df <- rbind(disp, sub_disp)
       n_data  <- nrow(disp)
       ft <- flextable::flextable(full_df) |>
-        flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
+        flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_PDF_FUENTE) |>
         flextable::bold(i = 1, part = "header") |>
         flextable::bg(part = "header", bg = pal$encabezado) |>
         flextable::color(part = "header", color = pal$encabezado_texto) |>
@@ -1528,7 +1537,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     flextable::delete_part("header") |>
     flextable::width(j = 1, width = 4.5, unit = "cm") |>
     flextable::width(j = 2, width = 14,  unit = "cm") |>
-    flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_WORD_FUENTE) |>
+    flextable::fontsize(size = 9) |> flextable::font(fontname = .CF_PDF_FUENTE) |>
     flextable::bold(j = 1) |> flextable::border_remove() |>
     flextable::border(border.bottom = officer::fp_border(color = pal$linea, width = 0.5)) |>
     flextable::align(j = 1, align = "right") |>
