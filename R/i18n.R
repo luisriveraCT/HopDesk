@@ -67,14 +67,40 @@ tr_n <- function(clave, n, ..., idioma = hd_idioma()) {
      n = n, ..., idioma = idioma)
 }
 
-# Dictionary for the browser: the active language merged over Spanish, so a
-# missing translation still shows Spanish instead of a raw key.
+# PERF1: a value built from the dictionaries, built once per process and kept
+# with the objects it came from (`fuentes`, a list). It is valid while they
+# are the same objects -- identical() answers by pointer first, so checking
+# costs next to nothing -- and it rebuilds itself when someone replaces an
+# entry of .i18n_cache (tests/test_overlay_textos.R does), so there is no
+# "remember to clear the cache" rule anywhere.
+.i18n_vigente <- function(llave, fuentes, armar) {
+  e <- .i18n_cache[[llave]]
+  if (!is.null(e) && identical(e$fuentes, fuentes)) return(e$valor)
+  v <- armar()
+  .i18n_cache[[llave]] <- list(fuentes = fuentes, valor = v)
+  v
+}
+
+# The active language merged over Spanish, so a missing translation still
+# shows Spanish instead of a raw key. Once per language and process (PERF1):
+# it was rebuilt ~20 times while the UI was built and on every data send of
+# every table (2,752 keys, ~0.25 s each). Spanish over Spanish is Spanish (no
+# NULL value, no repeated name: tests/test_perf1_i18n_cache.R guards it), so
+# "es" -- and an unknown language, which i18n_dict() reads as "es" -- is the
+# dictionary itself.
+.i18n_fusion <- function(idioma) {
+  es <- i18n_dict("es"); id <- i18n_dict(idioma)
+  if (identical(idioma, "es") || !idioma %in% i18n_idiomas()) return(es)
+  .i18n_vigente(paste0(".fusion.", idioma), list(es, id), function() utils::modifyList(es, id))
+}
+
+# Dictionary for the browser: the active language merged over Spanish.
 # Only the keys under `prefijo`, for a page that does not carry the whole
 # dictionary (the sign-in page: the loading overlay's texts, cuentas.carga.*,
 # www/overlay_init.js). Merged into window.HD_I18N, which i18n_head() later
 # replaces with the whole one.
 i18n_head_parcial <- function(prefijo, idioma = hd_idioma()) {
-  dic <- utils::modifyList(i18n_dict("es"), i18n_dict(idioma))
+  dic <- .i18n_fusion(idioma)
   dic <- dic[startsWith(names(dic), prefijo)]
   # "</" escaped: a text holding "</script>" would end the <script> early
   # (jsonlite does not escape it; "<\/" is the same string to JavaScript).
@@ -143,23 +169,27 @@ i18n_claves_navegador <- function(raiz = ".") {
 i18n_textos_navegador <- function(bases, idioma = hd_idioma()) {
   bases <- unique(as.character(unlist(bases)))
   bases <- bases[!is.na(bases) & nzchar(bases)]
-  dic <- utils::modifyList(i18n_dict("es"), i18n_dict(idioma))
+  dic <- .i18n_fusion(idioma)
   ks <- setdiff(intersect(unique(c(bases, paste0(bases, ".uno"), paste0(bases, ".otros"))), names(dic)),
                 i18n_claves_internas())
   dic[ks]
 }
 
+# Built once per language and process (PERF1): every hd_table_deps() asks for
+# it (~20 while the UI is built, 76 % of the UI's cost before).
 i18n_head <- function(idioma = hd_idioma()) {
-  dic <- utils::modifyList(i18n_dict("es"), i18n_dict(idioma))
-  dic <- dic[intersect(names(dic), i18n_claves_navegador())]
-  # "</" escaped, as in i18n_head_parcial(): a text holding "</script>" would
-  # end the <script> early.
-  json <- gsub("</", "<\\/", as.character(jsonlite::toJSON(dic, auto_unbox = TRUE)), fixed = TRUE)
-  # Merged, never replaced (T118): this <head> also arrives with the first
-  # hd_table() a renderUI draws, after other tables' data brought their own
-  # words (hdt-datos); replacing would drop them (seen in Chrome: 136 -> 130).
-  htmltools::tagList(
-    htmltools::tags$script(htmltools::HTML(paste0("window.HD_I18N=Object.assign(window.HD_I18N||{},", json, ");"))),
-    htmltools::tags$script(src = "i18n.js?v=1")
-  )
+  todo <- .i18n_fusion(idioma); nav <- i18n_claves_navegador()
+  .i18n_vigente(paste0(".head.", idioma), list(todo, nav), function() {
+    dic <- todo[intersect(names(todo), nav)]
+    # "</" escaped, as in i18n_head_parcial(): a text holding "</script>" would
+    # end the <script> early.
+    json <- gsub("</", "<\\/", as.character(jsonlite::toJSON(dic, auto_unbox = TRUE)), fixed = TRUE)
+    # Merged, never replaced (T118): this <head> also arrives with the first
+    # hd_table() a renderUI draws, after other tables' data brought their own
+    # words (hdt-datos); replacing would drop them (seen in Chrome: 136 -> 130).
+    htmltools::tagList(
+      htmltools::tags$script(htmltools::HTML(paste0("window.HD_I18N=Object.assign(window.HD_I18N||{},", json, ");"))),
+      htmltools::tags$script(src = "i18n.js?v=1")
+    )
+  })
 }
