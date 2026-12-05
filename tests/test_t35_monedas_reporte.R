@@ -102,6 +102,10 @@ for (e in list(c("&oacute;", "ó"), c("&aacute;", "á"), c("&iacute;", "í"), c(
                c("Daily Forward Cash Flow Pulse", "Pulso diario de flujo de efectivo"),
                c("Síntesis AP/AR", "Síntesis CxP/CxC")))
   ref <- gsub(e[1], e[2], ref, fixed = TRUE)
+# [CAMBIA T136b] The symbols are inline SVG (the documents' Lato has none of them).
+for (e in list(c("&#9650;", .rpt_icono("arriba")), c("&#9660;", .rpt_icono("abajo")), c("&#9654;", .rpt_icono("derecha")),
+               c("&#x2197;", .rpt_icono("sube")), c("&#x2198;", .rpt_icono("baja")), c("&#9888;", .rpt_icono("aviso"))))
+  ref <- gsub(e[1], e[2], ref, fixed = TRUE)
 for (m in 1:12)
   ref <- gsub(paste0("([0-9]{2}) ", month.abb[m], "\\b"), paste0("\\1 ", tr(paste0("comun.mes.", m), idioma = "es")), ref, perl = TRUE)
 dias_en <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

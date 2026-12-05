@@ -933,7 +933,6 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 
         tryCatch({
           # pagedown::chrome_print uses actual browser print CSS — reliable multi-page
-          documento_pdf_preparar(tmp_html)   # T136: the minus sign Lato has
           html_url <- paste0("file:///", gsub("\\\\", "/", normalizePath(tmp_html, winslash="/")))
           pagedown::chrome_print(
             input   = html_url,
@@ -1054,6 +1053,26 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 # The one copy of that lives in the registry: tema_pintar().
 .rpt_pintar <- function(html, tema = NULL) tema_pintar(html, tema)
 
+# T136b: the report's symbols (▲ ▼ ▶ ↗ ↘ ⚠) are inline SVG painted with
+# currentColor. As characters they are not in the documents' Lato: Chrome drew
+# them with the machine's fonts (Segoe UI on Windows; on shinyapps' Linux,
+# boxes). The templates carry [[ico:<name>]]; .rpt_iconos() expands them once
+# the page is assembled, like [[t:<key>]].
+.RPT_ICONOS <- list(
+  arriba  = '<path d="M5 1.5 9 8.5H1z"/>',
+  abajo   = '<path d="M1 1.5h8L5 8.5z"/>',
+  derecha = '<path d="M1.5 1 8.5 5 1.5 9z"/>',
+  sube    = '<path d="M2 8 8 2M3.5 2H8v4.5" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  baja    = '<path d="M2 2 8 8M8 3.5V8H3.5" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  aviso   = '<path d="M5 1 9.6 9H.4z" fill="none" stroke="currentColor" stroke-width="1"/><path d="M5 4v2.5M5 7.2v.7" fill="none" stroke="currentColor" stroke-width="1.1"/>')
+.rpt_icono <- function(nombre) sprintf(
+  '<svg class="rpt-ico" viewBox="0 0 10 10" width="0.9em" height="0.9em" fill="currentColor" aria-hidden="true" style="vertical-align:-0.1em">%s</svg>',
+  .RPT_ICONOS[[nombre]])
+.rpt_iconos <- function(html) {
+  for (n in names(.RPT_ICONOS)) html <- gsub(paste0("[[ico:", n, "]]"), .rpt_icono(n), html, fixed = TRUE)
+  html
+}
+
 # =============================================================================
 # .build_pulse_pages() — pages 3 & 4: current week + next week AP/AR pulse
 # =============================================================================
@@ -1067,7 +1086,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     tr("tablas.reporte.monedas_y", a = mostradas[1], b = mostradas[2]) else paste(mostradas, collapse = "")
   sprintf('<div style="font-size:8px;color:{{leg-aviso-texto-92400e}};background:{{leg-aviso-suave-fffbeb}};
         border:1px solid {{leg-aviso-suave-fde68a}};border-radius:6px;padding:4px 10px;margin-bottom:10px;">
-        &#9888; %s</div>',
+        [[ico:aviso]] %s</div>',
     he(tr("tablas.reporte.monedas_extra", otras = paste(otras, collapse = ", "), mostradas = mostradas)))
 }
 
@@ -1231,15 +1250,15 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     <span class="pulse-currency-label %s">%s</span>
     <div class="pulse-kpi-row">
       <div class="pulse-kpi pulse-kpi-in">
-        <div class="pulse-kpi-lbl">&#9650; [[t:tablas.reporte.pulso.kpi_cobros]]</div>
+        <div class="pulse-kpi-lbl">[[ico:arriba]] [[t:tablas.reporte.pulso.kpi_cobros]]</div>
         <div class="pulse-kpi-val">%s</div>
       </div>
       <div class="pulse-kpi pulse-kpi-out">
-        <div class="pulse-kpi-lbl">&#9660; [[t:tablas.reporte.pulso.kpi_pagos]]</div>
+        <div class="pulse-kpi-lbl">[[ico:abajo]] [[t:tablas.reporte.pulso.kpi_pagos]]</div>
         <div class="pulse-kpi-val">%s</div>
       </div>
       <div class="pulse-kpi %s">
-        <div class="pulse-kpi-lbl">&#9654; [[t:tablas.reporte.pulso.kpi_neto]]</div>
+        <div class="pulse-kpi-lbl">[[ico:derecha]] [[t:tablas.reporte.pulso.kpi_neto]]</div>
         <div class="pulse-kpi-val">%s</div>
       </div>
     </div>
@@ -1502,7 +1521,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     if (is.na(prev) || prev == 0) return("")
     pct   <- (cur - prev) / abs(prev) * 100
     sign  <- if (pct >= 0) "+" else ""
-    arrow <- if (pct >= 0) "&#x2197;" else "&#x2198;"
+    arrow <- if (pct >= 0) "[[ico:sube]]" else "[[ico:baja]]"
     col   <- if (pct >= 0) "{{leg-exito-suave-6ee7b7}}" else "{{leg-peligro-suave-fca5a5}}"
     sprintf('<span style="font-size:9px;font-weight:600;color:%s;
       background:{{encabezado-texto@12}};border-radius:20px;
@@ -2122,5 +2141,5 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     pulse_pages
   )
   # TEMA 4b: the words from the dictionary, the brand, the colours by role
-  .rpt_pintar(.brand_inject(.rpt_textos(html_out), cmap, group_name), tema)
+  .rpt_pintar(.brand_inject(.rpt_iconos(.rpt_textos(html_out)), cmap, group_name), tema)
 }

@@ -1516,7 +1516,6 @@ auditLogViewerServer <- function(id, shared, mode,
           c("--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage") else character(0)
 
         tryCatch({
-          documento_pdf_preparar(html_path)   # T136: the minus sign Lato has
           pagedown::chrome_print(
             input = html_path, output = file, timeout = 120,
             extra_args = chrome_extra,

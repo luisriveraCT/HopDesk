@@ -1182,23 +1182,6 @@ tema_puente_css <- function() {
   c(lineas, "")
 }
 
-# What goes to Chrome's printer (T136): the documents' Lato (www/fonts, Google's
-# v1) has no U+2212 MINUS SIGN, the one monto_moneda() writes before a negative
-# amount, so Chrome drew it with whatever face the machine had (Segoe UI on
-# Windows, another on shinyapps). Only in the PDFs it becomes U+2013 EN DASH,
-# which Lato has; screens, previews and the HTML downloads keep U+2212. In
-# place, on the HTML file about to be printed: both are 3 bytes in UTF-8
-# (E2 88 92 -> E2 80 93), so nothing else in the file can move.
-documento_pdf_preparar <- function(ruta) {
-  b <- readBin(ruta, "raw", file.size(ruta))
-  i <- grepRaw(as.raw(c(0xE2, 0x88, 0x92)), b, all = TRUE, fixed = TRUE)
-  if (length(i)) {
-    b[i + 1L] <- as.raw(0x80); b[i + 2L] <- as.raw(0x93)
-    writeBin(b, ruta)
-  }
-  invisible(ruta)
-}
-
 # ── Para app.R ───────────────────────────────────────────────────────────────
 
 # The one Bootstrap theme of every page (it was written three times in app.R).

@@ -3230,7 +3230,6 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
       } else character(0)
 
       tryCatch({
-        documento_pdf_preparar(html_path)   # T136: the minus sign Lato has
         pagedown::chrome_print(
           input       = html_path,
           output      = file,
