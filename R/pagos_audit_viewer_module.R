@@ -392,6 +392,7 @@ pagosAuditViewerServer <- function(id, shared) {
         }
 
         tryCatch({
+          documento_pdf_preparar(tmp_html)   # T136: the minus sign Lato has
           html_url <- paste0("file:///", gsub("\\\\", "/", normalizePath(tmp_html, winslash = "/")))
           pagedown::chrome_print(
             input = html_url, output = file,
@@ -465,6 +466,7 @@ pagosAuditViewerServer <- function(id, shared) {
           c("--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage") else character(0)
 
         tryCatch({
+          documento_pdf_preparar(html_path)   # T136: the minus sign Lato has
           pagedown::chrome_print(
             input = html_path, output = file, timeout = 120,
             extra_args = chrome_extra,

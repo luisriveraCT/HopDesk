@@ -933,6 +933,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
 
         tryCatch({
           # pagedown::chrome_print uses actual browser print CSS — reliable multi-page
+          documento_pdf_preparar(tmp_html)   # T136: the minus sign Lato has
           html_url <- paste0("file:///", gsub("\\\\", "/", normalizePath(tmp_html, winslash="/")))
           pagedown::chrome_print(
             input   = html_url,
