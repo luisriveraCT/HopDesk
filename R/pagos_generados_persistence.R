@@ -65,11 +65,43 @@
   )
 }
 
-.pagos_write_chunk <- function(df, key) {
-  aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket())
+# The chunk an append is built on (pagos-hist, 2026-12-04). .pagos_read_chunk()
+# above (the viewer's) turns ANY failure into NULL, and add_pago_generado()
+# used to take that NULL for "no chunk yet": one transient S3 error while a
+# payment file was generated rewrote the current chunk with only the new row
+# -- the trail that is never edited lost its history. Now, as app_audit's
+# .audit_read_chunk_para_escribir(): NULL only when S3 says the chunk does
+# not exist (a new client); a 403, the network... stop()s, nothing is
+# written, and add_pago_generado()'s retry runs again.
+.pagos_read_chunk_para_escribir <- function(key) {
+  err <- NULL
+  x <- tryCatch(
+    suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
+    error = function(e) { err <<- e; NULL })
+  if (!is.null(x)) return(x)
+  # TRUE / FALSE (only a 404) / NA (a 403, the network...): R/persistence.R.
+  if (identical(s3_objeto_existe(key, .s3_bucket()), FALSE)) return(NULL)
+  stop("[PAGOS_AUDIT] could not read ", key, " before appending to it; nothing was written",
+       call. = FALSE)
+}
+
+# `nuevo = TRUE`: the object must not exist yet (If-None-Match: *) -- an
+# archive chunk is written once and never over another one. aws.s3 prints a
+# failed request (its signature included) before raising: kept off the log.
+.pagos_write_chunk <- function(df, key, nuevo = FALSE) {
+  cabeceras <- if (isTRUE(nuevo)) list(`If-None-Match` = "*") else list()
+  utils::capture.output(
+    r <- aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cabeceras),
+    type = "output")
+  invisible(r)
 }
 
 # ── Rotation ──────────────────────────────────────────────────────────────────
+# Never over an archive chunk (pagos-hist): a listing that fails used to read
+# as "no archives yet", so the next one was _001 -- written over the real
+# _001. Now a listing that fails, or an archive key S3 does not confirm is
+# free, skips the rotation (the current chunk just keeps growing until the
+# next append tries again), and the archive goes up with If-None-Match.
 rotate_pagos_if_needed <- function(cid, current_df) {
   if (is.null(current_df) || nrow(current_df) < .MAX_PAGOS_ROWS)
     return(invisible(FALSE))
@@ -78,7 +110,11 @@ rotate_pagos_if_needed <- function(cid, current_df) {
   existing_keys <- tryCatch({
     objs <- aws.s3::get_bucket(bucket = .s3_bucket(), prefix = prefix, max = 200L)
     vapply(objs, function(o) o[["Key"]], character(1))
-  }, error = function(e) character(0))
+  }, error = function(e) NULL)
+  if (is.null(existing_keys)) {
+    message("[PAGOS_AUDIT] rotation skipped: the archive chunks could not be listed")
+    return(invisible(FALSE))
+  }
 
   existing_nums <- suppressWarnings(as.integer(
     sub(paste0("^", cid, "/pagos_generados_(\\d+)\\.rds$"), "\\1", existing_keys)
@@ -86,9 +122,13 @@ rotate_pagos_if_needed <- function(cid, current_df) {
   existing_nums <- existing_nums[!is.na(existing_nums)]
   next_idx      <- if (length(existing_nums)) max(existing_nums) + 1L else 1L
   archive_key   <- sprintf("%s/pagos_generados_%03d.rds", cid, next_idx)
+  if (!identical(s3_objeto_existe(archive_key, .s3_bucket()), FALSE)) {
+    message("[PAGOS_AUDIT] rotation skipped: ", archive_key, " is not confirmed free")
+    return(invisible(FALSE))
+  }
 
   tryCatch({
-    .pagos_write_chunk(current_df, archive_key)
+    .pagos_write_chunk(current_df, archive_key, nuevo = TRUE)
     .pagos_write_chunk(.schema_pagos_generados(), .pagos_current_key(cid))
     message(sprintf("[PAGOS_AUDIT] Rotated %d rows to %s", nrow(current_df), archive_key))
     invisible(TRUE)
@@ -152,15 +192,13 @@ add_pago_generado <- function(record, client_id = NULL, max_attempts = 3, retry_
   last_err <- NULL
   for (attempt in seq_len(max_attempts)) {
     ok <- tryCatch({
-      current <- .pagos_read_chunk(key)
+      current <- .pagos_read_chunk_para_escribir(key)   # stop()s unless the chunk is there or truly absent
       if (is.null(current) || !is.data.frame(current) || !nrow(current))
         current <- .schema_pagos_generados()
       rotated <- isTRUE(rotate_pagos_if_needed(cid, current))
       if (rotated) {
-        current <- tryCatch({
-          ch <- .pagos_read_chunk(key)
-          if (is.null(ch) || !nrow(ch)) .schema_pagos_generados() else ch
-        }, error = function(e) .schema_pagos_generados())
+        ch <- .pagos_read_chunk_para_escribir(key)   # the empty chunk the rotation just wrote
+        current <- if (is.null(ch) || !nrow(ch)) .schema_pagos_generados() else ch
       }
       .pagos_write_chunk(dplyr::bind_rows(current, row), key)
       TRUE
