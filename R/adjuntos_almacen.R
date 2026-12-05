@@ -22,6 +22,7 @@ ADJ_ALMACEN_ACTUAL <- "s3"
 # Stored formats (the extension in the key and what a download carries).
 ADJDOC_EXT <- c(png = "image/png", jpg = "image/jpeg", pdf = "application/pdf",
                 xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",   # T149
                 csv = "text/csv", xml = "application/xml")
 
 .ADJDOC_ID_OK <- "^[A-Za-z0-9-]{8,64}$"
