@@ -120,27 +120,45 @@
 # global-default subscription for each one that has none. Never changes or
 # removes a metric or a subscription that is there. Strict: a failed read
 # stop()s before anything is written. Returns the metric_ids it added.
+FCS_MOTIVO_NUEVAS <- "se agregaron métricas nuevas de la siembra"
+FCS_MOTIVO_YAHOO  <- "métricas de Yahoo pasan a Banxico o al BCE"
+
+# The seed's metrics a non-empty catalog lacks (by metric_id); 0 rows if none
+# or if the catalog is empty (an empty one is seeded whole, never here).
+.fcs_faltan_de_semilla <- function(m, semilla) {
+  if (!nrow(m)) return(semilla[0, , drop = FALSE])
+  semilla[!semilla$metric_id %in% m$metric_id, , drop = FALSE]
+}
+
+# Global-default subscriptions for the `nuevas` metrics that have none;
+# `subs` as it was when nothing is missing (or the table is empty).
+# `de_nuevas`: their rows, generated BEFORE (.seed_forecasting_global_
+# subscriptions(nuevas): random ids, the time), so a retried cambio() gives
+# the same table (AWS1); only the missing ones are kept.
+.fcs_subs_para_nuevas <- function(subs, de_nuevas) {
+  tiene <- subs$metric_id[subs$consumer_type %in% "global_default"]
+  falta <- de_nuevas[!de_nuevas$metric_id %in% tiene, , drop = FALSE]
+  if (!nrow(subs) || !nrow(falta)) return(subs)
+  dplyr::bind_rows(subs, falta)
+}
+
 forecasting_completar_catalogo <- function(client_id) {
   semilla <- .seed_forecasting_metrics()
   nuevas <- NULL
   # T72-C: a system write, logged as such; the metric_ids added go in the
   # entry's difference. An unchanged catalog is not written, nor logged.
   ev <- if (exists("evento_sistema", mode = "function"))
-    evento_sistema("forecasting", "sembrar_catalogo", "Catálogo de pronósticos: se agregaron métricas nuevas de la siembra")
+    evento_sistema("forecasting", "sembrar_catalogo", paste("Catálogo de pronósticos:", FCS_MOTIVO_NUEVAS))
   modificar_forecasting_metrics(client_id, evento = ev, function(m) {
-    if (!nrow(m)) return(m)          # an empty catalog is seeded whole above, never here
-    falta <- semilla[!semilla$metric_id %in% m$metric_id, , drop = FALSE]
+    nuevas <<- NULL   # reset on every call (a retried cambio(), AWS1)
+    falta <- .fcs_faltan_de_semilla(m, semilla)
     if (!nrow(falta)) return(m)
     nuevas <<- falta
     dplyr::bind_rows(m, falta)
   })
   if (is.null(nuevas)) return(character())
-  modificar_forecasting_subscriptions(client_id, evento = ev, function(subs) {
-    tiene <- subs$metric_id[subs$consumer_type %in% "global_default"]
-    falta <- nuevas[!nuevas$metric_id %in% tiene, , drop = FALSE]
-    if (!nrow(subs) || !nrow(falta)) return(subs)
-    dplyr::bind_rows(subs, .seed_forecasting_global_subscriptions(falta))
-  })
+  de_nuevas <- .seed_forecasting_global_subscriptions(nuevas)
+  modificar_forecasting_subscriptions(client_id, evento = ev, function(subs) .fcs_subs_para_nuevas(subs, de_nuevas))
   nuevas$metric_id
 }
 
@@ -163,19 +181,28 @@ FCS_YAHOO_RETIRADA <- "Retirada (T116 F3): fuente no oficial y sin licencia; ya 
 # The deployment's sources table: adds the seed's missing sources and retires
 # yahoo. Strict read (a failed one stop()s, nothing written); an unchanged
 # table is neither written nor logged. Returns the source_ids it changed.
+FCS_FUENTES_COMPLETADAS <- "Catálogo de fuentes: BCE y Fed de NY agregadas, Yahoo retirada"
+
+# A non-empty sources table with the seed's missing sources and yahoo
+# retired: list(f, cambiadas); `f` as it was when nothing changes (or empty).
+.fcs_completar_fuentes_tabla <- function(f, semilla) {
+  if (!nrow(f)) return(list(f = f, cambiadas = character()))   # an empty table is seeded whole elsewhere
+  falta <- semilla[!semilla$source_id %in% f$source_id, , drop = FALSE]
+  y <- which(f$source_id %in% "yahoo" & !(f$active %in% FALSE))
+  if (!nrow(falta) && !length(y)) return(list(f = f, cambiadas = character()))
+  if (length(y)) { f$active[y] <- FALSE; f$notes[y] <- FCS_YAHOO_RETIRADA }
+  list(f = dplyr::bind_rows(f, falta), cambiadas = c(falta$source_id, if (length(y)) "yahoo"))
+}
+
 forecasting_completar_fuentes <- function() {
   semilla <- .seed_forecasting_sources()
   cambiadas <- character()
   ev <- if (exists("evento_sistema", mode = "function"))
-    evento_sistema("forecasting", "sembrar_catalogo", "Catálogo de fuentes: BCE y Fed de NY agregadas, Yahoo retirada")
+    evento_sistema("forecasting", "sembrar_catalogo", FCS_FUENTES_COMPLETADAS)
   modificar_forecasting_sources(evento = ev, function(f) {
-    if (!nrow(f)) return(f)              # an empty table is seeded whole elsewhere
-    falta <- semilla[!semilla$source_id %in% f$source_id, , drop = FALSE]
-    y <- which(f$source_id %in% "yahoo" & !(f$active %in% FALSE))
-    if (!nrow(falta) && !length(y)) return(f)
-    if (length(y)) { f$active[y] <- FALSE; f$notes[y] <- FCS_YAHOO_RETIRADA }
-    cambiadas <<- c(falta$source_id, if (length(y)) "yahoo")
-    dplyr::bind_rows(f, falta)
+    r <- .fcs_completar_fuentes_tabla(f, semilla)
+    cambiadas <<- r$cambiadas
+    r$f
   })
   cambiadas
 }
@@ -197,24 +224,31 @@ forecasting_completar_fuentes <- function() {
 # takes the new seed's source, fallbacks and fetch_params. Strict read; an
 # unchanged catalog is neither written nor logged. Idempotent. Returns the
 # metric_ids it moved.
+# The catalog with each metric still as the old seed left it on Yahoo moved
+# to the new seed's source: list(m, movidas); `m` as it was when none is.
+.fcs_migrar_yahoo_tabla <- function(m, semilla) {
+  if (!nrow(m)) return(list(m = m, movidas = character()))
+  i <- which(.fcs_es_yahoo_de_semilla(m))
+  if (!length(i)) return(list(m = m, movidas = character()))
+  for (k in i) {
+    s <- semilla[semilla$metric_id == m$metric_id[k], , drop = FALSE]
+    m$primary_source_id[k]   <- s$primary_source_id
+    m$fallback_source_ids[k] <- s$fallback_source_ids
+    m$fetch_params[k]        <- s$fetch_params
+    m$notes[k]               <- "T116 F3: antes Yahoo"
+  }
+  list(m = m, movidas = m$metric_id[i])
+}
+
 forecasting_migrar_yahoo <- function(client_id) {
   semilla <- .seed_forecasting_metrics()
   movidas <- character()
   ev <- if (exists("evento_sistema", mode = "function"))
-    evento_sistema("forecasting", "sembrar_catalogo", "Catálogo de pronósticos: métricas de Yahoo pasan a Banxico o al BCE")
+    evento_sistema("forecasting", "sembrar_catalogo", paste("Catálogo de pronósticos:", FCS_MOTIVO_YAHOO))
   modificar_forecasting_metrics(client_id, evento = ev, function(m) {
-    if (!nrow(m)) return(m)
-    i <- which(.fcs_es_yahoo_de_semilla(m))
-    if (!length(i)) return(m)
-    for (k in i) {
-      s <- semilla[semilla$metric_id == m$metric_id[k], , drop = FALSE]
-      m$primary_source_id[k]   <- s$primary_source_id
-      m$fallback_source_ids[k] <- s$fallback_source_ids
-      m$fetch_params[k]        <- s$fetch_params
-      m$notes[k]               <- "T116 F3: antes Yahoo"
-    }
-    movidas <<- m$metric_id[i]
-    m
+    r <- .fcs_migrar_yahoo_tabla(m, semilla)
+    movidas <<- r$movidas
+    r$m
   })
   movidas
 }
@@ -246,11 +280,51 @@ forecasting_metricas_sin_fuente <- function(metrics, sources) {
 # read, and seeded, the control plane's catalog instead of its own. sources /
 # methods / indicators below stay deployment-level on purpose -- they are
 # static definitions shared by every tenant, not per-client data.
+#
+# PERF7: once per process and client. It ran on every sign-in and read S3 ~7
+# times in series (~1-1.4 s) to find, almost always, nothing to write: only
+# the seed writes metrics, sources and methods, so they change only with a
+# deploy (a new process) or a new client. .fcs_sembrado keeps, per client,
+# the sync versions of its metrics and subscriptions after a run that ended
+# with no error; while they are the same (.sync_versions, merged with S3's by
+# the sync_bus poller -- no S3 call here), a new session does nothing. A run
+# with any error leaves no mark: the next session tries again, as before.
+# The deployment's sources and methods carry their own mark (".despliegue").
+# Fewer reads in the run itself, each write still re-reading right before it
+# (rule 15): the sources table is seeded and completed in one strict
+# read-modify-write, and the client's metrics completed and moved off Yahoo
+# in another -- one system event per real write, its reasons joined (T72-C).
+.fcs_sembrado <- new.env(parent = emptyenv())
+
+.fcs_versiones_catalogo <- function() {
+  v <- .GlobalEnv$.sync_versions
+  c(m = as.integer(v[["forecasting_metrics_db"]] %||% 0L),
+    s = as.integer(v[["forecasting_subscriptions_db"]] %||% 0L))
+}
+
+# Forgets every mark (tests; a process never needs it).
+.fcs_sembrado_olvidar <- function() {
+  rm(list = ls(.fcs_sembrado, all.names = TRUE), envir = .fcs_sembrado)
+  invisible(NULL)
+}
+
+# The system event of one write that may have several reasons: "<prefijo>
+# <reason>; <reason>". Called lazily (as modificar_*()'s `evento` argument,
+# forced only after `cambio` ran and filled `motivos`).
+.fcs_evento_motivos <- function(prefijo, motivos) {
+  if (!exists("evento_sistema", mode = "function") || !length(motivos)) return(NULL)
+  evento_sistema("forecasting", "sembrar_catalogo", paste(prefijo, paste(motivos, collapse = "; ")))
+}
+
 forecasting_seed_if_empty <- function(client_id = NULL) {
+  llave <- if (is.null(client_id) || !nzchar(client_id)) ".default" else client_id
+  if (identical(.fcs_sembrado[[llave]], .fcs_versiones_catalogo())) return(invisible(NULL))
   # T72-C: each write is a system event (it used to be one hand-written
   # "seed_catalog" entry after them all); nothing written, nothing logged.
   ev <- function(que) if (exists("evento_sistema", mode = "function"))
     evento_sistema("forecasting", "sembrar_catalogo", paste("Catálogo de pronósticos:", que))
+  limpio <- TRUE
+  fallo <- function(texto) function(e) { message(texto); limpio <<- FALSE; character() }
 
   metrics_db <- load_forecasting_metrics(client_id = client_id)
   if (!nrow(metrics_db)) {
@@ -259,43 +333,82 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
     metrics_db <- load_forecasting_metrics(client_id = client_id)
   }
 
-  sources_db <- load_forecasting_sources()
-  if (!nrow(sources_db)) {
-    message("[forecasting] seeding sources catalog")
-    save_forecasting_sources(.seed_forecasting_sources(), evento = ev("fuentes iniciales"))
-  }
+  despliegue <- !identical(.fcs_sembrado[[".despliegue"]], TRUE)
+  if (despliegue) {
+    # The deployment's sources: seeded whole when empty, else the seed's new
+    # sources added and yahoo retired (T116 F3) -- one strict read, at most
+    # one write (it read with load_forecasting_sources() and then again).
+    # cambio() only leaves a flag, reset on every call (AWS1 retries it on a
+    # 412: it must give the same answer each time); the event is built from
+    # the flag in `evento`'s promise, forced only after cambio() ran.
+    semilla_f <- .seed_forecasting_sources()
+    que_f <- NULL
+    evento_f <- function() switch(que_f %||% "",
+      iniciales   = ev("fuentes iniciales"),
+      completadas = if (exists("evento_sistema", mode = "function"))
+                      evento_sistema("forecasting", "sembrar_catalogo", FCS_FUENTES_COMPLETADAS),
+      NULL)
+    tryCatch(modificar_forecasting_sources(evento = evento_f(), function(f) {
+      que_f <<- NULL
+      if (!nrow(f)) {
+        message("[forecasting] seeding sources catalog")
+        que_f <<- "iniciales"
+        return(semilla_f)
+      }
+      r <- .fcs_completar_fuentes_tabla(f, semilla_f)
+      if (length(r$cambiadas)) que_f <<- "completadas"
+      r$f
+    }), error = fallo("[forecasting] no se pudo completar el catálogo de fuentes"))
 
-  methods_db <- load_forecasting_methods()
-  if (!nrow(methods_db)) {
-    message("[forecasting] seeding methods catalog")
-    save_forecasting_methods(.seed_forecasting_methods(), evento = ev("métodos iniciales"))
+    methods_db <- load_forecasting_methods()
+    if (!nrow(methods_db)) {
+      message("[forecasting] seeding methods catalog")
+      save_forecasting_methods(.seed_forecasting_methods(), evento = ev("métodos iniciales"))
+    }
   }
 
   # Seeded only on a table read as really empty (T26): a failed read stop()s
   # here -- it used to look empty and the defaults were written over the
-  # client's subscriptions.
+  # client's subscriptions. The rows are generated outside cambio() (random
+  # ids, the time): a retried cambio() gives the same table (AWS1).
+  subs_iniciales <- .seed_forecasting_global_subscriptions(metrics_db)
   modificar_forecasting_subscriptions(client_id, evento = ev("suscripciones iniciales"), function(subs_db) {
     if (nrow(subs_db)) return(subs_db)
     message("[forecasting] seeding global-default subscriptions")
-    .seed_forecasting_global_subscriptions(metrics_db)
+    subs_iniciales
   })
 
   # T63: a metric the seed has and this client's catalog lacks (PRIME, for a
   # client seeded before it existed) is added, with its global-default
-  # subscription. Only added: a metric already there -- the user's edits
-  # too -- is never changed or removed. Strict re-read right before each
-  # write; a failed read writes nothing. Idempotent.
-  tryCatch(forecasting_completar_catalogo(client_id), error = function(e) {
-    message("[forecasting] no se pudo completar el catálogo"); character()
-  })
-  # T116 F3: Yahoo retired -- the sources table, then this client's metrics.
-  # Same rules: strict reads, written only when something changes.
-  tryCatch(forecasting_completar_fuentes(), error = function(e) {
-    message("[forecasting] no se pudo completar el catálogo de fuentes"); character()
-  })
-  tryCatch(forecasting_migrar_yahoo(client_id), error = function(e) {
-    message("[forecasting] no se pudo migrar las métricas de Yahoo"); character()
-  })
+  # subscription; T116 F3: a metric still as the old seed left it on Yahoo
+  # moves to its new source. Only added or moved: a metric the user edited is
+  # never changed or removed. One strict re-read right before the one write;
+  # a failed read writes nothing. Idempotent.
+  semilla <- .seed_forecasting_metrics()
+  nuevas <- semilla[0, , drop = FALSE]; motivos <- character()
+  tryCatch({
+    modificar_forecasting_metrics(client_id, evento = .fcs_evento_motivos("Catálogo de pronósticos:", motivos), function(m) {
+      # Reset on every call: AWS1 retries cambio() on a 412, nothing may pile up.
+      nuevas <<- semilla[0, , drop = FALSE]; motivos <<- character()
+      falta <- .fcs_faltan_de_semilla(m, semilla)
+      if (nrow(falta)) {
+        nuevas <<- falta; motivos <<- c(motivos, FCS_MOTIVO_NUEVAS)
+        m <- dplyr::bind_rows(m, falta)
+      }
+      r <- .fcs_migrar_yahoo_tabla(m, semilla)
+      if (length(r$movidas)) motivos <<- c(motivos, FCS_MOTIVO_YAHOO)
+      r$m
+    })
+    if (nrow(nuevas)) {
+      de_nuevas <- .seed_forecasting_global_subscriptions(nuevas)
+      modificar_forecasting_subscriptions(client_id, evento = ev(FCS_MOTIVO_NUEVAS),
+                                          function(subs) .fcs_subs_para_nuevas(subs, de_nuevas))
+    }
+  }, error = fallo("[forecasting] no se pudo completar el catálogo"))
 
+  if (limpio) {
+    if (despliegue) .fcs_sembrado[[".despliegue"]] <- TRUE
+    .fcs_sembrado[[llave]] <- .fcs_versiones_catalogo()
+  }
   invisible(NULL)
 }
