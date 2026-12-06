@@ -36,6 +36,13 @@ cat("=== test_arranque_app_chromote ===\n\n")
 if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
+# The app's R output per mode is always kept (T150): without the server's
+# [LOAD] lines a slow run can't tell "Phase 1 slow" from "machine slow".
+# ARR_REGISTRO=<folder> chooses where; by default, next to the checkout.
+if (!nzchar(Sys.getenv("ARR_REGISTRO")))
+  Sys.setenv(ARR_REGISTRO = file.path(dirname(normalizePath(".", winslash = "/")),
+                                      paste0("t15_registro_", basename(normalizePath(".", winslash = "/")))))
+dir.create(Sys.getenv("ARR_REGISTRO"), recursive = TRUE, showWarnings = FALSE)
 LIMITE <- as.numeric(Sys.getenv("ARR_LIMITE", "300"))   # from "Entrar" to the overlay gone: ~27 s idle, up to ~180 s on a busy machine
 usuarios <- list(
   prueba  = c(user = Sys.getenv("HOPDESK_TEST_USER"),         pass = Sys.getenv("HOPDESK_TEST_PASS")),
@@ -87,9 +94,24 @@ dentro <- function() isTRUE(tryCatch(ev(
   "(function(){ var f = document.getElementById('auth-user_id');
      return (!f || f.offsetParent === null) && !!document.querySelector('.nav-link[data-value]'); })()"),
   error = function(e) FALSE))
-carga_terminada <- function() dentro() && isTRUE(tryCatch(ev(
-  "(function(){ var o = document.getElementById('hopdesk-loading');
-     return !o || o.style.display === 'none' || o.classList.contains('hld-fadeout'); })()"), error = function(e) FALSE))
+# Loading is over when the overlay came and went (T150). "No overlay" alone is
+# not enough: the navbar is in the HTML before DOMContentLoaded, and the overlay
+# is created only then (hidden at first), so with a slow R the old check
+# "!o || hidden" ended the wait in that window and the next look found the
+# overlay just born at 14 % (TANDA84, PERF2_14pct.md). _hld.salida.motivo is set
+# once the overlay leaves for good (_hldSoltar). A page with no overlay at all
+# counts only when fully loaded and after CARGA_MIN_S seconds signed in.
+# test_t150_carga_terminada.R runs this same text in node: keep it one string.
+CARGA_MIN_S <- 10
+CARGA_TERMINADA_JS <- "function(seg){
+  var o = document.getElementById('hopdesk-loading');
+  var H = window._hld, se = H && H.salida;
+  var visible = !!o && o.style.display !== 'none' && !o.classList.contains('hld-fadeout');
+  if (se && se.motivo) return !visible;
+  return !visible && document.readyState === 'complete' && seg >= %d;
+}"
+carga_terminada <- function(desde) dentro() && isTRUE(tryCatch(ev(sprintf("(%s)(%.0f)",
+  sprintf(CARGA_TERMINADA_JS, CARGA_MIN_S), as.numeric(Sys.time() - desde, units = "secs"))), error = function(e) FALSE))
 pct <- function() tryCatch(ev("(document.getElementById('hld-pct')||{}).textContent || ''"), error = function(e) "?")
 mostrar <- function(lineas) if (length(lineas)) cat(paste0("      | ", utils::head(lineas, 8)), sep = "\n")
 
@@ -312,10 +334,11 @@ for (modo in modos) for (quien in quienes) {
   # in R's output. (Not on a dropped connection: signing in reloads the page,
   # so the socket drops for a moment by design.)
   poll_until(function() dentro() || length(errores()) > 0L, timeout_s = LIMITE, interval_s = 1)
-  t_dentro <- as.numeric(Sys.time() - t_entrada, units = "secs")
-  poll_until(function() carga_terminada() || length(errores()) > 0L,
+  t_vio_dentro <- Sys.time()
+  t_dentro <- as.numeric(t_vio_dentro - t_entrada, units = "secs")
+  poll_until(function() carga_terminada(t_vio_dentro) || length(errores()) > 0L,
              timeout_s = max(1, LIMITE - t_dentro), interval_s = 1)
-  terminada <- carga_terminada()
+  terminada <- carga_terminada(t_vio_dentro)
   t_carga <- as.numeric(Sys.time() - t_entrada, units = "secs")
   tiempos[[et]] <- c(proceso = round(t_proceso), dentro = round(t_dentro), carga = round(t_carga))
   ok(paste(et, "signed in: the sign-in form is gone and the app is there"), dentro())
@@ -385,5 +408,6 @@ cat("\nTiempos (s): proceso = arranque de R hasta servir; dentro = de 'Entrar' a
     "carga = de 'Entrar' a la pantalla de carga fuera\n")
 for (k in names(tiempos)) cat(sprintf("  %-22s proceso %4.0f   dentro %4.0f   carga %4.0f\n", k,
                                       tiempos[[k]][["proceso"]], tiempos[[k]][["dentro"]], tiempos[[k]][["carga"]]))
+cat("\nLogs del servidor (ARR_REGISTRO):", Sys.getenv("ARR_REGISTRO"), "\n")
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 quit(status = if (.fail) 1L else 0L)
