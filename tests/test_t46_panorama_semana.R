@@ -32,7 +32,7 @@ if (nzchar(.otro)) for (e in parse(.otro, keep.source = FALSE, encoding = "UTF-8
 for (f in c("R/avisos_datos.R", "R/avisos_umbrales.R"))
   for (e in parse(f, keep.source = FALSE, encoding = "UTF-8"))
     if (is.call(e) && identical(e[[1]], as.name("<-")) &&
-        as.character(e[[2]]) %in% c("avisos_sap_estado", "UMBRAL_TZ"))
+        as.character(e[[2]]) %in% c("avisos_sap_estado", "sap_libros_estado", "sap_reciente", "UMBRAL_TZ"))
       eval(e, globalenv())
 # Only the two formatters from R/ui_components.R (the rest is Shiny UI).
 for (e in parse("R/ui_components.R", keep.source = FALSE))
@@ -105,9 +105,13 @@ ok("Panorama: day 7 clear, day 8 neblina (the oldest ledger counts)",
                         AHORA, MX)$viejo &&
      panorama_sap_estado(list(AR = respaldo(mx("2026-11-09 08:54")), AP = list(ts = AHORA, is_live = TRUE)),
                          AHORA, MX)$viejo)
-ok("the email: day 7 goes out, day 8 is omitido_sap_viejo, in UMBRAL_TZ",
-   isTRUE(avisos_sap_estado(c(mx("2026-11-10 08:54"), AHORA), AHORA)$ok) &&
-     identical(avisos_sap_estado(c(mx("2026-11-09 08:54"), AHORA), AHORA)$motivo, "omitido_sap_viejo"))
+ok("the email: day 7 goes out, day 8 is omitido_sap_viejo, in UMBRAL_TZ (both ledgers)",
+   isTRUE(avisos_sap_estado(c(mx("2026-11-10 08:54"), mx("2026-11-10 08:54")), AHORA)$ok) &&
+     identical(avisos_sap_estado(c(mx("2026-11-09 08:54"), mx("2026-11-09 08:54")), AHORA)$motivo, "omitido_sap_viejo"))
+ok("the email: one ledger on day 8 and the other fresh still goes out, naming the stale one (T151)", {
+  e <- avisos_sap_estado(c(AR = mx("2026-11-09 08:54"), AP = AHORA), AHORA)
+  isTRUE(e$ok) && identical(e$viejos, "AR")
+})
 ok("Panorama and the email agree on every day from 0 to 10",
    all(vapply(0:10, function(d) {
      t <- AHORA - d * 86400

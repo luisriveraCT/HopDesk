@@ -156,7 +156,8 @@ ok("sin la fecha del lunes en semana.rds: datos del mismo lunes = sin cierre",
    isTRUE(correo_datos_viernes(semana, hoy_df, sh, VIERNES, as.POSIXct("2026-11-16 20:00:00", tz = "UTC"))$sin_cierre))
 hsc <- correo_viernes_html(sc, fin)
 ok("el correo sin cierre lo dice y muestra solo la semana que entra",
-   tiene(hsc, "SAP no se actualizó desde el lunes", "sin cierre esta semana", "La semana que entra") &&
+   tiene(hsc, "Los datos de SAP son del viernes 20", "sin cierre esta semana", "La semana que entra") &&
+     !grepl("desde el lunes", hsc) &&
      !grepl("PLAN DEL LUNES|Lo que hay que ver|Desempeño", hsc))
 mie <- correo_datos_viernes(semana, hoy_df, sh, VIERNES, as.POSIXct("2026-11-18 20:00:00", tz = "UTC"), req_ids = "pv2")
 ok("SAP refrescado a media semana: el corte es ese día; lo que vence después todavía no vence",

@@ -16,11 +16,12 @@
 # out of the week's emails when
 #   omitido_lectura    a key could not be read;
 #   omitido_sin_sap    a SAP snapshot (AR or AP) is missing;
-#   omitido_sap_viejo  the oldest snapshot is stale by sap_viejo() (R/
+#   omitido_sap_viejo  every snapshot (AR and AP) is stale by sap_viejo() (R/
 #                      panorama_datos.R: before today - SAP_DIAS_VIEJO
 #                      calendar days), the same rule as Panorama's "Neblina"
 #                      (T46; the job never asks SAP: it reads what the app
-#                      saved);
+#                      saved). One usable ledger is enough: the email then
+#                      names the stale one (T151);
 #   omitido_calculo    the pipeline failed: build_export_combined_df() turns
 #                      a ledger's error into a warning and a NULL ledger, and
 #                      an email with $0 of cobros is worse than none.
@@ -119,13 +120,54 @@ avisos_shared <- function(cid) {
     sap_guardado           = as.POSIXct(guardado, origin = "1970-01-01", tz = "UTC"))
 }
 
-# list(ok, motivo, fecha): fecha = the oldest snapshot, what the email says.
+# ── SAP por libro (T151) ─────────────────────────────────────────────────────
+# Each ledger has its own snapshot and its own date: Cuentas por pagar may be
+# refreshed every day while Cobranza waits a week. One stale ledger never
+# makes the whole email stale or "sin cierre"; the email names it (Luis,
+# T151). Refreshing once a day or every two days is normal: most terms are
+# 15 days or more, so SAP_DIAS_VIEJO stays at 7.
+
+# Is `x` one date per ledger (named AR and AP)?
+sap_es_por_libro <- function(x) !is.null(x) && !is.null(names(x)) && all(c("AR", "AP") %in% names(x))
+
+# The SAP dates as c(AR = , AP = ). One date that is not per ledger (a
+# semana.rds written before T151) stands for both ledgers.
+sap_por_libro <- function(x) {
+  if (is.null(x) || !length(x)) x <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  if (sap_es_por_libro(x)) return(x[c("AR", "AP")])
+  stats::setNames(rep(x[1], 2L), c("AR", "AP"))
+}
+
+# The newest date, NULL when there is none (what a single line shows).
+sap_reciente <- function(x) {
+  if (is.null(x) || !length(x) || all(is.na(x))) return(NULL)
+  r <- max(x, na.rm = TRUE); names(r) <- NULL; r
+}
+
+# The state of each ledger, pure: the job's emails use it, and Panorama can
+# (T151b). `guardado`: dates named by ledger, c(AR = , AP = ); unnamed dates
+# count as one ledger each. list(libros, faltan, viejos, todos_viejos,
+# reciente): `viejos` = stale by sap_viejo() (R/panorama_datos.R);
+# `todos_viejos` = no ledger has a usable date.
+sap_libros_estado <- function(guardado, ahora = Sys.time(), tz = UMBRAL_TZ) {
+  g <- guardado
+  if (is.null(g) || !length(g)) g <- as.POSIXct(numeric(), origin = "1970-01-01", tz = "UTC")
+  if (length(g) && is.null(names(g))) names(g) <- paste0("libro", seq_along(g))
+  falta <- is.na(g)
+  viejo <- vapply(seq_along(g), function(i) !falta[i] && isTRUE(sap_viejo(g[i], ahora, tz)), logical(1))
+  list(libros = g, faltan = names(g)[falta], viejos = names(g)[viejo],
+       todos_viejos = !any(!falta & !viejo), reciente = sap_reciente(g))
+}
+
+# list(ok, motivo, fecha, viejos). A client is left out when a snapshot is
+# missing, or when EVERY ledger is stale (T151: one usable ledger is enough,
+# and the email names the stale one). fecha = the dates as given, per ledger.
 avisos_sap_estado <- function(guardado, ahora = Sys.time(), tz = UMBRAL_TZ) {
-  if (!length(guardado) || anyNA(guardado)) return(list(ok = FALSE, motivo = "omitido_sin_sap", fecha = NULL))
-  fecha <- min(guardado)
-  if (sap_viejo(fecha, ahora, tz))
-    return(list(ok = FALSE, motivo = "omitido_sap_viejo", fecha = fecha))
-  list(ok = TRUE, motivo = NA_character_, fecha = fecha)
+  if (!length(guardado) || anyNA(guardado))
+    return(list(ok = FALSE, motivo = "omitido_sin_sap", fecha = NULL, viejos = character()))
+  e <- sap_libros_estado(guardado, ahora, tz)
+  if (e$todos_viejos) return(list(ok = FALSE, motivo = "omitido_sap_viejo", fecha = guardado, viejos = e$viejos))
+  list(ok = TRUE, motivo = NA_character_, fecha = guardado, viejos = e$viejos)
 }
 
 # The combined AR + AP rows, or NULL when the pipeline failed. Its own
@@ -377,7 +419,7 @@ correo_datos_lunes <- function(df, sh, lunes, serie, alertas, sap_fecha, url = "
   top_p <- .avisos_top(ap, cmap, AVISOS_TOP_N, tipos, moneda_base)
   cob <- .avisos_cobertura(banco, sh$bancos_confirmados(), lunes, moneda_base, sh$interco_v2(), cmap,
                            empresas = ic_empresas_de(sh))
-  list(lunes = lunes,
+  c(list(lunes = lunes,
        cobros = .avisos_por_moneda(ar, moneda_base), pagos = .avisos_por_moneda(ap, moneda_base),
        cobros_n = nrow(ar), pagos_n = nrow(ap),
        cobros_aprox = .avisos_monedas_aprox(ar), pagos_aprox = .avisos_monedas_aprox(ap),
@@ -394,7 +436,19 @@ correo_datos_lunes <- function(df, sh, lunes, serie, alertas, sap_fecha, url = "
        alertas = alertas,
        top_cobros = top_c, top_pagos = top_p,
        sin_tipo = .avisos_sumar_sin_tipo(top_c, top_p),
-       datos_sap = sap_fecha, moneda_base = moneda_base, url = url)
+       moneda_base = moneda_base, url = url),
+    .avisos_sap_de_correo(sap_fecha, lunes))
+}
+
+# The SAP part of an email's `d` (T151): datos_sap = the newest date (one
+# line, the radar); sap_libros = c(AR = , AP = ) when the dates are per
+# ledger, else NULL; sap_viejos = the ledgers stale by sap_viejo() on `dia`
+# (the email's own day, at noon in UMBRAL_TZ), which the email names.
+.avisos_sap_de_correo <- function(sap_fecha, dia) {
+  libros <- if (sap_es_por_libro(sap_fecha)) sap_por_libro(sap_fecha) else NULL
+  ahora <- as.POSIXct(paste(as.Date(dia), "12:00:00"), tz = UMBRAL_TZ)
+  list(datos_sap = sap_reciente(sap_fecha), sap_libros = libros,
+       sap_viejos = if (is.null(libros)) character() else sap_libros_estado(libros, ahora)$viejos)
 }
 
 # Rows left out of the tops for lack of an exchange rate, by currency.
@@ -439,9 +493,10 @@ correo_tambien <- function(avisos_df, dest, cid) {
 
 correo_semana_guardar <- function(cid, df, d) {
   sem <- .avisos_semana(df, d$lunes)
-  # sap_fecha: the data Monday planned with; Friday closes only on newer data.
+  # sap_fecha: the data Monday planned with, per ledger (T151); Friday closes
+  # each ledger only on newer data of that ledger.
   obj <- list(lunes = as.Date(d$lunes), moneda_base = d$moneda_base %||% MONEDA_BASE_OMISION,
-              vencidos_pct = d$vencidos_pct, sap_fecha = d$datos_sap,
+              vencidos_pct = d$vencidos_pct, sap_fecha = d$sap_libros %||% d$datos_sap,
               filas = sem[, intersect(.SEMANA_COLS, names(sem)), drop = FALSE])
   .s3_leer_para_escribir(.SEMANA_KEY, cid)
   .s3_write(obj, .SEMANA_KEY, client_id = cid)
@@ -551,7 +606,8 @@ avisos_requisiciones_provisiones <- function(cid) {
 
 # Monday's committed rows against the open rows at the close (`df`, the
 # ledger: confirmed rows are already out of it). `hecho`: confirmed flags;
-# `corte`: the date of the close (Friday, or the day of the last SAP data).
+# `corte`: the date of the close (Friday, or the day of the last SAP data),
+# one for all rows or one per row (each ledger has its own, T151).
 # Returns the pieces: data.frame(fila, clase, monto, fecha_nueva) -- one per
 # row, two when its balance went down.
 .avisos_clasificar <- function(filas, df, hecho, corte, lunes) {
@@ -563,13 +619,14 @@ avisos_requisiciones_provisiones <- function(cid) {
   m_hoy <- if (hay) .avisos_monto(df)[i] else rep(NA_real_, nrow(filas))
   m_lun <- .avisos_monto(filas)
   de_erp <- !(filas$source %in% c("manual", "provision"))
-  por_fecha <- function(f) ifelse(!is.na(f) & f > lunes + 6L, "reprogramado",
-                           ifelse(!is.na(f) & f > corte, "por_vencer", "atrasado"))
+  corte <- rep_len(as.Date(corte), nrow(filas))
+  por_fecha <- function(f, c) ifelse(!is.na(f) & f > lunes + 6L, "reprogramado",
+                              ifelse(!is.na(f) & f > c, "por_vencer", "atrasado"))
   piezas <- lapply(seq_len(nrow(filas)), function(k) {
     p <- function(clase, monto, fn = as.Date(NA)) data.frame(fila = k, clase = clase, monto = monto, fecha_nueva = fn)
     if (hecho[k]) return(p("hecho", m_lun[k]))
     if (is.na(i[k])) return(p(if (de_erp[k]) "liquidado" else "cambio", m_lun[k]))
-    clase_f <- por_fecha(f_hoy[k]); fn <- if (clase_f == "reprogramado") f_hoy[k] else as.Date(NA)
+    clase_f <- por_fecha(f_hoy[k], corte[k]); fn <- if (clase_f == "reprogramado") f_hoy[k] else as.Date(NA)
     if (!is.na(m_hoy[k]) && m_hoy[k] > m_lun[k] + 0.005) return(p("cambio", m_lun[k]))
     if (!is.na(m_hoy[k]) && m_hoy[k] < m_lun[k] - 0.005)
       return(rbind(p(if (de_erp[k]) "liquidado" else "hecho", m_lun[k] - m_hoy[k]), p(clase_f, m_hoy[k], fn)))
@@ -695,6 +752,16 @@ correo_corte <- function(semana, sap_fecha, viernes, tz = UMBRAL_TZ) {
   list(ok = isTRUE(fresco), corte = min(dia, viernes))
 }
 
+# correo_corte() for each ledger (T151): list(AR = list(ok, corte), AP = ...).
+# Each ledger closes on its own date against Monday's date of that ledger
+# (semana$sap_fecha per ledger; one date, as before T151, counts for both).
+correo_cortes <- function(semana, sap_fecha, viernes, tz = UMBRAL_TZ) {
+  hoy <- sap_por_libro(sap_fecha)
+  previo <- if (is.null(semana$sap_fecha) || !length(semana$sap_fecha)) NULL else sap_por_libro(semana$sap_fecha)
+  lapply(c(AR = "AR", AP = "AP"), function(l)
+    correo_corte(list(sap_fecha = if (!is.null(previo)) previo[l]), hoy[l], viernes, tz))
+}
+
 # The Friday email's numbers (correo_viernes_html()'s `d`, without logros and
 # radar). `semana`: Monday's record (semana.rds); `df`: Friday's ledger;
 # `tipos`: avisos_tipos(); `serie`: metricas.rds; `historial`,
@@ -716,12 +783,20 @@ correo_datos_viernes <- function(semana, df, sh, viernes, sap_fecha, url = "", t
                              cobros_n = nrow(sig_ar), pagos_n = nrow(sig_ap),
                              top_cobros = .avisos_top(sig_ar, cmap, AVISOS_TOP_N, tipos, base),
                              top_pagos = .avisos_top(sig_ap, cmap, AVISOS_TOP_N, tipos, base)),
-            logros = NULL, radar = NULL, datos_sap = sap_fecha, url = url)
-  corte <- correo_corte(semana, sap_fecha, viernes)
-  # Without SAP data newer than Monday's there is no close: the email says
-  # so and shows only the week ahead (punto 3).
-  if (!corte$ok) return(c(d, list(sin_cierre = TRUE, pagos_conf = 0L, pagos_total = 0L)))
-  d$sin_cierre <- FALSE; d$corte <- corte$corte
+            logros = NULL, radar = NULL, url = url)
+  d <- c(d, .avisos_sap_de_correo(sap_fecha, viernes))
+  cortes <- correo_cortes(semana, sap_fecha, viernes)
+  ok <- vapply(cortes, function(x) isTRUE(x$ok), logical(1))
+  # Without SAP data newer than Monday's in either ledger there is no close:
+  # the email says so and shows only the week ahead (punto 3).
+  if (!any(ok)) return(c(d, list(sin_cierre = TRUE, sin_cierre_libros = c("AR", "AP"),
+                                 pagos_conf = 0L, pagos_total = 0L)))
+  # One ledger without new data (T151): the close is the fresh ledger's, and
+  # the other one's rows stay out of it (its card says why).
+  d$sin_cierre <- FALSE; d$sin_cierre_libros <- names(ok)[!ok]
+  d$cortes <- stats::setNames(as.Date(vapply(names(ok), function(l)
+    if (ok[[l]]) as.numeric(cortes[[l]]$corte) else NA_real_, numeric(1)), origin = "1970-01-01"), names(ok))
+  d$corte <- min(d$cortes, na.rm = TRUE)
 
   f <- semana$filas
   for (n in c("Parte", "provision_id", "source")) if (!n %in% names(f)) f[[n]] <- rep(NA_character_, nrow(f))
@@ -737,14 +812,14 @@ correo_datos_viernes <- function(semana, df, sh, viernes, sap_fecha, url = "", t
                    manual = sum(pclase[es_plan] == "manual"), montos = .avisos_por_moneda(pl, base),
                    pagados = sum(.avisos_provisiones_pagadas(pl$provision_id, provs, bancos)))
 
-  cm <- f[!es_plan, , drop = FALSE]
+  cm <- f[!es_plan & f$Tipo %in% names(ok)[ok], , drop = FALSE]
   hecho <- rep(FALSE, nrow(cm))
   es_p <- .avisos_es_provision(cm)
   ar <- cm$Tipo %in% "AR"; ap_doc <- cm$Tipo %in% "AP" & !es_p
   if (any(ar)) hecho[ar] <- .avisos_confirmadas(cm[ar, , drop = FALSE], "AR", bancos, pap)
   if (any(ap_doc)) hecho[ap_doc] <- .avisos_confirmadas(cm[ap_doc, , drop = FALSE], "AP", bancos, pap)
   if (any(es_p)) hecho[es_p] <- .avisos_provisiones_pagadas(cm$provision_id[es_p], provs, bancos)
-  cl <- .avisos_clasificar(cm, df, hecho, corte$corte, lunes)
+  cl <- .avisos_clasificar(cm, df, hecho, unname(d$cortes[as.character(cm$Tipo)]), lunes)
   pz <- cm[cl$fila, , drop = FALSE]
   pz$`Saldo vencido` <- cl$monto; pz$clase <- cl$clase; pz$fecha_nueva <- cl$fecha_nueva; pz$fila <- cl$fila
 
@@ -808,9 +883,15 @@ correo_datos_viernes <- function(semana, df, sh, viernes, sap_fecha, url = "", t
   parte = character(), empresa = character(), moneda = character(), monto = numeric(),
   fecha = as.Date(character()), fecha_nueva = as.Date(character()))
 
+# A ledger without a close this week (T151) is NA, never 0: "nothing stayed
+# atrasado" would be a week that was not measured.
 correo_historial_fila <- function(d) {
   b <- d$moneda_base
-  pieza <- function(lado, k) { x <- d[[lado]][[b]]; if (is.null(x)) 0 else x[[k]][x$clase == "atrasado"] }
+  sin <- d$sin_cierre_libros %||% character()
+  pieza <- function(lado, k) {
+    if ((lado == "cobros" && "AR" %in% sin) || (lado == "pagos" && "AP" %in% sin)) return(NA)
+    x <- d[[lado]][[b]]; if (is.null(x)) 0 else x[[k]][x$clase == "atrasado"]
+  }
   tibble::tibble(lunes = as.Date(d$lunes), moneda = b,
                  atrasado_cobros = as.numeric(pieza("cobros", "monto")), atrasado_cobros_n = as.integer(pieza("cobros", "n")),
                  atrasado_pagos = as.numeric(pieza("pagos", "monto")), atrasado_pagos_n = as.integer(pieza("pagos", "n")),
@@ -882,8 +963,10 @@ correo_desempeno <- function(d, historial = .schema_semana_historial()) {
     hoy = m, hoy_n = n,
     semana_pasada = if (nrow(h) && h$lunes[1] == lunes - 7L) hm[1] else NA_real_,
     semana_pasada_n = if (nrow(h) && h$lunes[1] == lunes - 7L) hn[1] else NA_integer_,
-    mediana = if (nrow(h)) stats::median(utils::head(hm, 4L)) else NA_real_)
+    mediana = if (nrow(h)) stats::median(utils::head(hm, 4L), na.rm = TRUE) else NA_real_)
+  # A ledger without a close this week has no line (T151); weeks without its
+  # close (NA in the history) are left out of the median.
   list(sin_historia = !ilegible && !nrow(h), ilegible = ilegible,
-       cobros = linea(hoy$atrasado_cobros, hoy$atrasado_cobros_n, h$atrasado_cobros, h$atrasado_cobros_n),
-       pagos = linea(hoy$atrasado_pagos, hoy$atrasado_pagos_n, h$atrasado_pagos, h$atrasado_pagos_n))
+       cobros = if (!is.na(hoy$atrasado_cobros)) linea(hoy$atrasado_cobros, hoy$atrasado_cobros_n, h$atrasado_cobros, h$atrasado_cobros_n),
+       pagos = if (!is.na(hoy$atrasado_pagos)) linea(hoy$atrasado_pagos, hoy$atrasado_pagos_n, h$atrasado_pagos, h$atrasado_pagos_n))
 }

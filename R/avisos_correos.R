@@ -329,6 +329,12 @@ delayedAssign(".cr_C", CORREO_COLORES)
     character(1)), collapse = "")
 }
 
+# The same amber box, without a label: one line per note, already escaped
+# HTML (.cr_t), T151.
+.cr_caja <- function(lineas, pad = "0 28px 6px") .cr_fila(.cr_tabla(paste0(
+  '<tr><td style="padding:12px 16px;border-radius:12px;background:', .cr_C$revision, ';color:', .cr_C$revision_tinta,
+  ';font-size:14px;line-height:1.5">', paste(lineas, collapse = "<br>"), '</td></tr>')), pad)
+
 .cr_revision <- function(lineas, idioma) {
   if (!length(lineas)) return("")
   .cr_fila(.cr_tabla(paste0(
@@ -337,16 +343,52 @@ delayedAssign(".cr_C", CORREO_COLORES)
     paste(.cr_e(lineas), collapse = "<br>"), '</td></tr>')), "0 28px 4px")
 }
 
-.cr_boton_y_pie <- function(url, datos_sap, idioma) paste0(
+# `sap_txt`: the SAP line, .cr_sap_texto() (per recipient, T151).
+.cr_boton_y_pie <- function(url, sap_txt, idioma) paste0(
   '<tr><td align="center" style="padding:24px 28px 28px">',
   '<a href="', .cr_e(url), '" style="display:inline-block;padding:15px 32px;border-radius:999px;background:', .cr_C$marino,
   ';color:', .cr_C$papel, ';font-weight:900;font-size:15px;text-decoration:none">', .cr_t("avisos.correo.boton", idioma),
   ' <span style="color:', .cr_C$dorado, '">&rarr;</span></a></td></tr>',
   '<tr><td style="background:', .cr_C$pie, ';border-top:1px solid ', .cr_C$linea, ';padding:16px 28px;font-size:12px;line-height:1.5;color:', .cr_C$gris, '">',
-  .cr_e(.cr_sap(datos_sap, idioma)), '<br>', .cr_t("avisos.correo.pie.monedas", idioma), ' ',
+  .cr_e(sap_txt), '<br>', .cr_t("avisos.correo.pie.monedas", idioma), ' ',
   .cr_t("avisos.correo.pie.apagar", idioma), '</td></tr>')
 
 .cr_sap <- function(datos_sap, idioma) sap_al_texto(datos_sap, tz = UMBRAL_TZ, idioma = idioma)
+
+# ── SAP por libro (T151) ─────────────────────────────────────────────────────
+# The ledgers this recipient sees: without CxC, only Cuentas por pagar.
+.cr_libros_de <- function(cxc) c(if (cxc) "AR", "AP")
+
+# The SAP line of the header and the footer, plain text. One date (the newest) unless the
+# ledgers this recipient sees differ by more than a day: then each one
+# ("Cobranza al vie 27, 12:03 · Pagos al vie 4, 08:15"). Without CxC, only
+# Cuentas por pagar's.
+.cr_sap_texto <- function(d, cxc, idioma) {
+  l <- d$sap_libros
+  if (is.null(l)) return(.cr_sap(d$datos_sap, idioma))
+  if (!cxc) return(.cr_sap(l["AP"], idioma))
+  if (anyNA(l) || abs(as.numeric(l[["AR"]]) - as.numeric(l[["AP"]])) <= 86400)
+    return(.cr_sap(sap_reciente(l), idioma))
+  f <- function(x) sap_al_texto(x, tz = UMBRAL_TZ, idioma = idioma, solo_fecha = TRUE)
+  tr("avisos.correo.pie.sap_libros", idioma = idioma, ar = f(l["AR"]), ap = f(l["AP"]))
+}
+
+# A SAP date as a day in UMBRAL_TZ: "viernes 27" up to a week before `ref`
+# (last Friday, on a Friday); with the month when it is older ("jueves 19 de
+# noviembre").
+.cr_dia_sap <- function(ts, ref, idioma) {
+  dia <- as.Date(format(as.POSIXct(ts[1], tz = "UTC"), "%Y-%m-%d", tz = UMBRAL_TZ))
+  correo_fecha(dia, idioma, if (as.Date(ref) - dia > 7L) "larga" else "dia")
+}
+
+# The date of a ledger this email shows (sap_libros, or the one date).
+.cr_fecha_libro <- function(d, libro) if (is.null(d$sap_libros)) d$datos_sap else d$sap_libros[libro]
+
+# One note per ledger in `libros`, with its date (the clave takes {fecha}),
+# escaped HTML (.cr_t).
+.cr_notas_libros <- function(d, libros, clave, ref, idioma)
+  vapply(libros, function(l) .cr_t(paste0(clave, "_", if (l == "AR") "cobros" else "pagos"), idioma,
+                                  fecha = .cr_dia_sap(.cr_fecha_libro(d, l), ref, idioma)), character(1))
 
 # Light only (T45d, point 4: on a phone the mail app's dark mode lightened
 # the navy and dropped some backgrounds). The meta tags and color-scheme ask
@@ -456,7 +498,8 @@ delayedAssign(".cr_C", CORREO_COLORES)
 #   lunes, moneda_base, cobros, pagos (named by moneda), cobros_n, pagos_n,
 #   cobros_aprox, pagos_aprox, pasivos_n, pasivos, cobros_atrasados,
 #   vencidos_pct, vencidos_delta, vencido (by moneda), por_dia, contexto,
-#   revision | alertas, top_cobros, top_pagos, sin_tipo, tambien, datos_sap, url
+#   revision | alertas, top_cobros, top_pagos, sin_tipo, tambien, datos_sap,
+#   sap_libros, sap_viejos (T151: .avisos_sap_de_correo()), url
 # `dest`: one row of correo_destinatarios() (idioma, ver_cxc). Without CxC
 # (Compras) there are no collections anywhere: no cards, bars or list.
 correo_lunes_asunto <- function(d, idioma)
@@ -493,7 +536,13 @@ correo_lunes_html <- function(d, dest) .correo_con_tema(d$tema, function() .corr
                                          netos = paste(vapply(otras, function(m) paste0(if (neto[[m]] > 0) "+", monto_moneda(round(neto[[m]]), m)),
                                                               character(1)), collapse = ", "))))
     else ""
-  meta <- paste0(.cr_e(.cr_mayus(rango)), ' &middot; ', .cr_e(.cr_sap(d$datos_sap, idioma)))
+  sap_txt <- .cr_sap_texto(d, cxc, idioma)
+  meta <- paste0(.cr_e(.cr_mayus(rango)), ' &middot; ', .cr_e(sap_txt))
+  # A ledger this recipient sees with stale SAP data is named (T151): the
+  # email still goes out with the other one.
+  viejos <- intersect(.cr_libros_de(cxc), d$sap_viejos %||% character())
+  sap_viejo_html <- if (length(viejos))
+    .cr_caja(.cr_notas_libros(d, viejos, "avisos.correo.sap_viejo", lunes, idioma)) else ""
 
   t_cobrar <- .cr_tarjeta(.cr_t("semana.tarjeta.por_cobrar.etiqueta", idioma),
     .cr_renglones(cobros, base, .cr_C$marino, aprox = d$cobros_aprox %||% character()),
@@ -547,6 +596,7 @@ correo_lunes_html <- function(d, dest) .correo_con_tema(d$tema, function() .corr
                    titulo, linea, idioma),
     '<tr><td style="padding:22px 0 0"></td></tr>',
     if (cxc) paste0(.cr_dos(t_cobrar, t_pagar), .cr_dos(t_neto, t_vencida)) else .cr_dos(t_pagar),
+    sap_viejo_html,
     if (cxc) .cr_revision(lineas, idioma),
     .cr_seccion(.cr_t("avisos.correo.lunes.por_dia", idioma), .cr_t("avisos.correo.lunes.por_dia_sub", idioma, base = base)),
     .cr_por_dia(d$por_dia, base, idioma, cxc),
@@ -559,7 +609,7 @@ correo_lunes_html <- function(d, dest) .correo_con_tema(d$tema, function() .corr
       .cr_seccion(.cr_t("avisos.correo.lunes.top_pagos", idioma, n = nrow(d$top_pagos))), .cr_lista(d$top_pagos, idioma)),
     .cr_nota_orden(list(if (cxc) d$top_cobros, d$top_pagos), d$sin_tipo %||% integer(), base, idioma),
     tambien_html,
-    .cr_boton_y_pie(d$url %||% "", d$datos_sap, idioma))
+    .cr_boton_y_pie(d$url %||% "", sap_txt, idioma))
   .cr_documento(correo_lunes_asunto(d, idioma), cuerpo)
 }
 
@@ -710,7 +760,9 @@ correo_viernes_html <- function(d, dest) .correo_con_tema(d$tema, function() .co
     else if (isTRUE(t$hay_pagos))
       .cr_t("avisos.correo.viernes.titulo.pagos", idioma, pagado = mb(t$pagado), reprog = mb(t$pagos_reprog), atrasado = mb(t$pagos_atrasado))
     else .cr_t("avisos.correo.viernes.titulo.sin_plan", idioma)
-  corte <- d$corte
+  # The headline's ledger closes on its own date (T151).
+  libro_tit <- if (cxc && isTRUE(t$hay_cobros)) "AR" else if (isTRUE(t$hay_pagos)) "AP" else NA_character_
+  corte <- if (!is.na(libro_tit) && !is.null(d$cortes)) d$cortes[[libro_tit]] else d$corte
   if (!isTRUE(d$sin_cierre) && !is.null(corte) && !is.na(corte) && as.Date(corte) < viernes)
     titulo <- paste0(.cr_t("avisos.correo.viernes.al_corte", idioma, fecha = correo_fecha(corte, idioma, "dia")), " ",
                      tolower(substr(titulo, 1, 1)), substring(titulo, 2))
@@ -718,13 +770,25 @@ correo_viernes_html <- function(d, dest) .correo_con_tema(d$tema, function() .co
     if (cxc && isTRUE(t$hay_cobros) && isTRUE(t$hay_pagos)) paste0(.cr_t("avisos.correo.viernes.linea_pagos", idioma,
       pagado = mb(t$pagado), reprog = mb(t$pagos_reprog), atrasado = mb(t$pagos_atrasado)), " "),
     .cr_t("avisos.correo.viernes.linea", idioma))
-  meta <- paste0(.cr_e(.cr_mayus(rango)), ' &middot; ', .cr_e(.cr_sap(d$datos_sap, idioma)))
+  sap_txt <- .cr_sap_texto(d, cxc, idioma)
+  meta <- paste0(.cr_e(.cr_mayus(rango)), ' &middot; ', .cr_e(sap_txt))
 
-  cierre <- paste0("", 
-    if (cxc) .cr_cierre(.cr_t("semana.tarjeta.cierre_cobros.etiqueta", idioma), .cr_t("semana.tarjeta.cierre_cobros.explica", idioma),
-                        d[["cobros"]], "AR", base, idioma),
-    .cr_cierre(.cr_t("semana.tarjeta.cierre_pagos.etiqueta", idioma), .cr_t("semana.tarjeta.cierre_pagos.explica", idioma),
-               d[["pagos"]], "AP", base, idioma))
+  # T151: the ledgers this recipient sees that have no close this week (SAP
+  # not refreshed since Monday's plan). The whole email is "sin cierre" only
+  # when none of the others has anything to close.
+  libros <- .cr_libros_de(cxc)
+  sin_libros <- intersect(libros, if (isTRUE(d$sin_cierre)) c("AR", "AP") else d$sin_cierre_libros %||% character())
+  con_filas <- c(AR = cxc && isTRUE(t$hay_cobros), AP = isTRUE(t$hay_pagos))
+  sin_cierre <- isTRUE(d$sin_cierre) || (length(sin_libros) > 0 && !any(con_filas[setdiff(libros, sin_libros)]))
+  nota_sin <- function(l) .cr_caja(.cr_notas_libros(d, l, "avisos.correo.viernes.sin_cierre", viernes, idioma))
+
+  cierre <- paste0("",
+    if (cxc && "AR" %in% sin_libros) nota_sin("AR")
+    else if (cxc) .cr_cierre(.cr_t("semana.tarjeta.cierre_cobros.etiqueta", idioma), .cr_t("semana.tarjeta.cierre_cobros.explica", idioma),
+                             d[["cobros"]], "AR", base, idioma),
+    if ("AP" %in% sin_libros) nota_sin("AP")
+    else .cr_cierre(.cr_t("semana.tarjeta.cierre_pagos.etiqueta", idioma), .cr_t("semana.tarjeta.cierre_pagos.explica", idioma),
+                    d[["pagos"]], "AP", base, idioma))
   conc <- Filter(function(x) cxc || identical(x$tipo, "AP"), d$concentracion %||% list())
   conc_html <- if (length(conc)) .cr_fila(.cr_tabla(paste0(
     '<tr><td style="padding:12px 16px;border-radius:12px;background:', .cr_C$revision, ';color:', .cr_C$revision_tinta,
@@ -812,17 +876,21 @@ correo_viernes_html <- function(d, dest) .correo_con_tema(d$tema, function() .co
                                               .cr_lista(tp, idioma)),
     .cr_nota_orden(list(tc, tp), .avisos_sin_tipo_de(tc, tp), base, idioma))
 
-  # SAP not refreshed since Monday: no close at all, only the week ahead.
-  if (isTRUE(d$sin_cierre)) {
-    titulo <- .cr_t("avisos.correo.viernes.titulo.sin_cierre", idioma)
+  # SAP not refreshed since Monday: no close at all, only the week ahead. The
+  # headline says the real date of the data (T151: never "since Monday").
+  if (sin_cierre) {
+    f <- if (is.null(d$sap_libros)) sap_reciente(d$datos_sap)
+         else sap_reciente(d$sap_libros[if (length(sin_libros)) sin_libros else libros])
+    titulo <- if (is.null(f)) .cr_t("avisos.correo.viernes.titulo.sin_cierre_sin_fecha", idioma)
+              else .cr_t("avisos.correo.viernes.titulo.sin_cierre", idioma, fecha = .cr_dia_sap(f, viernes, idioma))
     linea <- .cr_t("avisos.correo.viernes.linea_sin_cierre", idioma)
   }
   cuerpo <- paste0(
     .cr_encabezado(.cr_e(.cr_mayus(correo_fecha(viernes, idioma))), .cr_t("avisos.correo.viernes.eyebrow", idioma), meta,
                    titulo, linea, idioma),
-    if (isTRUE(d$sin_cierre)) sig_html else paste0(
+    if (sin_cierre) sig_html else paste0(
       .cr_seccion(.cr_t("avisos.correo.viernes.cierre", idioma), .cr_t("avisos.correo.viernes.cierre_sub", idioma), "22px 28px 10px"),
       cierre, conc_html, ver_html, rep_html, racha_html, aparte_html, des_html, breves, sig_html),
-    .cr_boton_y_pie(d$url %||% "", d$datos_sap, idioma))
+    .cr_boton_y_pie(d$url %||% "", sap_txt, idioma))
   .cr_documento(correo_viernes_asunto(d, idioma), cuerpo)
 }
