@@ -89,6 +89,21 @@ if [ "$PAQ" = hopdesk ]; then
 else
   APPDIR="$DESTINO.nuevo/servidor"
   [ -f "$APPDIR/app.py" ] || { echo "no encuentro servidor/app.py en el paquete" >&2; rm -rf "$DESTINO.nuevo"; exit 1; }
+  # servidor/app.py finds finanzas/ and dashboard/ from its own __file__
+  # (RAIZ = parent of its folder). Shiny Server wants app.py at app_dir, so
+  # app_dir is the release ROOT, with this entry file loading the real one by
+  # its real path (abspath does not resolve symlinks).
+  [ -e "$DESTINO.nuevo/app.py" ] && { echo "el paquete ya trae un app.py en la raíz: no lo piso" >&2; rm -rf "$DESTINO.nuevo"; exit 1; }
+  cat > "$DESTINO.nuevo/app.py" <<'PY'
+# Entrada para Shiny Server (AWS0, hopdesk-publicar): carga servidor/app.py
+# por su ruta real, para que encuentre finanzas/ y dashboard/.
+import importlib.util, os
+_ruta = os.path.join(os.path.dirname(os.path.realpath(__file__)), "servidor", "app.py")
+_spec = importlib.util.spec_from_file_location("analitica_servidor", _ruta)
+_mod = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
+app = _mod.app
+PY
   sudo -u shiny /srv/analitica/venv/bin/pip install -q -r "$DESTINO.nuevo/requirements.txt" > "$TMP/humo.log" 2>&1 \
     && sudo -u shiny /srv/analitica/venv/bin/python3 -m py_compile "$APPDIR/app.py" \
     || { tail -n 30 "$TMP/humo.log" >&2; echo "FALLÓ la prueba de humo: $APP se queda como estaba" >&2; rm -rf "$DESTINO.nuevo"; exit 1; }
@@ -97,7 +112,7 @@ else
 fi
 
 rm -rf "$DESTINO"; mv "$DESTINO.nuevo" "$DESTINO"
-if [ "$PAQ" = hopdesk ]; then cambiar "$DESTINO"; else cambiar "$DESTINO/servidor"; fi
+cambiar "$DESTINO"
 # Keep the last 5 releases (never the current or the previous one).
 ACT="$(cat "$REL/ACTUAL")"; ANT="$(cat "$REL/ANTERIOR" 2>/dev/null || true)"
 ls -1dt "$REL"/*/ 2>/dev/null | sed 's#/$##' | tail -n +6 | while read -r d; do
