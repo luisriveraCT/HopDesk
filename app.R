@@ -85,6 +85,7 @@ source("R/pasivos_list_module.R")
 source("R/pasivos_deuda.R")
 source("R/pasivos_table_module.R")
 source("R/cashflow_preview_module.R")
+source("R/diagnostico_cliente.R")   # VEL-CLIC: the browser's clicks and JS errors, one line each in the log
 source("R/tema_registro.R")   # TEMA: hd_bs_theme(), tema_head() (used by ui below)
 # bancos_parser.R / bancos_persistence.R / bancos_module.R sourced in global.R
 
@@ -135,6 +136,7 @@ ui <- bslib::page_navbar(
     # hd_boton(), hd_boton_listo() and HD_BOTONES_SIN_ESPERA in R/ui_components.R).
     tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "hd_botones.css?v=1"),
               tags$script(src = "hd_botones.js?v=1")),
+    tags$head(tags$script(src = "hd_diagnostico.js?v=1")),   # VEL-CLIC: app page only (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=2"),   # TEMA 6-5: --hd-sube-tinta
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=5"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto
@@ -1182,6 +1184,13 @@ server <- function(input, output, session) {
   )
   message(sprintf("[AUTH] secure_server() resolved at t+%.1fs (session #%d)",
                   (proc.time() - .t_session)[["elapsed"]], .sn))
+  # VEL-CLIC: only the app page loads www/hd_diagnostico.js, so the sign-in and
+  # invitation sessions never send input$hd_diag. cid: the client_id log_action()
+  # uses (current_user_info(), defined below; read when an event comes).
+  diagnostico_cliente_server(input, session, sesion_n = .sn, cliente = function() {
+    info <- shiny::isolate(current_user_info())
+    if (is.null(info) || identical(info$user, "unknown")) NULL else info$client_id
+  })
 
   # T148: the token this session started with (sesion_token(), R/auth.R),
   # read once -- as secure_server() reads its own token_start. A signed-in
