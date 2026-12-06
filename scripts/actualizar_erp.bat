@@ -19,6 +19,6 @@ echo.
 "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" --vanilla scripts\actualizar_erp.R --cliente "%CLIENTE%" --usuario "%USUARIO%" --produccion --renviron "%RENVIRON%"
 set "CODIGO=%ERRORLEVEL%"
 echo.
-if "%CODIGO%"=="0" (echo Termino bien.) else (echo Termino con codigo %CODIGO%: lee los mensajes de arriba.)
+if "%CODIGO%"=="0" (echo Termino bien.) else (echo Termino con codigo %CODIGO%: la linea "Resumen" de arriba dice que libro NO se guardo y por que.)
 pause
 exit /b %CODIGO%

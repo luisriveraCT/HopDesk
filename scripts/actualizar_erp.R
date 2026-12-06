@@ -119,7 +119,15 @@ erp_cargar <- function() {
 
 # ── Small pieces ─────────────────────────────────────────────────────────────
 .sin_url <- function(x) gsub("https?://[^[:space:]\"']+", "<url>", x)
-erp_decir <- function(...) { cat(sprintf(...), "\n", sep = ""); utils::flush.console() }
+# Every line goes to the console AND to the run's .log (T152: "AR NO se
+# guardó" only reached the console, and the .bat window closes).
+.erp_bitacora <- new.env(parent = emptyenv())
+erp_decir <- function(...) {
+  linea <- sprintf(...)
+  cat(linea, "\n", sep = ""); utils::flush.console()
+  con <- .erp_bitacora$con
+  if (!is.null(con) && isOpen(con)) { writeLines(linea, con); flush(con) }
+}
 .miles <- function(n) format(n, big.mark = ",", scientific = FALSE, trim = TRUE)
 
 # The companies of the client, initials -> name: the same map the app builds.
@@ -293,7 +301,8 @@ erp_main <- function(args = commandArgs(trailingOnly = TRUE)) {
   bitacora <- file.path(dir_logs, sprintf("actualizar_erp_%s_%s.log", a$cliente, format(Sys.time(), "%Y%m%d_%H%M%S")))
   dir.create(dir_logs, showWarnings = FALSE, recursive = TRUE)
   con <- file(bitacora, open = "wt", encoding = "UTF-8")
-  on.exit(close(con), add = TRUE)
+  .erp_bitacora$con <- con
+  on.exit({ .erp_bitacora$con <- NULL; close(con) }, add = TRUE)
   # The app's own messages and warnings ([SAP], [S3_WRITE]...) go to the
   # local log file, with any URL masked; the console gets only this script's lines.
   al_log <- function(m) { writeLines(.sin_url(sub("\n$", "", conditionMessage(m))), con); flush(con); invokeRestart("muffleMessage") }
@@ -326,7 +335,7 @@ erp_main <- function(args = commandArgs(trailingOnly = TRUE)) {
       token <- attr(lk, "token")
     }
 
-    hechos <- list(); codigo <- 0L
+    hechos <- list(); codigo <- 0L; resumen <- character(0)
     # The lock is released whatever happens below (an error, Ctrl+C):
     # finally, not on.exit -- this block is a promise of withCallingHandlers.
     tryCatch({
@@ -340,8 +349,12 @@ erp_main <- function(args = commandArgs(trailingOnly = TRUE)) {
         codigo <- if (inherits(r, "sap_no_connection")) 2L else 4L
         erp_decir("  %s NO se guardó: %s", libro, .sin_url(conditionMessage(r)))
         if (inherits(r, "erp_piso")) erp_decir("  (si la baja es real, vuelve a correr con --forzar)")
+        motivo <- if (inherits(r, "erp_piso")) paste("piso:", paste(r$violaciones, collapse = "; "))
+                  else .sin_url(conditionMessage(r))
+        resumen <- c(resumen, sprintf("%s NO se guardó (%s)", libro, motivo))
         next
       }
+      resumen <- c(resumen, sprintf("%s %s", libro, if (a$prueba) "revisado (prueba)" else "guardado"))
       if (!a$prueba) hechos[[libro]] <- r
     }
     }, finally = if (!is.null(token)) erp_lock_soltar(a$cliente, token))
@@ -354,6 +367,8 @@ erp_main <- function(args = commandArgs(trailingOnly = TRUE)) {
         if (codigo == 0L) codigo <- 5L
       }
     }
+    # T152: one last line says which book was NOT saved and why.
+    if (length(resumen)) erp_decir("Resumen: %s", paste(resumen, collapse = " · "))
     erp_decir("%s en %.0f s · bitácora: %s",
               if (codigo == 0L) (if (a$prueba) "Prueba terminada" else "Listo") else sprintf("Terminó con código %d", codigo),
               (proc.time() - t0)[["elapsed"]], bitacora)
