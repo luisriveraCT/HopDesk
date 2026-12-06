@@ -1185,8 +1185,8 @@ server <- function(input, output, session) {
   message(sprintf("[AUTH] secure_server() resolved at t+%.1fs (session #%d)",
                   (proc.time() - .t_session)[["elapsed"]], .sn))
   # VEL-CLIC: only the app page loads www/hd_diagnostico.js, so the sign-in and
-  # invitation sessions never send input$hd_diag. cid: the client_id log_action()
-  # uses (current_user_info(), defined below; read when an event comes).
+  # invitation sessions never send input$hd_diag. cid: the same client_id the
+  # audit log uses (current_user_info(), defined below; read when an event comes).
   diagnostico_cliente_server(input, session, sesion_n = .sn, cliente = function() {
     info <- shiny::isolate(current_user_info())
     if (is.null(info) || identical(info$user, "unknown")) NULL else info$client_id
