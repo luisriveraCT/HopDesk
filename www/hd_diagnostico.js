@@ -7,7 +7,9 @@
  *    amount or a name); every run of 4+ digits becomes "#"; nothing in localStorage.
  *  - Capped per page load: 100 clicks and 20 errors, then one {tipo:'tope'} and silence.
  *    The same error (message + place) goes once.
- *  - Before Shiny is connected, up to 20 events wait and go on 'shiny:connected'.
+ *  - Before Shiny is connected, up to 20 events wait and go on 'shiny:connected'
+ *    (hooked on DOMContentLoaded if jQuery is not there yet; a 1 s check for 60 s
+ *    as a backup).
  *  - Sent one per 40 ms: Shiny folds several values of one input set in the same tick.
  *  - Everything inside try/catch: this file can never break the page.
  */
@@ -36,11 +38,19 @@
         if (st.salida.length) { st.bomba = true; setTimeout(bombear, PASO_MS); }
       } catch (e) {}
     }
+    /* Start the pump if there is a queue, Shiny is connected and no pump runs
+       (two pumps would send two values in the same tick). */
+    function arrancar() {
+      try {
+        if (st.bomba || !st.salida.length || !conectado()) return;
+        st.bomba = true; setTimeout(bombear, 0);
+      } catch (e) {}
+    }
     function enviar(ev) {
       try {
         if (!conectado() && st.salida.length >= TOPE_COLA) return;   /* before Shiny: at most 20 wait */
         st.salida.push(ev);
-        if (conectado() && !st.bomba) { st.bomba = true; setTimeout(bombear, 0); }
+        arrancar();
       } catch (e) {}
     }
 
@@ -137,9 +147,29 @@
         alError((r && r.message) || String(r), '(promesa)');
       } catch (x) {}
     });
-    /* What waited for Shiny goes when it connects. */
+    /* What waited for Shiny goes when it connects. This file runs in <head>:
+       if jQuery is not there yet, hook again on DOMContentLoaded. */
+    function engancharConexion() {
+      try {
+        if (!window.jQuery) return false;
+        window.jQuery(document).on('shiny:connected', function () { arrancar(); });
+        return true;
+      } catch (x) { return false; }
+    }
     try {
-      if (window.jQuery) window.jQuery(document).on('shiny:connected', function () { setTimeout(bombear, 0); });
+      if (!engancharConexion()) document.addEventListener('DOMContentLoaded', function () { engancharConexion(); arrancar(); });
+    } catch (x) {}
+    /* Backup, in case the hook never fires: once a second for at most 60 s,
+       send what waits if Shiny is connected. Stops by itself. */
+    try {
+      var vueltas = 0, vivo = true, reloj = setInterval(function () {
+        try {
+          if (!vivo) return;
+          vueltas++;
+          arrancar();
+          if (vueltas >= 60) { vivo = false; clearInterval(reloj); }
+        } catch (x) {}
+      }, 1000);
     } catch (x) {}
 
     /* For tests only (no data in it). */

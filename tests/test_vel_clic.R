@@ -6,11 +6,13 @@
 #   C  a valid click: one [CLIC] line with retraso, s= and cid=
 #   E  an error: one [JS_ERROR] line, cut, no run of 4+ digits
 #   V  bad input (unknown tipo, a list for a text, NULL, a foreign zone): nothing, no error
-#   T  the server's cap: click 151 writes nothing, "[DIAG] tope" once
+#   T  the server's cap: click 151 writes nothing, "[DIAG] tope" once; the
+#      browser's own tope, repeated, writes once per kind
 #   S  two sessions do not share the counter
 #   A  app.R: the 3 lines, in place (source, the script in the app page's head,
 #      the server call after secure_server)
-#   J  the browser side with node (cap, digits, the layer on top), if node exists
+#   J  the browser side with node (cap, digits, the layer on top, what waits for
+#      Shiny: DOMContentLoaded hook and the 1 s backup), if node exists
 # Run from project root:  Rscript tests/test_vel_clic.R
 # =============================================================================
 cat("=== test_vel_clic ===\n\n")
@@ -87,6 +89,11 @@ ok("T3 errors have their own cap (3 here): 3 lines + one tope", sum(startsWith(l
    sum(grepl("tope de errores alcanzado (servidor)", l, fixed = TRUE)) == 1L)
 l <- correr(function(s) s$setInputs(hd_diag = list(tipo = "tope", cual = "clic", n = 101)))
 ok("T4 the browser's own tope: one [DIAG] line", identical(l, "[DIAG] tope de clics alcanzado (navegador) s=2 cid=networks"))
+l <- correr(function(s) for (i in 1:200) for (cual in c("clic", "error"))
+  s$setInputs(hd_diag = list(tipo = "tope", cual = cual, n = i)))
+ok("T5 a browser that repeats its tope 200 times: one line per kind",
+   identical(l, c("[DIAG] tope de clics alcanzado (navegador) s=2 cid=networks",
+                  "[DIAG] tope de errores alcanzado (navegador) s=2 cid=networks")))
 
 # ── S: two sessions do not share the counter ────────────────────────────────
 a <- correr(function(s) for (i in 1:3) s$setInputs(hd_diag = clic(n = i)), tope_clics = 3L)
@@ -156,6 +163,57 @@ if (nzchar(node)) {
   ok("J5 node: a layer on top of a calendar day -> the day's zone with tapado=tag#id.class",
      identical(r$queTapado, "cal_dia:AP") && identical(r$tapado, "div#capa.hd-x"))
   if (is.null(r)) cat(paste(out, collapse = "\n"), "\n")
+
+  # What waits for Shiny: a fresh page each time, with or without jQuery at load.
+  js2 <- tempfile(fileext = ".js")
+  writeLines(c(
+    "const fs = require('fs'), vm = require('vm');",
+    "const src = fs.readFileSync(process.argv[2], 'utf8');",
+    "function cargar(conJQ) {",
+    "  const s = { enviados: [], timers: [], intervalos: [], limpiados: [], doc: {}, jq: {}, conectado: false };",
+    "  const document = { addEventListener: (t, f) => { s.doc[t] = f; }, elementsFromPoint: () => [] };",
+    "  const window = { addEventListener: () => {},",
+    "    Shiny: { setInputValue: (n, v) => s.enviados.push(v), shinyapp: { isConnected: () => s.conectado } } };",
+    "  const jq = () => ({ on: (ev, f) => { s.jq[ev] = f; } });",
+    "  if (conJQ) window.jQuery = jq;",
+    "  s.ponerJQ = () => { window.jQuery = jq; };",
+    "  const sb = { window, document, setTimeout: (f) => s.timers.push(f),",
+    "    setInterval: (f, ms) => { s.intervalos.push({ f, ms }); return s.intervalos.length; },",
+    "    clearInterval: (id) => s.limpiados.push(id), Date, String, Array, Math, console };",
+    "  vm.runInNewContext(src, sb);",
+    "  s.d = window.hdDiag; s.drenar = () => { while (s.timers.length) s.timers.shift()(); };",
+    "  return s;",
+    "}",
+    "const r = {};",
+    "const a = cargar(false);",
+    "a.d.alError('falla al cargar', 'app.js:1:1');",
+    "r.j6_antes = a.enviados.length;",
+    "r.j6_dcl = typeof a.doc.DOMContentLoaded === 'function';",
+    "a.ponerJQ(); if (r.j6_dcl) a.doc.DOMContentLoaded();",
+    "r.j6_jq = typeof a.jq['shiny:connected'] === 'function';",
+    "a.conectado = true; if (r.j6_jq) a.jq['shiny:connected'](); a.drenar();",
+    "r.j6_despues = a.enviados.length;",
+    "const b = cargar(false);",
+    "b.d.alError('x', 'a.js:1:1'); b.d.alError('y', 'a.js:2:1');",
+    "r.j7_ms = b.intervalos.length === 1 ? b.intervalos[0].ms : null;",
+    "if (r.j7_ms) { b.intervalos[0].f(); b.drenar(); }",
+    "r.j7_desconectado = b.enviados.length;",
+    "b.conectado = true; if (r.j7_ms) { b.intervalos[0].f(); b.drenar(); }",
+    "r.j7_conectado = b.enviados.length;",
+    "const c = cargar(true);",
+    "r.j8_jq = typeof c.jq['shiny:connected'] === 'function' && c.doc.DOMContentLoaded === undefined;",
+    "if (c.intervalos.length) for (let i = 0; i < 70; i++) c.intervalos[0].f();",
+    "r.j8_limpiado = c.limpiados.length;",
+    "console.log(JSON.stringify(r));"), js2)
+  out2 <- tryCatch(system2(node, c(js2, normalizePath("www/hd_diagnostico.js")), stdout = TRUE, stderr = TRUE), error = function(e) "")
+  r2 <- tryCatch(jsonlite::fromJSON(paste(out2, collapse = "")), error = function(e) NULL)
+  ok("J6 node: no jQuery at load -> hooked on DOMContentLoaded; a load error waits and goes on shiny:connected",
+     identical(r2$j6_antes, 0L) && isTRUE(r2$j6_dcl) && isTRUE(r2$j6_jq) && identical(r2$j6_despues, 1L))
+  ok("J7 node: backup every 1 s sends what waits only once connected",
+     identical(r2$j7_ms, 1000L) && identical(r2$j7_desconectado, 0L) && identical(r2$j7_conectado, 2L))
+  ok("J8 node: jQuery at load -> hooked right away; the backup stops itself once, after 60 rounds",
+     isTRUE(r2$j8_jq) && identical(r2$j8_limpiado, 1L))
+  if (is.null(r2)) cat(paste(out2, collapse = "\n"), "\n")
 } else cat(" SKIP: J (no node in PATH): the browser side goes to the T15 in Chrome\n")
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")

@@ -48,6 +48,9 @@ diagnostico_cliente_server <- function(input, session, sesion_n = NA, cliente = 
   cuenta <- new.env(parent = emptyenv())
   cuenta$clic <- 0L; cuenta$error <- 0L
   cuenta$avisado <- c(clic = FALSE, error = FALSE)
+  # The browser's own {tipo:'tope'}: written once per kind and session (a
+  # browser that repeats it must not fill the log).
+  cuenta$avisado_nav <- c(clic = FALSE, error = FALSE)
   shiny::observeEvent(input$hd_diag, {
     tryCatch(.diag_evento(input$hd_diag, cuenta, sesion_n, cliente, tope_clics, tope_errores, escribir, ahora_ms),
              error = function(e) NULL)   # a malformed event is dropped, never an error
@@ -65,6 +68,8 @@ diagnostico_cliente_server <- function(input, session, sesion_n = NA, cliente = 
   if (identical(tipo, "tope")) {
     cual <- ev$cual
     if (!is.character(cual) || length(cual) != 1L || !cual %in% c("clic", "error")) return(invisible(FALSE))
+    if (cuenta$avisado_nav[[cual]]) return(invisible(FALSE))
+    cuenta$avisado_nav[[cual]] <- TRUE
     escribir(sprintf("[DIAG] tope de %s alcanzado (navegador)%s", if (cual == "clic") "clics" else "errores", sfx))
     return(invisible(TRUE))
   }
