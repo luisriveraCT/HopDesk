@@ -5,3 +5,5 @@ coordinacion/*.tsv text eol=lf
 tests/fixtures/t84/* -text
 # T103: Windows launchers (scripts/actualizar_erp*.bat) keep CRLF
 *.bat text eol=crlf
+# PERF5: Bootstrap compiled ahead, checked by md5 (manifiesto.json); git never touches their line ends
+www/hd_bs/** -text

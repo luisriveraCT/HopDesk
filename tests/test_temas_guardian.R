@@ -50,6 +50,11 @@ colores_a_mano <- function(f) {
 archivos <- c("app.R",
   list.files("R",   pattern = "\\.R$",          recursive = TRUE, full.names = TRUE),
   list.files("www", pattern = "\\.(css|js)$",   recursive = TRUE, full.names = TRUE))
+# PERF5: www/hd_bs/ is bslib's and shiny's own CSS, compiled from hd_bs_theme()
+# and captured byte for byte (scripts/generar_bootstrap_css.R; checked by
+# test_perf5_bootstrap_precompilado) -- before, the same bytes were compiled at
+# run time and never sat in the repo. Not the app's colours: not counted.
+archivos <- archivos[!startsWith(archivos, "www/hd_bs/")]
 
 # ── 1. Ratchet ───────────────────────────────────────────────────────────────
 # Counts on master e2d3882 (app.R already without its three bs_theme copies).
@@ -335,16 +340,16 @@ ok("hd_bs_theme() is identical() to the theme app.R wrote three times",
              bslib::bs_theme(version = 5, bootswatch = "flatly", primary = "#0A58CA")))
 app <- leer("app.R")
 app_codigo <- sub("#.*$", "", app)   # comments may name the functions
-ok("app.R: no bs_theme() of its own, hd_bs_theme() three times, tema_head() once (the ui)",
-   !any(grepl("bs_theme\\(", sub("hd_bs_theme\\(", "", app_codigo))) &&
-     sum(grepl("hd_bs_theme\\(\\)", app_codigo)) == 3L && sum(grepl("tema_head\\(\\)", app_codigo)) == 1L)
+ok("app.R: no bs_theme() of its own, hd_bs_tema() three times (PERF5: precompiled or hd_bs_theme()), tema_head() once (the ui)",
+   !any(grepl("bs_theme\\(", app_codigo)) &&
+     sum(grepl("hd_bs_tema\\(\\)", app_codigo)) == 3L && sum(grepl("tema_head\\(\\)", app_codigo)) == 1L)
 # app.R does not rely on shinyapps' autoload: it source()s each file of R/
 # (T15 and local runs source app.R directly). 2026-11-19: the branch passed
 # test_autocarga_shiny and still failed to start in T15 ("could not find
 # function hd_bs_theme").
 fuente <- grep('^\\s*source\\("R/tema_registro\\.R"\\)', app)
-primer_uso <- grep("hd_bs_theme\\(\\)|tema_head\\(\\)", sub("#.*$", "", app))
-ok("app.R source()s R/tema_registro.R before its first hd_bs_theme() / tema_head()",
+primer_uso <- grep("hd_bs_theme\\(\\)|hd_bs_tema\\(\\)|hd_bs_dependencias\\(|tema_head\\(\\)", sub("#.*$", "", app))
+ok("app.R source()s R/tema_registro.R before its first hd_bs_tema() / hd_bs_dependencias() / tema_head()",
    length(fuente) == 1L && length(primer_uso) > 0L && fuente < min(primer_uso))
 cab <- htmltools::renderTags(tema$tema_head())$head
 ok("tema_head(): the tokens and the attribute go in <head>, with the default theme",

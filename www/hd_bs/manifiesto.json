@@ -1,0 +1,60 @@
+{
+  "generado": "scripts/generar_bootstrap_css.R",
+  "huella": "5|flatly|#0A58CA",
+  "versiones": {
+    "bslib": "0.9.0",
+    "sass": "0.4.10",
+    "shiny": "1.11.1",
+    "shinyWidgets": "0.9.0",
+    "htmltools": "0.5.8.1"
+  },
+  "dependencias": [
+    {
+      "nombre": "bootstrap",
+      "version": "5.3.1.1",
+      "carpeta": "bootstrap-5.3.1.1"
+    },
+    {
+      "nombre": "bslib-component-css",
+      "version": "0.9.0.1",
+      "carpeta": "bslib-component-css-0.9.0.1"
+    },
+    {
+      "nombre": "selectize",
+      "version": "0.15.2.1",
+      "carpeta": "selectize-0.15.2.1"
+    },
+    {
+      "nombre": "bootstrap-datepicker",
+      "version": "1.9.0.1",
+      "carpeta": "bootstrap-datepicker-1.9.0.1"
+    },
+    {
+      "nombre": "shiny-sass",
+      "version": "1.11.1.1",
+      "carpeta": "shiny-sass-1.11.1.1"
+    }
+  ],
+  "archivos": {
+    "bootstrap-5.3.1.1/bootstrap.bundle.min.js": "e2b09c06f0e714b6144a6788a28e3950",
+    "bootstrap-5.3.1.1/bootstrap.min.css": "487f7addb8211344a0251ef39a3cd1bd",
+    "bootstrap-5.3.1.1/font.css": "68a0727a1cb34c62cbd6a6ec18cf9b5d",
+    "bootstrap-5.3.1.1/fonts/bootstrap/glyphicons-halflings-regular.eot": "f4769f9bdb7466be65088239c12046d1",
+    "bootstrap-5.3.1.1/fonts/bootstrap/glyphicons-halflings-regular.svg": "89889688147bd7575d6327160d64e760",
+    "bootstrap-5.3.1.1/fonts/bootstrap/glyphicons-halflings-regular.ttf": "e18bbf611f2a2e43afc071aa2f4e1512",
+    "bootstrap-5.3.1.1/fonts/bootstrap/glyphicons-halflings-regular.woff": "fa2772327f55d8198301fdb8bcfc8158",
+    "bootstrap-5.3.1.1/fonts/bootstrap/glyphicons-halflings-regular.woff2": "448c34a56d699c29117adc64c43affeb",
+    "bootstrap-5.3.1.1/fonts/S6u8w4BMUTPHjxsAUi-qJCY.woff2": "46e5ea97b185d0d78b3fc9a6762e89fc",
+    "bootstrap-5.3.1.1/fonts/S6u8w4BMUTPHjxsAXC-q.woff2": "efee2d080d7bebdd2e0aeb2e030813a0",
+    "bootstrap-5.3.1.1/fonts/S6u9w4BMUTPHh6UVSwaPGR_p.woff2": "a48b0f049358d7503c497abb4dcbc4d6",
+    "bootstrap-5.3.1.1/fonts/S6u9w4BMUTPHh6UVSwiPGQ.woff2": "de69cf9e514df447d1b0bb16f49d2457",
+    "bootstrap-5.3.1.1/fonts/S6uyw4BMUTPHjx4wXg.woff2": "e1b3b5908c9cf23dfb2b9c52b9a023ab",
+    "bootstrap-5.3.1.1/fonts/S6uyw4BMUTPHjxAwXjeu.woff2": "4bde07f991ba6af69a1e009fd7ce9d1a",
+    "bootstrap-datepicker-1.9.0.1/bootstrap-datepicker.css": "e45b889366e529942754c7cdb67449f8",
+    "bslib-component-css-0.9.0.1/bslib-component-css.min.css": "a487407a39a25de210b24ae2f53ac125",
+    "selectize-0.15.2.1/selectize-plugin-a11y.min.js": "d9074cd11d34901f4d36336875b1dc7f",
+    "selectize-0.15.2.1/selectize.css": "0a49bfad232a7be1799937179c65716d",
+    "selectize-0.15.2.1/selectize.min.js": "841bf039b1428b7f157d3b5ffb7ab54f",
+    "shiny-sass-1.11.1.1/shiny-sass.css": "114551bad2ff966a5e4857f452777f84"
+  }
+}

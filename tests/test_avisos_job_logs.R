@@ -31,10 +31,22 @@ salidas <- trimws(job[grepl(IMPRIME, job)])
 ok(sprintf("avisos_job.R solo imprime el log (%s)", paste(salidas, collapse = " | ")),
    setequal(salidas, c('error = function(e) { cat("job_no_arranco=1\\n"); quit(status = 1L) })',
                        'cat(lineas, sep = "\\n")')))
+# PERF5: the only output in R/tema_registro.R is the theme decision's one [PERF5] line,
+# inside .hd_bs_decidir(), which only app.R reaches (hd_bs_tema() / hd_bs_dependencias());
+# the job never calls them (checked below), so its log still carries nothing else.
+sin_decision <- function(x) {
+  i <- grep("^\\.hd_bs_decidir <- function", x); if (!length(i)) return(x)
+  j <- i + which(grepl("^\\}", x[(i + 1L):length(x)]))[1]
+  x[-(i:j)]
+}
 for (f in c("R/avisos_umbrales.R", "R/tema_registro.R", "R/avisos_correos.R", "R/avisos_datos.R", "R/avisos_logros.R")) {
   x <- codigo(f)
+  if (f == "R/tema_registro.R") x <- sin_decision(x)
   ok(sprintf("%s no imprime nada", f), !any(grepl(IMPRIME, x)))
 }
+ok("el job nunca llama a la decisión del tema precompilado (hd_bs_*: solo app.R)",
+   !any(grepl("hd_bs_(decision|tema|dependencias)|\\.hd_bs_decidir", c(job, unlist(lapply(
+     c("R/avisos_umbrales.R", "R/avisos_correos.R", "R/avisos_datos.R", "R/avisos_logros.R"), codigo))))))
 
 cat("\n-- 2. una corrida completa --\n")
 source("tests/helpers/avisos_job_fixture.R")
