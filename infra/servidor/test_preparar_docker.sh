@@ -33,6 +33,8 @@ ok "hashes solo para root" "[ \"\$(stat -c %a /etc/caddy/hopdesk.env)\" = 600 ]"
 ok "Shiny Server escucha 3838/3839/3840 solo en 127.0.0.1" "ss -ltn | grep -q \"127.0.0.1:3838\" && ss -ltn | grep -q \"127.0.0.1:3840\" && ! ss -ltn | grep -qE \"0.0.0.0:38(38|39|40)\""
 ok "app_idle_timeout 0 en las tres apps" "[ \"\$(grep -c \"app_idle_timeout 0\" /etc/shiny-server/shiny-server.conf)\" = 3 ]"
 ok "publicador instalado" "hopdesk-publicar --version | grep -q AWS0"
+ok "limpieza diaria de logs de más de 30 días" "[ -x /etc/cron.daily/hopdesk-logs ] && grep -q \"mtime +30\" /etc/cron.daily/hopdesk-logs"
+ok "python de Analítica lee el .entorno de la versión viva" "grep -q \"/srv/shiny-server/analitica/.entorno\" /srv/analitica/python-con-entorno"
 
 # publicar.sh with a fake aws and tiny packages.
 mkdir -p /tmp/fake /tmp/paq/ok /tmp/paq/malo
@@ -51,6 +53,11 @@ FAKE
 chmod +x /usr/local/bin/aws
 hopdesk-publicar staging aaa111 > /tmp/pub1.log 2>&1
 ok "publica staging" "[ \"\$(readlink -f /srv/shiny-server/staging)\" = /srv/releases/staging/aaa111 ]"
+touch /srv/releases/staging/aaa111/marca-viva
+hopdesk-publicar staging aaa111 > /tmp/pub1b.log 2>&1; r=$?
+ok "republicar el hash vivo no toca su carpeta y va a un nombre nuevo" "[ $r = 0 ] && [ -e /srv/releases/staging/aaa111/marca-viva ] && readlink -f /srv/shiny-server/staging | grep -q \"/aaa111-[0-9]\""
+hopdesk-publicar staging aaa111 > /tmp/pub1c.log 2>&1
+ok "y otra vez de vuelta a aaa111" "[ \"\$(readlink -f /srv/shiny-server/staging)\" = /srv/releases/staging/aaa111 ]"
 ok "el .Renviron es solo de shiny" "[ \"\$(stat -c %a:%U /srv/releases/staging/aaa111/.Renviron)\" = 600:shiny ] && grep -q \"^S3_BUCKET=\\\"antiguedad-rds-dev\\\"\" /srv/releases/staging/aaa111/.Renviron"
 FAKE_BUCKET=antiguedad-rds-prod hopdesk-publicar staging bbb222 > /tmp/pub2.log 2>&1; r=$?
 ok "staging con el bucket de prod se rechaza y no cambia nada" "[ $r != 0 ] && grep -q ALTO /tmp/pub2.log && [ \"\$(readlink -f /srv/shiny-server/staging)\" = /srv/releases/staging/aaa111 ]"

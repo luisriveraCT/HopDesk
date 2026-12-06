@@ -125,11 +125,13 @@ CONF
 install -d -o shiny -g shiny /srv/analitica
 [ -x /srv/analitica/venv/bin/python3 ] || sudo -u shiny python3 -m venv /srv/analitica/venv
 # Shiny Server OSS has no per-app environment: Analítica's python is this
-# wrapper, which loads /srv/analitica/entorno (written by hopdesk-publicar).
+# wrapper, which loads the .entorno of the LIVE release (through the link,
+# written by hopdesk-publicar), so --anterior brings back its environment too.
+# The app only serves dashboard/data and dashboard/estaticos, never the root.
 cat > /srv/analitica/python-con-entorno <<'SH'
 #!/bin/sh
 set -a
-[ -r /srv/analitica/entorno ] && . /srv/analitica/entorno
+[ -r /srv/shiny-server/analitica/.entorno ] && . /srv/shiny-server/analitica/.entorno
 set +a
 exec /srv/analitica/venv/bin/python3 "$@"
 SH
@@ -197,6 +199,13 @@ if ! command -v aws >/dev/null; then
 fi
 install -m 0755 "$DIR/publicar.sh" /usr/local/bin/hopdesk-publicar
 echo 'APT::Periodic::Update-Package-Lists "1"; APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
+# preserve_logs true leaves one file per R/python process: without this the
+# 30 GB disk fills in months. Daily, delete app logs older than 30 days.
+cat > /etc/cron.daily/hopdesk-logs <<'SH'
+#!/bin/sh
+find /var/log/shiny-server -type f -name '*.log' -mtime +30 -delete
+SH
+chmod 0755 /etc/cron.daily/hopdesk-logs
 
 if [ "$CONT" != 1 ]; then
   paso "8. Servicios"

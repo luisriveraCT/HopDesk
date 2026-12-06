@@ -45,6 +45,9 @@ case "$QUE" in *[!0-9a-f]*|"") echo "el hash solo lleva 0-9 y a-f" >&2; exit 2 ;
 
 CUENTA="$(aws sts get-caller-identity --region "$REGION" --query Account --output text)"
 DESTINO="$REL/$QUE"
+# Republishing the live hash (e.g. to pick up changed parameters) must never
+# touch the directory in use: it goes to a new name, hash + UTC time.
+[ "$(readlink -f "$ENLACE" 2>/dev/null || true)" = "$DESTINO" ] && DESTINO="$DESTINO-$(date -u +%Y%m%dT%H%M%S)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 echo "== bajando $PAQ/$QUE"
 aws s3 cp --region "$REGION" --only-show-errors "s3://hopdesk-deploy-$CUENTA/$PAQ/$QUE.tar.gz" "$TMP/p.tar.gz"
@@ -77,7 +80,9 @@ esac
 if [ "$PAQ" = hopdesk ]; then
   install -m 600 "$TMP/entorno" "$DESTINO.nuevo/.Renviron"
 else
-  install -m 600 "$TMP/entorno" "$DESTINO.nuevo/.env"
+  # read by /srv/analitica/python-con-entorno through the link: it changes
+  # only when the link changes, and --anterior brings its own back.
+  install -m 600 "$TMP/entorno" "$DESTINO.nuevo/.entorno"
 fi
 chown -R shiny:shiny "$DESTINO.nuevo"
 
@@ -107,8 +112,6 @@ PY
   sudo -u shiny /srv/analitica/venv/bin/pip install -q -r "$DESTINO.nuevo/requirements.txt" > "$TMP/humo.log" 2>&1 \
     && sudo -u shiny /srv/analitica/venv/bin/python3 -m py_compile "$APPDIR/app.py" \
     || { tail -n 30 "$TMP/humo.log" >&2; echo "FALLÓ la prueba de humo: $APP se queda como estaba" >&2; rm -rf "$DESTINO.nuevo"; exit 1; }
-  install -m 600 -o shiny -g shiny "$DESTINO.nuevo/.env" /srv/analitica/entorno
-  rm -f "$DESTINO.nuevo/.env"
 fi
 
 rm -rf "$DESTINO"; mv "$DESTINO.nuevo" "$DESTINO"
@@ -116,5 +119,5 @@ cambiar "$DESTINO"
 # Keep the last 5 releases (never the current or the previous one).
 ACT="$(cat "$REL/ACTUAL")"; ANT="$(cat "$REL/ANTERIOR" 2>/dev/null || true)"
 ls -1dt "$REL"/*/ 2>/dev/null | sed 's#/$##' | tail -n +6 | while read -r d; do
-  case "$ACT $ANT" in *"$d"*) ;; *) rm -rf "$d" ;; esac
+  [ "$d" = "$ACT" ] || [ "$d" = "$ANT" ] || rm -rf "$d"
 done
