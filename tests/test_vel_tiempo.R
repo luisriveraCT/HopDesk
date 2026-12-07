@@ -13,7 +13,8 @@
 #      sign-in session before it), and proceso=<s>
 #   N  only numbers and known words in the line (no user data)
 #   A  app.R: the 2 lines (sign-in page and app page)
-#   J  the browser side with node (tests/helpers/vel_tiempo_node.js)
+#   J  the browser side with node (tests/helpers/vel_tiempo_node.js); the
+#      250 ms poll stops once the line goes or at 5 min
 # Run from project root:  Rscript tests/test_vel_tiempo.R
 # =============================================================================
 cat("=== test_vel_tiempo ===\n\n")
@@ -149,6 +150,9 @@ if (nzchar(node)) {
   ok("J14 without the sign-in marks: from the app page's start, desde=pagina; at 5 min the final with datos null",
      isTRUE(r$c1_sigue) && identical(r$c2$fase, "final") && identical(r$c2$desde, "pagina") && is.null(r$c2$datos) &&
        is.null(r$c2$entrada) && identical(r$c2$app, 40L))
+  ok("J15 the 250 ms poll stops (clearInterval) as soon as the line goes -- never alive the whole session",
+     isTRUE(r$r0_vivo) && isTRUE(r$r1_parado))
+  ok("J16 ... and at 5 min with nunca (alive until then)", isTRUE(r$r2_vivo_antes) && isTRUE(r$r2_parado))
 } else cat(" SKIP: J (no node in PATH): the browser side goes to Chrome\n")
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")

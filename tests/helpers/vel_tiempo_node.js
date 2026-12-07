@@ -13,6 +13,7 @@ function almacen() {
 function clases(l) { const s = new Set(l); return { contains: (c) => s.has(c), add: (c) => s.add(c), remove: (c) => s.delete(c) }; }
 
 // Loads the file as the given page; returns its window.
+const relojes = { n: 0, vivos: {}, limpiados: [] };   // every setInterval of every load, and every clearInterval
 function cargar(pagina, extra) {
   const listeners = {};
   const document = {
@@ -22,7 +23,9 @@ function cargar(pagina, extra) {
     documentElement: { classList: clases([]) }
   };
   const window = Object.assign({ addEventListener: () => {}, sessionStorage: almacen() }, extra || {});
-  const sb = { window, document, setTimeout: () => 0, setInterval: () => 1, clearInterval: () => {},
+  const sb = { window, document, setTimeout: () => 0,
+               setInterval: (f, ms) => { const id = ++relojes.n; relojes.vivos[id] = ms; return id; },
+               clearInterval: (id) => { relojes.limpiados.push(id); delete relojes.vivos[id]; },
                MutationObserver: function () { this.observe = () => {}; this.disconnect = () => {}; },
                Date, String, Array, Math, JSON, isFinite, console };
   vm.runInNewContext(src, sb);
@@ -68,7 +71,7 @@ function cargar(pagina, extra) {
 }
 
 // ── A: the app page ─────────────────────────────────────────────────────────
-function pagina(conMarcas, limite) {
+function pagina(conMarcas, conReloj) {
   const s = { menu: false, overlay: true, fade: false, datos: false, recalc: false, busy: false };
   const html = { classList: { contains: (c) => c === 'shiny-busy' && s.busy } };
   const root = { parentElement: null, closest: () => null };
@@ -93,7 +96,7 @@ function pagina(conMarcas, limite) {
   const app = cargar('app', { Shiny: { shinyapp: { $socket: socket } } }).window;
   let ahora = A + 100;
   const t = app.hdTiempo.app((ev) => enviados.push(ev), () => true,
-    { reloj: { origen: A, ahora: () => ahora }, doc, almacen: st, sin_reloj: true,
+    { reloj: { origen: A, ahora: () => ahora }, doc, almacen: st, sin_reloj: !conReloj,
       estilo: () => ({ display: 'block', visibility: 'visible' }) });
   const ir = (ms) => { ahora = A + ms; t.paso(); };
   const msg = (n) => socket.fns.forEach((f) => f({ data: 'x'.repeat(n) }));
@@ -144,5 +147,19 @@ function pagina(conMarcas, limite) {
   r.c1_sigue = p.enviados.length === 2;
   p.ir(300000);
   r.c2 = p.enviados[p.enviados.length - 1];
+}
+{
+  // The 250 ms poll STOPS: once the line goes, and at 5 min with "nunca".
+  const p = pagina(true, true);
+  const id = p.t.reloj;
+  r.r0_vivo = typeof id === 'number' && relojes.vivos[id] === 250;
+  p.ir(500); p.s.menu = true; p.s.overlay = false; p.s.datos = true; p.ir(5000); p.ir(7000);
+  r.r1_parado = p.t.final && p.t.reloj === null && relojes.limpiados.indexOf(id) >= 0 && !(id in relojes.vivos);
+  const q = pagina(false, true);
+  const id2 = q.t.reloj;
+  q.ir(500); q.ir(299000);
+  r.r2_vivo_antes = id2 in relojes.vivos;
+  q.ir(300000);
+  r.r2_parado = q.t.final && relojes.limpiados.indexOf(id2) >= 0 && !(id2 in relojes.vivos);
 }
 console.log(JSON.stringify(r));
