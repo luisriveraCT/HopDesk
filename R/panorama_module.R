@@ -44,7 +44,8 @@ panoramaUI <- function(id) {
           shiny::uiOutput(ns("destacados"))),
         shiny::div(class = "pan-col-b",
           shiny::uiOutput(ns("hoy")),
-          shiny::uiOutput(ns("solicitudes")))),
+          shiny::uiOutput(ns("solicitudes")),
+          shiny::uiOutput(ns("revisiones")))),   # T155: staff and dev only (R/revisiones.R)
       shiny::div(class = "pan-rejilla pan-rejilla--feed",
         shiny::div(class = "pan-col-a", id = ns("feed_ancla"), shiny::uiOutput(ns("feed"))),
         shiny::div(class = "pan-col-b", shiny::uiOutput(ns("equipo"))))),
@@ -92,6 +93,92 @@ panoramaUI <- function(id) {
 # says so: a tier an edit added does not see it as edited.
 .pan_marca_editado <- function(editado_en, tz)   # tz: the reader's zone (zona()), never a fixed one
   tr("panorama.editado", cuando = panorama_cuando(editado_en, tz = tz))
+
+# ── T155: Revisiones ─────────────────────────────────────────────────────────
+# Observation notes about a client's data -- a finding, its detail and its
+# source -- shown in the Panorama to HopDesk staff and the TI tier only.
+# Today a Claude writes them with scripts/revision_agregar.R; one day an
+# automatic module will. <cliente>/revisiones.rds: id, fecha, titulo,
+# detalle, fuente, para, estado (abierta / resuelta), autor. Read strictly (a
+# failed read is never an empty list); written with modificar_tabla() and its
+# T72 log entry. Here, not in a file of its own: every test and fixture that
+# loads the Panorama by pieces already sources this file.
+REV_KEYS <- list(revisiones = "revisiones.rds")
+REVISIONES_ESTADOS <- c("abierta", "resuelta")
+
+.schema_revisiones <- function() tibble::tibble(
+  id = character(), fecha = as.Date(character()), titulo = character(), detalle = character(),
+  fuente = character(), para = character(), estado = character(), autor = character())
+
+# Who sees them: HopDesk staff and the TI tier, by the registry (no tier
+# written by hand). Anything else, unknown or empty: no (fail-closed).
+revisiones_visible <- function(tier) {
+  t <- tryCatch(as.character(tier)[1], error = function(e) NA_character_)
+  if (length(t) != 1L || is.na(t) || !nzchar(t)) return(FALSE)
+  isTRUE(tryCatch(is_staff_tier(t) || nivel_es_ti(t), error = function(e) FALSE))
+}
+
+# list(ok = TRUE, tabla) or list(ok = FALSE, error): never an empty table for
+# a read that failed. No file yet = ok with no rows.
+load_revisiones <- function(client_id) {
+  if (is.null(client_id) || !nzchar(client_id)) return(list(ok = FALSE, error = "sin client_id"))
+  tryCatch(list(ok = TRUE, tabla = leer_tabla_para_escribir(REV_KEYS$revisiones, client_id, .schema_revisiones)),
+           error = function(e) list(ok = FALSE, error = conditionMessage(e)))
+}
+
+revisiones_agregar <- function(client_id, titulo, detalle, fuente, para, autor, fecha = Sys.Date()) {
+  stopifnot(nzchar(titulo %||% ""), nzchar(fuente %||% ""))
+  fila <- tibble::tibble(id = uuid::UUIDgenerate(), fecha = as.Date(fecha), titulo = titulo, detalle = detalle %||% "",
+                         fuente = fuente, para = para %||% "", estado = "abierta", autor = autor %||% "")
+  modificar_tabla(REV_KEYS$revisiones, client_id, .schema_revisiones,
+                  function(fresco) dplyr::bind_rows(fresco, fila),
+                  evento = evento_sistema("revisiones", "agregar", titulo))
+  invisible(fila$id)
+}
+
+revisiones_resolver <- function(client_id, id, quien = "sistema") {
+  modificar_tabla(REV_KEYS$revisiones, client_id, .schema_revisiones, function(fresco) {
+    i <- which(fresco$id == id)
+    if (!length(i)) stop("revisiones: no existe la revisión ", id, call. = FALSE)
+    fresco$estado[i] <- "resuelta"
+    fresco
+  }, evento = list(usuario = quien, modulo = "revisiones", accion = "resolver", descripcion = id))
+  invisible(TRUE)
+}
+
+# The Panorama card. `datos`: load_revisiones()'s result. Open ones first
+# (newest first), the resolved ones folded at the end. `ns`: the module's
+# namespace, for the "Marcar resuelta" button.
+revisiones_tarjeta <- function(datos, ns, fecha_txt = function(d) format(d, "%d/%m/%Y")) {
+  tarjeta <- function(...) shiny::div(class = "pan-tarjeta pan-revisiones pan-tono-ambar", ...)
+  if (is.null(datos)) return(NULL)
+  if (!isTRUE(datos$ok))
+    return(tarjeta(shiny::div(class = "pan-etiqueta", tr("panorama.revisiones.titulo")),
+                   shiny::div(class = "pan-meta", tr("panorama.revisiones.error_lectura"))))
+  d <- datos$tabla
+  d <- d[order(d$fecha, decreasing = TRUE), , drop = FALSE]
+  abiertas <- d[d$estado %in% "abierta", , drop = FALSE]
+  resueltas <- d[d$estado %in% "resuelta", , drop = FALSE]
+  renglon <- function(a, abierta) shiny::tags$details(class = "pan-solicitud pan-revision",
+    shiny::tags$summary(
+      shiny::span(class = "pan-solicitud-titulo", a$titulo),
+      shiny::div(class = "pan-meta", paste(c(if (nzchar(a$para %||% "")) tr("panorama.revisiones.para", para = a$para),
+                                             if (!is.na(a$fecha)) fecha_txt(a$fecha)), collapse = " · "))),
+    shiny::div(class = "pan-revision-detalle", style = "white-space:pre-line;", a$detalle),
+    shiny::div(class = "pan-meta", tr("panorama.revisiones.fuente", fuente = a$fuente)),
+    if (nzchar(a$autor %||% "")) shiny::div(class = "pan-meta", tr("panorama.revisiones.autor", autor = a$autor)),
+    if (abierta) shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-boton",
+      onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})",
+                        ns("rev_resolver"), htmltools::htmlEscape(a$id, attribute = TRUE)),
+      tr("panorama.revisiones.resolver")))
+  tarjeta(
+    shiny::div(class = "pan-etiqueta", tr("panorama.revisiones.titulo_n", n = as.character(nrow(abiertas)))),
+    if (!nrow(abiertas)) shiny::div(class = "pan-meta", tr("panorama.revisiones.ninguna")),
+    lapply(seq_len(nrow(abiertas)), function(i) renglon(abiertas[i, ], TRUE)),
+    if (nrow(resueltas)) shiny::tags$details(class = "pan-revisiones-resueltas",
+      shiny::tags$summary(class = "pan-meta", tr("panorama.revisiones.resueltas", n = as.character(nrow(resueltas)))),
+      lapply(seq_len(nrow(resueltas)), function(i) renglon(resueltas[i, ], FALSE))))
+}
 
 panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = function(tab) NULL,
                            tz = shiny::reactive("America/Mexico_City")) {
@@ -460,6 +547,32 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # I asked others: who to, and how many already marked it done; no Hecho,
     # that is the recipient's). Each part only when it has something; the
     # card only when either has.
+    # T155: Revisiones -- HopDesk staff and the TI tier only, by the user's own
+    # tier (staff visiting a client sees that client's notes). Fail-closed: for
+    # anyone else nothing is read, drawn or sent.
+    rev_ver  <- shiny::reactive(revisiones_visible(tryCatch(shared$current_user_info()$tier, error = function(e) "")))
+    rev_tick <- shiny::reactiveVal(0L)
+    rev_datos <- shiny::reactive({
+      rev_tick()
+      if (!isTRUE(rev_ver())) return(NULL)
+      c <- cid(); if (is.null(c) || !nzchar(c)) return(NULL)
+      load_revisiones(c)
+    })
+    output$revisiones <- shiny::renderUI({
+      if (!isTRUE(rev_ver())) return(NULL)
+      revisiones_tarjeta(rev_datos(), ns = ns, fecha_txt = function(d) .pan_fecha_corta(d, zona()))
+    })
+    shiny::observeEvent(input$rev_resolver, {
+      if (!isTRUE(rev_ver())) return()   # the server decides, never the page
+      c <- cid(); id <- input$rev_resolver
+      if (is.null(c) || !is.character(id) || !nzchar(id)) return()
+      ok <- tryCatch({ revisiones_resolver(c, id, quien = usr() %||% "staff"); TRUE },
+                     error = function(e) { message("[revisiones] resolver ", c, ": ", conditionMessage(e)); FALSE })
+      shiny::showNotification(tr(if (ok) "panorama.revisiones.resuelta_ok" else "panorama.revisiones.resuelta_error"),
+                              type = if (ok) "message" else "error")
+      rev_tick(rev_tick() + 1L)
+    })
+
     output$solicitudes <- shiny::renderUI({
       s <- NULL; q <- pedidas()   # T95b: "Para mí" is the Pendiente block now (with its Hecho)
       hay_s <- !is.null(s) && nrow(s) > 0L; hay_q <- !is.null(q) && nrow(q) > 0L
