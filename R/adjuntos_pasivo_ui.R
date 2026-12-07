@@ -26,7 +26,7 @@
 adjuntos_pasivo_ui <- function() {
   htmltools::tagList(
     htmltools::tags$head(
-      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=5"),
+      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=7"),
       htmltools::tags$script(src = "requisiciones_paste.js?v=2")),
     htmltools::tags$details(class = "mt-3 pdoc",
       # 'shown': Shiny rechecks what is visible on that event, never on a
@@ -112,6 +112,7 @@ setup_adjuntos_pasivo <- function(input, output, session, shared, entidad_id) {
                            buttonLabel = tr("comun.adjuntos.elegir"), placeholder = "",
                            accept = c(".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".docx", ".csv", ".xml"))),
         shiny::uiOutput("pdoc_pegado")),
+      visor_documento_ui("pdoc_visor"),   # T153: tapping a card opens it here
       shiny::uiOutput("pdoc_lista"),
       htmltools::div(style = "display:none;", shiny::downloadLink("pdoc_descargar", "")))
   })
@@ -210,8 +211,8 @@ setup_adjuntos_pasivo <- function(input, output, session, shared, entidad_id) {
         r <- d[i, ]
         nombre <- if (identical(r$clase, "tabla")) (if (!is.na(r$titulo)) r$titulo else tr("comun.adjuntos.tabla.sin_titulo")) else r$nombre
         htmltools::div(class = "hdreq-ev-item",
-          htmltools::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc", title = tr("comun.adjuntos.descargar"),
-            onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("pdoc_descargar_id"),
+          htmltools::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc", title = tr("comun.visor.ver"),
+            onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("pdoc_ver"),
                               jsonlite::toJSON(r$id, auto_unbox = TRUE)),
             htmltools::tags$span(class = "hdreq-ev-tipo", if (identical(r$clase, "tabla")) tr("comun.adjuntos.tabla.tipo") else toupper(r$ext)),
             htmltools::tags$span(class = "hdreq-ev-nombre", nombre),
@@ -228,18 +229,35 @@ setup_adjuntos_pasivo <- function(input, output, session, shared, entidad_id) {
   shiny::observeEvent(input$pdoc_quitar, {
     if (!editar_o_avisa()) return()
     c <- cid(); if (is.null(c)) return()
-    escribir(function() documento_papelera(c, as.character(input$pdoc_quitar), yo(), home = casa()), tr("comun.adjuntos.quitado"))
+    ok <- escribir(function() documento_papelera(c, as.character(input$pdoc_quitar), yo(), home = casa()), tr("comun.adjuntos.quitado"))
+    if (!is.null(ok)) vis$cerrar()   # T153
   })
 
-  # Downloads: always an attachment (downloadHandler), with the stored type.
-  shiny::observeEvent(input$pdoc_descargar_id, {
-    if (!adj_puede_ver(usr(), ENT)) return()
-    c <- cid(); if (is.null(c)) return()
-    b <- tryCatch(documento_bytes(c, as.character(input$pdoc_descargar_id)), error = function(e) NULL)
-    if (is.null(b)) { shiny::showNotification(tr("comun.adjuntos.error_leer"), type = "error"); return() }
+  # T153: a card opens the viewer (R/visor_documentos.R); its "Descargar" is
+  # the download below, with the bytes the viewer already read. Only a
+  # document of this liability's list (docs()), and only with adj_puede_ver().
+  vis <- visor_documento_server("pdoc_visor", descargar = function(b) {
     descarga(b)
     session$sendCustomMessage("hdreq_descargar", list(id = "pdoc_descargar"))
   })
+  shiny::observeEvent(input$pdoc_ver, {
+    if (!adj_puede_ver(usr(), ENT)) return()
+    c <- cid(); d <- docs(); doc_id <- as.character(input$pdoc_ver)[1]
+    fila <- if (is.data.frame(d)) d[d$id %in% doc_id, , drop = FALSE] else NULL
+    if (is.null(c) || is.null(fila) || !nrow(fila)) return()
+    if (identical(fila$clase[1], "tabla")) {
+      vis$abrir(paste0("t_", doc_id), function() {
+        b <- documento_bytes(c, doc_id)
+        txt <- rawToChar(b$bytes); Encoding(txt) <- "UTF-8"
+        b$clase <- "tabla"; b$celdas <- .adjdoc_csv_leer(txt); b$encabezado <- isTRUE(fila$encabezado[1])
+        b   # its name is the table's title (documento_bytes()); the bytes are the CSV it downloads as
+      })
+    } else vis$abrir(doc_id, function() documento_bytes(c, doc_id))
+  })
+  # Closing the section (or reopening the wizard) closes the viewer.
+  shiny::observeEvent(abierto(), if (!abierto()) vis$cerrar(), ignoreInit = TRUE)
+
+  # Downloads: always an attachment (downloadHandler), with the stored type.
   output$pdoc_descargar <- shiny::downloadHandler(
     filename = function() {
       b <- descarga()

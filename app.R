@@ -49,6 +49,7 @@ source("R/auth_reset.R")
 source("R/tiers_module.R")
 source("R/empresas_module.R")
 source("R/interco_module.R")
+source("R/visor_documentos.R")       # T153: document viewer (Requisiciones, Pasivos)
 source("R/requisiciones_module.R")
 # Panorama (front B): its data, Publicar (with front C's Alertas del equipo),
 # and the screen. T15 sources app.R directly, so a module missing here is a

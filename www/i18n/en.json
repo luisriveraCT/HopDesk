@@ -2819,5 +2819,17 @@
   "comun.mercado.tasa.estr": "€STR",
   "comun.mercado.atribucion.nyfed": "© {anio} Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org.",
   "comun.mercado.atribucion.bce": "ECB reference rates: for information purposes only.",
-  "tablas.pronosticos.sin_fuente": "“{metrica}” has no active source and is no longer updated (Yahoo was retired: it is not an official source and has no licence)."
+  "tablas.pronosticos.sin_fuente": "“{metrica}” has no active source and is no longer updated (Yahoo was retired: it is not an official source and has no licence).",
+  "comun.visor.volver": "Back",
+  "comun.visor.descargar": "Download",
+  "comun.visor.ver": "View",
+  "comun.visor.tipo_tabla": "Table",
+  "comun.visor.error_traer": "The file could not be opened. Please try again.",
+  "comun.visor.error_leer": "This file's preview could not be shown. You can download it.",
+  "comun.visor.muy_grande": "This file is too large to preview. Download it to see it.",
+  "comun.visor.aviso_recorte": "Showing the first {filas} rows and {columnas} columns. Download the file to see all of it.",
+  "comun.visor.hoja_vacia": "This sheet is empty.",
+  "comun.visor.sin_texto": "This document has no text.",
+  "comun.visor.texto_recortado": "The document is long: only the beginning is shown. Download it to see all of it.",
+  "comun.visor.sin_vista": "This file type has no preview. Download it to open it."
 }

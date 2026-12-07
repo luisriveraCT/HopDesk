@@ -101,8 +101,19 @@
   padding: 4px 8px; max-width: 260px; height: 36px; font-size: .82rem; }
 .hdreq-quitar { position: absolute; top: -6px; right: -6px; background: var(--hd-superficie) !important; border-radius: 50%;
   width: 18px; height: 18px; font-size: .7rem; line-height: 18px; text-decoration: none; box-shadow: 0 0 0 1px var(--hd-leg-borde-dee2e6); }
-.hdreq-visor { margin-bottom: 10px; }
-.hdreq-visor-img { max-width: 100%; max-height: 55vh; border: 1px solid var(--hd-leg-borde-dee2e6); border-radius: 6px; }
+/* T153: the document viewer (R/visor_documentos.R), Requisiciones and Pasivos */
+.hdvis { margin-bottom: 10px; border: 1px solid var(--hd-linea); border-radius: 6px; padding: 8px; background: var(--hd-superficie); }
+.hdvis-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.hdvis-cab .form-group, .hdvis-cab .shiny-input-container { margin: 0; }
+.hdvis-nombre { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 600; color: var(--hd-tinta); }
+.hdvis-cerrar { white-space: nowrap; font-size: .85rem; }
+.hdvis-pdf { display: block; width: 100%; height: min(70vh, 720px); border: 1px solid var(--hd-leg-borde-dee2e6); border-radius: 4px; }
+.hdvis-img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; border: 1px solid var(--hd-leg-borde-dee2e6); border-radius: 4px; }
+.hdvis-texto { max-height: min(60vh, 600px); overflow-y: auto; padding: 8px 12px; border: 1px solid var(--hd-leg-borde-dee2e6); border-radius: 4px;
+  font-family: var(--hd-sans); font-size: .88rem; color: var(--hd-tinta); }
+.hdvis-texto p { margin: 0 0 .5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hdvis-otro { padding: 12px 4px; }
+.hdreq-ev-ver { text-align: left; font-size: inherit; text-decoration: none; }
 
 /* Comments and history */
 .hdreq-comentarios, .hdreq-historial { list-style: none; padding: 0; margin: 0 0 8px; max-height: 40vh; overflow-y: auto; }

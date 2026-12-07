@@ -21,7 +21,7 @@ suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble)
 `%||%` <- function(a, b) if (!is.null(a) && !all(is.na(a))) a else b
 for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/policy_engine.R",
             "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/zona.R", "R/hd_columnas.R", "R/hd_table.R",
-            "R/ui_components.R", "R/adjuntos_pasivo_ui.R", "R/settings/settings_policies.R",
+            "R/ui_components.R", "R/visor_documentos.R", "R/adjuntos_pasivo_ui.R", "R/settings/settings_policies.R",
             "R/pasivos_schemas.R", "R/bancos_persistence.R", "R/pasivos_persistence.R", "R/pasivos_capabilities.R",
             "R/pasivos_audit.R", "R/forecasting_resolve.R", "R/pasivos_engine.R", "R/pasivos_deuda.R",
             "R/pasivos_wizard_validate.R", "R/pasivos_wizard_module.R", "R/pasivos_wizard_steps.R"))

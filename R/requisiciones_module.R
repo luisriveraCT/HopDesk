@@ -206,7 +206,7 @@ requisicionesUI <- function(id) {
   ns <- shiny::NS(id)
   htmltools::tagList(
     htmltools::tags$head(
-      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=6"),
+      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=7"),
       htmltools::tags$script(src = "requisiciones_paste.js?v=2"),
       htmltools::tags$script(src = "requisiciones_carpetas.js?v=1")),
     htmltools::div(class = "hdreq",
@@ -757,15 +757,20 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       if (is.null(dest)) {
         a <- ev_archivos(); tb <- ev_tablas()
         if (!length(a) && !length(tb)) return(NULL)
+        # T153: a waiting file's name opens the viewer.
+        ver <- function(valor, texto) htmltools::tags$button(`data-hd-espera` = "no", type = "button",
+          class = "btn btn-link btn-sm p-0 hdreq-ev-nombre hdreq-ev-ver", title = tr("comun.visor.ver"),
+          onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("staged_ver"),
+                            jsonlite::toJSON(valor, auto_unbox = TRUE)), texto)
         return(htmltools::tags$ul(class = "hdreq-ev-lista",
           lapply(seq_along(a), function(i) htmltools::tags$li(
             htmltools::tags$span(class = "hdreq-ev-tipo", toupper(a[[i]]$ext)),
-            htmltools::tags$span(class = "hdreq-ev-nombre", a[[i]]$nombre),
+            ver(paste0("a", i), a[[i]]$nombre),
             htmltools::tags$span(class = "hdreq-ev-tam", .reqm_tamano(a[[i]]$tamano)),
             boton_quitar("staged_quitar", paste0("a", i)))),
           lapply(seq_along(tb), function(i) htmltools::tags$li(
             htmltools::tags$span(class = "hdreq-ev-tipo", tr("requisiciones.tabla.tipo")),
-            htmltools::tags$span(class = "hdreq-ev-nombre", if (nzchar(tb[[i]]$titulo)) tb[[i]]$titulo else tr("requisiciones.tabla.sin_titulo")),
+            ver(paste0("t", i), if (nzchar(tb[[i]]$titulo)) tb[[i]]$titulo else tr("requisiciones.tabla.sin_titulo")),
             htmltools::tags$span(class = "hdreq-ev-tam", tr_n("tablas.contador.tamano", tb[[i]]$preparada$filas - (tb[[i]]$encabezado * 1L),
                                                            columnas = tr_n("tablas.contador.columnas", tb[[i]]$preparada$columnas))),
             boton_quitar("staged_quitar", paste0("t", i))))))
@@ -793,8 +798,8 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
               htmltools::tags$span(class = "hdreq-ev-tam", tr_n("tablas.contador.tamano", e$filas - (isTRUE(e$encabezado) * 1L),
                                                              columnas = tr_n("tablas.contador.columnas", e$columnas))))
           } else {
-            htmltools::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc", title = tr("requisiciones.evidencia.descargar"),
-              onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("descargar_id"),
+            htmltools::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc", title = tr("comun.visor.ver"),
+              onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("ver_doc"),
                                 jsonlite::toJSON(e$id, auto_unbox = TRUE)),
               htmltools::tags$span(class = "hdreq-ev-tipo", toupper(e$ext)),
               htmltools::tags$span(class = "hdreq-ev-nombre", e$nombre),
@@ -806,25 +811,24 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     shiny::observeEvent(input$staged_quitar, {
       k <- as.character(input$staged_quitar); i <- suppressWarnings(as.integer(substring(k, 2)))
       if (is.na(i)) return()
+      vis$cerrar()   # T153: the list's numbers move
       if (startsWith(k, "a")) { a <- ev_archivos(); if (i <= length(a)) ev_archivos(a[-i]) }
       else { tb <- ev_tablas(); if (i <= length(tb)) ev_tablas(tb[-i]) }
     })
     shiny::observeEvent(input$ev_quitar, {
       if (!puede_o_avisa(shared, "can_edit_requisiciones")) return()
-      escribir(function() evidencia_papelera(cid(), as.character(input$ev_quitar), yo(), home = .req_home_de(shared)),
-               tr("requisiciones.evidencia.quitada"))
+      ok <- escribir(function() evidencia_papelera(cid(), as.character(input$ev_quitar), yo(), home = .req_home_de(shared)),
+                     tr("requisiciones.evidencia.quitada"))
+      if (!is.null(ok)) vis$cerrar()   # T153
     })
 
-    # Downloads: always an attachment, with the stored type.
+    # Downloads: always an attachment, with the stored type. T153: started by
+    # the viewer's "Descargar" (the bytes it already read: no second S3 read).
     descarga <- shiny::reactiveVal(NULL)
-    shiny::observeEvent(input$descargar_id, {
-      # Read-only openers (Calendario, Pasivos, history) may download too.
-      if (!requisiciones_puede_ver_evidencia(usr())) { puede_o_avisa(shared, "can_view_requisiciones"); return() }
-      b <- tryCatch(evidencia_bytes(cid(), as.character(input$descargar_id)), error = function(e) NULL)
-      if (is.null(b)) { shiny::showNotification(tr("requisiciones.error.leer"), type = "error"); return() }
+    descargar_doc <- function(b) {
       descarga(b)
       session$sendCustomMessage("hdreq_descargar", list(id = ns("descargar")))
-    })
+    }
     output$descargar <- shiny::downloadHandler(
       filename = function() {
         b <- descarga()
@@ -836,34 +840,47 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       contentType = NULL)
     shiny::outputOptions(output, "descargar", suspendWhenHidden = FALSE)
 
-    imagen_ver <- shiny::reactiveVal(NULL)
-    shiny::observeEvent(input$ver_imagen, imagen_ver(as.character(input$ver_imagen)))
-    tabla_ver_id <- shiny::reactiveVal(NULL)
-    shiny::observeEvent(input$ver_tabla, tabla_ver_id(as.character(input$ver_tabla)))
-    tabla_ver <- shiny::reactive({
-      id <- tabla_ver_id(); if (is.null(id)) return(NULL)
-      evidencia_tabla(cid(), id)
-    })
-    t_ver <- hd_table_server("tabla_ver", tabla = "evidencia_excel",
-      datos = shiny::reactive({ x <- tabla_ver(); if (is.null(x)) NULL else .reqm_pegada(x$celdas, x$encabezado)$datos }),
-      columnas = shiny::reactive({ x <- tabla_ver(); shiny::req(x); .reqm_pegada(x$celdas, x$encabezado)$columnas }))
-
-    output$visor <- shiny::renderUI({
-      img <- imagen_ver(); tb <- tabla_ver_id()
-      if (!is.null(img)) {
-        src <- miniatura(img, ancho = 1400)
-        return(htmltools::div(class = "hdreq-visor",
-          htmltools::div(class = "hdreq-visor-cab",
-            shiny::actionLink(ns("visor_cerrar"), paste("←", tr("requisiciones.evidencia.volver")))),
-          if (!is.null(src)) htmltools::tags$img(src = src, class = "hdreq-visor-img", alt = "")))
+    # T153: one viewer (R/visor_documentos.R) for every card, saved or waiting.
+    # Reading the bytes is reading the evidence: the same check as downloading
+    # (read-only openers -- Calendario, Pasivos, history -- may too).
+    vis <- visor_documento_server("vis", descargar = descargar_doc)
+    puede_ver_ev <- function() {
+      if (requisiciones_puede_ver_evidencia(usr())) return(TRUE)
+      puede_o_avisa(shared, "can_view_requisiciones"); FALSE
+    }
+    ver_guardada <- function(evid_id) {
+      if (!puede_ver_ev()) return()
+      c <- cid(); evid_id <- as.character(evid_id)[1]
+      ev <- tryCatch(evidencia_det(), error = function(e) NULL)
+      fila <- if (is.data.frame(ev)) ev[ev$id %in% evid_id, , drop = FALSE] else NULL
+      if (is.null(c) || is.null(fila) || !nrow(fila)) return()   # only this requisition's evidence
+      if (identical(fila$tipo[1], "tabla")) {
+        vis$abrir(paste0("t_", evid_id), function() {
+          x <- evidencia_tabla(c, evid_id)
+          list(clase = "tabla", celdas = x$celdas, encabezado = x$encabezado,
+               nombre = if (!is.na(fila$titulo[1])) fila$titulo[1] else tr("requisiciones.tabla.sin_titulo"))
+        }, descargable = FALSE)
+      } else vis$abrir(evid_id, function() evidencia_bytes(c, evid_id))
+    }
+    shiny::observeEvent(input$ver_imagen, ver_guardada(input$ver_imagen))
+    shiny::observeEvent(input$ver_tabla, ver_guardada(input$ver_tabla))
+    shiny::observeEvent(input$ver_doc, ver_guardada(input$ver_doc))
+    # A file or table still waiting to be saved: its bytes are in memory.
+    shiny::observeEvent(input$staged_ver, {
+      k <- as.character(input$staged_ver); i <- suppressWarnings(as.integer(substring(k, 2)))
+      if (is.na(i)) return()
+      if (startsWith(k, "a")) {
+        a <- ev_archivos(); if (i > length(a)) return()
+        vis$abrir(NULL, function() a[[i]])
+      } else {
+        tb <- ev_tablas(); if (i > length(tb)) return()
+        t <- tb[[i]]
+        vis$abrir(NULL, function() list(clase = "tabla", celdas = t$preparada$celdas, encabezado = isTRUE(t$encabezado),
+                                        numericas = t$preparada$numericas,
+                                        nombre = if (nzchar(t$titulo)) t$titulo else tr("requisiciones.tabla.sin_titulo")),
+                  descargable = FALSE)
       }
-      if (!is.null(tb)) return(htmltools::div(class = "hdreq-visor",
-        htmltools::div(class = "hdreq-visor-cab",
-          shiny::actionLink(ns("visor_cerrar"), paste("←", tr("requisiciones.evidencia.volver")))),
-        hd_table_ui(ns("tabla_ver"), alto = "300px")))
-      NULL
     })
-    shiny::observeEvent(input$visor_cerrar, { imagen_ver(NULL); tabla_ver_id(NULL) })
 
     # ── Nueva requisición ───────────────────────────────────────────────────
     campos_form <- function(fila = NULL, lectura = FALSE) {
@@ -918,8 +935,9 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
 
     shiny::observeEvent(input$nueva, {
       if (!puede_o_avisa(shared, "can_create_requisiciones")) return()
-      ev_destino(NULL); ev_archivos(list()); ev_tablas(list()); pegado(NULL); detalle_id(NULL); lectura(FALSE)
+      ev_destino(NULL); ev_archivos(list()); ev_tablas(list()); pegado(NULL); detalle_id(NULL); lectura(FALSE); vis$cerrar()
       shiny::showModal(hd_modal(titulo = tr("requisiciones.nueva"), easyClose = FALSE,
+        visor_documento_ui(ns("vis")),   # T153: above both columns, full width
         htmltools::div(class = "hdreq-modal-dos",
           campos_form(),
           htmltools::div(htmltools::tags$h6(tr("requisiciones.evidencia.titulo")), ui_evidencia())),
@@ -968,7 +986,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       } else f <- externa
       if (is.null(f) || !nrow(f)) { shiny::showNotification(tr("requisiciones.error.no_existe"), type = "warning"); return() }
       f <- f[1, , drop = FALSE]
-      detalle_id(id); ev_destino(id); pegado(NULL); imagen_ver(NULL); tabla_ver_id(NULL)
+      detalle_id(id); ev_destino(id); pegado(NULL); vis$cerrar()
       solo_lectura <- !is.null(externa) || f$etapa %in% c("pagada", "papelera")
       # T138: a rejected one is closed (comments still allowed); the server refuses edits too.
       solo_ver <- solo_lectura || f$etapa %in% "rechazada" || !puede(usr(), "can_edit_requisiciones")
@@ -992,7 +1010,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
                 if (!solo_ver) shiny::actionButton(ns("guardar_det"), tr("comun.guardar"), class = "btn btn-primary btn-sm")))),
           bslib::nav_panel(tr("requisiciones.det.evidencia"), value = "evidencia",
             htmltools::div(class = "hdreq-det-cuerpo",
-              shiny::uiOutput(ns("visor")),
+              visor_documento_ui(ns("vis")),   # T153
               if (!lectura() && puede(usr(), "can_edit_requisiciones")) ui_evidencia() else shiny::uiOutput(ns("ev_lista")))),
           bslib::nav_panel(tr("requisiciones.det.comentarios"), value = "comentarios",
             htmltools::div(class = "hdreq-det-cuerpo", shiny::uiOutput(ns("comentarios")),

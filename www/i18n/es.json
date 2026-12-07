@@ -2819,5 +2819,17 @@
   "comun.mercado.tasa.estr": "€STR",
   "comun.mercado.atribucion.nyfed": "© {anio} Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org.",
   "comun.mercado.atribucion.bce": "Tipos de referencia del BCE: solo informativos.",
-  "tablas.pronosticos.sin_fuente": "«{metrica}» no tiene ninguna fuente activa y ya no se actualiza (Yahoo se retiró: no es una fuente oficial ni tiene licencia)."
+  "tablas.pronosticos.sin_fuente": "«{metrica}» no tiene ninguna fuente activa y ya no se actualiza (Yahoo se retiró: no es una fuente oficial ni tiene licencia).",
+  "comun.visor.volver": "Volver",
+  "comun.visor.descargar": "Descargar",
+  "comun.visor.ver": "Ver",
+  "comun.visor.tipo_tabla": "Tabla",
+  "comun.visor.error_traer": "No se pudo abrir el archivo. Inténtalo de nuevo.",
+  "comun.visor.error_leer": "No se pudo mostrar la vista previa de este archivo. Puedes descargarlo.",
+  "comun.visor.muy_grande": "Este archivo es demasiado grande para la vista previa. Descárgalo para verlo.",
+  "comun.visor.aviso_recorte": "Se muestran las primeras {filas} filas y {columnas} columnas. Descarga el archivo para verlo completo.",
+  "comun.visor.hoja_vacia": "Esta hoja está vacía.",
+  "comun.visor.sin_texto": "Este documento no tiene texto.",
+  "comun.visor.texto_recortado": "El documento es largo: solo se muestra el principio. Descárgalo para verlo completo.",
+  "comun.visor.sin_vista": "Este tipo de archivo no tiene vista previa. Descárgalo para abrirlo."
 }
