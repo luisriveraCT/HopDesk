@@ -1119,11 +1119,21 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
         lista, comentario, botones)
     })
     REQM_BOTONES_APR <- c(aprobar = "aprobada", devolver = "devuelta", rechazar = "rechazada", reenviar = "reenviada")
+    # Only can_approve_requisiciones decides (reenviar: its creator, who sees
+    # Requisiciones). Checked here, on the server: the buttons are hidden
+    # without it, but a forced input still arrives. T156: a refusal leaves
+    # an "intento rechazado" in Actividad, and nothing else is written.
+    apr_negada <- function(decision) {
+      permiso <- if (decision == "reenviada") "can_view_requisiciones" else "can_approve_requisiciones"
+      if (puede_o_avisa(shared, permiso)) return(FALSE)
+      requisicion_intento_rechazado(cid(), detalle_id() %||% NA_character_, decision, yo(), permiso,
+                                    home = .req_home_de(shared))
+      TRUE
+    }
     for (b in names(REQM_BOTONES_APR)) local({
       boton <- b; decision <- REQM_BOTONES_APR[[b]]
       shiny::observeEvent(input[[paste0("apr_", boton)]], {
-        if (decision != "reenviada" && !puede_o_avisa(shared, "can_approve_requisiciones")) return()
-        if (decision == "reenviada" && !puede_o_avisa(shared, "can_view_requisiciones")) return()
+        if (apr_negada(decision)) return()
         apr_pend(decision)
       }, ignoreInit = TRUE)
     })
@@ -1131,8 +1141,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     shiny::observeEvent(input$apr_confirmar, {
       decision <- apr_pend(); id <- detalle_id()
       if (is.null(decision) || is.null(id)) return()
-      if (decision != "reenviada" && !puede_o_avisa(shared, "can_approve_requisiciones")) return()
-      if (decision == "reenviada" && !puede_o_avisa(shared, "can_view_requisiciones")) return()
+      if (apr_negada(decision)) { apr_pend(NULL); return() }
       f <- fila_det(); folio <- if (is.null(f)) "" else f$folio[1]
       hacer <- switch(decision, aprobada = requisicion_aprobar, devuelta = requisicion_devolver,
                       rechazada = requisicion_rechazar, reenviada = requisicion_reenviar)

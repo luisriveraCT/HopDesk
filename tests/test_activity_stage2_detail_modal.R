@@ -249,7 +249,7 @@ row_pago <- .mk_row("pagar_hoy", "confirmar_pago", "1 pago(s) confirmado(s)",
 html_i1 <- .html(.audit_detail_modal_body(row_pago, "own_client"))
 .chk_true(grepl("larivera", html_i1, fixed = TRUE), "end-to-end: common header shows user")
 .chk_true(grepl("26/08/2026", html_i1, fixed = TRUE), "end-to-end: common header shows formatted date")
-.chk_true(grepl("pagar_hoy", html_i1, fixed = TRUE), "end-to-end: common header shows module")
+.chk_true(grepl("Pagar hoy", html_i1, fixed = TRUE), "end-to-end: common header shows module (by name, T156)")
 .chk_true(grepl("confirmar_pago", html_i1, fixed = TRUE), "end-to-end: common header shows action")
 .chk_true(grepl("ACME", html_i1, fixed = TRUE), "end-to-end: ID destino shown when present")
 .chk_true(grepl("PROVEEDOR X", html_i1, fixed = TRUE), "end-to-end: payment row detail present (bespoke renderer engaged)")
