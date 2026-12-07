@@ -247,16 +247,26 @@ adjunto_preparar <- function(ruta, nombre, origen = c("archivo", "pegado"), revi
 # Upload raw bytes under a full key (already prefixed by .adj_llave()). One
 # retry; stop()s if both fail, so the caller never records a file S3 lacks.
 .adj_s3_poner <- function(bytes, llave, mime) {
-  ultimo <- NULL
+  ultimo <- NULL; choque <- FALSE
   for (intento in 1:2) {
     tf <- tempfile(); writeBin(bytes, tf)
+    # AWS1: the key carries a new UUID, so the object must not exist yet
+    # (If-None-Match). A 412 on the retry means the first try did land.
     ok <- tryCatch({
-      res <- suppressMessages(aws.s3::put_object(file = tf, object = llave, bucket = .s3_bucket(),
-                                                 headers = list(`Content-Type` = mime)))
+      utils::capture.output(res <- suppressMessages(aws.s3::put_object(file = tf, object = llave, bucket = .s3_bucket(),
+                                                 headers = list(`Content-Type` = mime, `If-None-Match` = "*"))), type = "output")
       isTRUE(res)
-    }, error = function(e) { ultimo <<- conditionMessage(e); FALSE })
+    }, error = function(e) {
+      es_412 <- isTRUE(get0("s3_es_412", mode = "function", ifnotfound = function(e) FALSE)(e))
+      # A 412 on the FIRST try: the key was already there (never overwritten).
+      # On the retry, after a first try that failed otherwise: it did land.
+      if (es_412 && intento == 2L && !isTRUE(choque)) return(TRUE)
+      if (es_412) choque <<- TRUE
+      ultimo <<- conditionMessage(e); FALSE
+    })
     unlink(tf)
     if (ok) return(invisible(TRUE))
+    if (isTRUE(choque)) break   # AWS1: an object already there is never retried over
   }
   stop("[adjuntos] no se pudo subir ", llave, if (!is.null(ultimo)) paste0(": ", ultimo), call. = FALSE)
 }

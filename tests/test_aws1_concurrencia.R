@@ -184,6 +184,29 @@ r <- silencio(add_pago_generado(as.list(pfila("de_A")), client_id = CID, max_att
 .mem_antes_de_escribir <- NULL
 ok("C12 bitácora de pagos: dos registros a la vez, quedan los dos", isTRUE(r$ok) && setequal(lee(PK)$id, c("p0", "del_otro", "de_A")))
 
+# ── C13: actualizar_erp's lock ────────────────────────────────────────────────
+for (e in parse("scripts/actualizar_erp.R", keep.source = FALSE))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) &&
+      as.character(e[[2]])[1] %in% c(".LOCK_KEY", ".LOCK_TTL_HORAS", "erp_decir", "erp_lock_tomar")) eval(e, globalenv())
+LK <- paste0(CID, "/", .LOCK_KEY)
+s3_memoria_reset(); otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, LK) && !otro_hecho) {
+  otro_hecho <<- TRUE; s3_memoria_escribir_otro(LK, list(token = "de_B", usuario = "b", inicio = Sys.time())) }
+t <- tryCatch(silencio(erp_lock_tomar(CID, "a")), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+ok("C13 candado del ERP: si otra corrida lo toma entre el HEAD y el PUT, esta NO lo toma",
+   identical(as.logical(t), FALSE) && identical(lee(LK)$token, "de_B"))
+
+# ── C14: an attachment never over another object ─────────────────────────────
+suppressMessages(source("R/adjuntos_s3.R"))
+AJ <- paste0(CID, "/adjuntos/r1/e1.pdf")
+s3_memoria_reset(); s3_memoria_escribir_otro(AJ, "ya estaba")
+r <- tryCatch(silencio(.adj_s3_poner(charToRaw("%PDF-nuevo"), AJ, "application/pdf")), error = function(e) e)
+ok("C14 un adjunto nunca va encima de un objeto que ya existe", inherits(r, "error") && identical(lee(AJ), "ya estaba"))
+s3_memoria_reset()
+r <- tryCatch(silencio(.adj_s3_poner(charToRaw("%PDF-nuevo"), AJ, "application/pdf")), error = function(e) e)
+ok("C14 y uno nuevo sube normal", !inherits(r, "error") && !is.null(lee(AJ)))
+
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

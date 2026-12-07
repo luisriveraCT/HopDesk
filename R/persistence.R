@@ -3789,7 +3789,11 @@ initialize_client_folder <- function(client_id, created_by = "system") {
 
   # 3. Only the missing ones; the empty ones already there stay as they are.
   faltan <- names(existe)[!existe]
-  for (a in faltan) aws.s3::s3saveRDS(iniciales[[a]], object = llave(a), bucket = bucket)
+  # AWS1: If-None-Match -- one created meanwhile (a 412) is kept as it is.
+  for (a in faltan) tryCatch(
+    utils::capture.output(aws.s3::s3saveRDS(iniciales[[a]], object = llave(a), bucket = bucket,
+                                            headers = list(`If-None-Match` = "*")), type = "output"),
+    error = function(e) if (!isTRUE(s3_es_412(e))) stop(e) else message("[CLIENT] ", a, " appeared meanwhile: kept"))
 
   message(sprintf("[CLIENT] Folder initialized for '%s' by '%s'%s", client_id, created_by,
                   if (any(existe)) sprintf(" (kept, already empty: %s)",

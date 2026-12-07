@@ -173,7 +173,11 @@ erp_casa_usuario <- function(usuario, cid) {
 #    so it never logs a T72 row nor counts as client data) ──────────────────
 erp_lock_tomar <- function(cid, usuario) {
   key <- .s3_key(.LOCK_KEY, client_id = cid); b <- .s3_bucket()
-  existe <- s3_objeto_existe(key, b)
+  # AWS1: the lock's version is noted first (If-None-Match when there is none,
+  # If-Match on an expired or released one), so two runs that both see it
+  # free cannot both take it: the second PUT is a 412.
+  existe <- s3_condicion_anotar(key)
+  if (is.null(existe) || is.na(existe)) existe <- s3_objeto_existe(key, b)
   if (is.na(existe)) stop("no pude revisar el candado en S3", call. = FALSE)
   if (isTRUE(existe)) {
     l <- tryCatch(aws.s3::s3readRDS(object = key, bucket = b), error = function(e) NULL)
@@ -183,7 +187,12 @@ erp_lock_tomar <- function(cid, usuario) {
     if (!isTRUE(l$liberado)) erp_decir("  (había un candado de hace %.1f h, vencido: lo reemplazo)", edad)
   }
   token <- uuid::UUIDgenerate()
-  aws.s3::s3saveRDS(list(token = token, usuario = usuario, inicio = Sys.time()), object = key, bucket = b)
+  tomado <- tryCatch({
+    utils::capture.output(aws.s3::s3saveRDS(list(token = token, usuario = usuario, inicio = Sys.time()), object = key, bucket = b,
+                                            headers = s3_condicion_cabeceras(key)), type = "output")
+    TRUE
+  }, error = function(e) if (isTRUE(s3_es_412(e))) FALSE else stop(e))
+  if (!tomado) return(structure(FALSE, quien = "otra corrida (al mismo tiempo)", desde = Sys.time()))
   structure(TRUE, token = token)
 }
 # Released by marking it, not deleting it: only this run's own token, and
