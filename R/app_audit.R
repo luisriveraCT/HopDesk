@@ -74,6 +74,12 @@
 # (a new client); otherwise a failed read stop()s, and the flush puts the rows
 # back and retries. If S3 cannot answer, it assumes the chunk exists.
 .audit_read_chunk_para_escribir <- function(key) {
+  # AWS1: the chunk's version BEFORE reading it, for .audit_write_chunk()'s
+  # If-Match (R/persistence.R; a fixture without it writes as before).
+  if (exists(".s3_cabeza_etag", mode = "function")) {
+    cab <- tryCatch(.s3_cabeza_etag(key, .s3_bucket()), error = function(e) list(estado = NA))
+    if (!is.na(cab$estado)) .s3_etag_anotar(key, cab$estado, cab$etag)
+  }
   err <- NULL
   x <- tryCatch(
     suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
@@ -87,8 +93,15 @@
        if (!is.null(err)) paste0(": ", conditionMessage(err)), call. = FALSE)
 }
 
-.audit_write_chunk <- function(df, key) {
-  aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket())
+# AWS1: with the condition of this context's read (If-Match / If-None-Match);
+# `nuevo = TRUE` (an archive chunk): it must not exist yet. A 412 is an error
+# like any other here: the flush puts the rows back and retries. aws.s3
+# prints a failed request (signature included): kept off the log.
+.audit_write_chunk <- function(df, key, nuevo = FALSE) {
+  cab <- if (isTRUE(nuevo)) list(`If-None-Match` = "*")
+         else if (exists(".s3_etag_cabeceras", mode = "function")) .s3_etag_cabeceras(key) else list()
+  utils::capture.output(r <- aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cab), type = "output")
+  invisible(r)
 }
 
 # ── Rotation ──────────────────────────────────────────────────────────────────
@@ -100,7 +113,15 @@ rotate_log_if_needed <- function(cid, current_df) {
   existing_keys <- tryCatch({
     objs <- aws.s3::get_bucket(bucket = .s3_bucket(), prefix = prefix, max = 200L)
     vapply(objs, function(o) o[["Key"]], character(1))
-  }, error = function(e) character(0))
+  }, error = function(e) NULL)
+  # AWS1 (as pagos-hist): a listing that fails used to read as "no archives
+  # yet", and the next archive was _001 -- written over the real one. Now a
+  # failed listing, or a next key S3 does not confirm free, skips the
+  # rotation (the chunk keeps growing), and the archive goes up only if new.
+  if (is.null(existing_keys)) {
+    message("[AUDIT] rotation skipped: the archive chunks could not be listed")
+    return(invisible(FALSE))
+  }
 
   existing_nums <- suppressWarnings(as.integer(
     sub(paste0("^", cid, "/app_audit_(\\d+)\\.rds$"), "\\1", existing_keys)
@@ -108,9 +129,13 @@ rotate_log_if_needed <- function(cid, current_df) {
   existing_nums <- existing_nums[!is.na(existing_nums)]
   next_idx      <- if (length(existing_nums)) max(existing_nums) + 1L else 1L
   archive_key   <- sprintf("%s/app_audit_%03d.rds", cid, next_idx)
+  if (!identical(s3_objeto_existe(archive_key, .s3_bucket()), FALSE)) {
+    message("[AUDIT] rotation skipped: ", archive_key, " is not confirmed free")
+    return(invisible(FALSE))
+  }
 
   tryCatch({
-    .audit_write_chunk(current_df, archive_key)
+    .audit_write_chunk(current_df, archive_key, nuevo = TRUE)
     .audit_write_chunk(.APP_AUDIT_SCHEMA(), .audit_current_key(cid))
     message(sprintf("[AUDIT] Rotated %d rows to %s", nrow(current_df), archive_key))
     invisible(TRUE)
@@ -272,7 +297,9 @@ save_app_audit <- function(log_df, client_id = NULL) {
     # (below), instead of being appended to an empty table over the live log.
     current <- .audit_normalizar(.audit_read_chunk_para_escribir(.audit_current_key(write_cid)))
     rotated <- isTRUE(rotate_log_if_needed(write_cid, current))
-    if (rotated) {
+    # AWS1: a rotation that was tried used this read's ETag; read again so the
+    # write below carries a condition of its own.
+    if (rotated || nrow(current) >= .MAX_AUDIT_ROWS) {
       ch <- .audit_read_chunk_para_escribir(.audit_current_key(write_cid))
       current <- .audit_normalizar(ch)
     }

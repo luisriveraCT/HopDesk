@@ -115,6 +115,32 @@ final <- lee(PL)
 ok("C8 Pasivos: la edición de A y el pasivo del otro quedan los dos",
    !inherits(r, "error") && setequal(final$id, c("p1", "p2")) && identical(final$nombre[final$id == "p1"], "uno editado"))
 
+# ── C9 / C10: the activity log (app_audit) ───────────────────────────────────
+suppressMessages(source("R/app_audit.R"))
+log_fila <- function(id) tibble::tibble(id = id, ts = as.POSIXct("2026-12-07 10:00:00", tz = "UTC"), user = "u",
+                                        module = "m", action = "a", description = "d", target_id = NA_character_,
+                                        s3_key = NA_character_, client_id = CID, metadata = NA_character_)
+AK <- .audit_current_key(CID)
+s3_memoria_reset(); s3_memoria_escribir_otro(AK, log_fila("viejo"))
+.audit_pending[[CID]] <- log_fila("de_A"); otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, AK) && !otro_hecho) {
+  otro_hecho <<- TRUE; s3_memoria_escribir_otro(AK, dplyr::bind_rows(lee(AK), log_fila("de_otro_proceso"))) }
+r1 <- silencio(later::with_temp_loop(.audit_flush_pending(CID)))   # 412: rows back to the queue
+.mem_antes_de_escribir <- NULL
+r2 <- silencio(later::with_temp_loop(.audit_flush_pending(CID)))   # the retry
+ok("C9 log de Actividad: el flush que choca devuelve sus filas y al reintentar quedan las de los dos",
+   identical(r1, FALSE) && isTRUE(r2) && setequal(lee(AK)$id, c("viejo", "de_otro_proceso", "de_A")))
+
+real_max_a <- .MAX_AUDIT_ROWS; .MAX_AUDIT_ROWS <- 2L
+A1 <- paste0(CID, "/app_audit_001.rds")
+s3_memoria_reset(); s3_memoria_escribir_otro(A1, log_fila("archivado")); s3_memoria_escribir_otro(AK, dplyr::bind_rows(log_fila("x1"), log_fila("x2")))
+.mem_falla_lista <- paste0(CID, "/app_audit_")
+.audit_pending[[CID]] <- log_fila("nuevo")
+silencio(later::with_temp_loop(.audit_flush_pending(CID)))
+.mem_falla_lista <- character(); .MAX_AUDIT_ROWS <- real_max_a
+ok("C10 rotación del log con listado fallido: app_audit_001 queda intacto y la fila nueva no se pierde",
+   identical(lee(A1)$id, "archivado") && setequal(lee(AK)$id, c("x1", "x2", "nuevo")))
+
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
