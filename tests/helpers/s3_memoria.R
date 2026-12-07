@@ -90,7 +90,8 @@ s3_memoria_escribir_otro <- function(object, valor) .mem_escribir(object, valor)
   existe <- exists(object, envir = .mem, inherits = FALSE)
   if (identical(headers[["If-None-Match"]], "*") && existe) .mem_412()
   im <- headers[["If-Match"]]
-  if (!is.null(im) && (!existe || !identical(get0(object, envir = .mem_etag, inherits = FALSE), im))) .mem_412()
+  # An object a test put straight into .mem (no write) has the implicit ETag "v0", as head_object says.
+  if (!is.null(im) && (!existe || !identical(get0(object, envir = .mem_etag, inherits = FALSE) %||% "v0", im))) .mem_412()
   invisible(TRUE)
 }
 

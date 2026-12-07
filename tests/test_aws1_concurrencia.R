@@ -141,6 +141,49 @@ silencio(later::with_temp_loop(.audit_flush_pending(CID)))
 ok("C10 rotación del log con listado fallido: app_audit_001 queda intacto y la fila nueva no se pierde",
    identical(lee(A1)$id, "archivado") && setequal(lee(AK)$id, c("x1", "x2", "nuevo")))
 
+# ── C11: usuarios.rds (auth_save_usuarios) ───────────────────────────────────
+suppressMessages({ source("R/tier_registry.R"); source("R/auth.R") })
+UK <- paste0(CID, "/usuarios.rds")
+NIV <- niveles_cliente()
+usr <- function(u, nombre = u) data.frame(username = u, display_name = nombre, tier = NIV[1], activo = TRUE, deleted = FALSE,
+                                          client_id = CID, stringsAsFactors = FALSE)
+base_u <- rbind(usr("ana"), usr("beto"))
+s3_memoria_reset(); s3_memoria_escribir_otro(UK, base_u)
+mia <- base_u; mia$display_name[mia$username == "ana"] <- "Ana Editada"
+otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, UK) && !otro_hecho) {
+  otro_hecho <<- TRUE; x <- lee(UK); x$display_name[x$username == "beto"] <- "Beto Editado"; s3_memoria_escribir_otro(UK, x) }
+r <- tryCatch(silencio(auth_save_usuarios(mia, client_id = CID, base = base_u)), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+u <- lee(UK)
+ok("C11 Usuarios con base: el cambio de A (Ana) y el del otro (Beto) quedan los dos",
+   !inherits(r, "error") && identical(u$display_name[u$username == "ana"], "Ana Editada") &&
+     identical(u$display_name[u$username == "beto"], "Beto Editado"))
+s3_memoria_reset(); s3_memoria_escribir_otro(UK, base_u); otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, UK) && !otro_hecho) {
+  otro_hecho <<- TRUE; x <- lee(UK); x$display_name[x$username == "beto"] <- "Beto Editado"; s3_memoria_escribir_otro(UK, x) }
+r <- tryCatch(silencio(auth_save_usuarios(mia, client_id = CID)), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+ok("C11 Usuarios sin base: s3_conflicto y el cambio del otro sigue ahí",
+   inherits(r, "s3_conflicto") && identical(lee(UK)$display_name[lee(UK)$username == "beto"], "Beto Editado"))
+s3_memoria_reset(); s3_memoria_escribir_otro(UK, base_u)
+r <- tryCatch(silencio(auth_save_usuarios(usr("intruso"), client_id = CID, alta_inicial = TRUE)), error = function(e) e)
+ok("C11 un alta inicial nunca pisa una tabla de usuarios que ya existe", inherits(r, "error") && setequal(lee(UK)$username, c("ana", "beto")))
+
+# ── C12: the trail of generated payment files ────────────────────────────────
+suppressMessages(source("R/pagos_generados_persistence.R"))
+PK <- .pagos_current_key(CID)
+pfila <- function(i) tibble::tibble(id = i, ts = as.POSIXct("2026-12-07 10:00:00", tz = "UTC"), user = "u", client_id = CID,
+                                    empresa = "E", moneda = "MXN", cuenta_origen = NA_character_, banco_origen = NA_character_,
+                                    n_pagos = 1L, total = 1, beneficiarios = NA_character_, source = "individual",
+                                    archivo = "f.txt", tipo = "pago_ppl", detalle = NA_character_)
+s3_memoria_reset(); s3_memoria_escribir_otro(PK, pfila("p0")); otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, PK) && !otro_hecho) {
+  otro_hecho <<- TRUE; s3_memoria_escribir_otro(PK, dplyr::bind_rows(lee(PK), pfila("del_otro"))) }
+r <- silencio(add_pago_generado(as.list(pfila("de_A")), client_id = CID, max_attempts = 3, retry_delay = 0.01))
+.mem_antes_de_escribir <- NULL
+ok("C12 bitácora de pagos: dos registros a la vez, quedan los dos", isTRUE(r$ok) && setequal(lee(PK)$id, c("p0", "del_otro", "de_A")))
+
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

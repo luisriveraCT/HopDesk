@@ -374,6 +374,28 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
     return(list(estado = FALSE, etag = NA_character_))
   list(estado = NA, etag = NA_character_)
 }
+# For writers outside .s3_write() (auth, pagos, app_audit): note the version
+# of full_key before reading it, and the headers for writing it. With any
+# AWS1 piece missing (a fixture by pieces) they do nothing: as before.
+s3_condicion_anotar <- function(full_key) {
+  if (!(all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_llave", ".s3_contexto_escritura"),
+                   exists, logical(1), mode = "function")) &&
+        exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")))
+    return(invisible(NULL))
+  cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
+  if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
+  else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))
+  invisible(cab$estado)
+}
+s3_condicion_cabeceras <- function(full_key) {
+  if (!(all(vapply(c(".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) &&
+        exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")))
+    return(list())
+  .s3_etag_cabeceras(full_key)
+}
+# TRUE for S3's 412 (Precondition Failed) as aws.s3/httr raise it.
+s3_es_412 <- function(e) inherits(e, "http_412") || grepl("(HTTP 412)", conditionMessage(e), fixed = TRUE)
+
 # Run f() and, on an s3_conflicto (someone wrote between the read and the
 # write), run it again from its read, up to `intentos` times; then the
 # conflict goes up. Each try is one "operation": its read and its write share
