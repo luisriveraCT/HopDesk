@@ -120,44 +120,9 @@ avisos_shared <- function(cid) {
     sap_guardado           = as.POSIXct(guardado, origin = "1970-01-01", tz = "UTC"))
 }
 
-# ── SAP por libro (T151) ─────────────────────────────────────────────────────
-# Each ledger has its own snapshot and its own date: Cuentas por pagar may be
-# refreshed every day while Cobranza waits a week. One stale ledger never
-# makes the whole email stale or "sin cierre"; the email names it (Luis,
-# T151). Refreshing once a day or every two days is normal: most terms are
-# 15 days or more, so SAP_DIAS_VIEJO stays at 7.
-
-# Is `x` one date per ledger (named AR and AP)?
-sap_es_por_libro <- function(x) !is.null(x) && !is.null(names(x)) && all(c("AR", "AP") %in% names(x))
-
-# The SAP dates as c(AR = , AP = ). One date that is not per ledger (a
-# semana.rds written before T151) stands for both ledgers.
-sap_por_libro <- function(x) {
-  if (is.null(x) || !length(x)) x <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
-  if (sap_es_por_libro(x)) return(x[c("AR", "AP")])
-  stats::setNames(rep(x[1], 2L), c("AR", "AP"))
-}
-
-# The newest date, NULL when there is none (what a single line shows).
-sap_reciente <- function(x) {
-  if (is.null(x) || !length(x) || all(is.na(x))) return(NULL)
-  r <- max(x, na.rm = TRUE); names(r) <- NULL; r
-}
-
-# The state of each ledger, pure: the job's emails use it, and Panorama can
-# (T151b). `guardado`: dates named by ledger, c(AR = , AP = ); unnamed dates
-# count as one ledger each. list(libros, faltan, viejos, todos_viejos,
-# reciente): `viejos` = stale by sap_viejo() (R/panorama_datos.R);
-# `todos_viejos` = no ledger has a usable date.
-sap_libros_estado <- function(guardado, ahora = Sys.time(), tz = UMBRAL_TZ) {
-  g <- guardado
-  if (is.null(g) || !length(g)) g <- as.POSIXct(numeric(), origin = "1970-01-01", tz = "UTC")
-  if (length(g) && is.null(names(g))) names(g) <- paste0("libro", seq_along(g))
-  falta <- is.na(g)
-  viejo <- vapply(seq_along(g), function(i) !falta[i] && isTRUE(sap_viejo(g[i], ahora, tz)), logical(1))
-  list(libros = g, faltan = names(g)[falta], viejos = names(g)[viejo],
-       todos_viejos = !any(!falta & !viejo), reciente = sap_reciente(g))
-}
+# The SAP helpers per ledger (sap_libros_estado(), sap_por_libro(),
+# sap_reciente()) live in R/panorama_datos.R, next to sap_viejo(): the app
+# loads that file and not this one, and Panorama uses them too (T151b).
 
 # list(ok, motivo, fecha, viejos). A client is left out when a snapshot is
 # missing, or when EVERY ledger is stale (T151: one usable ledger is enough,
@@ -448,7 +413,7 @@ correo_datos_lunes <- function(df, sh, lunes, serie, alertas, sap_fecha, url = "
   libros <- if (sap_es_por_libro(sap_fecha)) sap_por_libro(sap_fecha) else NULL
   ahora <- as.POSIXct(paste(as.Date(dia), "12:00:00"), tz = UMBRAL_TZ)
   list(datos_sap = sap_reciente(sap_fecha), sap_libros = libros,
-       sap_viejos = if (is.null(libros)) character() else sap_libros_estado(libros, ahora)$viejos)
+       sap_viejos = if (is.null(libros)) character() else sap_libros_estado(libros, ahora, UMBRAL_TZ)$viejos)
 }
 
 # Rows left out of the tops for lack of an exchange rate, by currency.
