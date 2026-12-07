@@ -105,7 +105,7 @@ ok("S1 each session writes its own 3 clicks and no tope", sum(startsWith(a, "[CL
 app <- readLines("app.R", warn = FALSE)
 i_src <- which(startsWith(app, 'source("R/diagnostico_cliente.R")'))
 ok("A1 app.R sources R/diagnostico_cliente.R once", length(i_src) == 1L)
-i_js <- grep('tags$script(src = "hd_diagnostico.js?v=1")', app, fixed = TRUE)
+i_js <- grep('tags$script(src = "hd_diagnostico.js?v=2", `data-pagina` = "app")', app, fixed = TRUE)   # VEL-TIEMPO: v=2, the app page says so
 i_bot <- grep('tags$script(src = "hd_botones.js?v=1")', app, fixed = TRUE)
 i_ui <- grep("^ui <- bslib::page_navbar\\(", app)
 ok("A2 the script goes once, right after hd_botones.js, in the app page (page_navbar)",
@@ -195,14 +195,16 @@ if (nzchar(node)) {
     "r.j6_despues = a.enviados.length;",
     "const b = cargar(false);",
     "b.d.alError('x', 'a.js:1:1'); b.d.alError('y', 'a.js:2:1');",
-    "r.j7_ms = b.intervalos.length === 1 ? b.intervalos[0].ms : null;",
-    "if (r.j7_ms) { b.intervalos[0].f(); b.drenar(); }",
+    "const bi = b.intervalos.find(x => x.ms === 1000);   // VEL-TIEMPO adds its own 250 ms interval",
+    "r.j7_ms = bi ? bi.ms : null;",
+    "if (bi) { bi.f(); b.drenar(); }",
     "r.j7_desconectado = b.enviados.length;",
-    "b.conectado = true; if (r.j7_ms) { b.intervalos[0].f(); b.drenar(); }",
+    "b.conectado = true; if (bi) { bi.f(); b.drenar(); }",
     "r.j7_conectado = b.enviados.length;",
     "const c = cargar(true);",
     "r.j8_jq = typeof c.jq['shiny:connected'] === 'function' && c.doc.DOMContentLoaded === undefined;",
-    "if (c.intervalos.length) for (let i = 0; i < 70; i++) c.intervalos[0].f();",
+    "const ci = c.intervalos.find(x => x.ms === 1000);",
+    "if (ci) for (let i = 0; i < 70; i++) ci.f();",
     "r.j8_limpiado = c.limpiados.length;",
     "console.log(JSON.stringify(r));"), js2)
   out2 <- tryCatch(system2(node, c(js2, normalizePath("www/hd_diagnostico.js")), stdout = TRUE, stderr = TRUE), error = function(e) "")

@@ -136,7 +136,7 @@ ui <- bslib::page_navbar(
     # hd_boton(), hd_boton_listo() and HD_BOTONES_SIN_ESPERA in R/ui_components.R).
     tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "hd_botones.css?v=1"),
               tags$script(src = "hd_botones.js?v=1")),
-    tags$head(tags$script(src = "hd_diagnostico.js?v=1")),   # VEL-CLIC: app page only (R/diagnostico_cliente.R)
+    tags$head(tags$script(src = "hd_diagnostico.js?v=2", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=2"),   # TEMA 6-5: --hd-sube-tinta
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=5"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto
@@ -650,6 +650,7 @@ secured_ui <- shinymanager::secure_app(
     # ── Loading overlay (www/overlay_init.js) ────────────────────────────────
     i18n_head_parcial("cuentas.carga."),   # its texts: the sign-in page has no whole dictionary
     tags$script(src = "overlay_init.js?v=10"),
+    tags$script(src = "hd_diagnostico.js?v=2", `data-pagina` = "entrada"),   # VEL-TIEMPO: here only the 3 sign-in time marks, kept in sessionStorage
 
     .hopdesk_brandmark(tr("cuentas.entrar.subtitulo"))
   ),
@@ -1184,8 +1185,9 @@ server <- function(input, output, session) {
   )
   message(sprintf("[AUTH] secure_server() resolved at t+%.1fs (session #%d)",
                   (proc.time() - .t_session)[["elapsed"]], .sn))
-  # VEL-CLIC: only the app page loads www/hd_diagnostico.js, so the sign-in and
-  # invitation sessions never send input$hd_diag. cid: the same client_id the
+  # VEL-CLIC: only the app page sends input$hd_diag (the sign-in page loads
+  # www/hd_diagnostico.js just for VEL-TIEMPO's marks, kept in the browser;
+  # invitations never load it). cid: the same client_id the
   # audit log uses (current_user_info(), defined below; read when an event comes).
   diagnostico_cliente_server(input, session, sesion_n = .sn, cliente = function() {
     info <- shiny::isolate(current_user_info())

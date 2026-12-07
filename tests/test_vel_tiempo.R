@@ -1,0 +1,155 @@
+# =============================================================================
+# tests/test_vel_tiempo.R  (VEL-TIEMPO)
+# How long each real opening took, measured by the browser
+# (www/hd_diagnostico.js, section T) and written by R/diagnostico_cliente.R as
+# ONE [TIEMPO] line per session.
+#   T  the final event: one line, every field, seconds with 1 decimal
+#   C  closing first: the last progress, once, "nunca" + cierre=si; a session
+#      that never sent times (the sign-in page) writes nothing
+#   U  one line per session, whatever the browser repeats; the cap of events
+#   V  bounds: numbers out of [0, 3600] s / non numbers -> "-", unknown words
+#      dropped, a malformed event -> nothing, no error
+#   P  proceso_nuevo: the first REAL app session of the process (not the
+#      sign-in session before it), and proceso=<s>
+#   N  only numbers and known words in the line (no user data)
+#   A  app.R: the 2 lines (sign-in page and app page)
+#   J  the browser side with node (tests/helpers/vel_tiempo_node.js)
+# Run from project root:  Rscript tests/test_vel_tiempo.R
+# =============================================================================
+cat("=== test_vel_tiempo ===\n\n")
+suppressPackageStartupMessages(library(shiny))
+source("R/diagnostico_cliente.R")
+
+.pass <- 0L; .fail <- 0L
+ok <- function(label, expr) {
+  result <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })
+  if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
+  else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
+}
+
+# One session in a testServer with a collector; its end runs onSessionEnded.
+correr <- function(pasos, cid = "networks", sn = 6L) {
+  lineas <- character()
+  srv <- function(input, output, session)
+    diagnostico_cliente_server(input, session, sesion_n = sn, cliente = function() cid,
+                               escribir = function(l) lineas <<- c(lineas, l))
+  shiny::testServer(srv, { session$flushReact(); pasos(session) })
+  lineas
+}
+ev <- function(fase = "final", ...) {
+  base <- list(tipo = "tiempo", fase = fase, desde = "clic", entrada = 2.1, escribir = 6, recarga = 14.2, app = 41,
+               datos = 97.3, quieta = 118.4, kb_datos = 2310, kb_quieta = 2950, total = 123.5, motivo = "quitar")
+  x <- list(...)
+  for (k in names(x)) base[k] <- list(x[[k]])
+  base
+}
+manda <- function(s, e) s$setInputs(hd_diag = e)
+LINEA <- "^\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+
+.diag_proceso$primera <- NULL
+# ── T ───────────────────────────────────────────────────────────────────────
+l <- correr(function(s) manda(s, ev()))
+ok("T1 the final event: one [TIEMPO] line", length(l) == 1L && startsWith(l, "[TIEMPO] "))
+ok("T2 ... with every field, seconds with 1 decimal, s= and cid=",
+   grepl("entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic", l, fixed = TRUE) &&
+     grepl("motivo=quitar s=6 cid=networks$", l))
+ok("T3 ... and nothing else in it (N1: only numbers and known words)", grepl(LINEA, l))
+
+# ── C ───────────────────────────────────────────────────────────────────────
+l <- correr(function(s) manda(s, ev("avance", app = 41, datos = NULL, quieta = NULL, kb_datos = NULL, kb_quieta = NULL, total = NULL)))
+ok("C1 closed before the final: the last progress, once, at the end", length(l) == 1L && grepl(" cierre=si$", l))
+ok("C2 ... what never came says nunca", grepl("app=41.0s datos=nunca quieta=nunca", l, fixed = TRUE) && grepl(LINEA, l))
+l <- correr(function(s) { s$setInputs(hd_diag = list(tipo = "clic", que = "nav:CAL", t = 1, n = 1)) })
+ok("C3 a session that never sent times (the sign-in page) writes no [TIEMPO] at the end", !any(startsWith(l, "[TIEMPO]")))
+l <- correr(function(s) { manda(s, ev("avance", datos = NULL)); manda(s, ev("avance", app = 50, datos = NULL)) })
+ok("C4 the LAST progress is the one written", length(l) == 1L && grepl("app=50.0s", l, fixed = TRUE))
+
+# ── U ───────────────────────────────────────────────────────────────────────
+l <- correr(function(s) { manda(s, ev()); manda(s, ev(app = 99)); manda(s, ev("avance")) })
+ok("U1 final, final again, a progress, then the close: one line", length(l) == 1L && !grepl("cierre", l))
+l <- correr(function(s) { for (i in 1:12) manda(s, ev("avance", app = i, datos = NULL)); manda(s, ev()) })
+ok("U2 past 10 timing events the rest is not read (the line is the 10th progress, at the close)",
+   length(l) == 1L && grepl("app=10.0s", l, fixed = TRUE) && grepl("cierre=si", l, fixed = TRUE))
+
+# ── V ───────────────────────────────────────────────────────────────────────
+l <- correr(function(s) manda(s, ev(entrada = -1, escribir = 4000, recarga = NaN, app = "41", datos = Inf, kb_datos = 2e6,
+                                    total = c(1, 2), motivo = "<script>")))
+ok("V1 out of range / not one number -> '-', datos -> nunca, an unknown motivo -> '-'",
+   length(l) == 1L && grepl("entrada=- escribir=- recarga=- app=- datos=nunca", l, fixed = TRUE) &&
+     grepl("kb_datos=- ", l, fixed = TRUE) && grepl("total=- ", l, fixed = TRUE) && grepl("motivo=- ", l, fixed = TRUE) && grepl(LINEA, l))
+l <- correr(function(s) {
+  manda(s, ev(fase = "otra")); manda(s, ev(desde = "url")); manda(s, list(tipo = "tiempo")); manda(s, "tiempo")
+  manda(s, list(tipo = "tiempo", fase = list("final"), desde = "clic"))
+})
+ok("V2 an unknown fase or desde, a bare list, a string: nothing, no error", length(l) == 0L)
+l <- correr(function(s) manda(s, ev(nombre = "Luis Rivera", url = "https://x/?token=abc", rfc = "ABCD123456XYZ")))
+ok("V3 extra fields never reach the line", length(l) == 1L && !grepl("Luis|token|ABCD", l) && grepl(LINEA, l))
+ok("V4 boundaries: 0 and 3600 s go, kb rounded", grepl("app=0.0s", correr(function(s) manda(s, ev(app = 0))), fixed = TRUE) &&
+     grepl("total=3600.0s", correr(function(s) manda(s, ev(total = 3600))), fixed = TRUE) &&
+     grepl("kb_datos=12 ", correr(function(s) manda(s, ev(kb_datos = 11.6))), fixed = TRUE))
+
+# ── P ───────────────────────────────────────────────────────────────────────
+.diag_proceso$primera <- NULL
+.diag_proceso$inicio <- Sys.time() - 42
+lineas <- character()
+escr <- function(l) lineas <<- c(lineas, l)
+srv <- function(input, output, session)
+  diagnostico_cliente_server(input, session, sesion_n = 1L, cliente = function() NULL, escribir = escr)
+shiny::testServer(srv, { session$flushReact() })                                  # the sign-in session: no times
+shiny::testServer(srv, { session$flushReact(); session$setInputs(hd_diag = ev()) })  # the first real one
+shiny::testServer(srv, { session$flushReact(); session$setInputs(hd_diag = ev()) })  # the next one
+ok("P1 the first REAL app session says proceso_nuevo=si (the sign-in session before it does not count)",
+   length(lineas) == 2L && grepl("proceso_nuevo=si", lineas[1], fixed = TRUE))
+ok("P2 the next one says no", grepl("proceso_nuevo=no", lineas[2], fixed = TRUE))
+ok("P3 proceso=<seconds since the file loaded when the session started>", grepl("proceso=4[2-9]s", lineas[1]))
+ok("P4 no client yet: cid=-", grepl(" cid=-$", lineas[1]))
+
+# ── A ───────────────────────────────────────────────────────────────────────
+app <- readLines("app.R", warn = FALSE)
+i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=2", `data-pagina` = "entrada")', app, fixed = TRUE)
+i_app <- grep('tags$script(src = "hd_diagnostico.js?v=2", `data-pagina` = "app")', app, fixed = TRUE)
+i_sec <- grep("^secured_ui <- shinymanager::secure_app\\(", app)
+i_ov  <- grep('tags$script(src = "overlay_init.js?v=10"),', app, fixed = TRUE)
+ok("A1 the sign-in page loads it once, right after its overlay_init.js, inside secure_app()",
+   length(i_ent) == 1L && length(i_sec) == 1L && i_ent > i_sec && any(i_ov == i_ent - 1L))
+ok("A2 the app page loads it once, saying data-pagina=app", length(i_app) == 1L && i_app < i_sec)
+ok("A3 no other copy of the script anywhere in app.R", length(grep("src = \"hd_diagnostico.js", app, fixed = TRUE)) == 2L)
+
+# ── J ───────────────────────────────────────────────────────────────────────
+node <- Sys.which("node")
+if (nzchar(node)) {
+  out <- tryCatch(system2(node, c(normalizePath("tests/helpers/vel_tiempo_node.js"), normalizePath("www/hd_diagnostico.js")),
+                          stdout = TRUE, stderr = TRUE), error = function(e) "")
+  r <- tryCatch(jsonlite::fromJSON(paste(out, collapse = ""), simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(r)) cat(paste(out, collapse = "\n"), "\n")
+  ok("J1 sign-in page: no clicks, no errors, no Shiny -- only the click hook for the marks",
+     isTRUE(r$e0_sin_diag) && identical(r$e0_un_listener, "click"))
+  ok("J2 sign-in page: sessionStorage gets ONLY {a, b, c}, numbers: a = navigation start, b = the frame, c = the click",
+     identical(r$e1_claves, "a,b,c") && identical(r$e1$a, 997000L) && identical(r$e1$b, 998200L) && identical(r$e1$c, 1004200L))
+  ok("J3 a click elsewhere changes nothing; a retry writes over c", isTRUE(r$e2_igual) && identical(r$e3_c, 1009000L))
+  ok("J4 the app page reads the marks and removes them at once", identical(r$l1$c, 1009000L) && isTRUE(r$l1_borrada))
+  ok("J5 older than 10 min: dropped (and removed); malformed or out of order: dropped; a bad b alone -> null b",
+     is.null(r$l2_vieja) && isTRUE(r$l2_borrada) && is.null(r$l3_mala) && is.null(r$l4_desorden) &&
+       is.null(r$l5_b_mala$b) && identical(r$l5_b_mala$c, 3L))
+  ok("J6 connected: a first progress goes at once (a reload before the app still leaves a line); the marks gone",
+     isTRUE(r$a1_avance) && isTRUE(r$a1_marcas_borradas))
+  ok("J7 d waits for the overlay to go even with the menu there; then a second progress", isTRUE(r$a2_sin_d) && isTRUE(r$a2_d))
+  ok("J8 f needs 1.5 s of quiet (1 s is not enough)", isTRUE(r$a3_sin_f))
+  a4 <- r$a4
+  ok("J9 the final: entrada=2 escribir=6 recarga=14 app=40 datos=97 quieta=104 total=112 (s), desde=clic",
+     identical(a4$fase, "final") && identical(a4$desde, "clic") && identical(a4$entrada, 2L) && identical(a4$escribir, 6L) &&
+       identical(a4$recarga, 14L) && identical(a4$app, 40L) && identical(a4$datos, 97L) && identical(a4$quieta, 104L) &&
+       identical(a4$total, 112L))
+  ok("J10 kb: characters on the socket up to e and up to the START of the quiet (lengths only)",
+     identical(a4$kb_datos, 1000L) && identical(a4$kb_quieta, 1000L))
+  ok("J11 the event carries only the known fields (no content, no names)",
+     identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,quieta,recarga,tipo,total"))
+  ok("J12 after the final: the socket hook removed, nothing more sent", isTRUE(r$a5_socket_soltado) && isTRUE(r$a6_una_vez))
+  ok("J13 busy again inside the 1.5 s: the quiet starts over (f = 13.4 s)", is.null(r$b1_antes) && identical(r$b1_f, 2013400L))
+  ok("J14 without the sign-in marks: from the app page's start, desde=pagina; at 5 min the final with datos null",
+     isTRUE(r$c1_sigue) && identical(r$c2$fase, "final") && identical(r$c2$desde, "pagina") && is.null(r$c2$datos) &&
+       is.null(r$c2$entrada) && identical(r$c2$app, 40L))
+} else cat(" SKIP: J (no node in PATH): the browser side goes to Chrome\n")
+
+cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
+if (.fail > 0L) quit(status = 1L)
