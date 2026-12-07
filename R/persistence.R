@@ -396,10 +396,13 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
   full_key <- .s3_key(key, client_id = client_id)
   for (env in list(.s3_preload_cache, .s3_missing_cache))
     suppressWarnings(rm(list = intersect(full_key, ls(env)), envir = env))
-  # AWS1: the version this write starts from, BEFORE reading it.
-  cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
-  if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
-  else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))   # never an older one
+  # AWS1: the version this write starts from, BEFORE reading it. A fixture
+  # that takes this function without AWS1's pieces reads as before.
+  if (all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) && exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")) {
+    cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
+    if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
+    else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))   # never an older one
+  }
   x <- .s3_read_with(key, client_id = client_id)
   if (!is.null(x)) return(x)
   if (identical(.s3_existe(key, client_id), FALSE)) return(NULL)
@@ -1139,7 +1142,7 @@ unregister_username <- function(username) {
   # none without a read before it (a blind write goes as before -- and says
   # so in the log, to find the ones left). Defined in this file; a fixture
   # that takes .s3_write() alone writes without a condition, as before.
-  cabeceras <- if (exists(".s3_etag_cabeceras", mode = "function")) .s3_etag_cabeceras(full_key) else list()
+  cabeceras <- if (all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) && exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")) .s3_etag_cabeceras(full_key) else list()
   if (!length(cabeceras)) message(sprintf("[AWS1] write without a read before it: %s", key))
   # 412: someone wrote since the read. Nothing was written; never the
   # unconditional fallback below (it would wipe that write) nor the queue.

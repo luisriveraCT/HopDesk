@@ -76,7 +76,7 @@
 .audit_read_chunk_para_escribir <- function(key) {
   # AWS1: the chunk's version BEFORE reading it, for .audit_write_chunk()'s
   # If-Match (R/persistence.R; a fixture without it writes as before).
-  if (exists(".s3_cabeza_etag", mode = "function")) {
+  if (all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) && exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")) {
     cab <- tryCatch(.s3_cabeza_etag(key, .s3_bucket()), error = function(e) list(estado = NA))
     if (!is.na(cab$estado)) .s3_etag_anotar(key, cab$estado, cab$etag)
   }
@@ -99,7 +99,7 @@
 # prints a failed request (signature included): kept off the log.
 .audit_write_chunk <- function(df, key, nuevo = FALSE) {
   cab <- if (isTRUE(nuevo)) list(`If-None-Match` = "*")
-         else if (exists(".s3_etag_cabeceras", mode = "function")) .s3_etag_cabeceras(key) else list()
+         else if (all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) && exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")) .s3_etag_cabeceras(key) else list()
   utils::capture.output(r <- aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cab), type = "output")
   invisible(r)
 }
