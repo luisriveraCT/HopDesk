@@ -26,7 +26,7 @@
 adjuntos_pasivo_ui <- function() {
   htmltools::tagList(
     htmltools::tags$head(
-      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=7"),
+      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=8"),
       htmltools::tags$script(src = "requisiciones_paste.js?v=2")),
     htmltools::tags$details(class = "mt-3 pdoc",
       # 'shown': Shiny rechecks what is visible on that event, never on a

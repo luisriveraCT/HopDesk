@@ -75,6 +75,27 @@
 .hdreq-modal-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .hdreq-det-cuerpo { padding-top: 10px; }
 .hdreq-det-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* T157: the detail's read view (one page) and its edit mode */
+.hdreq-det { font-family: var(--hd-sans); color: var(--hd-tinta); }
+.hdreq-det-barra { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 4px 0 8px; margin-bottom: 8px; background: var(--hd-superficie); border-bottom: 1px solid var(--hd-linea); }
+.hdreq-det-monto { display: flex; align-items: baseline; gap: 8px; }
+.hdreq-det-monto-valor { font-family: var(--hd-serif); font-size: 1.5rem; font-weight: 600; color: var(--hd-marino); font-variant-numeric: tabular-nums; }
+.hdreq-det-monto-fuente { font-size: .78rem; color: var(--hd-gris); }
+.hdreq-det-pastillas { display: flex; gap: 6px; flex-wrap: wrap; }
+.hdreq-det-acciones { margin-left: auto; display: flex; gap: 6px; }
+.hdreq-det-editando { font-weight: 600; }
+.hdreq-ficha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
+.hdreq-ficha-campo { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: .88rem; }
+.hdreq-ficha-etq { font-size: .78rem; color: var(--hd-gris); }
+.hdreq-ficha-valor { overflow-wrap: anywhere; }
+.hdreq-det-bloque { margin-top: 14px; }
+.hdreq-det-sec { font-family: var(--hd-serif); font-size: .95rem; font-weight: 600; color: var(--hd-marino); margin: 0 0 6px; }
+summary.hdreq-det-sec { cursor: pointer; }
+.hdreq-notas { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.45; }
+.hdreq-notas-larga:not(.abierta) { max-height: calc(1.45em * 12); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent); mask-image: linear-gradient(to bottom, black 70%, transparent); }
+.hdreq-det-lectura .hdreq-comentarios, .hdreq-det-lectura .hdreq-historial { max-height: none; overflow: visible; }
 .hdreq-folio { font-variant-numeric: tabular-nums; color: var(--bs-secondary-color); font-weight: 600; }
 .hdreq-sel-carpeta .shiny-input-container { margin: 0; }
 
@@ -146,4 +167,5 @@
   .hdreq-carpeta-editar, .hdreq-presupuesto { display: none; }
   .hdreq-modal-dos, .hdreq-fila3 { grid-template-columns: minmax(0, 1fr); }
   .hdreq-barra-der { margin-left: 0; }
+  .hdreq-ficha { grid-template-columns: minmax(0, 1fr); }
 }

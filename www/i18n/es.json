@@ -2831,5 +2831,20 @@
   "comun.visor.hoja_vacia": "Esta hoja está vacía.",
   "comun.visor.sin_texto": "Este documento no tiene texto.",
   "comun.visor.texto_recortado": "El documento es largo: solo se muestra el principio. Descárgalo para verlo completo.",
-  "comun.visor.sin_vista": "Este tipo de archivo no tiene vista previa. Descárgalo para abrirlo."
+  "comun.visor.sin_vista": "Este tipo de archivo no tiene vista previa. Descárgalo para abrirlo.",
+  "requisiciones.det.editar": "Editar",
+  "requisiciones.det.editando": "Editando la requisición",
+  "requisiciones.det.creada": "Creada",
+  "requisiciones.det.provision": "Provisión",
+  "requisiciones.det.provision_ligada": "Ligada",
+  "requisiciones.det.provision_fecha": "Ligada · {fecha}",
+  "requisiciones.det.prioridad": "Prioridad {n}",
+  "requisiciones.det.sin_notas": "Sin notas.",
+  "requisiciones.det.ver_mas": "Ver más",
+  "requisiciones.det.ver_menos": "Ver menos",
+  "requisiciones.det.ver_todos_comentarios": "Ver los {n} comentarios",
+  "requisiciones.det.fuente.estimado": "estimado",
+  "requisiciones.det.fuente.provision": "de la provisión",
+  "requisiciones.det.fuente.item": "de la partida",
+  "requisiciones.det.fuente.pago": "pagado"
 }

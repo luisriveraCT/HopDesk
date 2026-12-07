@@ -2831,5 +2831,20 @@
   "comun.visor.hoja_vacia": "This sheet is empty.",
   "comun.visor.sin_texto": "This document has no text.",
   "comun.visor.texto_recortado": "The document is long: only the beginning is shown. Download it to see all of it.",
-  "comun.visor.sin_vista": "This file type has no preview. Download it to open it."
+  "comun.visor.sin_vista": "This file type has no preview. Download it to open it.",
+  "requisiciones.det.editar": "Edit",
+  "requisiciones.det.editando": "Editing the requisition",
+  "requisiciones.det.creada": "Created",
+  "requisiciones.det.provision": "Provision",
+  "requisiciones.det.provision_ligada": "Linked",
+  "requisiciones.det.provision_fecha": "Linked · {fecha}",
+  "requisiciones.det.prioridad": "Priority {n}",
+  "requisiciones.det.sin_notas": "No notes.",
+  "requisiciones.det.ver_mas": "Show more",
+  "requisiciones.det.ver_menos": "Show less",
+  "requisiciones.det.ver_todos_comentarios": "See all {n} comments",
+  "requisiciones.det.fuente.estimado": "estimate",
+  "requisiciones.det.fuente.provision": "from the provision",
+  "requisiciones.det.fuente.item": "from the item",
+  "requisiciones.det.fuente.pago": "paid"
 }
