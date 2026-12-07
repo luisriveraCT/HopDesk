@@ -13,12 +13,12 @@
 #     also uses -- put_object, get_object, get_bucket -- are swapped and
 #     restored when the test's R process exits (reg.finalizer on .mem,
 #     onexit = TRUE) and by s3_memoria_restaurar(), which every test should
-#     call at the end. None of the six ever reaches the network.
-#     s3_memoria_reinstalar() puts the six fakes back after code that swaps
+#     call at the end. None of the seven ever reaches the network.
+#     s3_memoria_reinstalar() puts the seven fakes back after code that swaps
 #     aws.s3 itself (a dry-run script);
 #   - R/persistence.R is sourced, with S3_KEYS from R/global.R.
 #
-# The six keep aws.s3's contract, only as far as the app uses it:
+# The seven keep aws.s3's contract, only as far as the app uses it:
 #   s3saveRDS(x, object, bucket, headers)  stores the R object (If-None-Match "*" on an
 #                                  existing object: a 412, nothing stored)
 #   s3readRDS(object, bucket)      the R object -- also of a .rds file put
@@ -26,6 +26,7 @@
 #                                  offline queue's replay)
 #   put_object(file, object, bucket, headers)  stores a file's bytes (a path
 #                                  or a raw vector); TRUE
+#   head_object(object, bucket)    TRUE with attr "etag" (AWS1), or FALSE as object_exists
 #   get_object(object, bucket)     the stored bytes (raw); of something saved
 #                                  with s3saveRDS, its .rds bytes
 #   get_bucket(bucket, prefix, max) the objects under prefix, sorted by key,
@@ -45,7 +46,7 @@ suppressMessages({ library(dplyr); library(tibble) })
 .mem_falla_cabeza <- character()   # keys whose HEAD (object_exists) fails like the network
 .mem_falla_veces <- integer()      # key -> how many more reads fail before it answers (a transient error)
 .mem_orig <-lapply(stats::setNames(nm = c("s3readRDS", "s3saveRDS", "object_exists", "put_object", "get_object",
-                                           "get_bucket")),
+                                           "get_bucket", "head_object")),
                     function(nm) get(nm, asNamespace("aws.s3")))
 s3_memoria_restaurar <- function()
   for (nm in names(.mem_orig)) utils::assignInNamespace(nm, .mem_orig[[nm]], "aws.s3")
@@ -70,10 +71,30 @@ reg.finalizer(.mem, function(e) s3_memoria_restaurar(), onexit = TRUE)
 }
 .mem_escribir <- function(object, valor) {
   if (object %in% .mem_falla_escritura) stop("simulated S3 write failure")
-  .mem_escrituras <<- .mem_escrituras + 1L; assign(object, valor, envir = .mem); invisible(TRUE)
+  .mem_escrituras <<- .mem_escrituras + 1L; assign(object, valor, envir = .mem)
+  .mem_version <<- .mem_version + 1L; assign(object, sprintf("v%d", .mem_version), envir = .mem_etag)
+  invisible(TRUE)
+}
+# AWS1: every stored object has an ETag (a new one per write), HEAD gives it,
+# and the writes honour If-Match / If-None-Match as S3 does: a 412 (httr's
+# condition classes), nothing stored or counted.
+#   .mem_antes_de_escribir: NULL, or function(object) run at the start of
+#     every s3saveRDS / put_object -- "another process wrote in between"; it
+#     writes with s3_memoria_escribir_otro(), which moves the ETag.
+.mem_etag <- new.env(); .mem_version <- 0L; .mem_antes_de_escribir <- NULL
+s3_memoria_escribir_otro <- function(object, valor) .mem_escribir(object, valor)
+.mem_412 <- function() stop(structure(class = c("http_412", "http_400", "http_error", "error", "condition"),
+                                      list(message = "Precondition Failed (HTTP 412).", call = NULL)))
+.mem_condicion <- function(object, headers) {
+  if (is.function(.mem_antes_de_escribir)) .mem_antes_de_escribir(object)
+  existe <- exists(object, envir = .mem, inherits = FALSE)
+  if (identical(headers[["If-None-Match"]], "*") && existe) .mem_412()
+  im <- headers[["If-Match"]]
+  if (!is.null(im) && (!existe || !identical(get0(object, envir = .mem_etag, inherits = FALSE), im))) .mem_412()
+  invisible(TRUE)
 }
 
-# The six fakes, kept in .mem_falsos so s3_memoria_reinstalar() can put them
+# The seven fakes, kept in .mem_falsos so s3_memoria_reinstalar() can put them
 # back after code that swaps aws.s3 itself (a dry-run script replaces the
 # writes with stop()).
 .mem_falsos <- list()
@@ -86,10 +107,17 @@ reg.finalizer(.mem, function(e) s3_memoria_restaurar(), onexit = TRUE)
 # headers: If-None-Match "*" is honoured as S3 does -- the object already
 # there answers 412 (httr's condition classes), nothing stored or counted.
 .mem_falsos$s3saveRDS <- function(x, object, bucket, ..., headers = list()) {
-  if (identical(headers[["If-None-Match"]], "*") && exists(object, envir = .mem, inherits = FALSE))
-    stop(structure(class = c("http_412", "http_400", "http_error", "error", "condition"),
-                   list(message = "Precondition Failed (HTTP 412).", call = NULL)))
+  .mem_condicion(object, headers)
   .mem_escribir(object, x)
+}
+# As aws.s3's HEAD: TRUE with the etag attribute; FALSE with the status in a
+# message; a network error stops.
+.mem_falsos$head_object <- function(object, bucket, ...) {
+  if (object %in% .mem_falla_cabeza) stop("simulated network error (HEAD)")
+  if (object %in% .mem_prohibido) { message("Client error: (403) Forbidden"); return(FALSE) }
+  if (exists(object, envir = .mem, inherits = FALSE))
+    return(structure(TRUE, etag = paste0('"', get0(object, envir = .mem_etag, inherits = FALSE) %||% "v0", '"')))
+  message("Client error: (404) Not Found"); FALSE
 }
 # As aws.s3's HEAD: FALSE for any non-success, with the status in a message.
 .mem_falsos$object_exists <- function(object, bucket, ...) {
@@ -103,7 +131,8 @@ reg.finalizer(.mem, function(e) s3_memoria_restaurar(), onexit = TRUE)
 # As aws.s3 0.3.22 (T42): `what` takes raw bytes; `file` is a PATH -- raw
 # bytes there fail with the library's own "invalid filename argument" (the
 # job's test HTML did, and this fake used to accept it).
-.mem_falsos$put_object <- function(what, object, bucket, ..., file) {
+.mem_falsos$put_object <- function(what, object, bucket, ..., file, headers = list()) {
+  .mem_condicion(object, headers)
   if (!missing(file)) {
     if (!is.character(file) || length(file) != 1L) stop("invalid filename argument")
     b <- readBin(file, "raw", file.info(file)$size)
@@ -172,6 +201,7 @@ s3_memoria_reset <- function() {
   .mem_subidas <<- 0L
   .mem_falla_escritura <<- character(); .mem_falla_lista <<- character(); .mem_prohibido <<- character()
   .mem_falla_cabeza <<- character(); .mem_falla_veces <<- integer()
+  rm(list = ls(.mem_etag, all.names = TRUE), envir = .mem_etag); .mem_antes_de_escribir <<- NULL
   for (env in Filter(Negate(is.null), list(get0(".s3_preload_cache"), get0(".s3_missing_cache"), get0(".s3_filas"))))
     rm(list = ls(env), envir = env)
   if (exists(".app_data_cache")) {   # a list in the app (R/global.R); an env in some tests

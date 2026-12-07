@@ -1948,6 +1948,7 @@
   "comun.adjuntos.descargar": "Download",
   "comun.adjuntos.error_leer": "The file could not be read. Try again.",
   "comun.adjuntos.error_tamano": "The file is larger than {mb} MB.",
+  "comun.guardado_conflicto": "Someone else saved this a moment ago. Reload and try again.",
   "comun.adjuntos.error_tipo": "Only PDF, PNG, JPG or WEBP images, Excel (.xlsx), Word (.docx), CSV and XML are accepted.",
   "comun.adjuntos.error_doc_viejo": "Old Office files (.doc, .xls) or files with macros (.docm) are not accepted: save it as .docx (or .xlsx) and upload it again.",
   "comun.adjuntos.error_nombre_tipo": "“{nombre}” is not what its extension says: inside it is a .{tipo} file. Check it and upload it again.",

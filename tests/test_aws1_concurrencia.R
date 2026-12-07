@@ -1,0 +1,120 @@
+# =============================================================================
+# tests/test_aws1_concurrencia.R
+# AWS1 (2026-12-07): a write never wipes what another writer saved between
+# its read and its PUT. The read made to write takes the ETag (HEAD before
+# GET); .s3_write() sends If-Match / If-None-Match; a 412 is an s3_conflicto
+# (no unconditional fallback, no offline queue); modificar_tabla() and the
+# sync stamp read again and repeat the change. Over S3 in memory
+# (tests/helpers/s3_memoria.R: ETags, HEAD and 412 as S3), never dev nor prod.
+#   C1 another writer between A's read and A's write: both rows survive
+#   C2 the other writer before EVERY try: s3_conflicto after 3, nothing of A,
+#      no fallback upload, nothing queued
+#   C3 two creations at once (If-None-Match): both rows survive
+#   C4 the ETag goes by session (Velocidad): B's later read never lets A
+#      write over a version A did not see
+#   C5 a write with no read before it goes as before (no condition)
+#   C6 one read, one conditional write: the entry is used up
+#   C7 the sync stamp: two bumps at once, neither lost
+#   C8 modificar_pasivos_liabilities() retries too
+# Counter-proof: on 95dcab50 C1, C2, C3, C4 and C7 fail.
+# Run from the repo root: Rscript --vanilla tests/test_aws1_concurrencia.R
+# =============================================================================
+cat("=== test_aws1_concurrencia ===\n\n")
+.pass <- 0L; .fail <- 0L
+ok <- function(label, expr) {
+  result <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })
+  if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
+  else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
+}
+source("tests/helpers/s3_memoria.R")
+suppressMessages({ source("R/sync_bus.R"); source("R/pasivos_schemas.R"); source("R/pasivos_persistence.R") })
+CID <- "acme"; KEY <- "aws1_prueba.rds"; FULL <- paste0(CID, "/", KEY)
+esq <- function() tibble::tibble(id = character(), v = character())
+fila <- function(id, v = id) tibble::tibble(id = id, v = v)
+agrega <- function(id) function(df) dplyr::bind_rows(df, fila(id))
+lee <- function(k = FULL) get0(k, envir = .mem, inherits = FALSE)
+colas <- 0L; .queue_stage_entry <- function(...) { colas <<- colas + 1L; TRUE }   # counts any staging
+silencio <- function(expr) suppressMessages(expr)
+
+# ── C1 ────────────────────────────────────────────────────────────────────────
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base"))
+otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, FULL) && !otro_hecho) {
+  otro_hecho <<- TRUE; s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila("del_otro"))) }
+r <- tryCatch(silencio(modificar_tabla(KEY, CID, esq, agrega("de_A"))), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+ok("C1 otro escribió entre la lectura y el PUT de A: quedan las dos filas (base, del_otro, de_A)",
+   !inherits(r, "error") && setequal(lee()$id, c("base", "del_otro", "de_A")))
+
+# ── C2 ────────────────────────────────────────────────────────────────────────
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base")); colas <- 0L; sub0 <- .mem_subidas
+n_otro <- 0L
+.mem_antes_de_escribir <- function(object) if (identical(object, FULL)) {
+  n_otro <<- n_otro + 1L; s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila(sprintf("otro_%d", n_otro)))) }
+r <- tryCatch(silencio(modificar_tabla(KEY, CID, esq, agrega("de_A"))), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+ok("C2 conflicto en cada intento: sale un s3_conflicto tras 3", inherits(r, "s3_conflicto") && identical(n_otro, 3L))
+ok("C2 nada de A quedó escrito; lo del otro sí", !"de_A" %in% lee()$id && all(c("otro_1", "otro_2", "otro_3") %in% lee()$id))
+ok("C2 ni el respaldo sin condición (put_object) ni la cola offline", identical(.mem_subidas, sub0) && identical(colas, 0L))
+
+# ── C3 ────────────────────────────────────────────────────────────────────────
+s3_memoria_reset(); otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, FULL) && !otro_hecho) {
+  otro_hecho <<- TRUE; s3_memoria_escribir_otro(FULL, fila("alta_del_otro")) }
+r <- tryCatch(silencio(modificar_tabla(KEY, CID, esq, agrega("alta_de_A"))), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+ok("C3 dos altas a la vez (If-None-Match): quedan las dos", !inherits(r, "error") && setequal(lee()$id, c("alta_del_otro", "alta_de_A")))
+
+# ── C4 ────────────────────────────────────────────────────────────────────────
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base"))
+sesion <- function(tok) structure(list(token = tok), class = "fake_session")
+silencio(shiny::withReactiveDomain(sesion("A"), .s3_leer_para_escribir(KEY, CID)))          # A sees version 1
+s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila("del_otro")))                 # someone writes
+silencio(shiny::withReactiveDomain(sesion("B"), .s3_leer_para_escribir(KEY, CID)))          # B sees version 2
+r <- tryCatch(silencio(shiny::withReactiveDomain(sesion("A"), .s3_write(fila("solo_lo_de_A"), KEY, client_id = CID, permitir_reduccion = TRUE))),
+              error = function(e) e)
+ok("C4 la escritura de A usa SU ETag (no el de B): 412 y lo del otro sigue ahí",
+   inherits(r, "s3_conflicto") && setequal(lee()$id, c("base", "del_otro")))
+
+# ── C5 / C6 ───────────────────────────────────────────────────────────────────
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base"))
+r <- tryCatch(silencio(.s3_write(dplyr::bind_rows(fila("base"), fila("ciega")), KEY, client_id = CID)), error = function(e) e)
+ok("C5 una escritura sin lectura previa va como antes (sin condición)", !inherits(r, "error") && "ciega" %in% lee()$id)
+silencio(.s3_leer_para_escribir(KEY, CID))
+silencio(.s3_write(dplyr::bind_rows(lee(), fila("uno")), KEY, client_id = CID))
+s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila("otro")))
+r <- tryCatch(silencio(.s3_write(dplyr::bind_rows(lee(), fila("dos")), KEY, client_id = CID)), error = function(e) e)
+ok("C6 la entrada se usa una vez: la segunda escritura ya no lleva el ETag viejo", !inherits(r, "error") && "dos" %in% lee()$id)
+
+# ── C7 ────────────────────────────────────────────────────────────────────────
+s3_memoria_reset()
+SV <- paste0(CID, "/", S3_KEYS$sync_versions)
+.SYNC_REGISTRY <- list(tabla_a = list(s3_key = "a.rds"), tabla_b = list(s3_key = "b.rds"))
+.GlobalEnv$.sync_versions <- list()
+otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, SV) && !otro_hecho) {
+  otro_hecho <<- TRUE; s3_memoria_escribir_otro(SV, list(tabla_b = 7L)) }
+silencio(bump_sync_version("tabla_a", client_id = CID))
+.mem_antes_de_escribir <- NULL
+sv <- lee(SV)
+ok("C7 dos bumps a la vez: el sello queda con los dos (tabla_a y tabla_b = 7 o más)",
+   is.list(sv) && isTRUE(sv$tabla_a >= 1L) && isTRUE(sv$tabla_b >= 7L))
+
+# ── C8 ────────────────────────────────────────────────────────────────────────
+s3_memoria_reset()
+PL <- paste0(CID, "/", S3_KEYS$pasivos_liabilities)
+s3_memoria_escribir_otro(PL, data.frame(id = "p1", nombre = "uno", estado = "active", stringsAsFactors = FALSE))
+otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, PL) && !otro_hecho) {
+  otro_hecho <<- TRUE
+  s3_memoria_escribir_otro(PL, rbind(lee(PL)[, c("id", "nombre", "estado")], data.frame(id = "p2", nombre = "dos", estado = "active"))) }
+save_pasivos_liabilities <- function(df, client_id = NULL, mapa = NULL) { .s3_write(df, S3_KEYS$pasivos_liabilities, client_id = client_id); df }
+r <- tryCatch(silencio(modificar_pasivos_liabilities(CID, function(df) { df$nombre[df$id == "p1"] <- "uno editado"; df })), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+final <- lee(PL)
+ok("C8 Pasivos: la edición de A y el pasivo del otro quedan los dos",
+   !inherits(r, "error") && setequal(final$id, c("p1", "p2")) && identical(final$nombre[final$id == "p1"], "uno editado"))
+
+s3_memoria_restaurar()
+cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
+if (.fail > 0L) quit(status = 1L)

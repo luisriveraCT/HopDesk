@@ -307,10 +307,99 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
 .s3_existe <- function(key, client_id)
   s3_objeto_existe(.s3_key(key, client_id = client_id), .s3_bucket())
 
+# ── AWS1: writes with a condition (If-Match / If-None-Match) ─────────────────
+# "Read again and write" (rule 15) is GET -> change -> PUT: never atomic. One R
+# process runs one thing at a time, so it never collided with itself; two
+# writers (a job, a second process, staging next to prod) could each read the
+# same version and the second PUT would wipe the first's change. Now the read
+# made to write (.s3_leer_para_escribir) takes the object's ETag with a HEAD
+# BEFORE its GET -- after it, the ETag could be newer than the content read
+# -- and .s3_write() sends If-Match with it (If-None-Match: * when the object
+# did not exist). If someone wrote in between, S3 answers 412, nothing is
+# written, and .s3_write() raises an "s3_conflicto": never the unconditional
+# fallback, never the offline queue. modificar_tabla(), modificar_tabla_completa(),
+# .s3_modificar() and the sync stamp read again and repeat cambio()
+# (.s3_con_reintento()); other callers show the error, as any failed save.
+#
+# The ETag goes from the read to the write through this registry, keyed by the
+# full key AND the context (Velocidad's condition): the modificar_*() call
+# running (one id per call), else the Shiny session, else "proceso" (a job or
+# script runs one thing at a time). So session B reading the same key after
+# session A never hands A an ETag of something A did not see. One use, and
+# only within .S3_ETAG_TTL seconds.
+.s3_etag_escritura <- new.env(parent = emptyenv())
+.s3_escritura_op   <- new.env(parent = emptyenv())   # $id while a modificar_*() call runs
+.S3_ETAG_TTL <- 120
+.s3_contexto_escritura <- function() {
+  op <- .s3_escritura_op$id
+  if (!is.null(op)) return(paste0("op:", op))
+  tok <- tryCatch(shiny::getDefaultReactiveDomain()$token, error = function(e) NULL)
+  if (is.character(tok) && length(tok) == 1L && nzchar(tok)) paste0("sesion:", tok) else "proceso"
+}
+.s3_etag_llave <- function(full_key) paste(full_key, .s3_contexto_escritura(), sep = "\x1f")
+.s3_etag_anotar <- function(full_key, existe, etag = NA_character_)
+  assign(.s3_etag_llave(full_key), list(existe = existe, etag = etag, en = Sys.time()), envir = .s3_etag_escritura)
+# The headers for this write of full_key (and the entry is used up): If-Match,
+# If-None-Match, or none (no read before it in this context, or too old).
+.s3_etag_cabeceras <- function(full_key) {
+  k <- .s3_etag_llave(full_key)
+  e <- get0(k, envir = .s3_etag_escritura, inherits = FALSE)
+  if (is.null(e)) return(list())
+  rm(list = k, envir = .s3_etag_escritura)
+  if (as.numeric(difftime(Sys.time(), e$en, units = "secs")) > .S3_ETAG_TTL) return(list())
+  if (identical(e$existe, FALSE)) return(list(`If-None-Match` = "*"))
+  if (isTRUE(e$existe) && is.character(e$etag) && !is.na(e$etag) && nzchar(e$etag)) return(list(`If-Match` = e$etag))
+  list()
+}
+# HEAD with its ETag: estado TRUE (etag), FALSE (S3 said 404) or NA (403,
+# network...: no condition, the write goes as before). A test that swapped
+# aws.s3's reads for an in-memory S3 but not head_object gets NA without a
+# request: the HEAD never reaches the network from a test.
+.s3_cabeza_etag <- function(full_key, bucket) {
+  ns <- asNamespace("aws.s3")
+  propia <- function(f) identical(environment(get(f, envir = ns)), ns)
+  if (!propia("s3readRDS") && propia("head_object")) return(list(estado = NA, etag = NA_character_))
+  avisos <- character()
+  r <- tryCatch(withCallingHandlers({
+      out <- NULL
+      utils::capture.output(out <- aws.s3::head_object(full_key, bucket = bucket), type = "output")
+      out
+    }, message = function(m) { avisos <<- c(avisos, conditionMessage(m)); invokeRestart("muffleMessage") }),
+    error = function(e) NA)
+  if (isTRUE(as.logical(r)[1])) {
+    et <- attr(r, "etag")
+    return(list(estado = TRUE, etag = if (is.null(et)) NA_character_ else gsub('"', "", as.character(et)[1], fixed = TRUE)))
+  }
+  if (identical(as.logical(r)[1], FALSE) && any(grepl("\\(404\\)|NoSuchKey|Not Found", avisos)))
+    return(list(estado = FALSE, etag = NA_character_))
+  list(estado = NA, etag = NA_character_)
+}
+# Run f() and, on an s3_conflicto (someone wrote between the read and the
+# write), run it again from its read, up to `intentos` times; then the
+# conflict goes up. Each try is one "operation": its read and its write share
+# one context in the ETag registry.
+.s3_con_reintento <- function(f, intentos = 3L) {
+  previo <- .s3_escritura_op$id
+  on.exit(.s3_escritura_op$id <- previo, add = TRUE)
+  ultimo <- NULL
+  for (i in seq_len(intentos)) {
+    .s3_escritura_op$id <- paste0(sample(c(letters, 0:9), 12, TRUE), collapse = "")
+    r <- tryCatch(list(ok = TRUE, v = f()), s3_conflicto = function(e) list(ok = FALSE, e = e))
+    if (isTRUE(r$ok)) return(r$v)
+    ultimo <- r$e
+    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/%d)", r$e$tabla %||% "?", i, intentos))
+  }
+  stop(ultimo)
+}
+
 .s3_leer_para_escribir <- function(key, client_id) {
   full_key <- .s3_key(key, client_id = client_id)
   for (env in list(.s3_preload_cache, .s3_missing_cache))
     suppressWarnings(rm(list = intersect(full_key, ls(env)), envir = env))
+  # AWS1: the version this write starts from, BEFORE reading it.
+  cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
+  if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
+  else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))   # never an older one
   x <- .s3_read_with(key, client_id = client_id)
   if (!is.null(x)) return(x)
   if (identical(.s3_existe(key, client_id), FALSE)) return(NULL)
@@ -452,6 +541,9 @@ modificar_tabla_completa <- function(key, client_id, schema_fn, cambio, permitir
          nuevas = lapply(utils::head(nuevas, 50L), fila), cambiadas = cambiadas,
          quitadas = utils::head(quitadas, 50L))
   }
+  # AWS1: read, change and write again if someone wrote in between (412).
+  reintentar <- get0(".s3_con_reintento", mode = "function", ifnotfound = function(f, ...) f())
+  reintentar(function() {
   fresco <- .hd_admin_completar(.s3_leer_para_escribir(key, client_id), schema_fn)
   nuevo  <- cambio(fresco)
   if (identical(nuevo, fresco)) return(invisible(fresco))
@@ -468,6 +560,7 @@ modificar_tabla_completa <- function(key, client_id, schema_fn, cambio, permitir
     else .s3_write(nuevo, key, client_id = client_id, evento = evento)
   }
   invisible(nuevo)
+  })
 }
 
 # Change a table starting from what S3 holds right now, never from a
@@ -523,6 +616,9 @@ modificar_tabla <- function(key, client_id, schema, cambio, permitir_reduccion =
          nuevas = lapply(utils::head(nuevas, 50L), fila), cambiadas = cambiadas,
          quitadas = utils::head(quitadas, 50L))
   }
+  # AWS1: read, change and write again if someone wrote in between (412).
+  reintentar <- get0(".s3_con_reintento", mode = "function", ifnotfound = function(f, ...) f())
+  reintentar(function() {
   fresco <- leer_tabla_para_escribir(key, client_id, schema)
   nuevo  <- .normalize(cambio(fresco), schema)
   if (isTRUE(all.equal(nuevo, fresco, check.attributes = FALSE))) return(invisible(fresco))
@@ -539,6 +635,7 @@ modificar_tabla <- function(key, client_id, schema, cambio, permitir_reduccion =
     else .s3_write(nuevo, key, client_id = client_id, evento = evento)
   }
   invisible(nuevo)
+  })
 }
 
 # T72-B: the event of a write made with no person behind it (the emails job,
@@ -1037,23 +1134,45 @@ unregister_username <- function(username) {
 
   n_antes <- .s3_filas_vigente(full_key)   # T72-B: rows before, for the log (the count the net keeps)
 
+  # ── Step 1c (AWS1): the condition from this context's read ────────────────
+  # If-Match with the ETag the read saw, If-None-Match: * if it saw nothing,
+  # none without a read before it (a blind write goes as before -- and says
+  # so in the log, to find the ones left). Defined in this file; a fixture
+  # that takes .s3_write() alone writes without a condition, as before.
+  cabeceras <- if (exists(".s3_etag_cabeceras", mode = "function")) .s3_etag_cabeceras(full_key) else list()
+  if (!length(cabeceras)) message(sprintf("[AWS1] write without a read before it: %s", key))
+  # 412: someone wrote since the read. Nothing was written; never the
+  # unconditional fallback below (it would wipe that write) nor the queue.
+  es_412 <- function(e) inherits(e, "http_412") || grepl("(HTTP 412)", conditionMessage(e), fixed = TRUE)
+  conflicto <- function() {
+    msg <- tryCatch(tr("comun.guardado_conflicto"), error = function(e)
+      "Alguien más guardó este dato hace un momento. Recarga y vuelve a intentar.")
+    message(sprintf("[AWS1] 412 on %s: nothing written", key))
+    stop(structure(class = c("s3_conflicto", "error", "condition"),
+                   list(message = msg, call = NULL, tabla = key)))
+  }
+
   # ── Step 2: upload via s3saveRDS (high-level API, handles key normalisation) ──
+  # aws.s3 prints a failed request (its signature included) before raising:
+  # captured, never in the log.
   message(sprintf("[S3_WRITE] calling s3saveRDS: object='%s' bucket='%s'", full_key, bucket))
   tryCatch({
     # s3saveRDS calls get_objectkey() + put_object(file=path) internally,
     # matching exactly how aws.s3 0.3.22 expects uploads.
-    aws.s3::s3saveRDS(obj, object = full_key, bucket = bucket)
+    utils::capture.output(aws.s3::s3saveRDS(obj, object = full_key, bucket = bucket, headers = cabeceras), type = "output")
     message("[S3_WRITE] s3saveRDS OK")
   }, error = function(e) {
+    if (es_412(e)) conflicto()
     message(sprintf("[S3_WRITE] s3saveRDS FAILED: %s", e$message))
-    # Fallback: try put_object with the file path directly
+    # Fallback: try put_object with the file path directly (same condition)
     message("[S3_WRITE] fallback → put_object(file=tf)")
     tryCatch({
-      suppressMessages(
-        aws.s3::put_object(file = tf, object = full_key, bucket = bucket)
-      )
+      utils::capture.output(suppressMessages(
+        aws.s3::put_object(file = tf, object = full_key, bucket = bucket, headers = cabeceras)
+      ), type = "output")
       message("[S3_WRITE] put_object fallback OK")
     }, error = function(e2) {
+      if (es_412(e2)) conflicto()
       message(sprintf("[S3_WRITE] put_object fallback FAILED: %s", e2$message))
       # Both upload attempts are exhausted. Durably stage the payload we
       # already wrote to `tf` into the local offline queue (Stage 1 -- see

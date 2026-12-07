@@ -91,6 +91,12 @@ bump_sync_version <- function(name, client_id = NULL) {
   # own sessions see it) and nothing is uploaded -- FALSE, as for a failed
   # write. Fixtures that take this file without R/persistence.R (no strict
   # reader) keep the old path.
+  # AWS1: the stamp goes up with If-Match (the read below takes its ETag).
+  # Another writer between the read and the write is a 412: read, merge and
+  # bump again (up to 3 times), so neither bump is lost. A higher number than
+  # strictly needed is harmless: readers only compare.
+  ok <- FALSE
+  for (intento in 1:3) {
   if (exists(".s3_leer_para_escribir", mode = "function")) {
     en_s3 <- tryCatch(.s3_leer_para_escribir(S3_KEYS$sync_versions, client_id), error = function(e) e)
     if (inherits(en_s3, "error")) {
@@ -114,10 +120,14 @@ bump_sync_version <- function(name, client_id = NULL) {
   ok <- tryCatch({
     suppressMessages(.s3_write(.GlobalEnv$.sync_versions, S3_KEYS$sync_versions, client_id = client_id))
     TRUE
-  }, error = function(e) {
+  }, s3_conflicto = function(e) NA, error = function(e) {
     message("[sync_bus] version stamp write failed: ", e$message)
     FALSE
   })
+  if (!is.na(ok)) break
+  ok <- FALSE
+  message("[sync_bus] version stamp changed in between (412): read again (", intento, "/3)")
+  }
 
   invisible(ok)
 }
