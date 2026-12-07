@@ -202,7 +202,9 @@ if (Sys.getenv("HOPDESK_PRODUCTION") == "1") {
   config <- Sys.getenv("R_CONFIG_ACTIVE")
   motivo <- if (!isTRUE(get0(".hopdesk_copia_dev_pendiente", envir = donde, inherits = FALSE)))
     "not a local dev start (production, or no .Renviron.local)"
-  else if (identical(host, "connect_cloud")) "HOPDESK_HOST=connect_cloud"
+  # HOST (AWS0): any declared host but "local" is a hosted deploy -- aws,
+  # connect_cloud, or one that does not exist yet: fail closed, never a copy.
+  else if (nzchar(host) && !identical(host, "local")) paste0("HOPDESK_HOST=", host)
   else if (nzchar(config) && !identical(config, "default")) "hosted deploy (R_CONFIG_ACTIVE set)"
   else if (identical(Sys.getenv("HOPDESK_SIN_COPIA_DEV"), "1")) "HOPDESK_SIN_COPIA_DEV=1"
   else NULL

@@ -122,6 +122,14 @@ tryCatch({
   .chk_true(any(grepl("[DEV SYNC] omitida (HOPDESK_HOST=connect_cloud)", r1e$messages, fixed = TRUE)),
             "it says why (connect_cloud)")
   .chk_true(!r1e$quedan_prod, "and still drops the production credentials")
+  # HOST (AWS0): any declared host but "local" is a hosted deploy.
+  r1i <- run_case(test_dir, NULL, host = "aws")
+  .chk(0L, r1i$copias, "HOPDESK_HOST=aws never copies")
+  .chk_true(any(grepl("[DEV SYNC] omitida (HOPDESK_HOST=aws)", r1i$messages, fixed = TRUE)), "it says why (aws)")
+  r1j <- run_case(test_dir, NULL, host = "un_host_nuevo")
+  .chk(0L, r1j$copias, "a host nobody listed yet never copies either (fail closed)")
+  r1k <- run_case(test_dir, NULL, host = "local")
+  .chk(1L, r1k$copias, "HOPDESK_HOST=local is a local start: it copies")
   r1f <- run_case(test_dir, NULL, config = "rsconnect")
   .chk(0L, r1f$copias, "a Posit-hosted deploy (R_CONFIG_ACTIVE set) never copies")
   r1g <- run_case(test_dir, NULL, config = "shinyapps")
