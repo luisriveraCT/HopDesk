@@ -2155,6 +2155,7 @@
   "panorama.observaciones.campo.autor": "Written by:",
   "panorama.observaciones.campo.fecha": "Date:",
   "panorama.observaciones.campo.estado": "Status:",
+  "panorama.observaciones.campo.resuelta": "Closed by:",
   "panorama.observaciones.estado.abierta": "Open",
   "panorama.observaciones.estado.resuelta": "Resolved",
   "panorama.observaciones.evidencias": "Evidence",

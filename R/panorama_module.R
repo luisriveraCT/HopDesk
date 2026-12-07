@@ -108,7 +108,8 @@ REVISIONES_ESTADOS <- c("abierta", "resuelta")
 
 .schema_revisiones <- function() tibble::tibble(
   id = character(), fecha = as.Date(character()), titulo = character(), detalle = character(),
-  fuente = character(), para = character(), estado = character(), autor = character())
+  fuente = character(), para = character(), estado = character(), autor = character(),
+  resuelta_por = character(), resuelta_en = as.POSIXct(character(), tz = "UTC"))
 
 # Who sees them (ADENDA 2): an Observación is one more feed publication, seen
 # by whoever sees the feed -- the active client's only. Marking it resolved
@@ -137,11 +138,13 @@ revisiones_agregar <- function(client_id, titulo, detalle, fuente, para, autor, 
   invisible(fila$id)
 }
 
-revisiones_resolver <- function(client_id, id, quien = "sistema") {
+revisiones_resolver <- function(client_id, id, quien = "sistema", ahora = Sys.time()) {
   modificar_tabla(REV_KEYS$revisiones, client_id, .schema_revisiones, function(fresco) {
     i <- which(fresco$id == id)
     if (!length(i)) stop("revisiones: no existe la revisión ", id, call. = FALSE)
     fresco$estado[i] <- "resuelta"
+    fresco$resuelta_por[i] <- quien            # who closed it and when: shown in the panel
+    fresco$resuelta_en[i] <- as.POSIXct(ahora, tz = "UTC")
     fresco
   }, evento = list(usuario = quien, modulo = "revisiones", accion = "resolver", descripcion = id))
   invisible(TRUE)
@@ -197,6 +200,10 @@ obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "
       dato("panorama.observaciones.campo.autor", a$autor),
       dato("panorama.observaciones.campo.fecha", if (!is.na(a$fecha)) fecha_txt(a$fecha) else ""),
       dato("panorama.observaciones.campo.estado", tr(paste0("panorama.observaciones.estado.", a$estado))),
+      if (!abierta && nzchar(a$resuelta_por %||% "") && !is.na(a$resuelta_por %||% NA))
+        dato("panorama.observaciones.campo.resuelta",
+             paste(c(a$resuelta_por, if (length(a$resuelta_en) && !is.na(a$resuelta_en)) fecha_txt(a$resuelta_en)),
+                   collapse = " \u00b7 ")),
       shiny::div(class = "pan-etiqueta", tr("panorama.observaciones.evidencias")),
       shiny::div(class = "pan-meta", tr("panorama.observaciones.sin_evidencias"))),
     footer = shiny::tagList(

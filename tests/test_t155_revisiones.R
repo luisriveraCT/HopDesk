@@ -35,9 +35,12 @@ test_that("D: add, resolve; no file yet = ok with no rows; an unknown id fails w
   revisiones_agregar(B, "B: nota del otro cliente", "", "Bancos", "Tesorería", "Coordinador (Claude)")
   d1 <- load_revisiones(A)
   expect_equal(nrow(d1$tabla), 2L); expect_setequal(d1$tabla$estado, "abierta")
-  revisiones_resolver(A, b, quien = "soporte")
+  revisiones_resolver(A, b, quien = "soporte", ahora = as.POSIXct("2026-12-07 18:30:00", tz = "UTC"))
   d2 <- load_revisiones(A)
   expect_equal(d2$tabla$estado[d2$tabla$id == b], "resuelta")
+  expect_equal(d2$tabla$resuelta_por[d2$tabla$id == b], "soporte")        # who closed it
+  expect_equal(as.numeric(d2$tabla$resuelta_en[d2$tabla$id == b]), as.numeric(as.POSIXct("2026-12-07 18:30:00", tz = "UTC")))
+  expect_true(is.na(d2$tabla$resuelta_por[d2$tabla$id != b]))             # the open one: nobody
   n <- .mem_escrituras
   expect_error(revisiones_resolver(A, "no-existe"))
   expect_equal(.mem_escrituras, n)
@@ -96,6 +99,13 @@ test_that("R: resolve -- one's own always, someone else's only with can_moderate
   boton <- function(...) grepl("pan-obs_resolver", as.character(obs_panel(a, ns = shiny::NS("pan"), ...)), fixed = TRUE)
   expect_true(boton(puede_resolver = TRUE)); expect_false(boton(puede_resolver = FALSE))
   a$estado <- "resuelta"; expect_false(boton(puede_resolver = TRUE))
+  # a resolved note says who closed it and when; an old one without the data, nothing
+  html <- function(x) as.character(obs_panel(x, ns = shiny::NS("pan"), puede_resolver = FALSE, fecha_txt = function(d) "FECHA"))
+  expect_false(grepl(tr("panorama.observaciones.campo.resuelta"), html(a), fixed = TRUE))
+  a$resuelta_por <- "ana.ti"; a$resuelta_en <- as.POSIXct("2026-12-07 18:30:00", tz = "UTC")
+  expect_true(grepl(tr("panorama.observaciones.campo.resuelta"), html(a), fixed = TRUE))
+  expect_true(grepl("ana.ti \u00b7 FECHA", html(a), fixed = TRUE))
+  a$estado <- "abierta"; expect_false(grepl(tr("panorama.observaciones.campo.resuelta"), html(a), fixed = TRUE))
 })
 
 test_that("A: each client reads only its own notes; staff, the active client's", {
