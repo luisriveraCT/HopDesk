@@ -121,8 +121,8 @@ ids <- unlist(ev("HDT.estado('req-t-hdt').visibles"))
 encontrada <- FALSE
 for (id in ids) {
   ev(sprintf("Shiny.setInputValue('req-t-accion', {accion: 'detalle', ids: ['%s'], nonce: Math.random()}, {priority: 'event'})", id))
-  if (!espera(function() isTRUE(ev("!!document.querySelector('.modal.show [data-value=\"evidencia\"]')")), 15)) next
-  ev("document.querySelector('.modal.show [data-value=\"evidencia\"]').click()")
+  # T157: the detail is one read-only page; the evidence is right there, no tab.
+  if (!espera(function() isTRUE(ev("!!document.querySelector('.modal.show .hdreq-det-lectura')")), 15)) next
   if (espera(function() isTRUE(ev("!!document.querySelector('.modal.show .hdreq-mini')")), 6)) { encontrada <- TRUE; break }
   ev("(function(){ var m = document.querySelector('.modal.show .btn-close'); if (m) m.click(); })()")
   espera(function() isTRUE(ev("!document.querySelector('.modal.show')")), 10)
