@@ -60,7 +60,7 @@ g <- ev(sprintf("(function(){ var r = document.getElementById('%s'), s = r.query
   var th = [].map.call(r.querySelectorAll('thead th'), function (t) { var b = t.getBoundingClientRect();
     return { t: t.textContent.trim(), izq: b.left, der: b.right, w: b.width }; });
   return { ventana: innerWidth, alto: innerHeight, scrollW: s.scrollWidth, clientW: s.clientWidth, th: th,
-           abajo: r.getBoundingClientRect().bottom, barra: document.querySelector('#ven-bloque') ?
+           abajo: r.getBoundingClientRect().bottom, scrollH: s.scrollHeight, clientH: s.clientHeight, barra: document.querySelector('#ven-bloque') ?
              document.querySelector('#ven-bloque').getBoundingClientRect().width : 0 }; })()", E))
 th <- g$th; tit <- vapply(th, `[[`, "", "t"); der <- vapply(th, `[[`, 0, "der")
 cat(sprintf("  %d columns, sideways %d of %d px, last edge %.0f (window %d); titles: %s\n",
@@ -71,7 +71,11 @@ ok("titles: Contraparte, overdue from +90 to 1-30, then the weeks",
    grepl("^Contraparte", tit[1]) && grepl("\\+90", tit[2]) && grepl("1.30", tit[5]))
 ok("titles: Después and Total at the end, no 'Mes 1'",
    any(grepl("^Después", tit)) && grepl("^Total", tit[length(tit)]) && !any(grepl("Mes [0-9]", tit)))
-ok("the table fills down to the window's bottom (alto = ventana)", g$abajo <= g$alto && g$abajo > g$alto - 120)
+cat(sprintf("  table ends at %.0f (window %d), scroll %d of %d px%s", g$abajo, g$alto, g$scrollH, g$clientH, "\n"))
+# alto = "ventana": the table never passes the window; a short one shrinks
+# to its rows (hdtable.js ajustarAlto), a long one reaches the bottom.
+ok("the table ends inside the window; when it scrolls, at its bottom (alto = ventana)",
+   g$abajo <= g$alto && (g$scrollH <= g$clientH + 1 || g$abajo > g$alto - 120))
 
 # ── 2. Bands, groups, Neto, compact amounts ─────────────────────────────────
 f <- ev(sprintf("(function(){ var r = document.getElementById('%s');
@@ -79,7 +83,7 @@ f <- ev(sprintf("(function(){ var r = document.getElementById('%s');
   var grupos = [].map.call(r.querySelectorAll('tr.hdt-grupo'), function (x) { return x.textContent.trim().slice(0, 40); });
   var neto = r.querySelectorAll('tr.hdt-resumen-neto').length;
   var td = r.querySelector('tr.hdt-grupo td.hdt-num, tr.hdt-grupo td:nth-child(2)');
-  var cel = [].filter.call(r.querySelectorAll('tbody td'), function (t) { return t.title && /[0-9]/.test(t.textContent); })[0];
+  var cel = [].filter.call(r.querySelectorAll('tbody td'), function (t) { return t.title && /[1-9]/.test(t.textContent); })[0];
   return { bandas: bandas, grupos: grupos, neto: neto, texto: cel ? cel.textContent.trim() : '', burbuja: cel ? cel.title : '' }; })()", E))
 cat("  bands:", paste(unlist(f$bandas), collapse = " | "), "\n  groups:", paste(unlist(f$grupos), collapse = " | "),
     "\n  a cell:", f$texto, "->", f$burbuja, "\n")
@@ -111,15 +115,15 @@ ok("the modal ends inside the window", md$abajo <= md$ventana)
 invisible(ev("document.querySelector('.modal.show .hd-modal-cerrar').click()")); Sys.sleep(0.8)
 
 # ── 4. IC blocks ────────────────────────────────────────────────────────────
-partes <- function() ev(sprintf("(function(){ var b = document.querySelector('#%s .hdt-expandir'); if (b && !document.querySelector('#%s tr.hdt-grupo.hdt-abierto')) b.click();
+partes <- function() ev(sprintf("(function(){ [].forEach.call(document.querySelectorAll('#%s tr.hdt-grupo:not(.hdt-abierto) button.hdt-grupo-abrir'), function (b) { b.click(); });
   return [].map.call(document.querySelectorAll('#%s tbody tr:not(.hdt-banda):not(.hdt-grupo):not(.hdt-resumen)'),
-    function (r) { return r.querySelector('td').textContent.trim(); }); })()", E, E, E))
-elegir("ven-bloque", "grupo"); Sys.sleep(0.5)
-gr <- unlist(partes())
+    function (r) { return r.querySelector('td').textContent.trim(); }); })()", E, E))
+elegir("ven-bloque", "grupo"); Sys.sleep(0.8)
+invisible(partes()); Sys.sleep(0.5); gr <- unlist(partes())
 cat("  Grupo:", paste(gr, collapse = " | "), "\n")
 ok("Grupo: only the intercompany counterparty", length(gr) >= 1L && all(gr == "NETWORKS CARGO"))
-elegir("ven-bloque", "terceros"); Sys.sleep(0.5)
-te <- unlist(partes())
+elegir("ven-bloque", "terceros"); Sys.sleep(0.8)
+invisible(partes()); Sys.sleep(0.5); te <- unlist(partes())
 ok("Terceros: without it", length(te) > 3L && !"NETWORKS CARGO" %in% te)
 
 # ── 5. Back to Facturas ─────────────────────────────────────────────────────
