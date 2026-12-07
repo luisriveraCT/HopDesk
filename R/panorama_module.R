@@ -94,7 +94,7 @@ panoramaUI <- function(id) {
 .pan_marca_editado <- function(editado_en, tz)   # tz: the reader's zone (zona()), never a fixed one
   tr("panorama.editado", cuando = panorama_cuando(editado_en, tz = tz))
 
-# ── T155: Revisiones ─────────────────────────────────────────────────────────
+# ── T155: Observaciones (data file: revisiones.rds) ─────────────────────────────────────────────────────────
 # Observation notes about a client's data -- a finding, its detail and its
 # source -- shown in the Panorama to HopDesk staff and the TI tier only.
 # Today a Claude writes them with scripts/revision_agregar.R; one day an
@@ -110,12 +110,13 @@ REVISIONES_ESTADOS <- c("abierta", "resuelta")
   id = character(), fecha = as.Date(character()), titulo = character(), detalle = character(),
   fuente = character(), para = character(), estado = character(), autor = character())
 
-# Who sees them: HopDesk staff and the TI tier, by the registry (no tier
-# written by hand). Anything else, unknown or empty: no (fail-closed).
-revisiones_visible <- function(tier) {
-  t <- tryCatch(as.character(tier)[1], error = function(e) NA_character_)
-  if (length(t) != 1L || is.na(t) || !nzchar(t)) return(FALSE)
-  isTRUE(tryCatch(is_staff_tier(t) || nivel_es_ti(t), error = function(e) FALSE))
+# Who sees them (ADENDA 2): an Observación is one more feed publication, seen
+# by whoever sees the feed -- the active client's only. Marking it resolved
+# follows the rule of any action on a publication (publicadas_retirables()):
+# one's own always; someone else's only with can_moderate_panorama.
+obs_puede_resolver <- function(usuario, fila) {
+  propia <- nzchar(usuario$user %||% "") && identical(tolower(trimws(fila$autor %||% "")), tolower(trimws(usuario$user)))
+  propia || isTRUE(tryCatch(puede(usuario, "can_moderate_panorama"), error = function(e) FALSE))
 }
 
 # list(ok = TRUE, tabla) or list(ok = FALSE, error): never an empty table for
@@ -146,38 +147,63 @@ revisiones_resolver <- function(client_id, id, quien = "sistema") {
   invisible(TRUE)
 }
 
-# The Panorama card. `datos`: load_revisiones()'s result. Open ones first
-# (newest first), the resolved ones folded at the end. `ns`: the module's
-# namespace, for the "Marcar resuelta" button.
-revisiones_tarjeta <- function(datos, ns, fecha_txt = function(d) format(d, "%d/%m/%Y")) {
-  tarjeta <- function(...) shiny::div(class = "pan-tarjeta pan-revisiones pan-tono-ambar", ...)
+# The open ones as feed rows (tipo_feed "obs"): new since the last visit or not.
+obs_feed_filas <- function(datos, ultima_visita = NULL) {
+  if (is.null(datos) || !isTRUE(datos$ok)) return(NULL)
+  d <- datos$tabla[datos$tabla$estado %in% "abierta", , drop = FALSE]
+  if (!nrow(d)) return(NULL)
+  cuando <- as.POSIXct(paste(format(d$fecha), "12:00:00"), tz = "UTC")
+  uv <- suppressWarnings(as.POSIXct(ultima_visita %||% NA, tz = "UTC"))
+  data.frame(id = paste0("obs:", d$id), tipo_feed = "obs", titulo = d$titulo,
+             cuerpo = ifelse(nzchar(d$para), tr("panorama.observaciones.para", para = d$para), ""),
+             cuando = cuando, nuevo = if (is.na(uv)) TRUE else cuando > uv, contador = 1L,
+             stringsAsFactors = FALSE)
+}
+
+# The card in column B: a summary; each note opens the same panel as the feed.
+obs_tarjeta <- function(datos, ns, fecha_txt = function(d) format(d, "%d/%m/%Y")) {
+  tarjeta <- function(...) shiny::div(class = "pan-tarjeta pan-observaciones pan-tono-ambar", ...)
   if (is.null(datos)) return(NULL)
   if (!isTRUE(datos$ok))
-    return(tarjeta(shiny::div(class = "pan-etiqueta", tr("panorama.revisiones.titulo")),
-                   shiny::div(class = "pan-meta", tr("panorama.revisiones.error_lectura"))))
-  d <- datos$tabla
-  d <- d[order(d$fecha, decreasing = TRUE), , drop = FALSE]
+    return(tarjeta(shiny::div(class = "pan-etiqueta", tr("panorama.observaciones.titulo")),
+                   shiny::div(class = "pan-meta", tr("panorama.observaciones.error_lectura"))))
+  d <- datos$tabla[order(datos$tabla$fecha, decreasing = TRUE), , drop = FALSE]
   abiertas <- d[d$estado %in% "abierta", , drop = FALSE]
   resueltas <- d[d$estado %in% "resuelta", , drop = FALSE]
-  renglon <- function(a, abierta) shiny::tags$details(class = "pan-solicitud pan-revision",
-    shiny::tags$summary(
-      shiny::span(class = "pan-solicitud-titulo", a$titulo),
-      shiny::div(class = "pan-meta", paste(c(if (nzchar(a$para %||% "")) tr("panorama.revisiones.para", para = a$para),
-                                             if (!is.na(a$fecha)) fecha_txt(a$fecha)), collapse = " · "))),
-    shiny::div(class = "pan-revision-detalle", style = "white-space:pre-line;", a$detalle),
-    shiny::div(class = "pan-meta", tr("panorama.revisiones.fuente", fuente = a$fuente)),
-    if (nzchar(a$autor %||% "")) shiny::div(class = "pan-meta", tr("panorama.revisiones.autor", autor = a$autor)),
-    if (abierta) shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-boton",
-      onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})",
-                        ns("rev_resolver"), htmltools::htmlEscape(a$id, attribute = TRUE)),
-      tr("panorama.revisiones.resolver")))
+  renglon <- function(a) shiny::div(class = "pan-solicitud pan-observacion",
+    shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-solicitud-titulo pan-enlace",
+      onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("obs_abrir"),
+                        htmltools::htmlEscape(a$id, attribute = TRUE)), a$titulo),
+    shiny::div(class = "pan-meta", paste(c(if (nzchar(a$para %||% "")) tr("panorama.observaciones.para", para = a$para),
+                                           if (!is.na(a$fecha)) fecha_txt(a$fecha)), collapse = " \u00b7 ")))
   tarjeta(
-    shiny::div(class = "pan-etiqueta", tr("panorama.revisiones.titulo_n", n = as.character(nrow(abiertas)))),
-    if (!nrow(abiertas)) shiny::div(class = "pan-meta", tr("panorama.revisiones.ninguna")),
-    lapply(seq_len(nrow(abiertas)), function(i) renglon(abiertas[i, ], TRUE)),
-    if (nrow(resueltas)) shiny::tags$details(class = "pan-revisiones-resueltas",
-      shiny::tags$summary(class = "pan-meta", tr("panorama.revisiones.resueltas", n = as.character(nrow(resueltas)))),
-      lapply(seq_len(nrow(resueltas)), function(i) renglon(resueltas[i, ], FALSE))))
+    shiny::div(class = "pan-etiqueta", tr("panorama.observaciones.titulo_n", n = as.character(nrow(abiertas)))),
+    if (!nrow(abiertas)) shiny::div(class = "pan-meta", tr("panorama.observaciones.ninguna")),
+    lapply(seq_len(nrow(abiertas)), function(i) renglon(abiertas[i, ])),
+    if (nrow(resueltas)) shiny::tags$details(class = "pan-observaciones-resueltas",
+      shiny::tags$summary(class = "pan-meta", tr("panorama.observaciones.resueltas", n = as.character(nrow(resueltas)))),
+      lapply(seq_len(nrow(resueltas)), function(i) renglon(resueltas[i, ]))))
+}
+
+# The detail panel (from the feed or the card).
+obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "%d/%m/%Y")) {
+  dato <- function(k, v) if (nzchar(v %||% "")) shiny::div(class = "pan-meta", shiny::strong(tr(k)), " ", v)
+  abierta <- identical(a$estado, "abierta")
+  shiny::modalDialog(title = a$titulo, easyClose = TRUE, size = "m",
+    shiny::div(class = "hd-marca hd-panorama pan-observacion-panel",
+      shiny::div(class = "pan-observacion-detalle", style = "white-space:pre-line;", a$detalle),
+      dato("panorama.observaciones.campo.fuente", a$fuente),
+      dato("panorama.observaciones.campo.para", a$para),
+      dato("panorama.observaciones.campo.autor", a$autor),
+      dato("panorama.observaciones.campo.fecha", if (!is.na(a$fecha)) fecha_txt(a$fecha) else ""),
+      dato("panorama.observaciones.campo.estado", tr(paste0("panorama.observaciones.estado.", a$estado))),
+      shiny::div(class = "pan-etiqueta", tr("panorama.observaciones.evidencias")),
+      shiny::div(class = "pan-meta", tr("panorama.observaciones.sin_evidencias"))),
+    footer = shiny::tagList(
+      if (abierta && isTRUE(puede_resolver)) shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-boton",
+        onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("obs_resolver"),
+                          htmltools::htmlEscape(a$id, attribute = TRUE)), tr("panorama.observaciones.resolver")),
+      shiny::modalButton(tr("panorama.observaciones.cerrar"))))
 }
 
 panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = function(tab) NULL,
@@ -547,28 +573,32 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # I asked others: who to, and how many already marked it done; no Hecho,
     # that is the recipient's). Each part only when it has something; the
     # card only when either has.
-    # T155: Revisiones -- HopDesk staff and the TI tier only, by the user's own
-    # tier (staff visiting a client sees that client's notes). Fail-closed: for
-    # anyone else nothing is read, drawn or sent.
-    rev_ver  <- shiny::reactive(revisiones_visible(tryCatch(shared$current_user_info()$tier, error = function(e) "")))
+    # T155 (ADENDA 2): Observaciones -- one more feed publication, the active
+    # client's only (cid()): staff inside a client sees that client's.
     rev_tick <- shiny::reactiveVal(0L)
     rev_datos <- shiny::reactive({
       rev_tick()
-      if (!isTRUE(rev_ver())) return(NULL)
       c <- cid(); if (is.null(c) || !nzchar(c)) return(NULL)
       load_revisiones(c)
     })
     output$revisiones <- shiny::renderUI({
-      if (!isTRUE(rev_ver())) return(NULL)
-      revisiones_tarjeta(rev_datos(), ns = ns, fecha_txt = function(d) .pan_fecha_corta(d, zona()))
+      obs_tarjeta(rev_datos(), ns = ns, fecha_txt = function(d) .pan_fecha_corta(d, zona()))
     })
-    shiny::observeEvent(input$rev_resolver, {
-      if (!isTRUE(rev_ver())) return()   # the server decides, never the page
-      c <- cid(); id <- input$rev_resolver
-      if (is.null(c) || !is.character(id) || !nzchar(id)) return()
-      ok <- tryCatch({ revisiones_resolver(c, id, quien = usr() %||% "staff"); TRUE },
-                     error = function(e) { message("[revisiones] resolver ", c, ": ", conditionMessage(e)); FALSE })
-      shiny::showNotification(tr(if (ok) "panorama.revisiones.resuelta_ok" else "panorama.revisiones.resuelta_error"),
+    shiny::observeEvent(input$obs_abrir, {
+      d <- rev_datos(); id <- sub("^obs:", "", input$obs_abrir %||% "")
+      if (is.null(d) || !isTRUE(d$ok) || !id %in% d$tabla$id) return()   # the active client's only
+      fila <- d$tabla[d$tabla$id == id, ][1, ]
+      shiny::showModal(obs_panel(fila, ns = ns, puede_resolver = obs_puede_resolver(usr(), fila),
+                                 fecha_txt = function(x) .pan_fecha_corta(x, zona())))
+    })
+    shiny::observeEvent(input$obs_resolver, {
+      c <- cid(); id <- input$obs_resolver; d <- rev_datos()
+      if (is.null(c) || !is.character(id) || !nzchar(id) || is.null(d) || !isTRUE(d$ok) || !id %in% d$tabla$id) return()
+      if (!obs_puede_resolver(usr(), d$tabla[d$tabla$id == id, ][1, ])) return()   # the server decides, never the page
+      ok <- tryCatch({ revisiones_resolver(c, id, quien = usr()$user %||% usr()$username %||% "usuario"); TRUE },
+                     error = function(e) { message("[observaciones] resolver ", c, ": ", conditionMessage(e)); FALSE })
+      shiny::removeModal()
+      shiny::showNotification(tr(if (ok) "panorama.observaciones.resuelta_ok" else "panorama.observaciones.resuelta_error"),
                               type = if (ok) "message" else "error")
       rev_tick(rev_tick() + 1L)
     })
@@ -640,12 +670,17 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     output$feed <- shiny::renderUI({
       b <- bloques()
       uv <- visita()
+      obs <- obs_feed_filas(rev_datos(), uv)   # T155: the open Observaciones
+      if (!is.null(obs)) {
+        b$nuevo <- dplyr::bind_rows(obs[obs$nuevo, , drop = FALSE], b$nuevo)
+        b$antes <- dplyr::bind_rows(obs[!obs$nuevo, , drop = FALSE], b$antes)
+      }
       todos <- dplyr::bind_rows(b$pendiente, b$nuevo, b$antes)
       cuenta <- function(t) if (t == "todo") nrow(todos) else sum(todos$tipo_feed == t)
       chips <- c("todo", PANORAMA_TIPOS_FEED)
       item <- function(a, bloque, mas = FALSE) {
         icono <- switch(a$tipo_feed, ale = "triangle-exclamation", act = "user-check",
-                        sol = "clipboard-check", req = "clipboard-list", "bullhorn")
+                        sol = "clipboard-check", req = "clipboard-list", obs = "magnifying-glass", "bullhorn")
         # A published recordatorio or reconocimiento says so (its chip is
         # still Comunicados).
         etiqueta <- if (a$tipo_feed == "com" && isTRUE(a$clase_ok %in% c("recordatorio", "reconocimiento")))
@@ -677,7 +712,10 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
           shiny::span(class = "pan-item-nuevo", `aria-hidden` = "true"),
           shiny::span(class = paste0("pan-item-icono pan-icono-", a$tipo_feed), shiny::icon(icono)),
           shiny::div(class = "pan-item-texto",
-            if (is.null(enlace)) shiny::div(class = "pan-item-titulo", a$titulo)
+            if (identical(a$tipo_feed, "obs")) shiny::tags$button(`data-hd-espera` = "no", type = "button",   # T155
+              class = "pan-item-titulo pan-enlace",
+              onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("obs_abrir"), id_attr), a$titulo)
+            else if (is.null(enlace)) shiny::div(class = "pan-item-titulo", a$titulo)
             else shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-item-titulo pan-enlace",
               onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("ir"), enlace),
               a$titulo),
