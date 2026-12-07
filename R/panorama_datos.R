@@ -719,11 +719,13 @@ panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = lis
   pend <- as.integer(n_solicitudes + n_pagos_hoy)
   razones <- list()
   add <- function(clave, ...) razones[[length(razones) + 1L]] <<- list(clave = clave, params = list(...))
-  clima <- if (isTRUE(sap$viejo)) "neblina" else if (urg > 0) "nublado" else
-    if (ale > 0 || n_solicitudes > 0 || rec > 0) "medio" else "despejado"
-  # One stale ledger (not all): no neblina, but the first reason names it
-  # with its date (T151b), never "al día".
+  # One stale ledger (not all): no neblina, but never "despejado" either --
+  # at least "medio", and the first reason names it with its date (T151b,
+  # Coordinador: "operación en condiciones normales" can't sit next to a
+  # ledger over 7 days old).
   libro_viejo <- panorama_sap_libros_viejos(sap, tz, ahora = ahora)
+  clima <- if (isTRUE(sap$viejo)) "neblina" else if (urg > 0) "nublado" else
+    if (length(libro_viejo) || ale > 0 || n_solicitudes > 0 || rec > 0) "medio" else "despejado"
   if (isTRUE(sap$viejo)) add("panorama.clima.razon.sap_viejo")
   else if (length(libro_viejo)) razones[[1L]] <- libro_viejo[[1L]]
   else add("panorama.clima.razon.sap_al_dia")

@@ -102,10 +102,16 @@ test_that("una sola línea si están a menos de un día, si ve un solo libro o s
 })
 
 # ── The Clima ────────────────────────────────────────────────────────────────
-test_that("Clima: un libro viejo es la primera razón, con su nombre y fecha, sin neblina", {
+test_that("Clima: un libro viejo es «medio» (nunca despejado ni neblina) y la primera razón, con su nombre y fecha", {
   s <- panorama_sap_estado(info(FRESCO, VIEJO), AHORA, MX)
   cl <- panorama_clima(feed0, sap = s, ahora = AHORA, tz = MX)
-  expect_false(cl$clima == "neblina")
+  expect_identical(cl$clima, "medio")   # Coordinador: no "condiciones normales" with a ledger 7+ days old
+  # an urgent notice still wins: nublado
+  urg <- data.frame(severidad = "urgente", tipo_feed = "pub", clase_ok = NA_character_,
+                    vence = as.POSIXct(NA), stringsAsFactors = FALSE)
+  cu <- panorama_clima(urg, sap = s, ahora = AHORA, tz = MX)
+  expect_identical(cu$clima, "nublado")
+  expect_identical(cu$razones[[1]]$clave, "panorama.sap.libro_viejo")
   expect_identical(cl$razones[[1]]$clave, "panorama.sap.libro_viejo")
   t1 <- texto(cl$razones[[1]])
   expect_match(t1, tr("panorama.sap.libro.ap"), fixed = TRUE)
@@ -170,7 +176,8 @@ test_that("módulo: un libro viejo enciende el punto y la franja con su nombre, 
   expect_match(p$enc, "pan-punto--viejo", fixed = TRUE)
   # the header line in the user's zone, both dates (they differ by days)
   expect_match(p$enc, panorama_sap_linea(p$sap, "America/Mexico_City"), fixed = TRUE)
-  expect_false(grepl("pan-clima--neblina", p$clima, fixed = TRUE))
+  expect_match(p$clima, "pan-clima--medio", fixed = TRUE)   # neither neblina nor despejado
+  expect_false(grepl(tr("panorama.clima.linea.despejado"), p$clima, fixed = TRUE))
   expect_match(p$clima, tr("panorama.sap.libro.ap"), fixed = TRUE)
   expect_false(grepl("panorama.", p$franja, fixed = TRUE))
 })
