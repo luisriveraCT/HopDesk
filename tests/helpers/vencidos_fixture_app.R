@@ -53,7 +53,7 @@ if (file.exists(file.path(raiz, "R/zona.R"))) sys.source(file.path(raiz, "R/zona
 local({
   owd <- setwd(raiz); on.exit(setwd(owd))
   for (f in c("R/i18n.R", "R/monedas.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
-              "R/search_module.R", "R/vencidos_module.R"))
+              "R/search_module.R", "R/escalera_vencimientos.R", "R/vencidos_module.R"))
     if (file.exists(f)) sys.source(f, envir = globalenv())
 })
 assign(".i18n_dir", file.path(raiz, "www", "i18n"), envir = globalenv())

@@ -30,7 +30,8 @@ cal.notas.eliminar	Eliminar nota	modal	cal.notas	R/notes_handlers.R	modal:.rebui
 cal.notas.nota	Nota	modal	cal.notas	R/notes_handlers.R	modal:.show_note_modal				pendiente	
 cal.sin_movimientos	Día sin movimientos	modal	cal	R/ledger_module.R	modal:ledgerModuleServer@input$cal_click				pendiente	
 cal.sin_movimientos_2	Día sin movimientos (sin ERP)	modal	cal	R/ledger_module.R	modal:ledgerModuleServer@input$cal_click#2				pendiente	Segunda variante del mismo clic; revisar si se unen
-ven	Vencidos	pestana		app.R	nav:VEN			vencidos	pendiente	
+ven	Vencidos	pestana		app.R	nav:VEN			vencidos;escalera_vencimientos	pendiente	T154: Facturas | Escalera
+ven.escalera_celda	Facturas de una celda de la Escalera	modal	ven	R/vencidos_module.R	modal:vencidosServer@t_esc$accion()			escalera_facturas	pendiente	
 ph	Agenda de Hoy	pestana		app.R	nav:PH				pendiente	
 ph.descargar_todo	Descargar todos los pagos	modal	ph	R/pagar_hoy_module.R	modal:pagarHoyServer@input$preview_all			descargar_pagos	pendiente	
 ph.descargar_todo.archivo	Todos los archivos de pago	descarga	ph.descargar_todo	R/pagar_hoy_module.R	descarga:download_all				pendiente	
