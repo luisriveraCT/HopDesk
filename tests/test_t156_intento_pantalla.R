@@ -5,7 +5,10 @@
 #   - a user without the permission forces apr_aprobar / apr_rechazar and
 #     apr_confirmar: the stage does not change, no decision is written, and
 #     Actividad gets an "intento_rechazado_requisicion" (who, which, what);
-#   - an approver's decision reaches Actividad with the stage before and after.
+#   - an approver's decision reaches Actividad with the stage before and after;
+#   - the permission lost with the modal open (Aprobar pressed with it,
+#     Confirmar without it): apr_confirmar's own check stops the decision
+#     and leaves one rejected attempt (the second lock, Coordinador T156).
 # Counter-test: on 95dcab50 both blocks fail (the forced attempt leaves no
 # log entry; the decision's entry has no stages).
 # Run from the repo root: Rscript tests/test_t156_intento_pantalla.R
@@ -87,4 +90,32 @@ test_that("con can_approve_requisiciones: la decisión llega a Actividad con eta
   expect_identical(a[[1]]$user, "jefe")
   expect_identical(c(a[[1]]$metadata$etapa_antes, a[[1]]$metadata$etapa_despues), c("por_aprobar", "aprobada"))
   expect_match(a[[1]]$description, r$folio, fixed = TRUE)
+})
+
+test_that("permiso perdido con el modal abierto: confirmar no decide y queda un intento rechazado", {
+  app <- cargar_app(nivel = "admin", usuario = "jefe")
+  r <- nueva("dani")
+  LOG <<- list()
+  # puede_o_avisa() asks puede() (globalenv, where the fixture sources
+  # R/permisos.R); after Aprobar the approval permission goes away, as when
+  # another session takes it from this user with the modal still open.
+  puede0 <- get("puede", envir = globalenv())
+  on.exit(assign("puede", puede0, envir = globalenv()), add = TRUE)
+  testServer(app, {
+    session$flushReact()
+    accion(session, "t", "detalle", r$id)
+    session$setInputs(`req-apr_aprobar` = 1)            # with the permission: the decision waits
+    assign("puede", function(u, permiso, ...)
+      if (identical(permiso, "can_approve_requisiciones")) FALSE else puede0(u, permiso, ...), envir = globalenv())
+    session$setInputs(`req-apr_confirmar` = 1)          # without it: apr_confirmar's own check
+  })
+  assign("puede", puede0, envir = globalenv())
+  expect_null(aprob())                                  # no decision written
+  expect_identical(etapa(r$id), "por_aprobar")          # the stage did not change
+  i <- intentos()
+  expect_length(i, 1L)
+  expect_identical(i[[1]]$metadata$decision, "aprobada")
+  expect_identical(i[[1]]$user, "jefe")
+  expect_identical(i[[1]]$target_id, r$id)
+  expect_false(any(vapply(LOG, function(e) identical(e$action, "aprobar_requisicion"), logical(1))))
 })
