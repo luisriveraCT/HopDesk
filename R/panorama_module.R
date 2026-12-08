@@ -128,13 +128,13 @@ load_revisiones <- function(client_id) {
            error = function(e) list(ok = FALSE, error = conditionMessage(e)))
 }
 
-revisiones_agregar <- function(client_id, titulo, detalle, fuente, para, autor, fecha = Sys.Date()) {
+revisiones_agregar <- function(client_id, titulo, detalle, fuente, para, autor, fecha) {
   stopifnot(nzchar(titulo %||% ""), nzchar(fuente %||% ""))
   fila <- tibble::tibble(id = uuid::UUIDgenerate(), fecha = as.Date(fecha), titulo = titulo, detalle = detalle %||% "",
                          fuente = fuente, para = para %||% "", estado = "abierta", autor = autor %||% "")
   modificar_tabla(REV_KEYS$revisiones, client_id, .schema_revisiones,
                   function(fresco) dplyr::bind_rows(fresco, fila),
-                  evento = evento_sistema("revisiones", "agregar", titulo))
+                  evento = evento_sistema("revisiones", "observacion_agregar", titulo))
   invisible(fila$id)
 }
 
@@ -146,7 +146,7 @@ revisiones_resolver <- function(client_id, id, quien = "sistema", ahora = Sys.ti
     fresco$resuelta_por[i] <- quien            # who closed it and when: shown in the panel
     fresco$resuelta_en[i] <- as.POSIXct(ahora, tz = "UTC")
     fresco
-  }, evento = list(usuario = quien, modulo = "revisiones", accion = "resolver", descripcion = id))
+  }, evento = list(usuario = quien, modulo = "revisiones", accion = "observacion_resolver", descripcion = id))
   invisible(TRUE)
 }
 

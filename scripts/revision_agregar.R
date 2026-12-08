@@ -33,7 +33,7 @@ suppressPackageStartupMessages({
 for (e in parse("R/global.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]])[1] %in% c("S3_KEYS", "S3_KEYS_CRITICAL"))
     eval(e, globalenv())
-for (f in c("R/i18n.R", "R/tier_registry.R", "R/persistence.R", "R/app_audit.R", "R/panorama_module.R"))
+for (f in c("R/i18n.R", "R/zona.R", "R/tier_registry.R", "R/persistence.R", "R/app_audit.R", "R/panorama_module.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
 cat(sprintf("Bucket: %s | cliente: %s | %s\n", .s3_bucket(), cliente, if (aplicar) "APLICAR" else "en seco (APLICAR=1 para escribir)"))
 
@@ -54,6 +54,6 @@ if (bandera("listar")) {
   if (is.null(titulo) || is.null(fuente)) stop("faltan --titulo y --fuente")
   if (!aplicar) { cat("Se agregaría:", titulo, "| para:", opcion("para") %||% "", "| fuente:", fuente, "\n"); quit(status = 0L) }
   id <- revisiones_agregar(cliente, titulo = titulo, detalle = gsub("\\n", "\n", opcion("detalle") %||% "", fixed = TRUE), fuente = fuente,
-                           para = opcion("para") %||% "", autor = opcion("autor") %||% "Coordinador (Claude)")
+                           para = opcion("para") %||% "", autor = opcion("autor") %||% "Coordinador (Claude)", fecha = hoy_en())
   cat("Agregada:", id, "\n")
 }

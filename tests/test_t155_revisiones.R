@@ -30,9 +30,9 @@ usuario <- function(tier, user = "prueba", extra = NULL) {
 test_that("D: add, resolve; no file yet = ok with no rows; an unknown id fails without writing", {
   d0 <- load_revisiones(A)
   expect_true(d0$ok); expect_equal(nrow(d0$tabla), 0L)
-  revisiones_agregar(A, "A: ajustes grandes", "linea 1\nlinea 2", "Analítica · ER", "Contabilidad", "Coordinador (Claude)")
-  b <- revisiones_agregar(A, "A: cuenta sin movimientos", "", "Bancos", "Tesorería", "Coordinador (Claude)")
-  revisiones_agregar(B, "B: nota del otro cliente", "", "Bancos", "Tesorería", "Coordinador (Claude)")
+  revisiones_agregar(A, "A: ajustes grandes", "linea 1\nlinea 2", "Analítica · ER", "Contabilidad", "Coordinador (Claude)", fecha = as.Date("2026-12-06"))
+  b <- revisiones_agregar(A, "A: cuenta sin movimientos", "", "Bancos", "Tesorería", "Coordinador (Claude)", fecha = as.Date("2026-12-05"))
+  revisiones_agregar(B, "B: nota del otro cliente", "", "Bancos", "Tesorería", "Coordinador (Claude)", fecha = as.Date("2026-12-06"))
   d1 <- load_revisiones(A)
   expect_equal(nrow(d1$tabla), 2L); expect_setequal(d1$tabla$estado, "abierta")
   revisiones_resolver(A, b, quien = "soporte", ahora = as.POSIXct("2026-12-07 18:30:00", tz = "UTC"))
