@@ -673,6 +673,7 @@ requisicion_editar <- function(client_id, id, cambios, por, home = NULL) {
   empresas <- if (revisa) .req_empresas(cid)
   ahora <- .req_ahora(); cambiados <- character()
   .req_modificar("requisiciones", cid, function(df) {
+    cambiados <<- character()   # AWS1: cambio() may run again after a 412; only the run that was written counts
     i <- .req_fila(df, id)
     # Moving it to General without touching its company is always allowed:
     # General is the safe place, also for a company not recognized
