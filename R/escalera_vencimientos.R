@@ -107,6 +107,14 @@ escalera_bloque <- function(df, terceros, bloque = c("terceros", "grupo", "total
     total    = df)
 }
 
+# The block follows the global IC filter (one control, Coordinador T154):
+# Sin IC -> Terceros, Con IC -> Total, Solo IC -> Grupo. Anything else (no
+# filter yet) is Terceros, the filter's own default.
+escalera_bloque_de_ic <- function(modo) {
+  if (is.null(modo) || !length(modo) || is.na(modo[1])) return("terceros")
+  switch(as.character(modo[1]), include = "total", only = "grupo", "terceros")
+}
+
 # The table: list(datos, columnas). `df`: open, unconfirmed invoices with
 # Ledger (AR/AP), Parte, Moneda, Importe and FechaEff. `libros`: the ledgers
 # the user sees; the Neto row only with both. Ids:
@@ -151,11 +159,15 @@ escalera_tabla <- function(df, hoy, libros = c("AR", "AP")) {
     }
     if (all(c("AR", "AP") %in% libros)) {
       s <- function(l) vapply(claves, function(c) sum(imp[moneda == mo & df$Ledger == l & df$.col == c]), 0)
-      v <- s("AR") - s("AP")
+      ar <- s("AR"); ap <- s("AP")
+      v <- ar - ap
+      # A column where neither ledger has an amount stays blank, like the
+      # rows above it (a summary row's 0 reads "0"; NA reads nothing).
+      v[ar == 0 & ap == 0] <- NA_real_
       d <- data.frame(id = paste0("neto|", mo), Contraparte = tr("tablas.escalera.neto"), Moneda = mo, Tipo = "",
                       stringsAsFactors = FALSE)
       for (j in seq_along(claves)) { d[[claves[j]]] <- unname(v[j]); d[[paste0(claves[j], ".id")]] <- "" }
-      d$Total <- sum(v); d$.resumen <- "neto"
+      d$Total <- if (all(is.na(v))) NA_real_ else sum(v, na.rm = TRUE); d$.resumen <- "neto"
       filas[[length(filas) + 1L]] <- d
     }
   }

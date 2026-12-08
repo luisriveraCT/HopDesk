@@ -120,7 +120,8 @@ test_that("4. la fila suma el saldo abierto; el total por moneda y libro es el s
   for (c in claves) {
     ar <- sum(datos[[c]][datos$Moneda == "MXN" & grepl("\\|AR\\|", datos$id)])
     ap <- sum(datos[[c]][datos$Moneda == "MXN" & grepl("\\|AP\\|", datos$id)])
-    expect_equal(n[[c]], ar - ap, info = c)
+    # neither ledger with an amount: blank (NA), never a "0"
+    expect_equal(n[[c]], if (ar == 0 && ap == 0) NA_real_ else ar - ap, info = c)
   }
   expect_true("neto|USD" %in% t$id)
   # Cells: an id only where there is something to open; none on Neto.
@@ -166,6 +167,27 @@ test_that("6. IC: Terceros + Grupo = Total, sin repetir; sin registro IC el Grup
                                            ic_codes = character(), ic_rfcs = character(), cmap = c()))
   expect_identical(nrow(solo), 2L)                                        # the trap
   expect_identical(nrow(escalera_bloque(d, ex$.fid, "grupo")), 0L)        # our Grupo: empty
+  # The block comes from the global filter: Sin IC / Con IC / Solo IC.
+  expect_identical(escalera_bloque_de_ic("exclude"), "terceros")
+  expect_identical(escalera_bloque_de_ic("include"), "total")
+  expect_identical(escalera_bloque_de_ic("only"), "grupo")
+  expect_identical(escalera_bloque_de_ic(NULL), "terceros")
+  expect_identical(escalera_bloque_de_ic(NA_character_), "terceros")
+})
+
+test_that("6c. Neto: en blanco donde ningún libro tiene monto; 0 si se cancelan", {
+  hoy <- as.Date("2026-12-07")
+  df <- data.frame(Ledger = c("AR", "AP", "AR", "AP"), Parte = c("C", "P", "C2", "P2"), Moneda = "MXN",
+                   Importe = c(100, 40, 70, 70), FechaEff = hoy - c(10, 10, 40, 40), stringsAsFactors = FALSE)
+  t <- escalera_tabla(df, hoy, c("AR", "AP"))$datos
+  n <- t[t$id == "neto|MXN", ]
+  expect_equal(n$v1, 60)                 # 100 - 40
+  expect_equal(n$v2, 0)                  # 70 - 70: amounts on both sides, a real 0
+  expect_true(is.na(n$s0) && is.na(n$v4) && is.na(n$despues))   # nothing there: blank
+  expect_equal(n$Total, 60)
+  # The engine paints NA blank and the summary's 0 as "0".
+  col <- col_dinero("s0", "x", moneda = "Moneda", formato = "compacto", cero = "vacio")
+  expect_identical(unclass(col$valores(c(NA, 5000), c("MXN", "MXN"))$mostrar)[1], "")
 })
 
 test_that("6b. el pie: corte de SAP por libro, solo los libros que se ven", {
@@ -179,10 +201,12 @@ test_that("6b. el pie: corte de SAP por libro, solo los libros que se ven", {
 })
 
 # ── 7. The screen ───────────────────────────────────────────────────────────
+# The global IC filter (Sin IC / Con IC / Solo IC), as app.R's input$ic_mode.
+ic_global <- shiny::reactiveVal("exclude")
 compartido <- function(tier = NULL) {
   de <- function(l) reactive({ d <- facturas0; d[d$Ledger == l, setdiff(names(d), "Ledger"), drop = FALSE] })
   s <- list(interco_v2 = reactive(list()), tags_db = reactive(tags0), pagar_hoy_db = reactive(agenda0),
-            ic_mode = list(AR = reactive("exclude"), AP = reactive("exclude")),
+            ic_mode = list(AR = function() ic_global(), AP = function() ic_global()),
             df_combined_AR = de("AR"), df_combined_AP = de("AP"),
             empresa_sel = reactive(c("NTS", "NCS")), company_map = reactive(CMAP),
             current_user = reactive("luis"), sap_data = reactive(crudos0), amount_col = reactive("Saldo vencido"),
@@ -197,7 +221,9 @@ abierto <- function(l, mo) {
 
 test_that("7a. pantalla: la escalera cuadra con el saldo abierto; IC aparte; clic abre sus facturas", {
   testServer(vencidosServer, args = list(shared = compartido(), accion_factura = function(...) NULL), {
-    session$setInputs(vista = "escalera", bloque = "total")
+    # The ladder has no IC selector of its own: the global filter rules it.
+    expect_null(input$bloque)
+    ic_global("include"); session$setInputs(vista = "escalera")
     t <- esc_tabla()$datos; datos <- t[t$.resumen == "", ]
     for (mo in c("MXN", "USD")) for (l in c("AR", "AP"))
       expect_equal(sum(datos$Total[grepl(paste0("^", mo, "\\|", l, "\\|"), datos$id)]), abierto(l, mo), info = paste(mo, l))
@@ -206,13 +232,13 @@ test_that("7a. pantalla: la escalera cuadra con el saldo abierto; IC aparte; cli
     expect_equal(datos$Total[datos$id == "MXN|AR|ACME LOGISTICA"], 20400)
     # The fixture's intercompany row (NETWORKS CARGO is a company of the group).
     expect_true("MXN|AP|NETWORKS CARGO" %in% datos$id)
-    session$setInputs(bloque = "terceros")
+    ic_global("exclude"); session$flushReact()
     expect_false("MXN|AP|NETWORKS CARGO" %in% esc_tabla()$datos$id)
-    session$setInputs(bloque = "grupo")
+    ic_global("only"); session$flushReact()
     g <- esc_tabla()$datos
     expect_identical(g$id[g$.resumen == ""], "MXN|AP|NETWORKS CARGO")
     # A click on ACME's this-week-or-overdue cell: its invoices, nothing else.
-    session$setInputs(bloque = "total")
+    ic_global("include"); session$flushReact()
     t <- esc_tabla()$datos
     k <- names(t)[endsWith(names(t), ".id")]
     celda <- unlist(t[t$id == "MXN|AR|ACME LOGISTICA", k]); celda <- celda[nzchar(celda)][1]
@@ -233,7 +259,7 @@ test_that("7b. pantalla: un nivel que solo ve CxP no ve CxC ni el Neto", {
   solo_ap <- Filter(function(t) nivel_ve_libro(t, "AP") && !nivel_ve_libro(t, "AR"), niveles_cliente())
   skip_if(!length(solo_ap), "ningún nivel ve solo CxP")
   testServer(vencidosServer, args = list(shared = compartido(solo_ap[[1]]), accion_factura = function(...) NULL), {
-    session$setInputs(vista = "escalera", bloque = "total")
+    ic_global("include"); session$setInputs(vista = "escalera")
     t <- esc_tabla()$datos
     expect_false(any(grepl("\\|AR\\|", t$id)))
     expect_false(any(t$.resumen == "neto"))

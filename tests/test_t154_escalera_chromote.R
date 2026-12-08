@@ -60,12 +60,12 @@ g <- ev(sprintf("(function(){ var r = document.getElementById('%s'), s = r.query
   var th = [].map.call(r.querySelectorAll('thead th'), function (t) { var b = t.getBoundingClientRect();
     return { t: t.textContent.trim(), izq: b.left, der: b.right, w: b.width }; });
   return { ventana: innerWidth, alto: innerHeight, scrollW: s.scrollWidth, clientW: s.clientWidth, th: th,
-           abajo: r.getBoundingClientRect().bottom, scrollH: s.scrollHeight, clientH: s.clientHeight, barra: document.querySelector('#ven-bloque') ?
-             document.querySelector('#ven-bloque').getBoundingClientRect().width : 0 }; })()", E))
+           abajo: r.getBoundingClientRect().bottom, scrollH: s.scrollHeight, clientH: s.clientHeight, bloque: !!document.querySelector('#ven-bloque') }; })()", E))
 th <- g$th; tit <- vapply(th, `[[`, "", "t"); der <- vapply(th, `[[`, 0, "der")
 cat(sprintf("  %d columns, sideways %d of %d px, last edge %.0f (window %d); titles: %s\n",
             length(th), g$scrollW, g$clientW, max(der), g$ventana, paste(tit, collapse = " | ")))
 ok("1293: no sideways scroll", g$scrollW <= g$clientW + 1)
+ok("no IC selector of its own (the global filter rules)", !isTRUE(g$bloque))
 ok("1293: the last column ends inside the window", max(der) <= g$ventana)
 ok("titles: Contraparte, overdue from +90 to 1-30, then the weeks",
    grepl("^Contraparte", tit[1]) && grepl("\\+90", tit[2]) && grepl("1.30", tit[5]))
@@ -118,13 +118,14 @@ invisible(ev("document.querySelector('.modal.show .hd-modal-cerrar').click()"));
 partes <- function() ev(sprintf("(function(){ [].forEach.call(document.querySelectorAll('#%s tr.hdt-grupo:not(.hdt-abierto) button.hdt-grupo-abrir'), function (b) { b.click(); });
   return [].map.call(document.querySelectorAll('#%s tbody tr:not(.hdt-banda):not(.hdt-grupo):not(.hdt-resumen)'),
     function (r) { return r.querySelector('td').textContent.trim(); }); })()", E, E))
-elegir("ven-bloque", "grupo"); Sys.sleep(0.8)
+ic <- function(m) { invisible(ev(sprintf("Shiny.setInputValue('ic_mode', '%s'); true", m))); Sys.sleep(1.2) }
+ic("only"); Sys.sleep(0.8)
 invisible(partes()); Sys.sleep(0.5); gr <- unlist(partes())
 cat("  Grupo:", paste(gr, collapse = " | "), "\n")
-ok("Grupo: only the intercompany counterparty", length(gr) >= 1L && all(gr == "NETWORKS CARGO"))
-elegir("ven-bloque", "terceros"); Sys.sleep(0.8)
+ok("Solo IC -> Grupo: only the intercompany counterparty", length(gr) >= 1L && all(gr == "NETWORKS CARGO"))
+ic("exclude"); Sys.sleep(0.8)
 invisible(partes()); Sys.sleep(0.5); te <- unlist(partes())
-ok("Terceros: without it", length(te) > 3L && !"NETWORKS CARGO" %in% te)
+ok("Sin IC -> Terceros: without it", length(te) > 3L && !"NETWORKS CARGO" %in% te)
 
 # ── 5. Back to Facturas ─────────────────────────────────────────────────────
 elegir("ven-vista", "facturas")

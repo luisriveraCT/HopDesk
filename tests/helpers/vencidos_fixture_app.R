@@ -159,7 +159,9 @@ server <- function(input, output, session) {
   de <- function(l) reactive({ d <- facturas(); d[d$Ledger == l, setdiff(names(d), "Ledger"), drop = FALSE] })
   shared <- list(
     interco_v2 = reactive(list()), tags_db = tags_db, pagar_hoy_db = agenda,
-    ic_mode = list(AR = reactive("exclude"), AP = reactive("exclude")),
+    # The app's global IC filter (Sin IC / Con IC / Solo IC); a Chrome test
+    # sets it with Shiny.setInputValue('ic_mode', ...).
+    ic_mode = list(AR = reactive(input$ic_mode %||% "exclude"), AP = reactive(input$ic_mode %||% "exclude")),
     df_combined_AR = de("AR"), df_combined_AP = de("AP"),
     empresa_sel = reactive(c("NTS", "NCS")), company_map = reactive(CMAP),
     current_user = reactive("luis"), sap_data = reactive(crudos0), amount_col = reactive("Saldo vencido")

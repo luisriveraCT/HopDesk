@@ -378,19 +378,13 @@ vencidosUI <- function(id) {
   boton <- function(clave, ayuda = NULL) shiny::tags$span(tr(clave), title = if (!is.null(ayuda)) tr(ayuda))
   tagList(
     # T154: Facturas (the invoices table) or Escalera (the maturity ladder
-    # by counterparty, R/escalera_vencimientos.R); the ladder's IC block next
-    # to it, only while it shows.
+    # by counterparty, R/escalera_vencimientos.R). The ladder's IC block is
+    # the global filter's (Sin IC / Con IC / Solo IC): one control.
     div(class = "vencidos-barra d-flex flex-wrap gap-2 align-items-center px-3 pt-2",
       shinyWidgets::radioGroupButtons(ns("vista"), label = NULL, choiceValues = c("facturas", "escalera"),
         choiceNames = list(boton("tablas.escalera.vista.facturas"),
                            boton("tablas.escalera.vista.escalera", "tablas.escalera.vista.escalera_ayuda")),
-        selected = "facturas", size = "sm", status = "outline-secondary"),
-      shiny::conditionalPanel("input.vista == 'escalera'", ns = ns,
-        shinyWidgets::radioGroupButtons(ns("bloque"), label = NULL, choiceValues = c("terceros", "grupo", "total"),
-          choiceNames = list(boton("tablas.escalera.bloque.terceros", "tablas.escalera.bloque.terceros_ayuda"),
-                             boton("tablas.escalera.bloque.grupo", "tablas.escalera.bloque.grupo_ayuda"),
-                             boton("tablas.escalera.bloque.total")),
-          selected = "terceros", size = "sm", status = "outline-secondary"))),
+        selected = "facturas", size = "sm", status = "outline-secondary")),
     # The table is the whole tab: it fills what's left of the window below
     # it, footer included (alto = "ventana").
     shiny::conditionalPanel("input.vista != 'escalera'", ns = ns,
@@ -542,10 +536,18 @@ vencidosServer <- function(id, shared, accion_factura = handle_invoice_action) {
       })
       escalera_marcar(dplyr::bind_rows(partes), hoy_usuario(session))
     })
+    # Each ledger's block from the global IC filter (shared$ic_mode, the
+    # same one the invoices table follows); Grupo stays "not a third party"
+    # (escalera_bloque()), never apply_ic_filter(mode = "only").
     esc_bloque <- reactive({
       b <- esc_base()
       if (is.null(b) || !nrow(b)) return(b)
-      escalera_bloque(b, b$.fid[b$.tercero], input$bloque %||% "terceros")
+      partes <- lapply(unique(b$Ledger), function(l) {
+        modo <- tryCatch(shared$ic_mode[[l]](), error = function(e) "exclude")
+        bl <- b[b$Ledger == l, , drop = FALSE]
+        escalera_bloque(bl, bl$.fid[bl$.tercero], escalera_bloque_de_ic(modo))
+      })
+      dplyr::bind_rows(partes)
     })
     esc_tabla <- reactive(escalera_tabla(esc_bloque(), hoy_usuario(session), esc_libros()))
     t_esc <- hd_table_server("escalera", tabla = "escalera_vencimientos", datos = reactive(esc_tabla()$datos),
