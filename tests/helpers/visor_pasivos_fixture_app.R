@@ -34,6 +34,13 @@ shared <- list(usuario = function() list(tier = NIVEL, permisos = permisos_resue
                effective_client_id = function() CID, current_user = function() "operador.ficticio",
                home_client_id = function() CID)
 dir_docs <- Sys.getenv("VISOR_DOCS")
+if (!nzchar(dir_docs)) {   # run alone (test_fixtures_completas): make the three files here
+  dir_docs <- tempfile("visor_docs_"); dir.create(dir_docs)
+  grDevices::pdf(file.path(dir_docs, "contrato.pdf")); graphics::plot.new(); graphics::text(0.5, 0.5, "Contrato de prueba")
+  invisible(grDevices::dev.off())
+  openxlsx::write.xlsx(data.frame(Concepto = c("Cemento", "Varilla"), Monto = c(1234.5, 98.25)), file.path(dir_docs, "presupuesto.xlsx"))
+  print(officer::body_add_par(officer::read_docx(), "Carta de prueba"), target = file.path(dir_docs, "carta.docx"))
+}
 for (n in c("contrato.pdf", "presupuesto.xlsx", "carta.docx")) suppressMessages(
   documento_adjuntar(CID, "pasivo", P1, adjdoc_preparar(file.path(dir_docs, n), n, "archivo"), "otro", "operador.ficticio", home = CID))
 
