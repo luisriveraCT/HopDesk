@@ -1768,7 +1768,7 @@ HD_BOTONES_SIN_ESPERA <- data.frame(
               "R/requisiciones_module.R", "R/requisiciones_module.R", "R/requisiciones_module.R", "R/requisiciones_module.R",
               "R/adjuntos_pasivo_ui.R"),
   pantalla = c("cal.dia.combinado", "pan", "pan", "pan.publicar", "pan.publicar",
-               "req.detalle.evidencia", "req.detalle.evidencia", "req.detalle.evidencia", "req.nueva", "psv.asistente.documento"),
+               "req.detalle", "req.detalle", "req.detalle", "req.nueva", "psv.asistente.documento"),   # T157: no tabs in the detail
   razon = c("Interruptor en el navegador (Agregar a Agenda de hoy): cambia su propio texto y color; ningún observer responde al clic, el servidor lee me_agenda_active al guardar",
             "Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura",
             "Tarjeta entera de Hoy: solo navega a su pestaña, y el giro dejaría la tarjeta en blanco",

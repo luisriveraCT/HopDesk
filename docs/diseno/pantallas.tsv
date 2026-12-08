@@ -77,11 +77,7 @@ psv.tabla.celda	Lo que suma esta celda	modal	psv.tabla	R/pasivos_table_module.R	
 req	Requisiciones	pestana		app.R	nav:REQ			requisiciones	pendiente	
 req.carpeta	Nueva carpeta	modal	req	R/requisiciones_module.R	modal:modal_carpeta				pendiente	
 req.desde_provision	Agregar evidencia a una provisión	modal	req	R/requisiciones_module.R	modal:requisicionesServer@input$desde_provision			provisiones	pendiente	
-req.detalle	Requisición abierta	modal	req	R/requisiciones_module.R	modal:abrir_detalle				pendiente	Panel con 4 pestañas internas
-req.detalle.comentarios	Comentarios	subpestana	req.detalle	R/requisiciones_module.R	nav:comentarios				pendiente	
-req.detalle.datos	Datos	subpestana	req.detalle	R/requisiciones_module.R	nav:datos				pendiente	
-req.detalle.evidencia	Evidencia	subpestana	req.detalle	R/requisiciones_module.R	nav:evidencia			evidencia_excel	pendiente	
-req.detalle.historial	Historial	subpestana	req.detalle	R/requisiciones_module.R	nav:historial				pendiente	
+req.detalle	Requisición abierta	modal	req	R/requisiciones_module.R	modal:abrir_detalle			evidencia_excel	pendiente	T157: una sola página en lectura (ficha, notas, evidencia con el visor T153, comentarios, historial plegado); «Editar» pasa al formulario
 req.detalle.pdf	Requisición en PDF	pdf	req.detalle	R/requisiciones_module.R	descarga:descargar				pendiente	
 req.mover	Mover requisiciones a carpeta	modal	req	R/requisiciones_module.R	modal:requisicionesServer@t$accion()				pendiente	
 req.nueva	Nueva requisición	modal	req	R/requisiciones_module.R	modal:requisicionesServer@input$nueva				pendiente	
