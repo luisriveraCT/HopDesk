@@ -1781,3 +1781,13 @@ HD_BOTONES_SIN_ESPERA <- data.frame(
             "Ficha de un documento del pasivo (T153): abre el visor; dos veces muestra lo mismo y el giro escondería la ficha"),
   stringsAsFactors = FALSE)
 
+# T155: the Observaciones in the Panorama, apart from the list above so the
+# fronts that edit it do not collide (the guardian evaluates every assignment).
+HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
+  id = c("obs_abrir", "obs_abrir", "obs_doc"),
+  archivo = rep("R/panorama_module.R", 3L),
+  pantalla = rep("pan.observacion", 3L),
+  razon = c("Título de una Observación en la tarjeta (T155): solo abre su panel (repetirlo da lo mismo); el giro escondería el título",
+            "Título de una Observación en el feed (T155): solo abre su panel (repetirlo da lo mismo); el giro escondería el título",
+            "Tarjeta de una evidencia de una Observación (T155): abre el visor; el giro escondería la tarjeta"),
+  stringsAsFactors = FALSE))

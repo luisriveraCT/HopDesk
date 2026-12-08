@@ -99,7 +99,22 @@ doc1 <- como_script(documento_adjuntar(E, "observacion", e1, adjdoc_preparar(csv
                                        tipo_doc = "otro", por = "Coordinador (Claude)"))
 doc2 <- como_script(documento_adjuntar(E, "observacion", e2, adjdoc_preparar(csv_tmp("x,y\n1,2\n"), "otra.csv"),
                                        tipo_doc = "otro", por = "Coordinador (Claude)"))
-doc3 <- como_script(documento_adjuntar(E, "observacion", e1, adjdoc_preparar("tests/helpers/t155_prueba.pdf", "estado.pdf"),
+# A one-page PDF built here (no file in the repo: git would treat it as text).
+pdf_tmp <- function() {
+  txt <- "BT /F1 12 Tf 72 760 Td (Estado de cuenta de prueba - T155) Tj ET"
+  objs <- c("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            sprintf("<< /Length %d >>\nstream\n%s\nendstream", nchar(txt), txt),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+  out <- "%PDF-1.4\n"; offs <- integer()
+  for (i in seq_along(objs)) { offs[i] <- nchar(out, "bytes"); out <- paste0(out, i, " 0 obj\n", objs[i], "\nendobj\n") }
+  x <- nchar(out, "bytes")
+  out <- paste0(out, "xref\n0 ", length(objs) + 1L, "\n0000000000 65535 f \n",
+                paste0(sprintf("%010d 00000 n \n", offs), collapse = ""),
+                "trailer\n<< /Size ", length(objs) + 1L, " /Root 1 0 R >>\nstartxref\n", x, "\n%%EOF\n")
+  f <- tempfile(fileext = ".pdf"); writeBin(charToRaw(out), f); f
+}
+doc3 <- como_script(documento_adjuntar(E, "observacion", e1, adjdoc_preparar(pdf_tmp(), "estado.pdf"),
                                        tipo_doc = "estado_cuenta", por = "Coordinador (Claude)"))
 
 test_that("E: only the script writes an Observación's evidence; the app never, not even a moderator", {
