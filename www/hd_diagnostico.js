@@ -274,7 +274,7 @@
       var LIMITE = 300000, SILENCIO = 1500;
       var t = { a2: reloj.origen, entrada: hdTiempoLeer(opts.almacen, reloj.ahora()), d: null, e: null, f: null,
                 quietoDesde: null, chars: 0, charsQuieto: 0, kbE: null, kbF: null, avisado: false, final: false,
-                sock: null, reloj: null };
+                sock: null, reloj: null, oculta: false };
       var oculto = function (el) {
         for (var h = el; h && h !== doc.documentElement; h = h.parentElement) {
           var s = estilo(h);
@@ -326,7 +326,8 @@
                  recarga: E ? seg(t.a2, E.c) : null,
                  app: seg(t.d, base), datos: seg(t.e, base), quieta: seg(t.f, base),
                  kb_datos: t.kbE, kb_quieta: t.kbF, total: seg(fin, inicio),
-                 motivo: typeof motivo === 'string' ? motivo : null };
+                 motivo: typeof motivo === 'string' ? motivo : null,
+                 oculta: t.oculta };   /* the tab was in the background at some point: Chrome slows the timers, the numbers inflate */
       };
       /* Characters received on Shiny's socket (WebSocket, or SockJS on
          shinyapps): lengths only, never the content, never parsed again. */
@@ -350,6 +351,7 @@
         try {
           if (t.final) return;
           var ya = reloj.ahora();
+          if (doc.visibilityState === 'hidden') t.oculta = true;
           if (conectado()) engancharSocket();
           if (!t.avisado && conectado()) { t.avisado = true; enviar(evento('avance')); }   /* a reload before d still leaves its line */
           if (t.d === null && menu() && !cubre()) { t.d = ya; enviar(evento('avance')); }

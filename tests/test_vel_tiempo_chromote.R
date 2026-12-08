@@ -42,7 +42,7 @@ ev <- function(js) {
   if (!is.null(r$exceptionDetails)) stop("JS: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
   r$result$value
 }
-LINEA <- "\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+LINEA <- "\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
 campo <- function(l, k) { m <- regmatches(l, regexpr(paste0(" ", k, "=[^ ]+"), l)); if (!length(m)) NA_character_ else sub(paste0("^ ", k, "="), "", m) }
 seg <- function(x) suppressWarnings(as.numeric(sub("s$", "", x)))
 
@@ -51,6 +51,14 @@ app <- tryCatch(start_bg_app(sprintf('Sys.setenv(ARR_MODO = "normal"); setwd("%s
 if (!ok("the real app starts on dev", !is.null(app))) quit(status = 1L)
 b <- new_chromote_session()
 invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
+# The cost of each paso() call (the 250 ms poll), timed in the page itself:
+# setInterval wrapped before any script runs; only the callback whose source
+# is section T's paso (it mentions quietoDesde) is timed.
+COSTO_JS <- "(function(){ var si = window.setInterval; window.__vtCostos = [];
+  window.setInterval = function(f, ms){ if (typeof f === 'function' && String(f).indexOf('quietoDesde') >= 0) {
+      var g = f; f = function(){ var t0 = performance.now(); try { return g.apply(this, arguments); } finally { window.__vtCostos.push(performance.now() - t0); } };
+    } return si.apply(this, [f, ms].concat([].slice.call(arguments, 2))); }; })();"
+invisible(b$Page$addScriptToEvaluateOnNewDocument(source = COSTO_JS))
 invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
 ok("the sign-in form shows", poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('auth-user_id')"), error = function(e) FALSE)), timeout_s = 60))
 Sys.sleep(2)
@@ -88,5 +96,9 @@ ok(sprintf("... app=%s agrees with this test's clock (%.1f s) within 4 s", campo
    isTRUE(abs(seg(campo(l, "app")) - t_app) <= 4))
 ok("... datos came, after the app; quieta after d; kb_datos > 0", isTRUE(seg(campo(l, "datos")) >= seg(campo(l, "app")) - 0.5) &&
      isTRUE(seg(campo(l, "quieta")) >= seg(campo(l, "app"))) && isTRUE(as.numeric(campo(l, "kb_datos")) > 0))
+costos <- tryCatch(unlist(ev("window.__vtCostos || []")), error = function(e) numeric())
+if (length(costos)) cat(sprintf("      paso(): %d llamadas, mediana %.3f ms, p95 %.3f ms, maximo %.3f ms\n",
+                                length(costos), stats::median(costos), stats::quantile(costos, 0.95), max(costos)))
+ok("paso() was timed in the page (its cost is printed above)", length(costos) > 10L)
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

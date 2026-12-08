@@ -9,6 +9,8 @@
 # "they arrived and nothing was drawn".
 #   [CLIC] que=nav:CAL n=7 retraso=0.4s s=2 cid=networks [tapado=div#x.y]
 #   [JS_ERROR] msg="..." donde=app.js:120:5 n=3 s=2 cid=networks
+#     (the message can carry text without digits -- a JS error may quote a
+#     value from the page; accepted risk, digit runs are still masked)
 #   [DIAG] tope de clics alcanzado (navegador|servidor) s=2 cid=networks
 # No user data: `que` is a zone and a tab's data-value, never a date, an
 # amount or a name; every run of 4+ digits becomes "#"; the client_id is the
@@ -20,7 +22,9 @@
 # (www/hd_diagnostico.js, section T) and written as ONE line per session:
 #   [TIEMPO] entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s
 #     quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic
-#     proceso_nuevo=si proceso=12s motivo=quitar s=6 cid=networks [cierre=si]
+#     proceso_nuevo=si proceso=12s motivo=quitar oculta=no s=6 cid=networks [cierre=si]
+# oculta=si: the tab was in the background at some point (document.visibilityState);
+# Chrome slows its timers there, so those numbers are inflated.
 # Seconds from the click on "Entrar" (desde=clic) or, without the sign-in
 # marks, from the app page's start (desde=pagina). "nunca" = it never came
 # in the browser's 5 minutes; cierre=si = the session closed first (written
@@ -154,7 +158,9 @@ DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser se
   if (!is.character(desde) || length(desde) != 1L || !desde %in% c("clic", "pagina")) return(NULL)
   motivo <- ev$motivo
   if (!is.character(motivo) || length(motivo) != 1L || !motivo %in% c("quitar", "tope", "error")) motivo <- NULL
-  v <- list(fase = fase, desde = desde, motivo = motivo)
+  oculta <- ev$oculta
+  v <- list(fase = fase, desde = desde, motivo = motivo,
+            oculta = if (is.logical(oculta) && length(oculta) == 1L && !is.na(oculta)) oculta else NULL)
   for (k in c(DIAG_TIEMPO_CAMPOS, "total")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_S)
   for (k in c("kb_datos", "kb_quieta")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_KB)
   v
@@ -166,11 +172,12 @@ DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser se
   s <- function(k) if (is.null(v[[k]])) "-" else sprintf("%.1fs", v[[k]])
   nunca <- function(k) if (is.null(v[[k]])) "nunca" else sprintf("%.1fs", v[[k]])
   kb <- function(k) if (is.null(v[[k]])) "-" else sprintf("%d", as.integer(round(v[[k]])))
-  sprintf("[TIEMPO] entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s%s%s",
+  sprintf("[TIEMPO] entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s%s%s",
           s("entrada"), s("escribir"), s("recarga"), s("app"), nunca("datos"), nunca("quieta"),
           kb("kb_datos"), kb("kb_quieta"), s("total"), v$desde,
           if (isTRUE(cuenta$proceso_nuevo)) "si" else "no", as.integer(round(cuenta$proceso_s)),
-          if (is.null(v$motivo)) "-" else v$motivo, .diag_sfx(sesion_n, cliente), if (cierre) " cierre=si" else "")
+          if (is.null(v$motivo)) "-" else v$motivo, if (is.null(v$oculta)) "-" else if (v$oculta) "si" else "no",
+          .diag_sfx(sesion_n, cliente), if (cierre) " cierre=si" else "")
 }
 
 .diag_tiempo <- function(ev, cuenta, sesion_n, cliente, escribir) {

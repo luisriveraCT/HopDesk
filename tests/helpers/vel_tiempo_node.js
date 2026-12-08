@@ -82,6 +82,7 @@ function pagina(conMarcas, conReloj) {
   const rec = { parentElement: pane };
   const ov = { classList: { contains: (c) => c === 'hld-fadeout' && s.fade } };
   const doc = {
+    visibilityState: 'visible',
     documentElement: html,
     getElementById: (id) => (id === 'hopdesk-loading' && s.overlay ? ov : null),
     querySelectorAll: (sel) => sel.indexOf('.navbar a') === 0 ? (s.menu ? [link] : []) :
@@ -100,7 +101,7 @@ function pagina(conMarcas, conReloj) {
       estilo: () => ({ display: 'block', visibility: 'visible' }) });
   const ir = (ms) => { ahora = A + ms; t.paso(); };
   const msg = (n) => socket.fns.forEach((f) => f({ data: 'x'.repeat(n) }));
-  return { s, t, ir, msg, enviados, socket, st };
+  return { s, t, ir, msg, enviados, socket, st, doc };
 }
 {
   const p = pagina(true);
@@ -161,5 +162,12 @@ function pagina(conMarcas, conReloj) {
   r.r2_vivo_antes = id2 in relojes.vivos;
   q.ir(300000);
   r.r2_parado = q.t.final && relojes.limpiados.indexOf(id2) >= 0 && !(id2 in relojes.vivos);
+}
+{
+  // Hidden for a moment, then visible again: still oculta.
+  const p = pagina(true);
+  p.ir(500); p.doc.visibilityState = 'hidden'; p.ir(1000); p.doc.visibilityState = 'visible';
+  p.s.menu = true; p.s.overlay = false; p.s.datos = true; p.ir(5000); p.ir(7000);
+  r.o1_oculta = p.enviados[p.enviados.length - 1].oculta === true;
 }
 console.log(JSON.stringify(r));

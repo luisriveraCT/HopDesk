@@ -39,13 +39,13 @@ correr <- function(pasos, cid = "networks", sn = 6L) {
 }
 ev <- function(fase = "final", ...) {
   base <- list(tipo = "tiempo", fase = fase, desde = "clic", entrada = 2.1, escribir = 6, recarga = 14.2, app = 41,
-               datos = 97.3, quieta = 118.4, kb_datos = 2310, kb_quieta = 2950, total = 123.5, motivo = "quitar")
+               datos = 97.3, quieta = 118.4, kb_datos = 2310, kb_quieta = 2950, total = 123.5, motivo = "quitar", oculta = FALSE)
   x <- list(...)
   for (k in names(x)) base[k] <- list(x[[k]])
   base
 }
 manda <- function(s, e) s$setInputs(hd_diag = e)
-LINEA <- "^\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+LINEA <- "^\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
 
 .diag_proceso$primera <- NULL
 # ── T ───────────────────────────────────────────────────────────────────────
@@ -53,8 +53,12 @@ l <- correr(function(s) manda(s, ev()))
 ok("T1 the final event: one [TIEMPO] line", length(l) == 1L && startsWith(l, "[TIEMPO] "))
 ok("T2 ... with every field, seconds with 1 decimal, s= and cid=",
    grepl("entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic", l, fixed = TRUE) &&
-     grepl("motivo=quitar s=6 cid=networks$", l))
+     grepl("motivo=quitar oculta=no s=6 cid=networks$", l))
 ok("T3 ... and nothing else in it (N1: only numbers and known words)", grepl(LINEA, l))
+
+ok("T4 oculta=si when the tab was in the background; anything but TRUE/FALSE -> '-'",
+   grepl(" oculta=si ", correr(function(s) manda(s, ev(oculta = TRUE))), fixed = TRUE) &&
+     grepl(" oculta=- ", correr(function(s) manda(s, ev(oculta = "si"))), fixed = TRUE))
 
 # ── C ───────────────────────────────────────────────────────────────────────
 l <- correr(function(s) manda(s, ev("avance", app = 41, datos = NULL, quieta = NULL, kb_datos = NULL, kb_quieta = NULL, total = NULL)))
@@ -144,7 +148,8 @@ if (nzchar(node)) {
   ok("J10 kb: characters on the socket up to e and up to the START of the quiet (lengths only)",
      identical(a4$kb_datos, 1000L) && identical(a4$kb_quieta, 1000L))
   ok("J11 the event carries only the known fields (no content, no names)",
-     identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,quieta,recarga,tipo,total"))
+     identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,oculta,quieta,recarga,tipo,total"))
+  ok("J17 oculta: false while visible; true once the tab was hidden at some point", identical(r$a4$oculta, FALSE) && isTRUE(r$o1_oculta))
   ok("J12 after the final: the socket hook removed, nothing more sent", isTRUE(r$a5_socket_soltado) && isTRUE(r$a6_una_vez))
   ok("J13 busy again inside the 1.5 s: the quiet starts over (f = 13.4 s)", is.null(r$b1_antes) && identical(r$b1_f, 2013400L))
   ok("J14 without the sign-in marks: from the app page's start, desde=pagina; at 5 min the final with datos null",
