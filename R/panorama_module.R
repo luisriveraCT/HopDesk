@@ -129,6 +129,28 @@ REVISIONES_ESTADOS <- c("abierta", "resuelta")
   ""
 }
 
+# The evidence a script is about to add, checked BEFORE anything is written
+# (the note included): kinds the panel can show (the entity's rechaza_ext) and
+# its caps per class, counting the live ones the note already has.
+# preparados: adjdoc_preparar() results; existentes: documentos_de() or NULL.
+# Returns the problems (character(0) = go ahead).
+obs_evidencias_problemas <- function(preparados, existentes = NULL) {
+  e <- adj_entidad("observacion")
+  if (!length(preparados)) return(character())
+  clase <- vapply(preparados, function(p) if (identical(p$clase, "tabla")) "tabla" else "archivo", "")
+  ext <- vapply(preparados, function(p) as.character(p$ext %||% ""), "")
+  out <- character()
+  malas <- unique(ext[ext %in% e$rechaza_ext])
+  if (length(malas)) out <- c(out, paste0("tipo no aceptado en una observación: ", paste(malas, collapse = ", ")))
+  prev <- if (is.data.frame(existentes)) existentes$clase else character()
+  for (k in c("archivo", "tabla")) {
+    nuevas <- sum(clase == k); total <- nuevas + sum(prev == k); tope <- .adjdoc_tope(e, k)
+    if (nuevas && total > tope)
+      out <- c(out, sprintf("%s: serían %d con las que ya tiene; el tope es %d", k, total, tope))
+  }
+  out
+}
+
 obs_puede_resolver <- function(usuario, fila) {
   propia <- nzchar(usuario$user %||% "") && identical(tolower(trimws(fila$autor %||% "")), tolower(trimws(usuario$user)))
   propia || isTRUE(tryCatch(puede(usuario, "can_moderate_panorama"), error = function(e) FALSE))
@@ -203,7 +225,7 @@ obs_tarjeta <- function(datos, ns, fecha_txt = function(d) format(d, "%d/%m/%Y")
     shiny::div(class = "pan-meta", paste(c(if (nzchar(a$para %||% "")) tr("panorama.observaciones.para", para = a$para),
                                            if (!is.na(a$fecha)) fecha_txt(a$fecha)), collapse = " \u00b7 ")))
   tarjeta(
-    shiny::div(class = "pan-etiqueta", tr("panorama.observaciones.titulo_n", n = as.character(nrow(abiertas)))),
+    shiny::div(class = "pan-etiqueta", tr_n("panorama.observaciones.titulo_n", nrow(abiertas))),
     if (!nrow(abiertas)) shiny::div(class = "pan-meta", tr("panorama.observaciones.ninguna")),
     lapply(seq_len(nrow(abiertas)), function(i) renglon(abiertas[i, ])),
     if (nrow(resueltas)) shiny::tags$details(class = "pan-observaciones-resueltas",

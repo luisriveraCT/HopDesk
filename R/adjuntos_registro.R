@@ -44,6 +44,7 @@ ADJ_ENTIDADES <- list(
     reactivo_ver   = "panorama_observaciones",
     permiso_editar = "can_moderate_panorama",
     escritura      = "script",
+    rechaza_ext    = "xml",   # the panel neither shows nor downloads it: a CFDI goes as its PDF
     max_vivos      = 10L,
     max_tablas     = 5L,
     tipos_doc      = c("estado_cuenta", "cfdi", "comprobante_pago", "otro")

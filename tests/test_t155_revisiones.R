@@ -125,6 +125,27 @@ test_that("E: only the script writes an Observación's evidence; the app never, 
   }
 })
 
+test_that("E: kinds and caps are checked before anything is written (11 files, 6 tables, XML)", {
+  pdf <- function(n) replicate(n, list(clase = "archivo", ext = "pdf"), simplify = FALSE)
+  tab <- function(n) replicate(n, list(clase = "tabla"), simplify = FALSE)
+  expect_length(obs_evidencias_problemas(pdf(10)), 0L)
+  expect_length(obs_evidencias_problemas(pdf(11)), 1L)                        # the 11th: stop before writing
+  expect_length(obs_evidencias_problemas(c(pdf(10), tab(5))), 0L)
+  expect_length(obs_evidencias_problemas(tab(6)), 1L)
+  ya <- data.frame(clase = c("archivo", "tabla"))
+  expect_length(obs_evidencias_problemas(pdf(10), ya), 1L)                    # 1 already there + 10 new
+  expect_length(obs_evidencias_problemas(pdf(9), ya), 0L)
+  expect_length(obs_evidencias_problemas(list(list(clase = "archivo", ext = "xml"))), 1L)
+  expect_length(obs_evidencias_problemas(list()), 0L)
+  # and the layer refuses XML for the entity even from the script
+  f <- tempfile(fileext = ".xml"); writeLines("<nota>hola</nota>", f)
+  x <- adjdoc_preparar(f, "nota.xml")
+  expect_identical(x$ext, "xml")
+  n <- .mem_escrituras
+  expect_error(como_script(documento_adjuntar(E, "observacion", e1, x, tipo_doc = "otro", por = "Coordinador (Claude)")))
+  expect_equal(.mem_escrituras, n)
+})
+
 test_that("E: the panel lists the evidence with no remove button; a failed list says so", {
   fila <- load_revisiones(E)$tabla; fila <- fila[fila$id == e1, ][1, ]
   h <- as.character(obs_panel(fila, ns = shiny::NS("pan"), puede_resolver = TRUE, docs = documentos_de(E, "observacion", e1)))
@@ -177,11 +198,33 @@ test_that("E: the viewer opens only a document of the open note, of the active c
   })
 })
 
+test_that("E: Marcar resuelta updates the card and the feed at once (the write clears the read cache)", {
+  u <- usuario(niveles_staff()[1])
+  shared <- list(
+    effective_client_id = function() E, usuario = function() u,
+    current_user_info = function() list(user = u$user, tier = u$tier, is_staff = TRUE),
+    tier_efectivo = function() u$tier, pagar_hoy_db = function() NULL,
+    pasivos_provisions_db = function() NULL, sap_snapshot_info = function() list(),
+    df_combined_AR = function() NULL, fx_fix = function() NULL)
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact()
+    g <- function(o) tryCatch(o$html %||% "", error = function(e) "")
+    expect_true(grepl(tr_n("panorama.observaciones.titulo_n", 2), g(output$revisiones), fixed = TRUE))
+    expect_true(grepl("E: otra", g(output$feed), fixed = TRUE))
+    session$setInputs(obs_abrir = paste0("obs:", e2)); session$flushReact()
+    session$setInputs(obs_resolver = e2); session$flushReact()
+    expect_true(grepl(tr_n("panorama.observaciones.titulo_n", 1), g(output$revisiones), fixed = TRUE))
+    expect_true(grepl("(1 abierta)", g(output$revisiones), fixed = TRUE))   # singular, not "(1 abiertas)"
+    expect_false(grepl("E: otra", g(output$feed), fixed = TRUE))
+    expect_identical(load_revisiones(E)$tabla$resuelta_por[load_revisiones(E)$tabla$id == e2], u$user)
+  })
+})
+
 test_that("S: every tier that sees the feed gets the card, the obs chip and the open notes", {
   for (t in c(niveles_cliente(), niveles_staff()[1])) {
     r <- panel(usuario(t), A, staff = is_staff_tier(t))
     expect_true(grepl("pan-observaciones", r$tarjeta, fixed = TRUE), info = t)
-    expect_true(grepl(tr("panorama.observaciones.titulo_n", n = "1"), r$tarjeta, fixed = TRUE), info = t)
+    expect_true(grepl(tr_n("panorama.observaciones.titulo_n", 1), r$tarjeta, fixed = TRUE), info = t)
     expect_true(grepl('data-tipo="obs"', r$feed, fixed = TRUE), info = t)            # the chip and the item
     expect_true(grepl(tr("panorama.feed.chip.obs"), r$feed, fixed = TRUE), info = t)
     expect_true(grepl("A: ajustes grandes", r$feed, fixed = TRUE), info = t)

@@ -249,6 +249,8 @@ adjdoc_preparar_pegado <- function(texto) .adjdoc_traducir(tabla_pegada_preparar
 
 .adjdoc_guardar <- function(cid, entidad, entidad_id, tipo_doc, fila, bytes, mime, accion, por, home) {
   .adjdoc_solo_script(entidad)
+  if ((fila$ext %||% "") %in% (adj_entidad(entidad)$rechaza_ext %||% character()))   # T155
+    .adjdoc_error("comun.adjuntos.error_tipo")
   e <- .adjdoc_revisar(cid, entidad, entidad_id, tipo_doc)
   actual <- .adjdoc_leer(cid)
   if (.adjdoc_vivos(actual, entidad, entidad_id, fila$clase) >= .adjdoc_tope(e, fila$clase))

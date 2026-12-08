@@ -63,6 +63,14 @@ preparados <- lapply(rutas, function(r) {
   p
 })
 if (any(vapply(preparados, inherits, logical(1), "error"))) stop("hay evidencias rechazadas -- no se escribió nada")
+# Kinds and caps (the note's live documents included), in the same check: one
+# problem stops the run before the note or any file is written.
+problemas <- obs_evidencias_problemas(preparados,
+  if (!is.null(opcion("adjuntar"))) documentos_de(cliente, "observacion", opcion("adjuntar")) else NULL)
+if (length(problemas)) {
+  cat(paste0("  RECHAZADO  ", problemas, "\n"), sep = "")
+  stop("evidencias fuera de las reglas -- no se escribió nada")
+}
 adjuntar <- function(id) {
   for (i in seq_along(preparados)) {
     ok <- tryCatch({ documento_adjuntar(cliente, "observacion", id, preparados[[i]], tipo_doc = tipo_doc,
