@@ -207,6 +207,42 @@ s3_memoria_reset()
 r <- tryCatch(silencio(.adj_s3_poner(charToRaw("%PDF-nuevo"), AJ, "application/pdf")), error = function(e) e)
 ok("C14 y uno nuevo sube normal", !inherits(r, "error") && !is.null(lee(AJ)))
 
+# ── C15: editar una requisición con un escritor en medio (sucesor / Coordinador) ──
+# requisicion_editar()'s cambio() collected the changed fields with
+# cambiados <<- c(cambiados, k): with the retry after a 412 it would collect
+# them twice, and the Actividad log and the history would repeat them.
+suppressMessages({
+  source("R/i18n.R"); source("R/permisos.R"); source("R/avisos.R"); source("R/empresas_identidad.R")
+  source("R/agenda_filas.R"); source("R/requisiciones_persistence.R")
+})
+registro_log <- list()
+log_action <- function(user, module, action, description = NA_character_, ...) {
+  registro_log[[length(registro_log) + 1L]] <<- list(action = action, description = description, extra = list(...)); invisible(TRUE) }
+s3_memoria_reset(); registro_log <- list()
+req <- silencio(requisicion_crear(CID, list(titulo = "Cemento", empresa = "NCS", proveedor = "Cemex", monto = 15000,
+                                            moneda = "MXN", notas = "nota"), "dani"))
+rid <- if (is.list(req)) req$id %||% req[[1]] else req
+RK <- paste0(CID, "/", REQ_KEYS$requisiciones); HK <- paste0(CID, "/", REQ_KEYS$historial)
+registro_log <- list(); otro_hecho <- FALSE; reintentos <- 0L
+.mem_antes_de_escribir <- function(object) if (identical(object, RK) && !otro_hecho) {
+  otro_hecho <<- TRUE; x <- lee(RK); x$monto[x$id == rid] <- 99999; s3_memoria_escribir_otro(RK, x) }
+avisos_c15 <- character()
+r <- tryCatch(withCallingHandlers(requisicion_editar(CID, rid, list(titulo = "Cemento gris"), "dani"),
+                                  message = function(m) { avisos_c15 <<- c(avisos_c15, conditionMessage(m)); invokeRestart("muffleMessage") }),
+              error = function(e) e)
+.mem_antes_de_escribir <- NULL
+fila_r <- lee(RK)[lee(RK)$id == rid, ]
+edit_log <- Filter(function(x) identical(x$action, "editar_requisicion"), registro_log)
+txt_log <- paste(vapply(edit_log, function(x) paste(c(x$description, unlist(x$extra$metadata$detalle)), collapse = " "), ""), collapse = " ")
+hist <- lee(HK); hist_ed <- hist[hist$requisicion_id == rid & hist$accion == "editada", , drop = FALSE]
+ok("C15 hubo un 412 y un reintento", any(grepl("[AWS1] someone wrote", avisos_c15, fixed = TRUE)))
+ok("C15 quedan el título de A y el monto del otro", !inherits(r, "error") && identical(fila_r$titulo, "Cemento gris") && isTRUE(fila_r$monto == 99999))
+ok("C15 el log de Actividad lleva «titulo» UNA vez (un solo evento editar_requisicion)",
+   length(edit_log) == 1L && lengths(regmatches(txt_log, gregexpr("titulo", txt_log, fixed = TRUE))) >= 1L &&
+     !grepl("titulo,titulo", txt_log, fixed = TRUE))
+ok("C15 el historial lleva «titulo» UNA vez", nrow(hist_ed) == 1L && identical(hist_ed$detalle, "titulo"))
+rm(log_action)
+
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
