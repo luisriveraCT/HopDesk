@@ -57,8 +57,13 @@ visor_tipo <- function(doc) {
 .visor_celda <- function(v) {
   if (is.null(v) || !length(v) || (length(v) == 1L && is.na(v))) return("")
   if (inherits(v, "POSIXct")) {
-    f <- if (identical(format(v, "%H:%M:%S", tz = "UTC"), "00:00:00")) "%Y-%m-%d" else "%Y-%m-%d %H:%M"
-    return(format(v, f, tz = "UTC"))
+    # The spreadsheet's own wall clock, as typed in the file: an XLSX cell
+    # carries no zone (readxl hands it over as UTC), so it is shown as is,
+    # never converted to anyone's zone -- not one of our times (CM27).
+    lt <- as.POSIXlt(v, tz = "UTC")
+    dia <- format(lt, "%Y-%m-%d")
+    if (lt$hour == 0L && lt$min == 0L && lt$sec == 0) return(dia)
+    return(sprintf("%s %02d:%02d", dia, lt$hour, lt$min))
   }
   if (is.numeric(v)) return(format(v, digits = 15, scientific = FALSE, trim = TRUE))
   as.character(v)[1]
