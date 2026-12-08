@@ -299,7 +299,7 @@ save_app_audit <- function(log_df, client_id = NULL) {
     rotated <- isTRUE(rotate_log_if_needed(write_cid, current))
     # AWS1: a rotation that was tried used this read's ETag; read again so the
     # write below carries a condition of its own.
-    if (rotated || nrow(current) >= .MAX_AUDIT_ROWS) {
+    if (rotated || isTRUE(nrow(current) >= get0(".MAX_AUDIT_ROWS", ifnotfound = Inf))) {   # get0: fixtures take this function alone
       ch <- .audit_read_chunk_para_escribir(.audit_current_key(write_cid))
       current <- .audit_normalizar(ch)
     }
