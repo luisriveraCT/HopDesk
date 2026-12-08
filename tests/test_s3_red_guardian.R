@@ -210,5 +210,13 @@ for (s in moves_sueltos) message("  save_moves() on a copy: ", s)
 ok("save_moves(): only inside .save_moves_deferred or right after a strict read of S3's moves",
    !length(moves_sueltos))
 
+# ── 7. Tables that are only marked, never cut, stay in .S3_SOLO_CRECEN ────────
+# T155: Panorama's Observaciones (resolving is a status). Read from the code,
+# so a key taken out of the list fails here.
+crecen <- paste(src[grep("^\\.S3_SOLO_CRECEN <- function", src):(grep("^\\.S3_SOLO_CRECEN <- function", src) + 8L)], collapse = " ")
+ok("revisiones (T155) is in .S3_SOLO_CRECEN",
+   grepl("\"revisiones\"", crecen, fixed = TRUE) &&
+     any(grepl("^\\s*revisiones\\s*=\\s*\"revisiones\\.rds\"", readLines("R/global.R", warn = FALSE))))
+
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

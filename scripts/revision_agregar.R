@@ -1,7 +1,8 @@
 # =============================================================================
 # scripts/revision_agregar.R  (T155)
-# Adds a Revisión (an observation note) to a client's <cliente>/revisiones.rds,
-# or marks one resolved. The Panorama shows them to HopDesk staff and dev only.
+# Adds an Observación to a client's <cliente>/revisiones.rds, or marks one
+# resolved. It is one more Panorama feed publication: the client's whole team
+# that sees the feed reads it, so write it FOR THE CLIENT (no internal notes).
 #
 #   Rscript --vanilla scripts/revision_agregar.R <.Renviron> [<.Renviron.local>] \
 #     --cliente networks --titulo "..." --detalle "..." --fuente "..." --para "Contabilidad" [--autor "..."]

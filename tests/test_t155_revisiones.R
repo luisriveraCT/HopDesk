@@ -47,13 +47,44 @@ test_that("D: add, resolve; no file yet = ok with no rows; an unknown id fails w
 })
 
 test_that("D: a failed read is a warning, never an empty list", {
-  llave <- paste0(A, "/", REV_KEYS$revisiones)
+  llave <- paste0(A, "/", S3_KEYS$revisiones)
   assign(".mem_falla", c(.mem_falla, llave), envir = globalenv())
   d <- load_revisiones(A)
   expect_false(d$ok); expect_true(nzchar(d$error)); expect_null(d$tabla)
   expect_true(grepl(tr("panorama.observaciones.error_lectura"), as.character(obs_tarjeta(d, ns = shiny::NS("pan"))), fixed = TRUE))
   expect_null(obs_feed_filas(d))
   assign(".mem_falla", setdiff(.mem_falla, llave), envir = globalenv())
+})
+
+C <- "cliente_c"   # its own client: blocks S/R/A count cliente_a's notes
+test_that("D: showing uses the normal read; only adding/resolving read 'for writing'", {
+  orig <- .s3_leer_para_escribir; n <- 0L
+  assign(".s3_leer_para_escribir", function(...) { n <<- n + 1L; orig(...) }, envir = globalenv())
+  on.exit(assign(".s3_leer_para_escribir", orig, envir = globalenv()), add = TRUE)
+  d <- load_revisiones(C)
+  expect_true(d$ok); expect_equal(n, 0L)                       # to show: never the strict writer's read
+  revisiones_agregar(C, "A: tercera", "", "Bancos", "Tesorería", "Coordinador (Claude)", fecha = as.Date("2026-12-07"))
+  expect_gt(n, 0L)                                              # to write: always
+  expect_true(any(load_revisiones(C)$tabla$titulo == "A: tercera"))   # and what is shown is fresh
+})
+
+test_that("D: revisiones.rds is in S3_KEYS and only grows (the net refuses a shrink)", {
+  expect_identical(S3_KEYS$revisiones, "revisiones.rds")
+  expect_true("revisiones.rds" %in% .S3_SOLO_CRECEN())
+  n <- .mem_escrituras
+  expect_error(modificar_tabla(S3_KEYS$revisiones, C, .schema_revisiones, function(f) f[0, ],
+                               evento = evento_sistema("revisiones", "observacion_agregar", "prueba")))
+  expect_equal(.mem_escrituras, n)
+})
+
+test_that("D: who resolves is never saved blank", {
+  expect_identical(.obs_quien(list(user = "  ", username = "ana")), "ana")
+  expect_identical(.obs_quien(list(user = " luis ")), "luis")
+  expect_identical(.obs_quien(list(user = "", username = NULL)), "")
+  id <- load_revisiones(C)$tabla$id[1]
+  n <- .mem_escrituras
+  expect_error(revisiones_resolver(C, id, quien = "  ")); expect_error(revisiones_resolver(C, id, quien = NULL))
+  expect_equal(.mem_escrituras, n)
 })
 
 panel <- function(u, cid, staff = FALSE) {

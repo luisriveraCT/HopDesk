@@ -638,6 +638,7 @@ S3_KEYS <- list(
   app_audit             = "app_audit.rds",
   pagos_generados       = "pagos_generados.rds",  # structured payment-file audit trail (see R/pagos_generados_persistence.R)
   respuestas_banco      = "respuestas_banco.rds", # T93: what the bank's report said of each payment (append-only, R/bancos_respuesta.R)
+  revisiones            = "revisiones.rds",       # T155: Panorama's Observaciones (resolving is a status; only grows)
   # Forecasting module (Stage 6.1)
   forecasting_series_observations = "forecasting_series_observations.rds",
   forecasting_metrics             = "forecasting_metrics.rds",

@@ -45,7 +45,7 @@ panoramaUI <- function(id) {
         shiny::div(class = "pan-col-b",
           shiny::uiOutput(ns("hoy")),
           shiny::uiOutput(ns("solicitudes")),
-          shiny::uiOutput(ns("revisiones")))),   # T155: staff and dev only (R/revisiones.R)
+          shiny::uiOutput(ns("revisiones")))),   # T155: Observaciones -- the active client's, for everyone who sees the feed
       shiny::div(class = "pan-rejilla pan-rejilla--feed",
         shiny::div(class = "pan-col-a", id = ns("feed_ancla"), shiny::uiOutput(ns("feed"))),
         shiny::div(class = "pan-col-b", shiny::uiOutput(ns("equipo"))))),
@@ -96,14 +96,18 @@ panoramaUI <- function(id) {
 
 # ── T155: Observaciones (data file: revisiones.rds) ─────────────────────────────────────────────────────────
 # Observation notes about a client's data -- a finding, its detail and its
-# source -- shown in the Panorama to HopDesk staff and the TI tier only.
-# Today a Claude writes them with scripts/revision_agregar.R; one day an
-# automatic module will. <cliente>/revisiones.rds: id, fecha, titulo,
-# detalle, fuente, para, estado (abierta / resuelta), autor. Read strictly (a
-# failed read is never an empty list); written with modificar_tabla() and its
-# T72 log entry. Here, not in a file of its own: every test and fixture that
-# loads the Panorama by pieces already sources this file.
-REV_KEYS <- list(revisiones = "revisiones.rds")
+# source -- written FOR THE CLIENT: one more Panorama feed publication (tipo
+# "obs", ADENDA 2), seen by the client's whole team that sees the feed, the
+# active client's only (staff inside a client sees that client's). No
+# permission of its own. Today a Claude writes them with
+# scripts/revision_agregar.R; one day an automatic module will.
+# <cliente>/revisiones.rds (S3_KEYS$revisiones, only grows: .S3_SOLO_CRECEN):
+# id, fecha, titulo, detalle, fuente, para, estado (abierta / resuelta),
+# autor, resuelta_por, resuelta_en. Shown with the normal read (preload and
+# caches; a failed read is never an empty list); written with
+# modificar_tabla() (strict re-read) and its T72 log entry. Here, not in a
+# file of its own: every test and fixture that loads the Panorama by pieces
+# already sources this file.
 REVISIONES_ESTADOS <- c("abierta", "resuelta")
 
 .schema_revisiones <- function() tibble::tibble(
@@ -115,6 +119,16 @@ REVISIONES_ESTADOS <- c("abierta", "resuelta")
 # by whoever sees the feed -- the active client's only. Marking it resolved
 # follows the rule of any action on a publication (publicadas_retirables()):
 # one's own always; someone else's only with can_moderate_panorama.
+# Who is resolving: the session's user (blank counts as missing), then its
+# username; "" when neither -- revisiones_resolver() refuses it.
+.obs_quien <- function(usuario) {
+  for (v in list(usuario$user, usuario$username)) {
+    v <- trimws(as.character(v %||% ""))[1]
+    if (!is.na(v) && nzchar(v)) return(v)
+  }
+  ""
+}
+
 obs_puede_resolver <- function(usuario, fila) {
   propia <- nzchar(usuario$user %||% "") && identical(tolower(trimws(fila$autor %||% "")), tolower(trimws(usuario$user)))
   propia || isTRUE(tryCatch(puede(usuario, "can_moderate_panorama"), error = function(e) FALSE))
@@ -122,24 +136,33 @@ obs_puede_resolver <- function(usuario, fila) {
 
 # list(ok = TRUE, tabla) or list(ok = FALSE, error): never an empty table for
 # a read that failed. No file yet = ok with no rows.
+# To SHOW (like avisos_leer()): the normal read, preload and caches included.
+# NULL is "no file yet" only when S3 says so; otherwise the read failed and the
+# card says so -- never an empty list.
 load_revisiones <- function(client_id) {
   if (is.null(client_id) || !nzchar(client_id)) return(list(ok = FALSE, error = "sin client_id"))
-  tryCatch(list(ok = TRUE, tabla = leer_tabla_para_escribir(REV_KEYS$revisiones, client_id, .schema_revisiones)),
-           error = function(e) list(ok = FALSE, error = conditionMessage(e)))
+  tryCatch({
+    x <- .s3_read_with(S3_KEYS$revisiones, client_id = client_id)
+    if (is.null(x) && !identical(.s3_existe(S3_KEYS$revisiones, client_id), FALSE))
+      stop("[S3] could not read ", S3_KEYS$revisiones, call. = FALSE)
+    list(ok = TRUE, tabla = .normalize(x, .schema_revisiones))
+  }, error = function(e) list(ok = FALSE, error = conditionMessage(e)))
 }
 
 revisiones_agregar <- function(client_id, titulo, detalle, fuente, para, autor, fecha) {
   stopifnot(nzchar(titulo %||% ""), nzchar(fuente %||% ""))
   fila <- tibble::tibble(id = uuid::UUIDgenerate(), fecha = as.Date(fecha), titulo = titulo, detalle = detalle %||% "",
                          fuente = fuente, para = para %||% "", estado = "abierta", autor = autor %||% "")
-  modificar_tabla(REV_KEYS$revisiones, client_id, .schema_revisiones,
+  modificar_tabla(S3_KEYS$revisiones, client_id, .schema_revisiones,
                   function(fresco) dplyr::bind_rows(fresco, fila),
                   evento = evento_sistema("revisiones", "observacion_agregar", titulo))
   invisible(fila$id)
 }
 
 revisiones_resolver <- function(client_id, id, quien = "sistema", ahora = Sys.time()) {
-  modificar_tabla(REV_KEYS$revisiones, client_id, .schema_revisiones, function(fresco) {
+  quien <- trimws(as.character(quien %||% ""))[1]
+  if (is.na(quien) || !nzchar(quien)) stop("revisiones: sin usuario para resolver", call. = FALSE)   # never saved as ""
+  modificar_tabla(S3_KEYS$revisiones, client_id, .schema_revisiones, function(fresco) {
     i <- which(fresco$id == id)
     if (!length(i)) stop("revisiones: no existe la revisión ", id, call. = FALSE)
     fresco$estado[i] <- "resuelta"
@@ -602,7 +625,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       c <- cid(); id <- input$obs_resolver; d <- rev_datos()
       if (is.null(c) || !is.character(id) || !nzchar(id) || is.null(d) || !isTRUE(d$ok) || !id %in% d$tabla$id) return()
       if (!obs_puede_resolver(usr(), d$tabla[d$tabla$id == id, ][1, ])) return()   # the server decides, never the page
-      ok <- tryCatch({ revisiones_resolver(c, id, quien = usr()$user %||% usr()$username %||% "usuario"); TRUE },
+      ok <- tryCatch({ revisiones_resolver(c, id, quien = .obs_quien(usr())); TRUE },
                      error = function(e) { message("[observaciones] resolver ", c, ": ", conditionMessage(e)); FALSE })
       shiny::removeModal()
       shiny::showNotification(tr(if (ok) "panorama.observaciones.resuelta_ok" else "panorama.observaciones.resuelta_error"),
