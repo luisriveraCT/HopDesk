@@ -31,8 +31,39 @@ ADJ_ENTIDADES <- list(
     max_tablas     = 10L,
     tipos_doc      = c("contrato", "estado_cuenta", "cfdi", "comprobante_pago",
                        "tabla_amortizacion", "otro")
+  ),
+  # T155: the evidence of a Panorama Observación. Only scripts/revision_agregar.R
+  # adds it (escritura = "script"): the app shows it and never changes it --
+  # not even a user with can_moderate_panorama, who may close the note but not
+  # touch HopDesk's evidence. Who sees it is the panel's own gate (the active
+  # client's note, checked on the server), so reactivo_ver names no treasury
+  # reactive.
+  observacion = list(
+    etiqueta       = "comun.adjuntos.entidad.observacion",
+    existe         = ".adj_observacion_existe",
+    reactivo_ver   = "panorama_observaciones",
+    permiso_editar = "can_moderate_panorama",
+    escritura      = "script",
+    max_vivos      = 10L,
+    max_tablas     = 5L,
+    tipos_doc      = c("estado_cuenta", "cfdi", "comprobante_pago", "otro")
   )
 )
+
+# An Observación of this client with this id (strict read: a failed read stop()s).
+.adj_observacion_existe <- function(client_id, id) {
+  df <- leer_tabla_para_escribir(S3_KEYS$revisiones, client_id, .schema_revisiones)
+  isTRUE(id %in% df$id)
+}
+
+# May this entity's documents be changed from here? An entity with
+# escritura = "script" only when the script says so (it sets the option; the
+# app never does -- tests/test_t155_revisiones.R checks no file under R/ or
+# app.R sets it).
+adj_escritura_permitida <- function(entidad) {
+  e <- adj_entidad(entidad)
+  !identical(e$escritura, "script") || isTRUE(getOption("hopdesk.adjuntos_escritura_script"))
+}
 
 # A liability of this client with this id (load_pasivos_liabilities() reads
 # S3 strictly through .pasivos_load_with_list_cols).
@@ -54,5 +85,6 @@ adj_puede_ver <- function(usuario, entidad) {
   isTRUE(tryCatch(nivel_reactivo_permitido(usuario$tier, e$reactivo_ver), error = function(x) FALSE))
 }
 adj_puede_editar <- function(usuario, entidad) {
-  adj_puede_ver(usuario, entidad) && isTRUE(puede(usuario, adj_entidad(entidad)$permiso_editar))
+  !identical(adj_entidad(entidad)$escritura, "script") &&   # T155: never from the app
+    adj_puede_ver(usuario, entidad) && isTRUE(puede(usuario, adj_entidad(entidad)$permiso_editar))
 }

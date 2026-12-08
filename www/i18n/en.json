@@ -1945,6 +1945,7 @@
   "comun.adjuntos.tabla.tipo": "TABLE",
   "comun.adjuntos.tabla.sin_titulo": "Untitled table",
   "comun.adjuntos.entidad.pasivo": "Liability",
+  "comun.adjuntos.entidad.observacion": "Observation",
   "comun.adjuntos.tipo_doc.contrato": "Contract",
   "comun.adjuntos.tipo_doc.estado_cuenta": "Account statement",
   "comun.adjuntos.tipo_doc.cfdi": "CFDI (XML)",

@@ -181,7 +181,7 @@ obs_feed_filas <- function(datos, ultima_visita = NULL) {
   cuando <- as.POSIXct(paste(format(d$fecha), "12:00:00"), tz = "UTC")
   uv <- suppressWarnings(as.POSIXct(ultima_visita %||% NA, tz = "UTC"))
   data.frame(id = paste0("obs:", d$id), tipo_feed = "obs", titulo = d$titulo,
-             cuerpo = ifelse(nzchar(d$para), tr("panorama.observaciones.para", para = d$para), ""),
+             cuerpo = vapply(d$para, function(x) if (nzchar(x %||% "")) tr("panorama.observaciones.para", para = x) else "", ""),   # one per note
              cuando = cuando, nuevo = if (is.na(uv)) TRUE else cuando > uv, contador = 1L,
              stringsAsFactors = FALSE)
 }
@@ -212,7 +212,27 @@ obs_tarjeta <- function(datos, ns, fecha_txt = function(d) format(d, "%d/%m/%Y")
 }
 
 # The detail panel (from the feed or the card).
-obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "%d/%m/%Y")) {
+# docs: documentos_de(cid, "observacion", id) -- a data frame, "error" when the
+# list could not be read, NULL when not read. Each card opens the viewer
+# (input obs_doc); there is no remove button: the app never changes them.
+obs_evidencias <- function(docs, ns) {
+  if (identical(docs, "error")) return(shiny::div(class = "pan-meta", tr("comun.adjuntos.error_leer_lista")))
+  if (!is.data.frame(docs) || !nrow(docs)) return(shiny::div(class = "pan-meta", tr("panorama.observaciones.sin_evidencias")))
+  shiny::div(class = "hdreq-ev-galeria pan-observacion-evidencias",
+    lapply(seq_len(nrow(docs)), function(i) {
+      r <- docs[i, ]
+      nombre <- if (identical(r$clase, "tabla")) (if (!is.na(r$titulo)) r$titulo else tr("comun.adjuntos.tabla.sin_titulo")) else r$nombre
+      shiny::div(class = "hdreq-ev-item",
+        shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc", title = tr("comun.visor.ver"),
+          onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("obs_doc"),
+                            jsonlite::toJSON(r$id, auto_unbox = TRUE)),
+          shiny::tags$span(class = "hdreq-ev-tipo", if (identical(r$clase, "tabla")) tr("comun.adjuntos.tabla.tipo") else toupper(r$ext)),
+          shiny::tags$span(class = "hdreq-ev-nombre", nombre),
+          shiny::tags$span(class = "hdreq-ev-tam", tr(paste0("comun.adjuntos.tipo_doc.", r$tipo_doc)))))
+    }))
+}
+
+obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "%d/%m/%Y"), docs = NULL) {
   dato <- function(k, v) if (nzchar(v %||% "")) shiny::div(class = "pan-meta", shiny::strong(tr(k)), " ", v)
   abierta <- identical(a$estado, "abierta")
   shiny::modalDialog(title = a$titulo, easyClose = TRUE, size = "m",
@@ -228,7 +248,8 @@ obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "
              paste(c(a$resuelta_por, if (length(a$resuelta_en) && !is.na(a$resuelta_en)) fecha_txt(a$resuelta_en)),
                    collapse = " \u00b7 ")),
       shiny::div(class = "pan-etiqueta", tr("panorama.observaciones.evidencias")),
-      shiny::div(class = "pan-meta", tr("panorama.observaciones.sin_evidencias"))),
+      obs_evidencias(docs, ns),
+      visor_documento_ui(ns("obs_visor"))),   # T153's viewer, in the panel
     footer = shiny::tagList(
       if (abierta && isTRUE(puede_resolver)) shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-boton",
         onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("obs_resolver"),
@@ -614,12 +635,41 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     output$revisiones <- shiny::renderUI({
       obs_tarjeta(rev_datos(), ns = ns, fecha_txt = function(d) .pan_fecha_corta(d, zona()))
     })
+    # The open panel: whose note, and its documents (read when it opens,
+    # never at startup). The viewer opens only a document of THAT list, of a
+    # note of the active client.
+    # The viewer's server starts the first time a note is opened, not with
+    # the Panorama: no cost at startup, and pieces-loaded fixtures that never
+    # open one need no R/visor_documentos.R.
+    obs_vis_srv <- NULL
+    obs_vis <- function() { if (is.null(obs_vis_srv)) obs_vis_srv <<- visor_documento_server("obs_visor"); obs_vis_srv }
+    obs_abierta <- shiny::reactiveVal(NULL)
     shiny::observeEvent(input$obs_abrir, {
       d <- rev_datos(); id <- sub("^obs:", "", input$obs_abrir %||% "")
       if (is.null(d) || !isTRUE(d$ok) || !id %in% d$tabla$id) return()   # the active client's only
       fila <- d$tabla[d$tabla$id == id, ][1, ]
+      c <- cid()
+      docs <- tryCatch(documentos_de(c, "observacion", id),
+                       error = function(e) { message("[observaciones] evidencias ", c, ": ", conditionMessage(e)); "error" })
+      obs_abierta(list(cid = c, id = id, docs = docs))
+      obs_vis()$cerrar()
       shiny::showModal(obs_panel(fila, ns = ns, puede_resolver = obs_puede_resolver(usr(), fila),
-                                 fecha_txt = function(x) .pan_fecha_corta(x, zona())))
+                                 fecha_txt = function(x) .pan_fecha_corta(x, zona()), docs = docs))
+    })
+    shiny::observeEvent(input$obs_doc, {
+      a <- obs_abierta(); c <- cid(); doc_id <- as.character(input$obs_doc)[1]
+      if (is.null(a) || is.null(c) || !identical(a$cid, c) || !is.data.frame(a$docs)) return()
+      d <- rev_datos(); if (is.null(d) || !isTRUE(d$ok) || !a$id %in% d$tabla$id) return()
+      fila <- a$docs[a$docs$id %in% doc_id, , drop = FALSE]
+      if (!nrow(fila)) return()                                   # only a document of the open note
+      if (identical(fila$clase[1], "tabla")) {
+        obs_vis()$abrir(paste0("t_", doc_id), function() {
+          b <- documento_bytes(c, doc_id)
+          txt <- rawToChar(b$bytes); Encoding(txt) <- "UTF-8"
+          b$clase <- "tabla"; b$celdas <- .adjdoc_csv_leer(txt); b$encabezado <- isTRUE(fila$encabezado[1])
+          b
+        }, descargable = FALSE)
+      } else obs_vis()$abrir(doc_id, function() documento_bytes(c, doc_id), descargable = FALSE)
     })
     shiny::observeEvent(input$obs_resolver, {
       c <- cid(); id <- input$obs_resolver; d <- rev_datos()

@@ -18,7 +18,9 @@ source("tests/helpers/s3_memoria.R")   # persistence.R with an in-memory S3
 Sys.setenv(CLIENT_ID = "cliente_a")
 for (f in c("R/i18n.R", "R/monedas.R", "R/ui_components.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R",
             "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R", "R/avisos_alertas_module.R",
-            "R/agenda_filas.R", "R/panorama_datos.R", "R/panorama_publicar_module.R", "R/panorama_module.R"))
+            "R/agenda_filas.R", "R/panorama_datos.R", "R/panorama_publicar_module.R",
+            "R/adjuntos_s3.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/adjuntos_documentos.R",
+            "R/adjuntos_cfdi.R", "R/visor_documentos.R", "R/panorama_module.R"))
   suppressMessages(source(f, encoding = "UTF-8"))
 assign(".i18n_dir", file.path(getwd(), "www", "i18n"), envir = globalenv())
 A <- "cliente_a"; B <- "cliente_b"
@@ -87,6 +89,55 @@ test_that("D: who resolves is never saved blank", {
   expect_equal(.mem_escrituras, n)
 })
 
+# ── E: evidence (T155, Coordinador's conditions) ──────────────────────────────
+E <- "cliente_e"
+csv_tmp <- function(txt) { f <- tempfile(fileext = ".csv"); writeBin(charToRaw(txt), f); f }
+como_script <- function(expr) { old <- options(hopdesk.adjuntos_escritura_script = TRUE); on.exit(options(old)); expr }
+e1 <- revisiones_agregar(E, "E: con evidencia", "", "Bancos", "Tesorería", "Coordinador (Claude)", fecha = as.Date("2026-12-07"))
+e2 <- revisiones_agregar(E, "E: otra", "", "Bancos", "Tesorería", "Coordinador (Claude)", fecha = as.Date("2026-12-07"))
+doc1 <- como_script(documento_adjuntar(E, "observacion", e1, adjdoc_preparar(csv_tmp("cuenta,saldo\nA,10\n"), "saldos.csv"),
+                                       tipo_doc = "otro", por = "Coordinador (Claude)"))
+doc2 <- como_script(documento_adjuntar(E, "observacion", e2, adjdoc_preparar(csv_tmp("x,y\n1,2\n"), "otra.csv"),
+                                       tipo_doc = "otro", por = "Coordinador (Claude)"))
+
+test_that("E: only the script writes an Observación's evidence; the app never, not even a moderator", {
+  expect_equal(nrow(documentos_de(E, "observacion", e1)), 1L)
+  expect_false(isTRUE(getOption("hopdesk.adjuntos_escritura_script")))
+  moderador <- usuario(niveles_cliente()[1], extra = c(can_moderate_panorama = TRUE))
+  expect_false(adj_puede_editar(moderador, "observacion"))                 # no UI ever offers it
+  expect_false(adj_puede_editar(usuario(niveles_staff()[1]), "observacion"))
+  expect_true(adj_escritura_permitida("pasivo"))
+  # each open note keeps its own "Para" in the feed (two notes, two recipients)
+  ff <- obs_feed_filas(list(ok = TRUE, tabla = tibble::tibble(id = c("1", "2"), fecha = as.Date("2026-12-07"), titulo = c("a", "b"),
+          para = c("Tesorería", "Contabilidad"), estado = "abierta")))
+  expect_identical(unname(ff$cuerpo), c(tr("panorama.observaciones.para", para = "Tesorería"), tr("panorama.observaciones.para", para = "Contabilidad")))                           # other entities: unchanged
+  n <- .mem_escrituras
+  expect_error(documento_adjuntar(E, "observacion", e1, adjdoc_preparar(csv_tmp("a,b\n1,2\n"), "x.csv"),
+                                  tipo_doc = "otro", por = "admin.cliente"), "no modifica")
+  expect_error(documento_papelera(E, doc1, por = "admin.cliente"), "no modifica")
+  expect_error(documento_restaurar(E, doc1, por = "admin.cliente"), "no modifica")
+  expect_equal(.mem_escrituras, n)
+  expect_equal(nrow(documentos_de(E, "observacion", e1)), 1L)
+  # and no file of the app turns the script's switch on
+  for (f in c("app.R", list.files("R", pattern = "[.]R$", full.names = TRUE))) {
+    x <- readLines(f, warn = FALSE, encoding = "UTF-8"); x <- x[!grepl("^\\s*#", x)]
+    expect_false(any(grepl("hopdesk.adjuntos_escritura_script\\s*=", x)), info = f)
+  }
+})
+
+test_that("E: the panel lists the evidence with no remove button; a failed list says so", {
+  fila <- load_revisiones(E)$tabla; fila <- fila[fila$id == e1, ][1, ]
+  h <- as.character(obs_panel(fila, ns = shiny::NS("pan"), puede_resolver = TRUE, docs = documentos_de(E, "observacion", e1)))
+  expect_true(grepl("saldos.csv", h, fixed = TRUE)); expect_true(grepl("pan-obs_doc", h, fixed = TRUE))
+  expect_true(grepl("pan-obs_visor-panel", h, fixed = TRUE))
+  expect_false(grepl("hdreq-quitar", h, fixed = TRUE)); expect_false(grepl(tr("comun.adjuntos.quitar"), h, fixed = TRUE))
+  expect_false(grepl(tr("panorama.observaciones.sin_evidencias"), h, fixed = TRUE))
+  h0 <- as.character(obs_panel(fila, ns = shiny::NS("pan"), puede_resolver = TRUE, docs = documentos_de(E, "observacion", "nada")))
+  expect_true(grepl(tr("panorama.observaciones.sin_evidencias"), h0, fixed = TRUE))
+  he <- as.character(obs_panel(fila, ns = shiny::NS("pan"), puede_resolver = TRUE, docs = "error"))
+  expect_true(grepl(tr("comun.adjuntos.error_leer_lista"), he, fixed = TRUE))
+})
+
 panel <- function(u, cid, staff = FALSE) {
   shared <- list(
     effective_client_id = function() cid, usuario = function() u,
@@ -102,6 +153,29 @@ panel <- function(u, cid, staff = FALSE) {
   })
   out
 }
+
+test_that("E: the viewer opens only a document of the open note, of the active client", {
+  u <- usuario(niveles_cliente()[1])
+  shared <- list(
+    effective_client_id = function() E, usuario = function() u,
+    current_user_info = function() list(user = u$user, tier = u$tier, is_staff = FALSE),
+    tier_efectivo = function() u$tier, pagar_hoy_db = function() NULL,
+    pasivos_provisions_db = function() NULL, sap_snapshot_info = function() list(),
+    df_combined_AR = function() NULL, fx_fix = function() NULL)
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact()
+    expect_null(obs_vis_srv)                               # no viewer until a note is opened
+    session$setInputs(obs_doc = doc1); session$flushReact()
+    expect_null(obs_vis_srv)                               # no panel open: nothing
+    session$setInputs(obs_abrir = paste0("obs:", e1)); session$flushReact()
+    expect_equal(obs_abierta()$id, e1); expect_equal(nrow(obs_abierta()$docs), 1L)
+    session$setInputs(obs_doc = doc2); session$flushReact()
+    expect_null(obs_vis()$actual())                          # another note's document: refused
+    session$setInputs(obs_doc = doc1); session$flushReact()
+    expect_false(is.null(obs_vis()$actual()))                # its own: opens (a table)
+    expect_identical(obs_vis()$actual()$tipo, "tabla")
+  })
+})
 
 test_that("S: every tier that sees the feed gets the card, the obs chip and the open notes", {
   for (t in c(niveles_cliente(), niveles_staff()[1])) {

@@ -242,7 +242,13 @@ adjdoc_preparar_pegado <- function(texto) .adjdoc_traducir(tabla_pegada_preparar
 
 # Store the bytes first (server-made key), then the row: a row never points
 # to bytes S3 lacks. Returns the document's id.
+# T155: an entity written only by a script (adj_escritura_permitida()) refuses
+# every write from the app -- add, table, trash, restore.
+.adjdoc_solo_script <- function(entidad)
+  if (!adj_escritura_permitida(entidad)) stop("[adjuntos] la app no modifica los documentos de: ", entidad, call. = FALSE)
+
 .adjdoc_guardar <- function(cid, entidad, entidad_id, tipo_doc, fila, bytes, mime, accion, por, home) {
+  .adjdoc_solo_script(entidad)
   e <- .adjdoc_revisar(cid, entidad, entidad_id, tipo_doc)
   actual <- .adjdoc_leer(cid)
   if (.adjdoc_vivos(actual, entidad, entidad_id, fila$clase) >= .adjdoc_tope(e, fila$clase))
@@ -345,6 +351,7 @@ documentos_de <- function(client_id, entidad, entidad_id, incluir_papelera = FAL
 documento_papelera <- function(client_id, doc_id, por, home = NULL) {
   cid <- .adjdoc_cid(client_id)
   fila <- .adjdoc_leer(cid); fila <- fila[.adjdoc_fila(fila, doc_id), , drop = FALSE]
+  .adjdoc_solo_script(fila$entidad)
   modificar_tabla(ADJDOC_KEY, cid, .schema_adjuntos_documentos, function(df) {
     i <- .adjdoc_fila(df, doc_id)
     if (is.na(df$papelera_en[i])) { df$papelera_por[i] <- por; df$papelera_en[i] <- as.POSIXct(Sys.time(), tz = "UTC") }
@@ -358,6 +365,7 @@ documento_papelera <- function(client_id, doc_id, por, home = NULL) {
 documento_restaurar <- function(client_id, doc_id, por, home = NULL) {
   cid <- .adjdoc_cid(client_id)
   fila <- .adjdoc_leer(cid); fila <- fila[.adjdoc_fila(fila, doc_id), , drop = FALSE]
+  .adjdoc_solo_script(fila$entidad)
   e <- adj_entidad(fila$entidad)
   modificar_tabla(ADJDOC_KEY, cid, .schema_adjuntos_documentos, function(df) {
     i <- .adjdoc_fila(df, doc_id)
