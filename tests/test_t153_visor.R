@@ -68,6 +68,10 @@ x2 <- visor_xlsx(B_XLSX, "Dos")
 ok("P3 XLSX: otra hoja por nombre; un nombre que no existe da la primera",
    identical(x2$hoja, "Dos") && identical(x2$celdas[, 1], c("Otra", "a", "b", "c")) && identical(visor_xlsx(B_XLSX, "Nada")$hoja, "Uno"))
 g <- visor_xlsx(B_GRANDE)
+ok("P2b una celda con hora: la del archivo tal cual, sin convertir a ninguna zona; medianoche = solo el día",
+   identical(.visor_celda(as.POSIXct("2026-03-05 14:07:59", tz = "UTC")), "2026-03-05 14:07") &&
+     identical(.visor_celda(as.POSIXct("2026-03-05", tz = "UTC")), "2026-03-05") && identical(.visor_celda(as.POSIXct("2026-03-05 00:30:00", tz = "UTC")), "2026-03-05 00:30") &&
+     identical(withr::with_envvar(c(TZ = "America/Mexico_City"), .visor_celda(as.POSIXct("2026-03-05 23:30:00", tz = "UTC"))), "2026-03-05 23:30"))
 ok("P4 XLSX: tope de 500 filas x 30 columnas, y lo dice", identical(dim(g$celdas), c(500L, 30L)) && g$mas_filas && g$mas_cols)
 t <- visor_docx(B_DOCX)
 ok("P5 DOCX: solo el texto de los párrafos, tal cual (el <script> es texto), vacíos juntos en uno",
