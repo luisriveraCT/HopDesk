@@ -99,9 +99,11 @@ doc1 <- como_script(documento_adjuntar(E, "observacion", e1, adjdoc_preparar(csv
                                        tipo_doc = "otro", por = "Coordinador (Claude)"))
 doc2 <- como_script(documento_adjuntar(E, "observacion", e2, adjdoc_preparar(csv_tmp("x,y\n1,2\n"), "otra.csv"),
                                        tipo_doc = "otro", por = "Coordinador (Claude)"))
+doc3 <- como_script(documento_adjuntar(E, "observacion", e1, adjdoc_preparar("tests/helpers/t155_prueba.pdf", "estado.pdf"),
+                                       tipo_doc = "estado_cuenta", por = "Coordinador (Claude)"))
 
 test_that("E: only the script writes an Observación's evidence; the app never, not even a moderator", {
-  expect_equal(nrow(documentos_de(E, "observacion", e1)), 1L)
+  expect_equal(nrow(documentos_de(E, "observacion", e1)), 2L)
   expect_false(isTRUE(getOption("hopdesk.adjuntos_escritura_script")))
   moderador <- usuario(niveles_cliente()[1], extra = c(can_moderate_panorama = TRUE))
   expect_false(adj_puede_editar(moderador, "observacion"))                 # no UI ever offers it
@@ -117,7 +119,7 @@ test_that("E: only the script writes an Observación's evidence; the app never, 
   expect_error(documento_papelera(E, doc1, por = "admin.cliente"), "no modifica")
   expect_error(documento_restaurar(E, doc1, por = "admin.cliente"), "no modifica")
   expect_equal(.mem_escrituras, n)
-  expect_equal(nrow(documentos_de(E, "observacion", e1)), 1L)
+  expect_equal(nrow(documentos_de(E, "observacion", e1)), 2L)
   # and no file of the app turns the script's switch on
   for (f in c("app.R", list.files("R", pattern = "[.]R$", full.names = TRUE))) {
     x <- readLines(f, warn = FALSE, encoding = "UTF-8"); x <- x[!grepl("^\\s*#", x)]
@@ -189,12 +191,21 @@ test_that("E: the viewer opens only a document of the open note, of the active c
     session$setInputs(obs_doc = doc1); session$flushReact()
     expect_null(obs_vis_srv)                               # no panel open: nothing
     session$setInputs(obs_abrir = paste0("obs:", e1)); session$flushReact()
-    expect_equal(obs_abierta()$id, e1); expect_equal(nrow(obs_abierta()$docs), 1L)
+    expect_equal(obs_abierta()$id, e1); expect_equal(nrow(obs_abierta()$docs), 2L)
     session$setInputs(obs_doc = doc2); session$flushReact()
     expect_null(obs_vis()$actual())                          # another note's document: refused
     session$setInputs(obs_doc = doc1); session$flushReact()
     expect_false(is.null(obs_vis()$actual()))                # its own: opens (a table)
     expect_identical(obs_vis()$actual()$tipo, "tabla")
+    # as in Chrome: the PDF, back, then the table -- the panel shows each one
+    panel_html <- function() tryCatch(output$`obs_visor-panel`$html %||% "", error = function(e) conditionMessage(e))
+    session$setInputs(obs_doc = doc3); session$flushReact()
+    expect_identical(obs_vis()$actual()$tipo, "pdf"); expect_true(grepl("hdvis-pdf", panel_html(), fixed = TRUE))
+    session$setInputs(`obs_visor-cerrar` = 1); session$flushReact()
+    expect_null(obs_vis()$actual())
+    session$setInputs(obs_doc = doc1); session$flushReact()
+    expect_identical(obs_vis()$actual()$tipo, "tabla")
+    expect_true(grepl("hdvis", panel_html(), fixed = TRUE), info = panel_html())
   })
 })
 
