@@ -819,6 +819,13 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     })
     shiny::observeEvent(input$ev_quitar, {
       if (!puede_o_avisa(shared, "can_edit_requisiciones")) return()
+      # T157: only while editing an editable one (not paid/trashed/rejected/
+      # opened from elsewhere), and only this requisition's evidence.
+      # evidencia_papelera() refuses paid and trashed itself, not rejected.
+      ctx <- det_ctx()
+      if (is.null(ctx) || isTRUE(ctx$solo_ver) || !identical(det_modo(), "edicion")) return()
+      ev <- tryCatch(evidencia_det(), error = function(e) NULL)
+      if (!is.data.frame(ev) || !as.character(input$ev_quitar)[1] %in% ev$id) return()
       ok <- escribir(function() evidencia_papelera(cid(), as.character(input$ev_quitar), yo(), home = .req_home_de(shared)),
                      tr("requisiciones.evidencia.quitada"))
       if (!is.null(ok)) vis$cerrar()   # T153
@@ -1137,7 +1144,9 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     shiny::observeEvent(input$guardar_det, {
       if (!puede_o_avisa(shared, "can_edit_requisiciones")) return()
       ctx <- det_ctx(); id <- detalle_id()
-      if (is.null(id) || is.null(ctx) || isTRUE(ctx$solo_ver)) return()
+      # T157: only from the form -- a double click on Guardar that arrives
+      # after the view went back to reading saves nothing a second time.
+      if (is.null(id) || is.null(ctx) || isTRUE(ctx$solo_ver) || !identical(det_modo(), "edicion")) return()
       ok <- escribir(function() requisicion_editar(cid(), id, datos_form(), yo(), home = .req_home_de(shared)), tr("requisiciones.guardada"))
       # T157: back to reading, with what was saved -- the modal again, so its title is the new one too.
       if (!is.null(ok)) abrir_detalle(id)

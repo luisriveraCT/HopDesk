@@ -8,7 +8,9 @@
 #   P  without can_edit_requisiciones there is no "Editar" (and a forced
 #      click does nothing); a paid or trashed one stays read-only
 #   E  Editar -> Cancelar writes nothing; Editar -> Guardar writes and comes
-#      back to reading with what was saved; remove buttons only while editing
+#      back to reading with what was saved; remove buttons only while editing;
+#      a late second Guardar and a forced ev_quitar in reading (or for another
+#      requisition's evidence) write nothing
 #   N  long notes: whole text with "Ver más"; comments: the last 5, "Ver los N"
 #   A  approval buttons in the read view, never in the edit form
 # Run from the repo root: Rscript tests/test_t157_vista_lectura.R
@@ -80,6 +82,13 @@ q(testServer(app, {
   ficha <- html(output, "det_ficha")
   ok("E4 Guardar escribe y vuelve a lectura con lo guardado", identical(f$titulo, "Cemento y varilla (nave 2)") &&
        identical(f$notas, notas) && grepl("hdreq-det-lectura", html(output, "det_cuerpo"), fixed = TRUE) && grepl("Cemex", ficha, fixed = TRUE))
+  antes <- reqs()
+  session$setInputs(`req-f_titulo` = "Segundo clic en Guardar"); session$setInputs(`req-guardar_det` = 2); session$flushReact()
+  ok("E5 un segundo clic en Guardar que llega ya en lectura no vuelve a guardar", identical(reqs(), antes))
+  evs <- function() .req_mem[["fixture/requisiciones_evidencia.rds"]]
+  ev_id <- evs()$id[evs()$requisicion_id == id][1]
+  session$setInputs(`req-ev_quitar` = ev_id); session$flushReact()
+  ok("E6 en lectura, un ev_quitar forzado no quita la evidencia", is.na(evs()$papelera_en[evs()$id == ev_id]))
   cat("== N. Notas y comentarios ==\n")
   ok("N1 notas largas: el texto completo (sin caja), recortado a 12 líneas con «Ver más»",
      grepl("hdreq-notas-larga", ficha, fixed = TRUE) && grepl("Línea 20 de la justificación", ficha, fixed = TRUE) &&
@@ -95,6 +104,17 @@ q(testServer(app, {
   cm <- html(output, "comentarios")
   ok("N3 ... «Ver todos» los muestra todos", lengths(regmatches(cm, gregexpr("<li", cm, fixed = TRUE))) == n_total)
 
+  otra <- ids_de("Extintores")
+  accion(session, "t", "detalle", otra); session$flushReact()
+  session$setInputs(`req-det_editar` = 9); session$flushReact()
+  session$setInputs(`req-ev_quitar` = ev_id); session$flushReact()
+  ok("E7 editando otra requisición, la evidencia de ésta no se quita", grepl("hdreq-det-edicion", html(output, "det_cuerpo"), fixed = TRUE) &&
+       is.na(evs()$papelera_en[evs()$id == ev_id]))
+  accion(session, "t", "detalle", id); session$flushReact()
+  session$setInputs(`req-det_editar` = 10); session$flushReact()
+  session$setInputs(`req-ev_quitar` = ev_id); session$flushReact()
+  ok("E8 ... y editando la suya, sí", !is.na(evs()$papelera_en[evs()$id == ev_id]))
+  session$setInputs(`req-det_cancelar` = 3); session$flushReact()
   cat("== P. Solo lectura ==\n")
   pag <- ids_de("Papelería octubre")
   accion(session, "t", "detalle", pag); session$flushReact()
