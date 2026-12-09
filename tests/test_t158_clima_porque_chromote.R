@@ -37,7 +37,9 @@ espera <- function(cond, timeout_s = 20)
   poll_until(function() isTRUE(tryCatch(cond(), error = function(e) FALSE)), timeout_s = timeout_s, interval_s = 0.25)
 foto <- function(nombre) if (nzchar(capturas)) {
   dir.create(capturas, showWarnings = FALSE, recursive = TRUE)
-  Sys.sleep(0.6); invisible(b$screenshot(file.path(capturas, nombre), show = FALSE))
+  # The viewport only, as it is: b$screenshot() resizes the page to fit it,
+  # and that scroll closes a bubble opened by a tap.
+  Sys.sleep(0.6); writeBin(jsonlite::base64_dec(b$Page$captureScreenshot(format = "png")$data), file.path(capturas, nombre))
 }
 abierto <- function() isTRUE(ev("(function(){ var g = document.querySelector('.pan-clima-globo'); return !!g && !g.hidden && g.getBoundingClientRect().height > 0; })()"))
 centro <- function(sel) ev(sprintf("(function(){ var r = document.querySelector('%s').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()", sel))
@@ -67,6 +69,15 @@ dentro_tarjeta <- function() isTRUE(ev(paste0(
 en_pantalla_v <- function() isTRUE(ev(paste0(
   "(function(){ var g = document.querySelector('.pan-clima-globo').getBoundingClientRect(); return g.top >= 0 && g.bottom <= window.innerHeight; })()")))
 
+# Scroll the Clima to the top and wait until the page stops moving: the
+# scroll is smooth, and content sliding under a still mouse is a real
+# pointerout (it closed the bubble right after it opened, 2026-12-09).
+al_clima <- function() {
+  ev("document.querySelector('.pan-clima').scrollIntoView({block: 'start'})")
+  antes <- -1
+  for (i in 1:40) { y <- ev("window.scrollY"); if (isTRUE(abs(y - antes) < 0.5)) break; antes <- y; Sys.sleep(0.15) }
+  invisible(Sys.sleep(0.2))
+}
 ronda <- function(etiqueta, caso, nivel, tema, puerto, esperado) {
   cat(sprintf("== %s (caso %s, nivel %s, tema %s) ==\n", etiqueta, caso, nivel, tema))
   app <<- tryCatch(start_bg_app(sprintf('Sys.setenv(T158_CASO = "%s", T158_NIVEL = "%s"); setwd("%s"); source("tests/helpers/t158_clima_fixture_app.R")$value',
@@ -83,7 +94,7 @@ ronda <- function(etiqueta, caso, nivel, tema, puerto, esperado) {
     espera(function() isTRUE(ev("Array.from(document.styleSheets).some(function(s){ return (s.href||'').indexOf('hd_temas.css') >= 0; })")), 10)
   }
   Sys.sleep(1)
-  ev("document.querySelector('.pan-clima').scrollIntoView({block: 'start'})")
+  al_clima()
   ok(paste(etiqueta, "1 la viñeta que manda va primero, en el color del texto de la tarjeta y en negritas, con contraste AA"), listo && {
     m <- ev(paste0("(function(){ var lis = document.querySelectorAll('.pan-clima-razones li'), c = getComputedStyle(lis[0]),",
                    " card = getComputedStyle(document.querySelector('.pan-clima'));",
@@ -95,8 +106,8 @@ ronda <- function(etiqueta, caso, nivel, tema, puerto, esperado) {
        isTRUE(ev("document.querySelector('.pan-clima-porque').getAttribute('aria-describedby') === document.querySelector('.pan-clima-globo').id")))
   p <- centro(".pan-clima-nombre-texto")
   raton(p[[1]], p[[2]])
-  ok(paste(etiqueta, "3 un mouse real sobre el nombre abre el globo con el enunciado"),
-     espera(abierto, 3) && identical(ev("document.querySelector('.pan-clima-globo').textContent.trim()"), esperado))
+  ok(paste(etiqueta, "3 un mouse real sobre el nombre abre el globo con el enunciado, y sigue abierto con el mouse quieto"),
+     espera(abierto, 3) && { Sys.sleep(1); abierto() } && identical(ev("document.querySelector('.pan-clima-globo').textContent.trim()"), esperado))
   cr <- ev(JS_CONTRASTE)
   ok(sprintf("%s 4 el globo: contraste AA (%.2f), dentro de los lados de la tarjeta, visible en la pantalla y sin scroll horizontal",
              etiqueta, cr$globo), cr$globo >= 4.5 && dentro_tarjeta() && en_pantalla_v() && sin_scroll_h())
@@ -117,7 +128,7 @@ ronda <- function(etiqueta, caso, nivel, tema, puerto, esperado) {
   invisible(b$Emulation$setDeviceMetricsOverride(width = 390L, height = 844L, deviceScaleFactor = 2, mobile = TRUE))
   invisible(b$Emulation$setTouchEmulationEnabled(enabled = TRUE, maxTouchPoints = 1L))
   Sys.sleep(1)
-  ev("document.querySelector('.pan-clima').scrollIntoView({block: 'start'})"); Sys.sleep(0.5)
+  al_clima()
   p <- centro(".pan-clima-nombre-texto")
   toque(p[[1]], p[[2]])
   ok(paste(etiqueta, "8 a 390 px un toque lo abre (sin abrir y cerrar en el mismo toque)"), espera(abierto, 3) && { Sys.sleep(0.6); abierto() })

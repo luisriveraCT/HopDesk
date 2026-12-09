@@ -16,6 +16,7 @@ for (f in c("R/tier_registry.R", "R/permisos.R", "R/avisos.R", "R/avisos_alertas
             "R/requisiciones_persistence.R"))   # T95b2: Pendiente asks it which requisitions wait for the user
   suppressMessages(sys.source(file.path(raiz, f), envir = globalenv()))
 source(file.path(raiz, "tests/helpers/ic_filtro_piezas.R"))
+cargar("R/ui_components.R", "sap_al_texto")   # the SAP line of the header and strip (the T60 base loads ui_components.R by pieces)
 for (n in names(stubs)) assign(n, stubs[[n]], envir = globalenv())
 
 caso <- Sys.getenv("T158_CASO", "alertas")
