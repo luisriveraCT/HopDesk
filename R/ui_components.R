@@ -137,7 +137,10 @@ montos_por_moneda <- function(importe, moneda) {
 # "Datos de SAP al martes 17, 08:54": when SAP's data is from, in `tz`. The
 # month is added once the date is past SAP_DIAS_VIEJO (sap_viejo(), R/
 # panorama_datos.R): "martes 10 de nov, 08:54". No date: the "not loaded" line.
-sap_al_texto <- function(ts, tz = "America/Mexico_City", idioma = hd_idioma(), ahora = Sys.time()) {
+# solo_fecha = TRUE: only the date part ("vie 27, 12:03"), for a line that
+# names each ledger (the weekly emails, T151).
+sap_al_texto <- function(ts, tz = "America/Mexico_City", idioma = hd_idioma(), ahora = Sys.time(),
+                         solo_fecha = FALSE) {
   if (is.null(ts) || !length(ts) || is.na(ts[1])) return(tr("comun.sap.sin_datos", idioma = idioma))
   ts <- as.POSIXct(ts[1], tz = "UTC")
   d <- as.Date(format(ts, "%Y-%m-%d", tz = tz))
@@ -147,6 +150,7 @@ sap_al_texto <- function(ts, tz = "America/Mexico_City", idioma = hd_idioma(), a
               n = as.character(as.integer(format(d, "%d"))),
               mes = tr(paste0("comun.mes.", as.integer(format(d, "%m"))), idioma = idioma),
               hora = format(ts, "%H:%M", tz = tz))
+  if (isTRUE(solo_fecha)) return(fecha)
   tr("comun.sap.al", idioma = idioma, fecha = fecha)
 }
 

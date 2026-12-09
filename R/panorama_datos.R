@@ -22,6 +22,45 @@ sap_viejo <- function(ts, ahora = Sys.time(), tz = "America/Mexico_City") {
   dia(ts[1]) < dia(ahora) - SAP_DIAS_VIEJO
 }
 
+# ── SAP por libro (T151, T151b) ─────────────────────────────────────────────────────
+# Each ledger has its own snapshot and its own date: Cuentas por pagar may be
+# refreshed every day while Cobranza waits a week. One stale ledger never
+# makes the whole email stale or "sin cierre"; the email names it (Luis,
+# T151). Refreshing once a day or every two days is normal: most terms are
+# 15 days or more, so SAP_DIAS_VIEJO stays at 7.
+
+# Is `x` one date per ledger (named AR and AP)?
+sap_es_por_libro <- function(x) !is.null(x) && !is.null(names(x)) && all(c("AR", "AP") %in% names(x))
+
+# The SAP dates as c(AR = , AP = ). One date that is not per ledger (a
+# semana.rds written before T151) stands for both ledgers.
+sap_por_libro <- function(x) {
+  if (is.null(x) || !length(x)) x <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  if (sap_es_por_libro(x)) return(x[c("AR", "AP")])
+  stats::setNames(rep(x[1], 2L), c("AR", "AP"))
+}
+
+# The newest date, NULL when there is none (what a single line shows).
+sap_reciente <- function(x) {
+  if (is.null(x) || !length(x) || all(is.na(x))) return(NULL)
+  r <- max(x, na.rm = TRUE); names(r) <- NULL; r
+}
+
+# The state of each ledger, pure: the job's emails and Panorama use it
+# (T151b). `guardado`: dates named by ledger, c(AR = , AP = ); unnamed dates
+# count as one ledger each. list(libros, faltan, viejos, todos_viejos,
+# reciente): `viejos` = stale by sap_viejo();
+# `todos_viejos` = no ledger has a usable date.
+sap_libros_estado <- function(guardado, ahora = Sys.time(), tz = ZONA_OMISION) {
+  g <- guardado
+  if (is.null(g) || !length(g)) g <- as.POSIXct(numeric(), origin = "1970-01-01", tz = "UTC")
+  if (length(g) && is.null(names(g))) names(g) <- paste0("libro", seq_along(g))
+  falta <- is.na(g)
+  viejo <- vapply(seq_along(g), function(i) !falta[i] && isTRUE(sap_viejo(g[i], ahora, tz)), logical(1))
+  list(libros = g, faltan = names(g)[falta], viejos = names(g)[viejo],
+       todos_viejos = !any(!falta & !viejo), reciente = sap_reciente(g))
+}
+
 # Feed kinds (the chips): comunicado, solicitud, actividad, requisiciones
 # (T62), alerta.
 PANORAMA_TIPOS_FEED <- c("com", "sol", "act", "req", "ale")
@@ -617,15 +656,51 @@ panorama_equipo_hoy <- function(vis, hoy = Sys.Date(), tz = "America/Mexico_City
 
 # ── SAP and Clima de hoy ─────────────────────────────────────────────────────
 
-# list(ts, viejo, cargado): the oldest of the loaded ledgers (what the screen
-# relies on) and sap_viejo() of it. Whether it came live or from the S3
-# snapshot does not matter, only its date (T46: every session started from
-# the snapshot, so the screen was always in neblina).
-panorama_sap_estado <- function(info, ahora = Sys.time(), tz = "America/Mexico_City") {
-  e <- Filter(function(x) !is.null(x) && !is.null(x$ts), list(info$AR, info$AP))
-  if (!length(e)) return(list(ts = NULL, viejo = FALSE, cargado = FALSE))
-  ts <- e[[which.min(vapply(e, function(x) as.numeric(x$ts), numeric(1)))]]$ts
-  list(ts = ts, viejo = sap_viejo(ts, ahora, tz), cargado = TRUE)
+# The SAP state Panorama shows, per ledger (T151b). `libros`: the ledgers
+# this user sees (nivel_ve_libro); none given = both. list(ts, viejo,
+# cargado, libros, viejos):
+#   ts      the newest date of those ledgers (what one line shows)
+#   viejo   EVERY loaded ledger is stale: the neblina. One stale ledger never
+#           puts the whole screen in neblina, the same rule as the emails (T151)
+#   viejos  the stale ones by name, so the screen names them: a stale ledger
+#           is never hidden (Coordinador, T151b)
+#   libros  the date of each loaded ledger, c(AR = , AP = )
+# Whether it came live or from the S3 snapshot does not matter, only its date
+# (T46: every session started from the snapshot, so the screen was always in
+# neblina).
+panorama_sap_estado <- function(info, ahora = Sys.time(), tz = ZONA_OMISION,
+                                libros = c("AR", "AP")) {
+  if (!length(libros)) libros <- c("AR", "AP")
+  ts <- Filter(Negate(is.null), lapply(stats::setNames(nm = libros), function(l) info[[l]]$ts))
+  if (!length(ts)) return(list(ts = NULL, viejo = FALSE, cargado = FALSE, libros = NULL, viejos = character()))
+  g <- as.POSIXct(vapply(ts, function(t) as.numeric(as.POSIXct(t[1])), numeric(1)),
+                  origin = "1970-01-01", tz = "UTC")
+  names(g) <- names(ts)
+  e <- sap_libros_estado(g, ahora, tz)
+  list(ts = e$reciente, viejo = e$todos_viejos, cargado = TRUE, libros = g, viejos = e$viejos)
+}
+
+# The SAP line of Panorama's header: "Datos de SAP al …" with the newest
+# date, or "Cobranza al … · Pagos al …" when the two ledgers the user sees are
+# more than a day apart (T151b, like the emails' footer).
+panorama_sap_linea <- function(s, tz = ZONA_OMISION, idioma = hd_idioma(), ahora = Sys.time()) {
+  if (!isTRUE(s$cargado)) return(sap_al_texto(NULL, tz, idioma = idioma))
+  l <- s$libros
+  if (length(l) == 2L && all(c("AR", "AP") %in% names(l)) &&
+      abs(as.numeric(l[["AR"]]) - as.numeric(l[["AP"]])) > 86400)
+    return(tr("panorama.sap.libros", idioma = idioma,
+              ar = sap_al_texto(l[["AR"]], tz, idioma = idioma, ahora = ahora, solo_fecha = TRUE),
+              ap = sap_al_texto(l[["AP"]], tz, idioma = idioma, ahora = ahora, solo_fecha = TRUE)))
+  sap_al_texto(s$ts, tz, idioma = idioma, ahora = ahora)
+}
+
+# "Cobranza: datos de SAP sin actualizar desde el vie 13 de nov, 08:54" for
+# each stale ledger when not all are (T151b): list(clave, params) for tr().
+panorama_sap_libros_viejos <- function(s, tz = ZONA_OMISION, idioma = hd_idioma(), ahora = Sys.time()) {
+  if (isTRUE(s$viejo) || !length(s$viejos)) return(list())
+  lapply(s$viejos, function(l) list(clave = "panorama.sap.libro_viejo", params = list(
+    libro = tr(paste0("panorama.sap.libro.", tolower(l)), idioma = idioma),
+    fecha = sap_al_texto(s$libros[[l]], tz, idioma = idioma, ahora = ahora, solo_fecha = TRUE))))
 }
 
 # Clima de hoy, from what already exists:
@@ -636,7 +711,7 @@ panorama_sap_estado <- function(info, ahora = Sys.time(), tz = "America/Mexico_C
 # Returns list(clima, pendientes, urgentes, razones), razones being
 # list(clave, params) for tr(), at most 3.
 panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = list(viejo = FALSE),
-                           ahora = Sys.time()) {
+                           ahora = Sys.time(), tz = ZONA_OMISION) {
   urg  <- if (nrow(feed)) sum(feed$severidad %in% "urgente") else 0L
   ale  <- if (nrow(feed)) sum(feed$tipo_feed %in% "ale") else 0L
   rec  <- if (nrow(feed)) sum(feed$clase_ok %in% "recordatorio" & !is.na(feed$vence) &
@@ -644,9 +719,16 @@ panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = lis
   pend <- as.integer(n_solicitudes + n_pagos_hoy)
   razones <- list()
   add <- function(clave, ...) razones[[length(razones) + 1L]] <<- list(clave = clave, params = list(...))
+  # One stale ledger (not all): no neblina, but never "despejado" either --
+  # at least "medio", and the first reason names it with its date (T151b,
+  # Coordinador: "operación en condiciones normales" can't sit next to a
+  # ledger over 7 days old).
+  libro_viejo <- panorama_sap_libros_viejos(sap, tz, ahora = ahora)
   clima <- if (isTRUE(sap$viejo)) "neblina" else if (urg > 0) "nublado" else
-    if (ale > 0 || n_solicitudes > 0 || rec > 0) "medio" else "despejado"
-  if (isTRUE(sap$viejo)) add("panorama.clima.razon.sap_viejo") else add("panorama.clima.razon.sap_al_dia")
+    if (length(libro_viejo) || ale > 0 || n_solicitudes > 0 || rec > 0) "medio" else "despejado"
+  if (isTRUE(sap$viejo)) add("panorama.clima.razon.sap_viejo")
+  else if (length(libro_viejo)) razones[[1L]] <- libro_viejo[[1L]]
+  else add("panorama.clima.razon.sap_al_dia")
   if (urg > 0) add("panorama.clima.razon.urgentes", n = urg) else add("panorama.clima.razon.sin_urgentes")
   if (ale > 0) add("panorama.clima.razon.alertas", n = ale)
   else if (rec > 0) add("panorama.clima.razon.recordatorio")

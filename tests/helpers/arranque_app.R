@@ -249,6 +249,21 @@ DEV <- "antiguedad-rds-dev"
       return(r)
     }
     r <- if (is.null(bucket)) real(object = object, ...) else real(object = object, bucket = bucket, ...)
+    # ARR_FORZAR_SAP_DIAS (T151b), e.g. "AR=0,AP=10": in THIS process only,
+    # each named ledger's SAP snapshot reads as saved that many days ago (one
+    # hour before now on that day), so Panorama's per-ledger rule can be seen
+    # with one stale ledger and the other fresh. Nothing is written.
+    sap_dias <- Sys.getenv("ARR_FORZAR_SAP_DIAS")
+    if (identical(nombre, "s3readRDS") && nzchar(sap_dias) && is.list(r) &&
+        grepl("/sap_snapshot_(AR|AP)[.]rds$", object)) {
+      libro <- sub("^.*/sap_snapshot_(AR|AP)[.]rds$", "\\1", object)
+      pares <- strsplit(strsplit(sap_dias, ",", fixed = TRUE)[[1]], "=", fixed = TRUE)
+      dias <- stats::setNames(as.numeric(vapply(pares, `[`, "", 2L)), trimws(vapply(pares, `[`, "", 1L)))
+      if (!is.na(dias[libro])) {
+        r$saved_at <- Sys.time() - dias[[libro]] * 86400 - 3600
+        cat("[ARRANQUE] fecha de SAP forzada: ", libro, " hace ", dias[[libro]], " días (", object, ")\n", sep = "", file = stderr())
+      }
+    }
     # ARR_FORZAR_NIVEL + ARR_FORZAR_USUARIO (T69): in THIS process only, that
     # account reads as that tier (e.g. the client test user as "compras"),
     # so a tier with no dev account can be tried. Nothing is written.

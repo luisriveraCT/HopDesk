@@ -32,7 +32,7 @@ if (nzchar(.otro)) for (e in parse(.otro, keep.source = FALSE, encoding = "UTF-8
 for (f in c("R/avisos_datos.R", "R/avisos_umbrales.R"))
   for (e in parse(f, keep.source = FALSE, encoding = "UTF-8"))
     if (is.call(e) && identical(e[[1]], as.name("<-")) &&
-        as.character(e[[2]]) %in% c("avisos_sap_estado", "UMBRAL_TZ"))
+        as.character(e[[2]]) %in% c("avisos_sap_estado", "sap_libros_estado", "sap_reciente", "UMBRAL_TZ"))
       eval(e, globalenv())
 # Only the two formatters from R/ui_components.R (the rest is Shiny UI).
 for (e in parse("R/ui_components.R", keep.source = FALSE))
@@ -100,14 +100,25 @@ respaldo <- function(t) list(ts = t, is_live = FALSE)
 ok("today's S3 snapshot (is_live = FALSE) is not neblina: only the date counts",
    !panorama_sap_estado(list(AR = respaldo(mx("2026-11-17 08:54")), AP = respaldo(mx("2026-11-17 08:54"))),
                         AHORA, MX)$viejo)
-ok("Panorama: day 7 clear, day 8 neblina (the oldest ledger counts)",
-   !panorama_sap_estado(list(AR = respaldo(mx("2026-11-10 08:54")), AP = list(ts = AHORA, is_live = TRUE)),
+ok("Panorama: day 7 clear, day 8 neblina when every ledger the user sees is that old (T151b)",
+   !panorama_sap_estado(list(AR = respaldo(mx("2026-11-10 08:54")), AP = respaldo(mx("2026-11-10 08:54"))),
                         AHORA, MX)$viejo &&
+     panorama_sap_estado(list(AR = respaldo(mx("2026-11-09 08:54")), AP = respaldo(mx("2026-11-09 08:54"))),
+                         AHORA, MX)$viejo &&
      panorama_sap_estado(list(AR = respaldo(mx("2026-11-09 08:54")), AP = list(ts = AHORA, is_live = TRUE)),
-                         AHORA, MX)$viejo)
-ok("the email: day 7 goes out, day 8 is omitido_sap_viejo, in UMBRAL_TZ",
-   isTRUE(avisos_sap_estado(c(mx("2026-11-10 08:54"), AHORA), AHORA)$ok) &&
-     identical(avisos_sap_estado(c(mx("2026-11-09 08:54"), AHORA), AHORA)$motivo, "omitido_sap_viejo"))
+                         AHORA, MX, libros = "AR")$viejo)
+ok("Panorama: one ledger on day 8 and the other fresh is no neblina, and the stale one is named (T151b)", {
+  e <- panorama_sap_estado(list(AR = respaldo(mx("2026-11-09 08:54")), AP = list(ts = AHORA, is_live = TRUE)),
+                           AHORA, MX)
+  !e$viejo && identical(e$viejos, "AR") && identical(as.numeric(e$ts), as.numeric(AHORA))
+})
+ok("the email: day 7 goes out, day 8 is omitido_sap_viejo, in UMBRAL_TZ (both ledgers)",
+   isTRUE(avisos_sap_estado(c(mx("2026-11-10 08:54"), mx("2026-11-10 08:54")), AHORA)$ok) &&
+     identical(avisos_sap_estado(c(mx("2026-11-09 08:54"), mx("2026-11-09 08:54")), AHORA)$motivo, "omitido_sap_viejo"))
+ok("the email: one ledger on day 8 and the other fresh still goes out, naming the stale one (T151)", {
+  e <- avisos_sap_estado(c(AR = mx("2026-11-09 08:54"), AP = AHORA), AHORA)
+  isTRUE(e$ok) && identical(e$viejos, "AR")
+})
 ok("Panorama and the email agree on every day from 0 to 10",
    all(vapply(0:10, function(d) {
      t <- AHORA - d * 86400
@@ -121,10 +132,14 @@ todo_r <- vapply(c("app.R", list.files("R", "\\.R$", full.names = TRUE)), codigo
 ok("no PANORAMA_SAP_VIEJO_H, AVISOS_SAP_DIAS_MAX or panorama_monto left in the app",
    !any(grepl("PANORAMA_SAP_VIEJO_H|AVISOS_SAP_DIAS_MAX|panorama_monto\\(", todo_r)))
 ok("panorama_datos.R no longer looks at is_live", !grepl("is_live", codigo("R/panorama_datos.R"), fixed = TRUE))
-ok("avisos_datos.R decides with sap_viejo()", grepl("sap_viejo(", codigo("R/avisos_datos.R"), fixed = TRUE))
-ok("panorama_module.R writes no \"$\" and shows SAP's date with sap_al_texto()",
+ok("avisos_datos.R and Panorama decide with sap_libros_estado(), which uses sap_viejo() (T151b)",
+   grepl("sap_libros_estado(", codigo("R/avisos_datos.R"), fixed = TRUE) &&
+     grepl("sap_libros_estado(", codigo("R/panorama_datos.R"), fixed = TRUE) &&
+     grepl("sap_viejo(g[i]", codigo("R/panorama_datos.R"), fixed = TRUE))
+ok("panorama_module.R writes no \"$\" and shows SAP's date through panorama_sap_linea(), which uses sap_al_texto()",
    !grepl('"$', codigo("R/panorama_module.R"), fixed = TRUE) &&
-     grepl("sap_al_texto(", codigo("R/panorama_module.R"), fixed = TRUE))
+     grepl("panorama_sap_linea(", codigo("R/panorama_module.R"), fixed = TRUE) &&
+     grepl("sap_al_texto(s$ts", codigo("R/panorama_datos.R"), fixed = TRUE))
 ok("the stale band's text takes the days ({n}) in es and en",
    all(vapply(c("es", "en"), function(l) grepl("{n}", jsonlite::fromJSON(sprintf("www/i18n/%s.json", l))[["panorama.sap.viejo_texto"]],
                                                  fixed = TRUE), logical(1))))

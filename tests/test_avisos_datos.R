@@ -83,8 +83,9 @@ cargar <- function(guardado_ar = AHORA - 2 * 86400, guardado_ap = AHORA - 2 * 86
 cat("-- lectura y shared --\n")
 cargar()
 r <- avisos_cliente_datos(CID, AHORA)
-ok("con todo legible: los datos salen, con la fecha del snapshot", r$ok && is.na(r$motivo) &&
-     abs(as.numeric(difftime(r$sap_fecha, AHORA - 2 * 86400, units = "secs"))) < 1)
+ok("con todo legible: los datos salen, con la fecha de cada snapshot (AR y AP, T151)", r$ok && is.na(r$motivo) &&
+     identical(names(r$sap_fecha), c("AR", "AP")) &&
+     all(abs(as.numeric(difftime(r$sap_fecha, AHORA - 2 * 86400, units = "secs"))) < 1))
 ok("las filas son las del Calendario: sin la IC (por nombre) ni el pago confirmado", {
   docs <- r$df$Documento
   all(c("A1", "A2", "A3", "P1") %in% docs) && !"A4" %in% docs && !"P2" %in% docs
@@ -111,9 +112,14 @@ ok("falta el snapshot de CxP: omitido_sin_sap", {
   cargar(guardado_ap = NULL); x <- avisos_cliente_datos(CID, AHORA); !x$ok && x$motivo == "omitido_sin_sap"
 })
 # T46: sap_viejo(), days of calendar in Mexico City (AHORA = Monday 16, 08:00 there).
-ok("un snapshot del domingo 8 (día 8): omitido_sap_viejo (cuenta el más viejo)", {
-  cargar(guardado_ap = as.POSIXct("2026-11-08 18:00", tz = UMBRAL_TZ)); x <- avisos_cliente_datos(CID, AHORA)
+ok("los dos snapshots del domingo 8 (día 8): omitido_sap_viejo", {
+  v <- as.POSIXct("2026-11-08 18:00", tz = UMBRAL_TZ)
+  cargar(guardado_ar = v, guardado_ap = v); x <- avisos_cliente_datos(CID, AHORA)
   !x$ok && x$motivo == "omitido_sap_viejo"
+})
+ok("solo CxP del domingo 8 y CxC al día: el correo sale (T151: un libro viejo no omite el correo)", {
+  cargar(guardado_ap = as.POSIXct("2026-11-08 18:00", tz = UMBRAL_TZ)); x <- avisos_cliente_datos(CID, AHORA)
+  x$ok && is.na(x$motivo) && identical(avisos_sap_estado(x$sap_fecha, AHORA)$viejos, "AP")
 })
 ok("del lunes 9 a las 08:54 (día 7) todavía sale: SAP semanal", {
   cargar(guardado_ar = as.POSIXct("2026-11-09 08:54", tz = UMBRAL_TZ)); avisos_cliente_datos(CID, AHORA)$ok

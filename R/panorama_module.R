@@ -257,8 +257,10 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     })
     pasivos <- .pan_estable(shiny::reactive(panorama_pasivos_pronto(
       tryCatch(shared$pasivos_provisions_db(), error = function(e) NULL), hoy(), base = base_cli())))   # T101
+    # T151b: only the ledgers this user sees count; one stale ledger is
+    # named, the neblina needs all of them stale.
     sap <- .pan_estable(shiny::reactive({ reloj(); panorama_sap_estado(tryCatch(shared$sap_snapshot_info(), error = function(e) NULL),
-                                                          tz = zona()) }))   # T101
+                                                          tz = zona(), libros = c(if (ver_cxc()) "AR", if (ver_cxp()) "AP")) }))   # T101
 
     # ── Encabezado ────────────────────────────────────────────────────────────
     output$encabezado <- shiny::renderUI({
@@ -267,7 +269,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       ahora <- Sys.time(); reloj()
       s <- sap()
       # Always on screen, with or without neblina (T46).
-      linea_sap <- sap_al_texto(if (isTRUE(s$cargado)) s$ts, zona())
+      linea_sap <- panorama_sap_linea(s, zona())   # T151b: per ledger when they differ
       n_nuevos <- sum(feed()$nuevo)
       # T91b: for everyone -- "Publicar" with the permission, "Mis
       # publicaciones" without it (one's notes and earlier posts).
@@ -283,7 +285,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
                     tr(panorama_saludo(format(ahora, "%H", tz = zona()))), shiny::tags$br(),
                     shiny::tags$em(nombre)),
           shiny::div(class = "pan-sap-linea",
-            shiny::tags$span(class = paste("pan-punto", if (isTRUE(s$viejo)) "pan-punto--viejo")),
+            shiny::tags$span(class = paste("pan-punto", if (isTRUE(s$viejo) || length(s$viejos)) "pan-punto--viejo")),
             linea_sap)),
         shiny::div(class = "pan-encabezado-acciones",
           boton_publicar,
@@ -330,10 +332,18 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
 
     output$sap_franja <- shiny::renderUI({
       s <- sap()
-      if (!isTRUE(s$cargado) || !isTRUE(s$viejo)) return(NULL)
+      if (!isTRUE(s$cargado)) return(NULL)
+      # T151b: one stale ledger (not all) gets the strip too, by its name.
+      libros_viejos <- panorama_sap_libros_viejos(s, zona())
+      if (!isTRUE(s$viejo) && !length(libros_viejos)) return(NULL)
+      texto <- if (isTRUE(s$viejo))
+        list(shiny::tags$strong(tr("panorama.sap.viejo_titulo")), " ",
+             tr("panorama.sap.viejo_texto", n = as.character(SAP_DIAS_VIEJO)))
+      else list(shiny::tags$strong(paste(vapply(libros_viejos, function(r) do.call(tr, c(list(r$clave), r$params)),
+                                                character(1)), collapse = " \u00b7 ")), " ",
+                tr("panorama.sap.libro_viejo_texto", n = as.character(SAP_DIAS_VIEJO)))
       shiny::div(class = "pan-franja", role = "status",
-        shiny::div(shiny::tags$strong(tr("panorama.sap.viejo_titulo")), " ",
-                   tr("panorama.sap.viejo_texto", n = as.character(SAP_DIAS_VIEJO))),
+        do.call(shiny::div, texto),
         shiny::tags$button(type = "button", class = "pan-boton pan-boton--claro",
                            onclick = "hdPanorama.refrescarSap()", tr("panorama.sap.refrescar")))
     })
@@ -345,7 +355,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       # T91a: what the user published is shown, never counted as theirs to attend.
       if ("propia" %in% names(f)) f <- f[!(f$propia %in% TRUE), , drop = FALSE]
       cl <- panorama_clima(f, n_solicitudes = if (is.null(ms)) 0L else nrow(ms),
-                           n_pagos_hoy = sum(p$n), sap = sap())
+                           n_pagos_hoy = sum(p$n), sap = sap(), tz = zona())
       icono <- switch(cl$clima, despejado = "sun", medio = "cloud-sun", nublado = "cloud", neblina = "smog")
       # Each thing by its name, never one "pendientes" adding payments and
       # solicitudes (T46b, E2).

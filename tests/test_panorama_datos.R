@@ -9,6 +9,7 @@ suppressPackageStartupMessages(library(shiny))
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 source("R/i18n.R")
 source("R/monedas.R")   # MONEDA_BASE_OMISION (T39)
+source("R/zona.R")   # ZONA_OMISION: tz default of the SAP-per-ledger helpers (T151b)
 source("R/ui_components.R")   # monto_moneda(), sap_al_texto() (T46)
 source("R/tier_registry.R")
 source("R/permisos.R")
@@ -157,9 +158,17 @@ test_that("SAP: viejo solo con más de SAP_DIAS_VIEJO días; el respaldo no cuen
   expect_false(panorama_sap_estado(list(AR = vivo, AP = vivo), ahora)$viejo)
   expect_false(panorama_sap_estado(list(AR = vivo, AP = list(ts = ahora - 60, is_live = FALSE)), ahora)$viejo)
   expect_false(panorama_sap_estado(list(AR = list(ts = ahora - 30 * 3600, is_live = TRUE)), ahora)$viejo)
-  viejo <- panorama_sap_estado(list(AR = vivo, AP = list(ts = ahora - 9 * 86400, is_live = FALSE)), ahora)
+  # T151b: one stale ledger with the other fresh is no neblina; it is named
+  uno <- panorama_sap_estado(list(AR = vivo, AP = list(ts = ahora - 9 * 86400, is_live = FALSE)), ahora)
+  expect_false(uno$viejo)
+  expect_identical(uno$viejos, "AP")
+  expect_equal(as.numeric(uno$ts), as.numeric(ahora - 3600))     # the newest is the one shown
+  # ...unless the user only sees that ledger, or both are stale
+  expect_true(panorama_sap_estado(list(AR = vivo, AP = list(ts = ahora - 9 * 86400, is_live = FALSE)),
+                                  ahora, libros = "AP")$viejo)
+  viejo <- panorama_sap_estado(list(AR = list(ts = ahora - 8 * 86400), AP = list(ts = ahora - 9 * 86400)), ahora)
   expect_true(viejo$viejo)
-  expect_equal(viejo$ts, ahora - 9 * 86400)      # the oldest ledger is the one shown
+  expect_setequal(viejo$viejos, c("AR", "AP"))
   expect_false(panorama_sap_estado(list(AR = NULL, AP = NULL), ahora)$cargado)
 })
 
