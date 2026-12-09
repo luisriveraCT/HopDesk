@@ -377,22 +377,28 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       if (!isTRUE(info$is_staff)) {
         ahora_visita <- format(Sys.time(), tz = "UTC", usetz = TRUE)
         escrita <- FALSE
+        cancelar_respaldo <- NULL
         escribir <- function() {
           if (escrita) return(invisible(NULL))
           escrita <<- TRUE
+          # PERF-MEM: the fallback timer goes as soon as the visit is written --
+          # a pending later() holds this session (closed or not) until it fires.
+          if (is.function(cancelar_respaldo)) cancelar_respaldo()
           tryCatch(prefs_guardar(c, u$user, list(ultima_visita = ahora_visita)),
                    error = function(e) message("[panorama] prefs_guardar falló: ", conditionMessage(e)))
         }
         # AWS1b: once the sign-in's data is in (Phase 2 at 100%, app.R's
         # carga_lista), off its path -- the write's HEAD + GET + PUT no longer
         # wait in line with the loading. A load that never finishes still gets
-        # the visit, after a while. What this session shows does not move:
-        # visita() above already holds the previous visit.
+        # the visit, after a while; a session closed before that gets it at
+        # its close (no timer outlives the session). What this session shows
+        # does not move: visita() above already holds the previous visit.
         lista <- shared$carga_lista
         if (is.function(lista)) {
           shiny::observeEvent(if (isTRUE(lista())) TRUE else NULL,
                               later::later(escribir, 0), once = TRUE)
-          later::later(escribir, getOption("hopdesk.visita_respaldo_seg", 60))
+          cancelar_respaldo <- later::later(escribir, getOption("hopdesk.visita_respaldo_seg", 60))
+          session$onSessionEnded(escribir)
         } else {
           session$onFlushed(escribir, once = TRUE)   # without the flag (fixtures): after the first screen, as T88-3
         }

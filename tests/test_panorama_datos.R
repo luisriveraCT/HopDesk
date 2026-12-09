@@ -337,6 +337,37 @@ test_that("AWS1b: la visita nueva se escribe al terminar la carga y Panorama sig
     expect_identical(visita(), ANTES)
   })
 
+  # 6) PERF-MEM: no timer outlives the visit. With a long fallback (10 min):
+  # once the visit is written nothing of this session is left in later()'s
+  # loop; a session closed before its load was ready writes the visit at its
+  # close and leaves no timer either.
+  options(hopdesk.visita_respaldo_seg = 600)
+  # Timers whose callback is a visit's escribir() (its frame holds ahora_visita).
+  de_visita <- function() sum(vapply(later:::list_queue(), function(x)
+    exists("ahora_visita", envir = environment(x$callback), inherits = FALSE), logical(1)))
+  later::run_now(0)
+  expect_identical(de_visita(), 0L)
+  rm(list = ls(.mem), envir = .mem); prefs_guardar(CID, "ana", list(ultima_visita = ANTES)); escrituras <- 0L
+  lista <- reactiveVal(FALSE)
+  shared <- c(base, list(carga_lista = lista))
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact(); later::run_now(0)
+    expect_identical(de_visita(), 1L)                 # the fallback is waiting
+    lista(TRUE); session$flushReact(); later::run_now(0)
+    expect_identical(escrituras, 1L)
+    expect_identical(de_visita(), 0L)                 # ... and went with the write
+  })
+  expect_identical(escrituras, 1L)                    # the close does not write again
+  rm(list = ls(.mem), envir = .mem); prefs_guardar(CID, "ana", list(ultima_visita = ANTES)); escrituras <- 0L
+  testServer(panoramaServer, args = list(shared = c(base, list(carga_lista = reactiveVal(FALSE)))), {
+    session$flushReact(); later::run_now(0)
+    expect_identical(escrituras, 0L)
+  })                                                  # closed before the load was ready
+  expect_identical(escrituras, 1L)
+  expect_false(identical(prefs_leer(CID, "ana")$ultima_visita, ANTES))
+  expect_identical(de_visita(), 0L)
+  options(hopdesk.visita_respaldo_seg = 2)
+
   # 5) Staff inside the client: never, neither on load nor on fallback.
   rm(list = ls(.mem), envir = .mem); escrituras <- 0L
   lista <- reactiveVal(FALSE)
