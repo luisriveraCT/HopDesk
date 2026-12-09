@@ -449,6 +449,18 @@ s3_op_abrir <- function() {
   function() { op$id <- previo; invisible(NULL) }
 }
 
+# AWS1b: «revisar sin HEAD, operar solo si cambia». leer() runs OUTSIDE any
+# write operation (no HEAD, no ETag noted); list(falta = TRUE if cambio()
+# would change what it read, fresco). Only for a writer that usually finds
+# nothing to do (a seed): the write itself still goes in its operation, with
+# its own re-read -- this read never protects anything.
+s3_revisar_sin_head <- function(leer, cambio) {
+  op <- get0(".s3_escritura_op", mode = "environment")
+  if (!is.null(op)) { previo <- op$id; op$id <- NULL; on.exit(op$id <- previo, add = TRUE) }
+  fresco <- leer()
+  list(falta = !identical(cambio(fresco), fresco), fresco = fresco)
+}
+
 .s3_leer_para_escribir <- function(key, client_id) {
   full_key <- .s3_key(key, client_id = client_id)
   for (env in list(.s3_preload_cache, .s3_missing_cache))
@@ -545,7 +557,15 @@ leer_hd_admin <- function(key, schema_fn)
 # A failed read or write stop()s: callers say so and change nothing else.
 # evento (T72-C): passed on to modificar_tabla_completa(); without it the call
 # is exactly the one before.
-modificar_hd_admin <- function(key, schema_fn, cambio, evento = NULL) {
+modificar_hd_admin <- function(key, schema_fn, cambio, evento = NULL, revisar = FALSE) {
+  leer <- function() leer_hd_admin(key, schema_fn)   # what modificar_tabla_completa() reads
+  # AWS1b: «revisar sin HEAD, operar solo si cambia» (start-up seeds): a plain
+  # strict read first; nothing to change, nothing else (0 HEAD). Else the
+  # operation as always: HEAD, re-read, cambio() again, write.
+  if (isTRUE(revisar)) {
+    previa <- get0("s3_revisar_sin_head", mode = "function", ifnotfound = function(leer, cambio) list(falta = TRUE))(leer, cambio)
+    if (!isTRUE(previa$falta)) return(invisible(previa$fresco))
+  }
   if (is.null(evento)) modificar_tabla_completa(key, .HD_ADMIN_CID, schema_fn, cambio)
   else modificar_tabla_completa(key, .HD_ADMIN_CID, schema_fn, cambio, evento = evento)
 }

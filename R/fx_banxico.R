@@ -74,7 +74,7 @@ fx_fix_esperado <- function(ahora = Sys.time()) {
   # second call the same day neither writes nor logs.
   ev <- if (exists("evento_sistema", mode = "function"))
     evento_sistema("banxico", "fx_fix", sprintf("FIX de Banxico hasta el %s", format(max(nuevas$fecha))))
-  tryCatch(modificar_hd_admin(FX_FIX_LLAVE, .schema_fx_fix, evento = ev, function(df) {
+  tryCatch(modificar_hd_admin(FX_FIX_LLAVE, .schema_fx_fix, evento = ev, revisar = TRUE, function(df) {   # AWS1b: most days nothing is missing
     df$fecha <- as.Date(df$fecha)
     faltan <- nuevas[!nuevas$fecha %in% df$fecha, , drop = FALSE]
     if (!nrow(faltan)) return(df)

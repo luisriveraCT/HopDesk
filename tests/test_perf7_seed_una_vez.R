@@ -182,10 +182,10 @@ PUREZA <- new.env(); PUREZA$ok <- logical()
 doble <- function(cambio) function(x) { r1 <- cambio(x); r2 <- cambio(x); PUREZA$ok <- c(PUREZA$ok, identical(r1, r2)); r2 }
 .real_metricas <- modificar_forecasting_metrics; .real_fuentes <- modificar_forecasting_sources
 .real_subs <- modificar_forecasting_subscriptions
-# Same signatures; `evento` passed on unevaluated (a promise), as the real ones get it.
-modificar_forecasting_metrics <- function(client_id, cambio, evento = NULL) .real_metricas(client_id, doble(cambio), evento)
-modificar_forecasting_sources <- function(cambio, evento = NULL) .real_fuentes(doble(cambio), evento)
-modificar_forecasting_subscriptions <- function(client_id, cambio, evento = NULL) .real_subs(client_id, doble(cambio), evento)
+# Same signatures (AWS1b: `revisar` too); `evento` passed on unevaluated (a promise), as the real ones get it.
+modificar_forecasting_metrics <- function(client_id, cambio, evento = NULL, revisar = FALSE) .real_metricas(client_id, doble(cambio), evento, revisar = revisar)
+modificar_forecasting_sources <- function(cambio, evento = NULL, revisar = FALSE) .real_fuentes(doble(cambio), evento, revisar = revisar)
+modificar_forecasting_subscriptions <- function(client_id, cambio, evento = NULL, revisar = FALSE) .real_subs(client_id, doble(cambio), evento, revisar = revisar)
 dobles <- lapply(names(CASOS), function(caso) correr(caso, forecasting_seed_if_empty)); names(dobles) <- names(CASOS)
 # The functions T63 / T116 call alone too, on the cases that change something.
 sueltas <- function() {

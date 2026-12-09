@@ -152,6 +152,42 @@ protegido("save_erp_connections con base (relee y rebasa)", k,
           function() save_erp_connections(dplyr::bind_rows(erp_fila("base"), erp_fila("de_A")), CID, base = erp_fila("base")),
           filas_ok)
 
+# ── G5 · «revisar sin HEAD, operar solo si cambia» (start-up seeds) ─────────
+# The forecasting seed (forecasting_seed_if_empty, once per process and
+# client at sign-in) and Banxico's FIX almost always find nothing to write: a
+# plain read first, and the operation (HEAD + re-read + write) only if
+# something is missing.
+for (f in c("R/forecasting_metric_registry.R", "R/forecasting_sources.R")) suppressMessages(sys.source(f, envir = globalenv()))
+olvidar <- function() if (exists(".fcs_sembrado_olvidar", mode = "function")) .fcs_sembrado_olvidar()
+s3_memoria_reset(); olvidar(); .GlobalEnv$.sync_versions <- list()
+silencio(forecasting_seed_if_empty(client_id = CID))
+h_primera <- cabezas()
+ok(sprintf("G5 la siembra de un cliente vacío escribe, con su HEAD (%d)", h_primera),
+   h_primera >= 1L && !is.null(get0(full(S3_KEYS$forecasting_metrics), envir = .mem)))
+olvidar(); h0 <- cabezas(); w0 <- .mem_escrituras
+silencio(forecasting_seed_if_empty(client_id = CID))
+ok(sprintf("G5 la siembra de otra sesión, sin nada que sembrar: 0 HEAD y 0 escrituras (HEAD %d, escrituras %d)",
+           cabezas() - h0, .mem_escrituras - w0), cabezas() == h0 && .mem_escrituras == w0)
+ok("G5 ... y no deja una operación abierta", !op_abierta())
+
+FIX <- full("fx/banxico_fix.rds", HD)
+s3_memoria_reset(); s3_memoria_escribir_otro(FIX, df_ids("2026-12-08")); w0 <- .mem_escrituras
+agrega_fecha <- function(nueva) function(df) if (nueva %in% df$id) df else rbind(df, df_ids(nueva))
+silencio(modificar_hd_admin("fx/banxico_fix.rds", esq, agrega_fecha("2026-12-08"), revisar = TRUE))
+ok("G5 el FIX sin fechas nuevas: 0 HEAD y 0 escrituras", cabezas() == 0L && .mem_escrituras == w0)
+# A new date: the operation, and its protection -- someone writes after the
+# operation's GET (the 2nd; the 1st is the plain check).
+s3_memoria_reset(); s3_memoria_escribir_otro(FIX, df_ids("2026-12-08"))
+orig_leer <- .mem_leer; n_get <- 0L
+.mem_leer <- function(object) { x <- orig_leer(object)
+  if (identical(object, FIX)) { n_get <<- n_get + 1L; if (n_get == 2L) s3_memoria_escribir_otro(FIX, rbind(x, df_ids("del_otro"))) }
+  x }
+r <- tryCatch(silencio(modificar_hd_admin("fx/banxico_fix.rds", esq, agrega_fecha("2026-12-09"), revisar = TRUE)), error = function(e) e)
+.mem_leer <- orig_leer
+quedan <- get0(FIX, envir = .mem)$id
+ok(sprintf("G5 el FIX con una fecha nueva: abre la operación (HEAD %d) y con otro escritor en medio no lo pisa", cabezas()),
+   cabezas() >= 1L && "del_otro" %in% quedan && (inherits(r, "s3_conflicto") || "2026-12-09" %in% quedan) && !op_abierta())
+
 # ── G4 · the writers left as before AWS1 ─────────────────────────────────────
 # Not "protected" by a HEAD right before the PUT (that would be (c)): no
 # condition, and the log says so -- the honest (b).

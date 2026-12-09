@@ -348,7 +348,7 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
       completadas = if (exists("evento_sistema", mode = "function"))
                       evento_sistema("forecasting", "sembrar_catalogo", FCS_FUENTES_COMPLETADAS),
       NULL)
-    tryCatch(modificar_forecasting_sources(evento = evento_f(), function(f) {
+    tryCatch(modificar_forecasting_sources(revisar = TRUE, evento = evento_f(), function(f) {
       que_f <<- NULL
       if (!nrow(f)) {
         message("[forecasting] seeding sources catalog")
@@ -372,7 +372,7 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
   # client's subscriptions. The rows are generated outside cambio() (random
   # ids, the time): a retried cambio() gives the same table (AWS1).
   subs_iniciales <- .seed_forecasting_global_subscriptions(metrics_db)
-  modificar_forecasting_subscriptions(client_id, evento = ev("suscripciones iniciales"), function(subs_db) {
+  modificar_forecasting_subscriptions(revisar = TRUE, client_id, evento = ev("suscripciones iniciales"), function(subs_db) {
     if (nrow(subs_db)) return(subs_db)
     message("[forecasting] seeding global-default subscriptions")
     subs_iniciales
@@ -387,7 +387,7 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
   semilla <- .seed_forecasting_metrics()
   nuevas <- semilla[0, , drop = FALSE]; motivos <- character()
   tryCatch({
-    modificar_forecasting_metrics(client_id, evento = .fcs_evento_motivos("Catálogo de pronósticos:", motivos), function(m) {
+    modificar_forecasting_metrics(revisar = TRUE, client_id, evento = .fcs_evento_motivos("Catálogo de pronósticos:", motivos), function(m) {
       # Reset on every call: AWS1 retries cambio() on a 412, nothing may pile up.
       nuevas <<- semilla[0, , drop = FALSE]; motivos <<- character()
       falta <- .fcs_faltan_de_semilla(m, semilla)
@@ -401,7 +401,7 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
     })
     if (nrow(nuevas)) {
       de_nuevas <- .seed_forecasting_global_subscriptions(nuevas)
-      modificar_forecasting_subscriptions(client_id, evento = ev(FCS_MOTIVO_NUEVAS),
+      modificar_forecasting_subscriptions(revisar = TRUE, client_id, evento = ev(FCS_MOTIVO_NUEVAS),
                                           function(subs) .fcs_subs_para_nuevas(subs, de_nuevas))
     }
   }, error = fallo("[forecasting] no se pudo completar el catálogo"))
