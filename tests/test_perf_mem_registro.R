@@ -144,7 +144,15 @@ m4 <- revisar(leer('m <- function(id) shiny::moduleServer(id, function(input, ou
 m5 <- revisar(leer('cargar_a <- function(client_id = NULL) 1
   server <- function(input, output, session) { register_synced("a", "a.rds", cargar_a)
     register_synced("b", "b.rds", function(client_id = NULL) cargar_a(client_id)) }'))
+# A factory's loader: topenv() would drop the closure that holds `a`.
+m6 <- revisar(leer('hacer_loader <- function(a) function(client_id = NULL) a
+  server <- function(input, output, session) { register_synced("x", "x.rds", hacer_loader(1)) }'))
+m7 <- revisar(leer('hacer_loader <- function(a) function(client_id = NULL) a
+  cargar_x <- hacer_loader(1)
+  server <- function(input, output, session) { register_synced("x", "x.rds", cargar_x) }'))
 ok("B0a guard bites: a literal loader that reads a local of server()", length(m1$problemas) == 1L)
+ok("B0f guard bites: a loader that is a call (a factory's result) passed directly", length(m6$problemas) == 1L)
+ok("B0g guard bites: a factory's result assigned at top level and passed by name", length(m7$problemas) == 1L)
 ok("B0b guard bites: a per_session_loader that reads session", length(m2$problemas) == 1L)
 ok("B0c guard bites: a loader passed by name that is not top-level (a factory's closure)", length(m3$problemas) == 1L)
 ok("B0d guard bites: shiny::reactiveTimer() inside a module", length(m4$problemas) == 1L)
