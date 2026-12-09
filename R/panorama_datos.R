@@ -51,7 +51,7 @@ sap_reciente <- function(x) {
 # count as one ledger each. list(libros, faltan, viejos, todos_viejos,
 # reciente): `viejos` = stale by sap_viejo();
 # `todos_viejos` = no ledger has a usable date.
-sap_libros_estado <- function(guardado, ahora = Sys.time(), tz = "America/Mexico_City") {
+sap_libros_estado <- function(guardado, ahora = Sys.time(), tz = ZONA_OMISION) {
   g <- guardado
   if (is.null(g) || !length(g)) g <- as.POSIXct(numeric(), origin = "1970-01-01", tz = "UTC")
   if (length(g) && is.null(names(g))) names(g) <- paste0("libro", seq_along(g))
@@ -668,7 +668,7 @@ panorama_equipo_hoy <- function(vis, hoy = Sys.Date(), tz = "America/Mexico_City
 # Whether it came live or from the S3 snapshot does not matter, only its date
 # (T46: every session started from the snapshot, so the screen was always in
 # neblina).
-panorama_sap_estado <- function(info, ahora = Sys.time(), tz = "America/Mexico_City",
+panorama_sap_estado <- function(info, ahora = Sys.time(), tz = ZONA_OMISION,
                                 libros = c("AR", "AP")) {
   if (!length(libros)) libros <- c("AR", "AP")
   ts <- Filter(Negate(is.null), lapply(stats::setNames(nm = libros), function(l) info[[l]]$ts))
@@ -683,7 +683,7 @@ panorama_sap_estado <- function(info, ahora = Sys.time(), tz = "America/Mexico_C
 # The SAP line of Panorama's header: "Datos de SAP al …" with the newest
 # date, or "Cobranza al … · Pagos al …" when the two ledgers the user sees are
 # more than a day apart (T151b, like the emails' footer).
-panorama_sap_linea <- function(s, tz = "America/Mexico_City", idioma = hd_idioma(), ahora = Sys.time()) {
+panorama_sap_linea <- function(s, tz = ZONA_OMISION, idioma = hd_idioma(), ahora = Sys.time()) {
   if (!isTRUE(s$cargado)) return(sap_al_texto(NULL, tz, idioma = idioma))
   l <- s$libros
   if (length(l) == 2L && all(c("AR", "AP") %in% names(l)) &&
@@ -696,7 +696,7 @@ panorama_sap_linea <- function(s, tz = "America/Mexico_City", idioma = hd_idioma
 
 # "Cobranza: datos de SAP sin actualizar desde el vie 13 de nov, 08:54" for
 # each stale ledger when not all are (T151b): list(clave, params) for tr().
-panorama_sap_libros_viejos <- function(s, tz = "America/Mexico_City", idioma = hd_idioma(), ahora = Sys.time()) {
+panorama_sap_libros_viejos <- function(s, tz = ZONA_OMISION, idioma = hd_idioma(), ahora = Sys.time()) {
   if (isTRUE(s$viejo) || !length(s$viejos)) return(list())
   lapply(s$viejos, function(l) list(clave = "panorama.sap.libro_viejo", params = list(
     libro = tr(paste0("panorama.sap.libro.", tolower(l)), idioma = idioma),
@@ -711,7 +711,7 @@ panorama_sap_libros_viejos <- function(s, tz = "America/Mexico_City", idioma = h
 # Returns list(clima, pendientes, urgentes, razones), razones being
 # list(clave, params) for tr(), at most 3.
 panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = list(viejo = FALSE),
-                           ahora = Sys.time(), tz = "America/Mexico_City") {
+                           ahora = Sys.time(), tz = ZONA_OMISION) {
   urg  <- if (nrow(feed)) sum(feed$severidad %in% "urgente") else 0L
   ale  <- if (nrow(feed)) sum(feed$tipo_feed %in% "ale") else 0L
   rec  <- if (nrow(feed)) sum(feed$clase_ok %in% "recordatorio" & !is.na(feed$vence) &
