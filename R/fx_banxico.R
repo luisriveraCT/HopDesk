@@ -177,7 +177,7 @@ FX_DIVISAS_LLAVE  <- "fx/banxico_divisas.rds"
   nuevas <- .fx_divisas_limpiar(nuevas)
   nuevas <- nuevas[nuevas$fecha <= hoy, , drop = FALSE]
   if (!nrow(nuevas)) return(NULL)
-  tryCatch(modificar_hd_admin(FX_DIVISAS_LLAVE, .schema_fx_divisas, function(df) {
+  tryCatch(modificar_hd_admin(FX_DIVISAS_LLAVE, .schema_fx_divisas, revisar = TRUE, function(df) {   # AWS1b: most days nothing is missing
     df$fecha <- as.Date(df$fecha)
     faltan <- nuevas[!paste(nuevas$fecha, nuevas$moneda) %in% paste(df$fecha, df$moneda), , drop = FALSE]
     if (!nrow(faltan)) return(df)

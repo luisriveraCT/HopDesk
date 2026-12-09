@@ -188,6 +188,42 @@ quedan <- get0(FIX, envir = .mem)$id
 ok(sprintf("G5 el FIX con una fecha nueva: abre la operación (HEAD %d) y con otro escritor en medio no lo pisa", cabezas()),
    cabezas() >= 1L && "del_otro" %in% quedan && (inherits(r, "s3_conflicto") || "2026-12-09" %in% quedan) && !op_abierta())
 
+# Banxico's other currencies (.fx_divisas_bajar), the real function with
+# Banxico answered here: the last 14 days almost always are in the cache.
+suppressMessages(sys.source("R/fx_banxico.R", envir = globalenv()))
+tok0 <- Sys.getenv("BANXICO_TOKEN", NA); Sys.setenv(BANXICO_TOKEN = "prueba")
+fetch0 <- get0("fcs_fetch_banxico", envir = globalenv())
+fechas_banxico <- c("2026-12-07", "2026-12-08")
+fcs_fetch_banxico <- function(metric, desde, hasta)
+  list(status = "ok", rows = data.frame(fecha = fechas_banxico, value = 18 + seq_along(fechas_banxico) / 10,
+                                         stringsAsFactors = FALSE))
+AHORA <- as.POSIXct("2026-12-09 19:00:00", tz = "UTC")
+DIV <- full(FX_DIVISAS_LLAVE, HD)
+cache_div <- function(fechas) do.call(rbind, lapply(names(FX_DIVISAS_SERIES), function(m)
+  data.frame(fecha = as.Date(fechas), moneda = m, serie = FX_DIVISAS_SERIES[[m]], valor = 18.5,
+             obtenido_en = "2026-12-08T19:00:00Z", stringsAsFactors = FALSE)))
+s3_memoria_reset(); s3_memoria_escribir_otro(DIV, cache_div(fechas_banxico)); w0 <- .mem_escrituras
+r <- silencio(.fx_divisas_bajar(AHORA))
+ok(sprintf("G5 las divisas sin filas nuevas: 0 HEAD y 0 escrituras (HEAD %d, escrituras %d)", cabezas(), .mem_escrituras - w0),
+   cabezas() == 0L && .mem_escrituras == w0 && nrow(r) == 2L * length(FX_DIVISAS_SERIES) && !op_abierta())
+# A new day from Banxico: the operation, and someone writing after its GET
+# (the 2nd; the 1st is the plain check) is kept.
+fechas_banxico <- c("2026-12-08", "2026-12-09")
+s3_memoria_reset(); s3_memoria_escribir_otro(DIV, cache_div("2026-12-08"))
+otro_div <- cache_div("2026-12-04")[1, , drop = FALSE]
+orig_leer <- .mem_leer; n_get <- 0L
+.mem_leer <- function(object) { x <- orig_leer(object)
+  if (identical(object, DIV)) { n_get <<- n_get + 1L; if (n_get == 2L) s3_memoria_escribir_otro(DIV, rbind(x, otro_div)) }
+  x }
+r <- tryCatch(silencio(.fx_divisas_bajar(AHORA)), error = function(e) e)
+.mem_leer <- orig_leer
+quedan <- get0(DIV, envir = .mem)
+ok(sprintf("G5 las divisas con un día nuevo: abre la operación (HEAD %d) y con otro escritor en medio no lo pisa", cabezas()),
+   cabezas() >= 1L && any(as.Date(quedan$fecha) == as.Date("2026-12-04")) &&
+     !is.null(r) && sum(as.Date(quedan$fecha) == as.Date("2026-12-09")) == length(FX_DIVISAS_SERIES) && !op_abierta())
+if (is.null(fetch0)) rm(fcs_fetch_banxico) else fcs_fetch_banxico <- fetch0
+if (is.na(tok0)) Sys.unsetenv("BANXICO_TOKEN") else Sys.setenv(BANXICO_TOKEN = tok0)
+
 # ── G4 · the writers left as before AWS1 ─────────────────────────────────────
 # Not "protected" by a HEAD right before the PUT (that would be (c)): no
 # condition, and the log says so -- the honest (b).

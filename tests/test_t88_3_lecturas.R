@@ -80,18 +80,23 @@ src <- readLines("R/panorama_module.R", warn = FALSE)
 src <- src[!grepl("^\\s*#", src)]
 i_visita <- grep("visita(p$ultima_visita)", src, fixed = TRUE)
 i_leer   <- grep("p <- tryCatch(prefs_leer(c, u$user)", src, fixed = TRUE)
-i_flush  <- grep("session$onFlushed(function()", src, fixed = TRUE)
+i_escr   <- grep("escribir <- function() {", src, fixed = TRUE)
 i_guarda <- grep("prefs_guardar(c, u$user, list(ultima_visita", src, fixed = TRUE)
+i_lista  <- grep("later::later(escribir, 0), once = TRUE", src, fixed = TRUE)
+i_resp   <- grep("later::later(escribir, getOption(\"hopdesk.visita_respaldo_seg\"", src, fixed = TRUE)
+i_flush  <- grep("session$onFlushed(escribir, once = TRUE)", src, fixed = TRUE)
 ok("b1 the previous visit is read before the new one is written",
    length(i_leer) == 1L && length(i_guarda) == 1L && i_leer < i_visita && i_visita < i_guarda)
-ok("b2 the write waits for the first screen (inside session$onFlushed, once)",
-   length(i_flush) == 1L && i_flush < i_guarda && i_guarda - i_flush <= 2L &&
-     any(grepl("once = TRUE", src[i_guarda:(i_guarda + 3L)], fixed = TRUE)))
+ok("b2 the write is deferred (AWS1b): after the load is ready, a fallback, onFlushed without the flag; written once",
+   length(i_escr) == 1L && i_escr < i_guarda && i_guarda - i_escr <= 4L &&
+     any(grepl("if (escrita) return(", src[i_escr:i_guarda], fixed = TRUE)) &&
+     length(i_lista) == 1L && length(i_resp) == 1L && length(i_flush) == 1L &&
+     i_guarda < i_lista && any(grepl("lista()", src[(i_lista - 1L):i_lista], fixed = TRUE)))
 ok("b3 the new visit's time is taken at the visit, not when the write runs",
-   any(grepl("ahora_visita <- format(Sys.time()", src[i_visita:i_flush], fixed = TRUE)) &&
+   any(grepl("ahora_visita <- format(Sys.time()", src[i_visita:i_escr], fixed = TRUE)) &&
      grepl("list(ultima_visita = ahora_visita)", src[i_guarda], fixed = TRUE))
 ok("b4 staff inside a client still never write the client's preferences",
-   any(grepl("if (!isTRUE(info$is_staff))", src[i_visita:i_flush], fixed = TRUE)))
+   any(grepl("if (!isTRUE(info$is_staff))", src[i_visita:i_escr], fixed = TRUE)))
 
 s3_memoria_restaurar()
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")

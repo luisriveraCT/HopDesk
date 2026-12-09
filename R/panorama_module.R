@@ -376,10 +376,26 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       info <- tryCatch(shared$current_user_info(), error = function(e) NULL)
       if (!isTRUE(info$is_staff)) {
         ahora_visita <- format(Sys.time(), tz = "UTC", usetz = TRUE)
-        session$onFlushed(function()
+        escrita <- FALSE
+        escribir <- function() {
+          if (escrita) return(invisible(NULL))
+          escrita <<- TRUE
           tryCatch(prefs_guardar(c, u$user, list(ultima_visita = ahora_visita)),
-                   error = function(e) message("[panorama] prefs_guardar falló: ", conditionMessage(e))),
-          once = TRUE)
+                   error = function(e) message("[panorama] prefs_guardar falló: ", conditionMessage(e)))
+        }
+        # AWS1b: once the sign-in's data is in (Phase 2 at 100%, app.R's
+        # carga_lista), off its path -- the write's HEAD + GET + PUT no longer
+        # wait in line with the loading. A load that never finishes still gets
+        # the visit, after a while. What this session shows does not move:
+        # visita() above already holds the previous visit.
+        lista <- shared$carga_lista
+        if (is.function(lista)) {
+          shiny::observeEvent(if (isTRUE(lista())) TRUE else NULL,
+                              later::later(escribir, 0), once = TRUE)
+          later::later(escribir, getOption("hopdesk.visita_respaldo_seg", 60))
+        } else {
+          session$onFlushed(escribir, once = TRUE)   # without the flag (fixtures): after the first screen, as T88-3
+        }
       }
     })
 
