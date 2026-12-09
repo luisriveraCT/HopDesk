@@ -145,16 +145,53 @@
 .hd-panorama .pan-col-a, .hd-panorama .pan-col-b { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
 /* ── Clima de hoy ────────────────────────────────────────────────────────── */
-.hd-panorama .pan-clima { background: var(--hd-marino); border-color: var(--hd-marino); color: var(--hd-blanco); }
+.hd-panorama .pan-clima { position: relative; background: var(--hd-marino); border-color: var(--hd-marino); color: var(--hd-blanco); }
 .hd-panorama .pan-clima .pan-etiqueta { color: var(--hd-oro-claro); }
 .hd-panorama .pan-clima-fila { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+/* T158: the row is a button (it opens the "why"), with no button look. */
+.hd-panorama .pan-clima-porque {
+  width: 100%; padding: 4px 6px 4px 0; border: 0; background: none; color: inherit;
+  text-align: left; cursor: help; border-radius: var(--hd-radio);
+}
+.hd-panorama .pan-clima-textos { display: block; min-width: 0; }
 .hd-panorama .pan-clima-icono { font-size: 34px; color: var(--hd-oro); width: 44px; text-align: center; }
 .hd-panorama .pan-clima--neblina .pan-clima-icono { color: var(--hd-niebla); }
-.hd-panorama .pan-clima-nombre { font-family: var(--hd-serif); font-size: 28px; line-height: 1.1; }
-.hd-panorama .pan-clima-cuenta { font-size: 13px; color: var(--hd-niebla); margin-top: 2px; }
+.hd-panorama .pan-clima-nombre { display: block; font-family: var(--hd-serif); font-size: 28px; line-height: 1.1; }
+.hd-panorama .pan-clima-nombre-texto {
+  text-decoration: underline dotted var(--hd-oro); text-decoration-thickness: 1px; text-underline-offset: 5px;
+}
+.hd-panorama .pan-clima-info { font-size: 14px; color: var(--hd-oro-claro); margin-left: 8px; vertical-align: middle; }
+.hd-panorama .pan-clima-cuenta { display: block; font-size: 13px; color: var(--hd-niebla); margin-top: 2px; }
+/* The bubble: under the row by default (its static place), above it when it
+   does not fit below (.pan-clima-globo--arriba, top set by www/panorama.js).
+   Inside the card's sides, so no horizontal scroll at any width. */
+.hd-panorama .pan-clima-globo {
+  position: absolute; left: 24px; right: 24px; max-width: 340px; z-index: 30;
+  margin-top: 10px; padding: 12px 14px;
+  background: var(--hd-blanco); color: var(--hd-tinta);
+  border-top: 3px solid var(--hd-oro); border-radius: var(--hd-radio); box-shadow: var(--hd-sombra);
+  font-size: 14px; line-height: 1.45; font-weight: 400;
+}
+.hd-panorama .pan-clima-globo::before {
+  content: ""; position: absolute; left: 66px; top: -10px;
+  border: 7px solid transparent; border-top: 0; border-bottom-color: var(--hd-oro);
+}
+.hd-panorama .pan-clima-globo--arriba { margin-top: 0; }
+.hd-panorama .pan-clima-globo--arriba::before {
+  top: auto; bottom: -7px; border-bottom: 0; border-top: 7px solid var(--hd-blanco);
+}
 .hd-panorama .pan-clima-linea { margin: 14px 0 10px; font-size: 14px; color: color-mix(in srgb, var(--hd-blanco) 85%, transparent); }
 .hd-panorama .pan-clima-razones { margin: 0; padding-left: 18px; font-size: 13px; color: var(--hd-niebla); }
 .hd-panorama .pan-clima-razones li::marker { color: var(--hd-oro); }
+/* T158: the reason that sets the clima: first, in the card's text colour,
+   bolder, and a gold bar instead of the dot (not colour alone). */
+.hd-panorama .pan-clima-razones .pan-clima-razon--manda {
+  position: relative; list-style: none; color: var(--hd-blanco); font-weight: 600;
+}
+.hd-panorama .pan-clima-razones .pan-clima-razon--manda::before {
+  content: ""; position: absolute; left: -14px; top: 0.2em; bottom: 0.2em; width: 3px;
+  border-radius: 2px; background: var(--hd-oro);
+}
 
 /* ── Destacados ──────────────────────────────────────────────────────────── */
 .hd-panorama .pan-carrusel { position: relative; }

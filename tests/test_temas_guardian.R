@@ -289,7 +289,7 @@ ok("tema_marca_color(): Marca's value under Marca, the role (or its mix) elsewhe
 # variables), each through the map, in every theme: text on the dark band,
 # chips, cards, the strong badge and the four kinds of aviso.
 .PARES_MARCA <- list(
-  c("blanco", "marino"), c("marino", "blanco"), c("marino", "papel"), c("tinta", "papel"),
+  c("blanco", "marino"), c("marino", "blanco"), c("marino", "papel"), c("tinta", "papel"), c("tinta", "blanco"),   # T158: the Clima bubble
   c("gris", "blanco"), c("gris", "papel"), c("pizarra", "crema"),
   c("acento-texto", "papel"), c("acento-texto", "blanco"),
   c("oro-claro", "marino"), c("oro", "marino"), c("marino", "oro"),

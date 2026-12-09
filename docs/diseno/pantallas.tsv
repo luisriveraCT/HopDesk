@@ -11,7 +11,7 @@ boton.exportar	Botón Exportar Flujo	boton		app.R	texto:actionButton("btn_export
 pieza.hd_modal	Ventana estándar (hd_modal)	modal	pieza.hd_table	R/hd_table.R	modal:hd_modal				pendiente	El marco de casi todos los modales nuevos
 pieza.hd_table	Motor de tablas (hd_table)	pieza		R/hd_table.R	fn:hd_table_ui				pendiente	Las 59 tablas; cada una está en su pantalla
 pieza.hd_table.excel	Exportar cualquier tabla a Excel	excel	pieza.hd_table	R/hd_table.R	descarga:excel				pendiente	La pieza excel del motor: cada tabla la hereda
-pan	Panorama	pestana		app.R	nav:PAN				pendiente	
+pan	Panorama	pestana		app.R	nav:PAN				pendiente	T158: el renglón del Clima abre el mensaje de por qué (pan-clima-porque, pan-clima-globo; www/panorama.js)
 pan.avisos_de	De quién recibo avisos	modal	pan	R/panorama_module.R	modal:panoramaServer@input$req_avisos_abrir			avisos_de	pendiente	
 pan.observacion	Detalle de una Observación	modal	pan	R/panorama_module.R	modal:obs_panel				pendiente	T155: abre desde la tarjeta o el feed
 pan.publicar	Publicar y Publicadas	panel	pan	R/panorama_publicar_module.R	fn:panoramaPublicarUI			avisos_publicados	pendiente	

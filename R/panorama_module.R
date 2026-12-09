@@ -561,14 +561,26 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       shiny::div(class = paste0("pan-tarjeta pan-clima pan-clima--", cl$clima),
         shiny::div(class = "pan-etiqueta", tr("panorama.clima.titulo")),
         shiny::div(class = "pan-explica pan-explica--clima", tr("panorama.clima.explica")),
-        shiny::div(class = "pan-clima-fila",
+        # T158: the row is the trigger of "why": hover, focus or a tap shows
+        # the sentence (www/panorama.js); it is always in the page, hidden,
+        # and aria-describedby reads it to a screen reader without opening it.
+        shiny::tags$button(id = ns("clima_porque_btn"), type = "button", class = "pan-clima-fila pan-clima-porque",
+          `aria-describedby` = ns("clima_porque"), `data-hd-espera` = "no",
           shiny::span(class = "pan-clima-icono", `aria-hidden` = "true", shiny::icon(icono)),
-          shiny::div(
-            shiny::div(class = "pan-clima-nombre", tr(paste0("panorama.clima.", cl$clima))),
-            shiny::div(class = "pan-clima-cuenta", cuenta))),
+          shiny::span(class = "pan-clima-textos",
+            shiny::span(class = "pan-clima-nombre",
+              shiny::span(class = "pan-clima-nombre-texto", tr(paste0("panorama.clima.", cl$clima))),
+              shiny::span(class = "pan-clima-info", `aria-hidden` = "true", shiny::icon("circle-info"))),
+            shiny::span(class = "pan-clima-cuenta", cuenta))),
+        shiny::div(id = ns("clima_porque"), class = "pan-clima-globo", role = "tooltip", hidden = NA,
+          paste(panorama_clima_porque(cl), collapse = " ")),
         shiny::p(class = "pan-clima-linea", tr(paste0("panorama.clima.linea.", cl$clima))),
+        # The reason that sets the clima goes first, marked (T158).
         shiny::tags$ul(class = "pan-clima-razones",
-          lapply(cl$razones, function(r) shiny::tags$li(do.call(tr, c(list(r$clave), r$params))))))
+          lapply(cl$razones, function(r) shiny::tags$li(
+            class = if (isTRUE(r$manda)) "pan-clima-razon--manda",
+            if (isTRUE(r$manda)) shiny::span(class = "visually-hidden", paste0(tr("panorama.clima.porque.manda_sr"), " ")),
+            do.call(tr, c(list(r$clave), r$params))))))
     })
 
     # ── Destacados ────────────────────────────────────────────────────────────

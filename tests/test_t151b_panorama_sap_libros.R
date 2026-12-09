@@ -111,7 +111,11 @@ test_that("Clima: un libro viejo es «medio» (nunca despejado ni neblina) y la 
                     vence = as.POSIXct(NA), stringsAsFactors = FALSE)
   cu <- panorama_clima(urg, sap = s, ahora = AHORA, tz = MX)
   expect_identical(cu$clima, "nublado")
-  expect_identical(cu$razones[[1]]$clave, "panorama.sap.libro_viejo")
+  # T158: the reason that sets the clima goes first -- the urgent one; the
+  # stale ledger is still listed, right after it
+  expect_identical(cu$razones[[1]]$clave, "panorama.clima.razon.urgentes")
+  expect_true(isTRUE(cu$razones[[1]]$manda))
+  expect_identical(cu$razones[[2]]$clave, "panorama.sap.libro_viejo")
   expect_identical(cl$razones[[1]]$clave, "panorama.sap.libro_viejo")
   t1 <- texto(cl$razones[[1]])
   expect_match(t1, tr("panorama.sap.libro.ap"), fixed = TRUE)

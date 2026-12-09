@@ -1795,3 +1795,10 @@ HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
             "Título de una Observación en el feed (T155): solo abre su panel (repetirlo da lo mismo); el giro escondería el título",
             "Tarjeta de una evidencia de una Observación (T155): abre el visor; el giro escondería la tarjeta"),
   stringsAsFactors = FALSE))
+
+# T158: the Clima's row opens the "why" bubble in the browser; nothing on the
+# server answers it.
+HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
+  id = "clima_porque_btn", archivo = "R/panorama_module.R", pantalla = "pan",
+  razon = "Renglón del Clima (T158): abre y cierra en el navegador el mensaje de por qué está así; el servidor no responde al clic y el giro escondería el nombre del clima",
+  stringsAsFactors = FALSE))
