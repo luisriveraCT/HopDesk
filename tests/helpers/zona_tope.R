@@ -63,6 +63,7 @@ list(
     "R/bancos_module.R" = 2L,
     "R/cashflow_export_module.R" = 3L,
     "R/empresas_module.R" = 2L,   # T138: the approval switch's "since", in the browser's zone with %Z
+    "R/escalera_vencimientos.R" = 1L,   # T154: the SAP cut-off in the footer, in the browser's zone, zone written
     "R/forecasting_module.R" = 2L,
     "R/fx_banxico.R" = 1L,
     "R/global.R" = 3L,

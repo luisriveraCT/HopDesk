@@ -193,7 +193,7 @@ escalera_facturas_celda <- function(df, celda) {
 # The footer's cut-off line: "datos de SAP al <fecha> (CxC) · <fecha> (CxP)",
 # from shared$sap_snapshot_info() (list(AR = list(ts), AP = ...)), only the
 # ledgers shown; NULL when none is loaded yet.
-escalera_corte <- function(info, libros, zona = "America/Mexico_City") {
+escalera_corte <- function(info, libros, zona = ZONA_OMISION) {
   partes <- unlist(lapply(intersect(c("AR", "AP"), libros), function(l) {
     ts <- info[[l]]$ts
     if (is.null(ts) || !length(ts) || is.na(ts[1])) return(NULL)

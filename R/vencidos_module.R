@@ -594,7 +594,7 @@ vencidosServer <- function(id, shared, accion_factura = handle_invoice_action) {
     # and that HopDesk's new dates win.
     output$escalera_pie <- renderUI({
       corte <- escalera_corte(tryCatch(shared$sap_snapshot_info(), error = function(e) NULL), esc_libros(),
-                              zona = tryCatch(zona_navegador(session), error = function(e) "America/Mexico_City"))
+                              zona = tryCatch(zona_navegador(session), error = function(e) ZONA_OMISION))
       div(class = "text-muted small mb-1",
           paste(c(corte, tr("tablas.escalera.pie.antiguedad"), tr("tablas.escalera.pie.reprogramado")),
                 collapse = " \u00b7 "))

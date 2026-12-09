@@ -70,7 +70,7 @@ walk <- function(x, file) {
 for (f in c("R/ledger_module.R", "R/cashflow_export_module.R",
             "R/search_module.R", "R/vencidos_module.R"))
   for (e in parse(f)) walk(e, f)
-ok("found the 6 apply_ic_filter() calls", length(calls) == 6L)
+ok("found the 7 apply_ic_filter() calls (T154: the Escalera's third parties)", length(calls) == 7L)
 for (cl in calls)
   ok(sprintf("%s: apply_ic_filter() passes cmap = shared$company_map()", cl$file),
      "cmap" %in% names(cl$call) &&
