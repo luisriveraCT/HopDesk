@@ -414,9 +414,13 @@ for (modo in modos) for (quien in quienes) {
   espera <- as.numeric(Sys.getenv("ARR_ESPERA_FINAL", "0"))
   if (espera > 0) {
     cat(sprintf("   (sosteniendo la sesión %0.f s)\n", espera))
+    n_espera <- length(registro())
     Sys.sleep(espera)
     ok(paste(et, "after the final hold the session is still connected"), conectado())
-    e <- errores(); ok(paste(et, "after the final hold: no error in the R output"), !length(e)); mostrar(e)
+    e <- errores(n_espera); ok(paste(et, "during the final hold: no new error in the R output"), !length(e)); mostrar(e)
+    en_espera <- registro(); en_espera <- en_espera[seq_along(en_espera) > n_espera]
+    cat(sprintf("   durante la espera: %d líneas nuevas de R, %d escrituras negadas\n", length(en_espera),
+                sum(grepl("[ARRANQUE] escritura negada", en_espera, fixed = TRUE))))
   }
   if (nzchar(Sys.getenv("ARR_AVISOS"))) {
     av <- avisos_vistos()
@@ -428,7 +432,7 @@ for (modo in modos) for (quien in quienes) {
     if (length(neg)) { tn <- sort(table(neg), decreasing = TRUE); cat(sprintf("      | %4d %s\n", as.integer(tn), names(tn)), sep = "") }
     cat(sprintf("   app_audit: %d flush fallidos, %d lotes descartados; registro de R: %d líneas, %.0f KB\n",
                 sum(grepl("[APP_AUDIT] flush failed", reg, fixed = TRUE)),
-                sum(grepl("[APP_AUDIT]", reg, fixed = TRUE) & grepl("giv|drop|descart", reg, ignore.case = TRUE)),
+                sum(grepl("[APP_AUDIT] Gave up", reg, fixed = TRUE)),
                 length(reg), sum(nchar(reg, type = "bytes") + 1) / 1024))
   }
   escrituras <- grep("\\[ARRANQUE\\] escritura omitida", registro(), value = TRUE)
