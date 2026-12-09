@@ -5,7 +5,7 @@ list(
     "R/avisos_umbrales.R" = 1L,
     "R/fx_banxico.R" = 1L,
     "R/global.R" = 1L,
-    "R/panorama_datos.R" = 5L,
+    "R/panorama_datos.R" = 4L,
     "R/panorama_module.R" = 2L,
     "R/panorama_publicar_module.R" = 1L,
     "R/requisiciones_module.R" = 2L,
