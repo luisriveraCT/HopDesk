@@ -50,10 +50,13 @@ loadNamespace("aws.s3")
 # ARR_ESCRITURA = "403" (VEL, the 11-15 Dec write lock): every write fails the
 # way aws.s3 fails when IAM denies it -- httr::stop_for_status()'s condition,
 # classes http_403/http_400/http_error, "Forbidden (HTTP 403)." -- instead of
-# being skipped, and
-# logs "[ARRANQUE] escritura negada <fn> <key>". Does a session survive a
-# bucket it cannot write to, and does every failure show?
+# being skipped, and logs "[ARRANQUE] escritura negada <fn> <key>". Does a
+# session survive a bucket it cannot write to, and does every failure show?
+# That line goes to stderr with cat(), not message(): a write the app wraps
+# in suppressMessages() (bump_sync_version's sync_versions.rds) hides a
+# message(). The "omitida" line keeps message(), as other tests expect it.
 escritura_403 <- identical(Sys.getenv("ARR_ESCRITURA"), "403")
+.arr_linea <- function(...) cat(sprintf(...), "\n", sep = "", file = stderr())
 .arr_omitida <- function(nombre) {
   force(nombre)
   function(...) {
@@ -61,7 +64,7 @@ escritura_403 <- identical(Sys.getenv("ARR_ESCRITURA"), "403")
     llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
     llave <- if (is.character(llave)) llave[1] else "?"
     if (escritura_403) {
-      message(sprintf("[ARRANQUE] escritura negada %s %s", nombre, llave))
+      .arr_linea("[ARRANQUE] escritura negada %s %s", nombre, llave)
       stop(structure(class = c("http_403", "http_400", "http_error", "error", "condition"),
                      list(message = "Forbidden (HTTP 403).", call = NULL)))
     }
