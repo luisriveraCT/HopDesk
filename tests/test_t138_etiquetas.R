@@ -204,7 +204,7 @@ test_that("E5. T72, historial, línea del tiempo y aviso a todos los que ven Req
   r <- requisiciones_etiquetar(CID, a, "urgent", "jefe")
   expect_true("etiquetar_requisiciones" %in% vapply(LOG, function(x) x$action, character(1)))
   desc <- LOG[[length(LOG)]]$description                  # the letter people see, never the code
-  expect_true(grepl(": A$", desc) && !grepl("urgent", desc, fixed = TRUE))
+  expect_true(grepl("^Etiqueta A puesta a REQ-", desc) && !grepl("urgent", desc, fixed = TRUE))   # T156
   expect_true("etiquetada" %in% tabla("historial")$accion)
   ev <- requisiciones_eventos(CID); ev <- ev[ev$requisicion_id == a, ]
   expect_true("etiquetada" %in% ev$detalle)

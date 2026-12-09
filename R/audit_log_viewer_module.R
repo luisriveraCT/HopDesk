@@ -98,7 +98,29 @@
   # per tier -- same generic diff shape, same reuse (Grupo activity-logging
   # audit, 2026-09-04).
   if (module == "tiers" && action == "guardar_tier_config") return("tiers_config_diff")
+  # T156: what the requisition's Historial tab would say, not a table dump.
+  if (module == "requisiciones") return("requisiciones")
   "generic"
+}
+
+# T156: a module's name as people read it ("Requisiciones", not
+# "requisiciones"), from the dictionary (tablas.actividad.modulos.<module>); a module
+# without a name there shows as written. Never warns: tr() would.
+audit_modulo_nombre <- function(module) {
+  d <- tryCatch(i18n_dict(hd_idioma()), error = function(e) list())
+  vapply(as.character(module), function(m) {
+    if (is.na(m) || !nzchar(m)) return("")
+    as.character(d[[paste0("tablas.actividad.modulos.", m)]] %||% m)
+  }, "", USE.NAMES = FALSE)
+}
+
+# Choices of the Módulo filter: value = the module as stored, label = its
+# name; sorted by name, "Todos" first.
+audit_modulo_opciones <- function(mods) {
+  mods <- unique(as.character(mods[!is.na(mods) & nzchar(mods)]))
+  nom <- audit_modulo_nombre(mods)
+  o <- order(tolower(nom))
+  c(stats::setNames("Todos", tr("tablas.actividad.modulos.todos")), stats::setNames(mods[o], nom[o]))
 }
 
 # Parses one row's metadata JSON string back into a plain list. Never
@@ -577,6 +599,57 @@
 # Generic fallback -- covers every module/action this popup has no bespoke
 # view for, as a plain key/value dump of its metadata. Same shape as
 # pagos_audit_viewer_module.R's non-"pago_ppl" detail rendering.
+# T156: a Requisiciones entry as its Historial tab tells it: who did what to
+# which requisitions (folio), and for a decision the stage before and after
+# and the comment; a refused attempt says so. Then what changed, field by
+# field. Rows from before T156 (no folios) show their ids.
+.REQ_DETALLE_CAMPOS_OCULTOS <- c("actualizado", "actualizado_por", "id")
+.audit_detail_requisiciones <- function(meta, row = NULL) {
+  accion <- as.character(row$action[1] %||% NA_character_)
+  quien  <- as.character(row$user[1] %||% "")
+  mapa <- get0(".REQ_ACCION_DE_LOG", ifnotfound = character())
+  hist <- if (!is.na(accion) && accion %in% names(mapa)) unname(mapa[[accion]]) else NA_character_
+  txt <- function(k, ...) tryCatch(tr(k, ...), warning = function(w) NA_character_, error = function(e) NA_character_)
+  folios <- unlist(meta$folios %||% list())
+  ids <- unlist(meta$ids %||% list())
+  cuales <- if (length(folios)) folios else if (length(ids)) substr(ids, 1L, 8L) else character()
+  frase <- if (identical(accion, "intento_rechazado_requisicion")) {
+    txt("tablas.actividad.req.intento", accion = txt(paste0("requisiciones.log.verbo.", meta$decision %||% "")) %||% "")
+  } else if (!is.na(hist)) txt(paste0("requisiciones.historial.", hist)) else NA_character_
+  lineas <- list(
+    if (!is.na(frase %||% NA_character_))
+      tags$p(class = "mb-1", tags$strong(quien), " ", frase,
+             if (length(cuales)) tagList(" \u2014 ", paste(cuales, collapse = ", "))),
+    if (!is.null(meta$etapa_antes) && !is.null(meta$etapa_despues))
+      tags$div(tags$strong(tr("tablas.actividad.req.etapa"), " "),
+               tryCatch(requisiciones_etapa_nombre(meta$etapa_antes), error = function(e) meta$etapa_antes),
+               " \u2192 ",
+               tryCatch(requisiciones_etapa_nombre(meta$etapa_despues), error = function(e) meta$etapa_despues)),
+    if (length(unlist(meta$comentario)) && !is.na(unlist(meta$comentario)[1]))
+      tags$div(tags$strong(tr("tablas.actividad.req.comentario"), " "),
+               tags$span(style = "white-space: pre-wrap;", unlist(meta$comentario)[1])),
+    if (identical(accion, "intento_rechazado_requisicion"))
+      tags$div(tags$strong(tr("tablas.actividad.req.resultado"), " "), tr("tablas.actividad.req.rechazado_sin_permiso",
+               permiso = tryCatch(permiso_nombre(meta$permiso), error = function(e) meta$permiso %||% ""))),
+    if (!is.null(meta$nombre) && !is.na(unlist(meta$nombre)[1]))
+      tags$div(tags$strong(tr("tablas.actividad.req.archivo"), " "), unlist(meta$nombre)[1]))
+  # Field by field, for the requisitions whose row changed.
+  camb <- meta$cambio$cambiadas %||% list()
+  filas <- list()
+  for (rid in names(camb)) for (col in setdiff(names(camb[[rid]]), .REQ_DETALLE_CAMPOS_OCULTOS)) {
+    v <- camb[[rid]][[col]]
+    filas[[length(filas) + 1L]] <- tags$tr(tags$td(col),
+      tags$td(paste(unlist(v$antes), collapse = ", ")), tags$td(paste(unlist(v$despues), collapse = ", ")))
+  }
+  tabla <- if (length(filas)) tags$table(class = "table table-sm small mt-2",
+    tags$thead(tags$tr(tags$th(tr("tablas.actividad.req.campo")), tags$th(tr("tablas.actividad.req.antes")),
+                       tags$th(tr("tablas.actividad.req.despues")))),
+    tags$tbody(filas))
+  lineas <- Filter(Negate(is.null), lineas)
+  if (!length(lineas) && is.null(tabla)) return(.audit_detail_generic(meta))
+  div(class = "small", lineas, tabla)
+}
+
 .audit_detail_generic <- function(meta) {
   if (!length(meta)) return(tags$p(class = "text-muted small", "Sin detalle adicional registrado."))
   tags$table(class = "table table-sm small",
@@ -600,7 +673,7 @@
   common <- div(class = "mb-3 small",
     tags$div(tags$strong("Usuario: "), row$user[1] %||% ""),
     tags$div(tags$strong("Fecha: "), format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S")),
-    tags$div(tags$strong("Módulo: "), row$module[1] %||% ""),
+    tags$div(tags$strong("Módulo: "), audit_modulo_nombre(row$module[1] %||% "")),   # T156
     tags$div(tags$strong("Acción: "), row$action[1] %||% ""),
     # Whole, as written: the table cuts a long one (T10). Not in the PDF's
     # inline blocks (.audit_detail_body_by_kind), whose row already shows it.
@@ -612,15 +685,16 @@
     if (!is.na(target_id) && nzchar(target_id %||% ""))
       tags$div(tags$strong("ID destino: "), target_id)
   )
-  tagList(common, .audit_detail_body_by_kind(kind, meta))
+  tagList(common, .audit_detail_body_by_kind(kind, meta, row))
 }
 
 # The type-specific body alone, without the "common" header (Usuario/Fecha/
 # Módulo/Acción/Cliente/ID destino) -- factored out so Stage 3's PDF export
 # can reuse the exact same bespoke/generic renderers for each entry's inline
 # detail block without repeating fields the PDF's table row already shows.
-.audit_detail_body_by_kind <- function(kind, meta) {
+.audit_detail_body_by_kind <- function(kind, meta, row = NULL) {
   switch(kind,
+    requisiciones = .audit_detail_requisiciones(meta, row),
     payment_pago  = .audit_detail_payment(meta, "pagos",  "Pago(s)"),
     payment_cobro = .audit_detail_payment(meta, "cobros", "Cobro(s)"),
     payment_file  = .audit_detail_payment_file(meta),
@@ -720,7 +794,7 @@
     tags$div(class = "edesc", row$description[1] %||% ""),
     if (!is.na(target_id) && nzchar(target_id %||% ""))
       tags$div(class = "edesc", tags$strong("ID destino: "), target_id),
-    .audit_detail_body_by_kind(kind, meta)
+    .audit_detail_body_by_kind(kind, meta, row)
   )
 }
 
@@ -1257,7 +1331,7 @@ auditLogViewerServer <- function(id, shared, mode,
                         choices = c("Todos", users),
                         selected = if (isTRUE(input$audit_user_sel %in% users)) input$audit_user_sel else "Todos")
       updateSelectInput(session, "audit_mod_sel",
-                        choices = c("Todos", mods),
+                        choices = audit_modulo_opciones(mods),   # T156: names, not codes
                         selected = if (isTRUE(input$audit_mod_sel %in% mods)) input$audit_mod_sel else "Todos")
       updateSelectInput(session, "audit_accion_sel",
                         choices = c("Todos", accs),

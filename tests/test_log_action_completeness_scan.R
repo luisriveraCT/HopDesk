@@ -384,7 +384,7 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
 # log call is a hole.
 #   - writes: save_*, modificar_*, modificar_tabla, .req_modificar, .s3_write,
 #     .s3_modificar, prefs_guardar, bump_sync_version
-#   - logs:   log_action, pasivos_log_audit, .req_log
+#   - logs:   log_action, pasivos_log_audit, .req_log, .req_evento (T156)
 #   - base writers (their callers log; pasivos_log_audit is the logger
 #     itself, its log_action goes first since A1): save_*, modificar_*, .s3_*, load_*,
 #     .audit_*, .req_modificar, .req_historial, upsert_*, add_to_*, .save_*,
@@ -398,7 +398,7 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
 # ═════════════════════════════════════════════════════════════════════════════
 `%||%` <- function(a, b) if (is.null(a) || !length(a) || is.na(a[1])) b else a
 .ESCRITURA_T72 <- "^(save_[A-Za-z0-9_.]+|modificar_[A-Za-z0-9_.]+|modificar_tabla|\\.req_modificar|\\.s3_write|\\.s3_modificar|prefs_guardar|bump_sync_version)$"
-.REGISTRO_T72  <- c("log_action", "pasivos_log_audit", ".req_log")
+.REGISTRO_T72  <- c("log_action", "pasivos_log_audit", ".req_log", ".req_evento")
 .BASE_T72      <- "^(save_|modificar_|\\.s3_|\\.req_modificar$|\\.req_historial$|\\.audit_|leer_|upsert_|add_to_|load_|prefs_guardar$|prefs_reemplazar$|\\.save_|pasivos_log_audit$)"
 # Named writers whose ONE caller logs the action, checked by hand (keep short):
 # reservar_renombre_empresa() and confirmar_renombre_empresa() (CM40,

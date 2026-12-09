@@ -284,7 +284,11 @@ REQ_ETIQUETAS <- c("urgent", "both", "important")
 
 # Strict read: the table as S3 holds it now, the empty schema only when S3
 # says the file does not exist, stop() when it could not be read.
-.req_leer <- function(tabla, cid) leer_tabla_para_escribir(REQ_KEYS[[tabla]], cid, .REQ_SCHEMAS[[tabla]])
+.req_leer <- function(tabla, cid) {
+  df <- leer_tabla_para_escribir(REQ_KEYS[[tabla]], cid, .REQ_SCHEMAS[[tabla]])
+  if (identical(tabla, "requisiciones")) .req_recordar_reqs(cid, df)
+  df
+}
 
 # T72: every write keeps, row by row (by id), what it changed -- read right
 # after it by .req_log(), which files it in app_audit (the Actividad log).
@@ -299,7 +303,45 @@ REQ_ETIQUETAS <- c("urgent", "both", "important")
   })
   .req_ultimo$cambio <- tryCatch(.req_diferencia(antes, despues), error = function(e) NULL)
   .req_ultimo$tabla  <- tabla
+  if (identical(tabla, "requisiciones")) .req_recordar_reqs(cid, despues)
   invisible(res)
+}
+
+# T156: folio and title of the requisitions just read or written, per
+# client, so a log line can say WHICH requisition without another S3 read.
+# Only trusted for REQ_FOLIOS_VIGENCIA_S; older or missing ids = read again.
+.REQ_FOLIOS_VIGENCIA_S <- 120
+.req_recordar_reqs <- function(cid, df) {
+  if (is.data.frame(df) && all(c("id", "folio", "titulo") %in% names(df)) && length(cid) == 1L && !is.na(cid))
+    .req_ultimo$reqs[[cid]] <- list(df = df[, c("id", "folio", "titulo"), drop = FALSE], en = Sys.time())
+  invisible(df)
+}
+.req_folios <- function(cid, ids) {
+  ids <- unique(as.character(ids[!is.na(ids)]))
+  if (!length(ids)) return(NULL)
+  m <- .req_ultimo$reqs[[cid]]
+  fresca <- !is.null(m) && as.numeric(difftime(Sys.time(), m$en, units = "secs")) < .REQ_FOLIOS_VIGENCIA_S &&
+    all(ids %in% m$df$id)
+  df <- if (fresca) m$df else tryCatch(.req_leer("requisiciones", cid), error = function(e) NULL)
+  if (!is.data.frame(df)) return(NULL)
+  i <- match(ids, as.character(df$id)); i <- i[!is.na(i)]
+  if (!length(i)) return(NULL)
+  data.frame(id = as.character(df$id[i]), folio = as.character(df$folio[i]),
+             titulo = as.character(df$titulo[i]), stringsAsFactors = FALSE)
+}
+# "REQ-2026-0012 «Pago de renta», REQ-2026-0013 «…» y 2 más".
+.REQ_REF_MAX <- 3L
+.REQ_REF_TITULO_MAX <- 60L
+.req_ref <- function(f) {
+  if (is.null(f) || !nrow(f)) return("")
+  tit <- ifelse(!is.na(f$titulo) & nchar(f$titulo) > .REQ_REF_TITULO_MAX,
+                paste0(substr(f$titulo, 1L, .REQ_REF_TITULO_MAX), "\u2026"), f$titulo)
+  uno <- ifelse(is.na(tit) | !nzchar(tit), f$folio, paste0(f$folio, " \u00ab", tit, "\u00bb"))
+  uno <- uno[!is.na(uno)]
+  if (!length(uno)) return("")
+  if (length(uno) <= .REQ_REF_MAX) return(paste(uno, collapse = ", "))
+  paste0(paste(uno[seq_len(.REQ_REF_MAX)], collapse = ", "),
+         tr("requisiciones.log.y_mas", n = as.character(length(uno) - .REQ_REF_MAX)))
 }
 
 # What changed between two versions of a table, by id, capped so that one
@@ -342,22 +384,51 @@ REQ_ETIQUETAS <- c("urgent", "both", "important")
 # it succeeded; never turns a saved action into a failure. Nothing changed
 # (modificar_tabla wrote nothing) = nothing logged. home: the actor's own
 # client (staff jumping in); NULL = the client itself (a client's own user).
-.req_log <- function(cid, accion, por, ids, detalle = NA_character_, home = NULL) {
+#
+# T156: the description names the requisitions (folio «título», up to 3,
+# "y N más") and the metadata carries `folios`. `extra`: more metadata (a
+# decision's etapa_antes / etapa_despues / comentario). `desc`: more
+# placeholders for the description. `forzar`: log even without a table
+# change of its own (the link made while creating, a refused attempt).
+.req_log <- function(cid, accion, por, ids, detalle = NA_character_, home = NULL,
+                     extra = NULL, desc = NULL, forzar = FALSE) {
   cambio <- .req_ultimo$cambio; tabla <- .req_ultimo$tabla
   .req_ultimo$cambio <- NULL
-  if (is.null(cambio) || !sum(cambio$n)) return(invisible(FALSE))
+  if (!isTRUE(forzar) && (is.null(cambio) || !sum(cambio$n))) return(invisible(FALSE))
+  if (isTRUE(forzar) && (is.null(cambio) || !sum(cambio$n))) { cambio <- NULL; tabla <- NULL }
+  ids <- as.character(ids %||% character())
+  f <- if (!grepl("carpeta", accion, fixed = TRUE))
+    tryCatch(.req_folios(cid, ids), error = function(e) NULL)
+  ref <- tryCatch(.req_ref(f), error = function(e) "")
   tryCatch(log_action(
     user        = por %||% NA_character_,
     module      = "requisiciones",
     action      = accion,
-    description = tr(paste0("requisiciones.log.", accion), n = as.character(length(ids)),
-                     detalle = if (is.na(detalle)) "" else as.character(detalle)),
+    description = do.call(tr, c(list(paste0("requisiciones.log.", accion), n = as.character(length(ids)),
+                                     detalle = if (length(detalle) != 1L || is.na(detalle)) "" else as.character(detalle),
+                                     ref = ref), desc)),
     target_id   = paste(ids, collapse = ","),
-    metadata    = list(tabla = tabla, ids = as.list(as.character(ids)), detalle = detalle, cambio = cambio),
+    metadata    = c(list(tabla = tabla, ids = as.list(ids), detalle = detalle,
+                         folios = if (is.null(f)) list() else as.list(f$folio)),
+                    extra, list(cambio = cambio)),
     client_id             = cid,
     viewer_home_client_id = home %||% cid),
     error = function(e) message("[requisiciones] log_action fall\u00f3 (", accion, "): ", conditionMessage(e)))
   invisible(TRUE)
+}
+
+# T156: one event = its Actividad log entry and its history rows, written
+# together, same action, author and moment. Called right after the write
+# (the log reads that write's change). A log failure only leaves a message;
+# the history keeps its own (.req_historial). Returns the history ids.
+.req_evento <- function(cid, accion, por, ids, detalle = NA_character_, home = NULL,
+                        historial = NULL, detalle_historial = detalle,
+                        extra = NULL, desc = NULL, forzar = FALSE) {
+  tryCatch(.req_log(cid, accion, por, ids, detalle, home, extra = extra, desc = desc, forzar = forzar),
+           error = function(e) message("[requisiciones] log fall\u00f3 (", accion, "): ", conditionMessage(e)))
+  .req_ultimo$cambio <- NULL
+  if (is.null(historial) || !length(ids)) return(invisible(character(0)))
+  .req_historial(cid, ids, historial, por, detalle_historial)
 }
 
 .req_txt <- function(x) {
@@ -515,6 +586,7 @@ REQ_ETIQUETAS <- c("urgent", "both", "important")
     TRUE
   }, error = function(e) {
     message("[requisiciones] historial no se guardó (", accion, "): ", conditionMessage(e)); FALSE })
+  .req_ultimo$cambio <- NULL   # T156: a history write is never the next log's change
   invisible(if (ok) ids else character(0))
 }
 
@@ -553,9 +625,11 @@ requisicion_crear <- function(client_id, datos, por, home = NULL) {
       ligada_por = if (is.na(provision_id)) NA_character_ else por,
       ligada_en = if (is.na(provision_id)) as.POSIXct(NA, tz = "UTC") else ahora))
   })
-  .req_log(cid, "crear_requisicion", por, id, folio, home)
-  h <- .req_historial(cid, id, "creada", por, folio)
-  if (!is.na(provision_id)) .req_historial(cid, id, "ligada", por, provision_id)
+  h <- .req_evento(cid, "crear_requisicion", por, id, folio, home, historial = "creada")
+  # T156: born linked = its link is an event of its own, in the log too.
+  if (!is.na(provision_id))
+    .req_evento(cid, "ligar_provision", por, id, provision_id, home, historial = "ligada",
+                extra = list(provision_id = provision_id, al_crear = TRUE), forzar = TRUE)
   # After the write is in S3 (T62); a notice failing never fails the action.
   .req_publicar_evento(cid, id, h, "creada", por)
   .req_avisar_por_aprobar(cid, id, por)   # T138: to the approvers, when it needs one (never throws)
@@ -619,8 +693,8 @@ requisicion_editar <- function(client_id, id, cambios, por, home = NULL) {
     if (length(cambiados)) { df$actualizado_por[i] <- por; df$actualizado[i] <- ahora }
     df
   })
-  if (length(cambiados)) .req_log(cid, "editar_requisicion", por, id, paste(cambiados, collapse = ","), home)
-  if (length(cambiados)) .req_historial(cid, id, "editada", por, paste(cambiados, collapse = ","))
+  if (length(cambiados))
+    .req_evento(cid, "editar_requisicion", por, id, paste(cambiados, collapse = ","), home, historial = "editada")
   invisible(length(cambiados) > 0L)
 }
 
@@ -647,8 +721,7 @@ requisiciones_mover <- function(client_id, ids, carpeta_id, por, home = NULL) {
     movidas <<- df$id[i]
     df
   })
-  .req_log(cid, "mover_requisiciones", por, movidas, carpeta_id, home)
-  .req_historial(cid, movidas, "movida", por, carpeta_id)
+  .req_evento(cid, "mover_requisiciones", por, movidas, carpeta_id, home, historial = "movida")
   invisible(movidas)
 }
 
@@ -671,8 +744,7 @@ requisiciones_papelera <- function(client_id, ids, por, home = NULL) {
     hechas <<- df$id[i]
     df
   })
-  .req_log(cid, "papelera_requisiciones", por, hechas, home = home)
-  h <- .req_historial(cid, hechas, "papelera", por)
+  h <- .req_evento(cid, "papelera_requisiciones", por, hechas, home = home, historial = "papelera")
   .req_publicar_evento(cid, hechas, h, "papelera", por)   # after the write (T62)
   invisible(hechas)
 }
@@ -685,8 +757,7 @@ requisiciones_restaurar <- function(client_id, ids, por, home = NULL) {
     hechas <<- df$id[i]
     df
   })
-  .req_log(cid, "restaurar_requisiciones", por, hechas, home = home)
-  h <- .req_historial(cid, hechas, "restaurada", por)
+  h <- .req_evento(cid, "restaurar_requisiciones", por, hechas, home = home, historial = "restaurada")
   .req_publicar_evento(cid, hechas, h, "restaurada", por)   # after the write (T62)
   invisible(hechas)
 }
@@ -722,8 +793,8 @@ requisicion_ligar_provision <- function(client_id, id, provision_id, por, home =
     df$actualizado_por[i] <- por; df$actualizado[i] <- ahora
     df
   })
-  .req_log(cid, "ligar_provision", por, id, provision_id, home)
-  .req_historial(cid, id, "ligada", por, provision_id)
+  .req_evento(cid, "ligar_provision", por, id, provision_id, home, historial = "ligada",
+              extra = list(provision_id = provision_id))
   invisible(TRUE)
 }
 
@@ -785,10 +856,32 @@ requisicion_ligar_provision <- function(client_id, id, provision_id, por, home =
       id = aid, requisicion_id = req_id, decision = decision, comentario = com,
       motivo = as.character(motivo), por = quien, en = ahora))
   })
-  .req_log(cid, .REQ_DECISION_LOG[[decision]], quien, id, fila$folio, home)
-  .req_historial(cid, id, decision, quien, if (is.na(com)) as.character(motivo) else com)
+  # T156: who decided (the entry's user), the stage before and after, the comment.
+  hacia <- unname(REQ_DECISIONES[[decision]])
+  .req_evento(cid, .REQ_DECISION_LOG[[decision]], quien, id, fila$folio, home,
+              historial = decision, detalle_historial = if (is.na(com)) as.character(motivo) else com,
+              extra = list(decision = decision, etapa_antes = desde, etapa_despues = hacia,
+                           comentario = com, motivo = as.character(motivo), sistema = isTRUE(sistema)),
+              desc = list(antes = requisiciones_etapa_nombre(desde), despues = requisiciones_etapa_nombre(hacia)))
   .req_publicar_decision(cid, fila, aid, decision, quien, com)   # after the write; never throws
   invisible(list(id = aid, decision = decision))
+}
+
+# T156: someone without the permission tried to decide (the screen hides
+# the buttons; a forced input reaches the server). The module refuses it
+# (puede_o_avisa) and leaves this trace; nothing else is written. Never throws.
+requisicion_intento_rechazado <- function(client_id, id, decision, por, permiso, home = NULL) {
+  tryCatch({
+    cid <- .req_cid(client_id)
+    id <- .req_txt(id)
+    .req_ultimo$cambio <- NULL
+    verbo <- tryCatch(tr(paste0("requisiciones.log.verbo.", decision)), error = function(e) decision)
+    .req_log(cid, "intento_rechazado_requisicion", .req_txt(por), if (is.na(id)) character() else id,
+             decision, home, forzar = TRUE,
+             extra = list(decision = decision, permiso = permiso, resultado = "rechazado"),
+             desc = list(accion = verbo))
+  }, error = function(e) message("[requisiciones] intento rechazado sin log: ", conditionMessage(e)))
+  invisible(FALSE)
 }
 
 requisicion_aprobar <- function(client_id, id, por, comentario = NULL, home = NULL)
@@ -943,12 +1036,13 @@ requisiciones_etiquetar <- function(client_id, ids, etiqueta, por, home = NULL) 
   # Like requisiciones_mover: .req_log writes nothing when nothing changed.
   letra <- if (is.na(etiqueta)) tr("requisiciones.log.sin_etiqueta")
            else tryCatch(tr(HD_ETIQUETAS[[etiqueta]]$texto), error = function(e) etiqueta)
-  .req_log(cid, "etiquetar_requisiciones", por, hechas, letra, home)
-  if (length(hechas)) {
-    .req_historial(cid, hechas, if (is.na(etiqueta)) "etiqueta_quitada" else "etiquetada", por,
-                   if (is.na(etiqueta)) NA_character_ else etiqueta)
-    if (!is.na(etiqueta)) .req_avisar_etiqueta(cid, hechas, filas, etiqueta, por)
-  }
+  # T156: removing a tag is its own action (it used to read as putting one).
+  .req_evento(cid, if (is.na(etiqueta)) "quitar_etiqueta_requisiciones" else "etiquetar_requisiciones",
+              por, hechas, letra, home,
+              historial = if (is.na(etiqueta)) "etiqueta_quitada" else "etiquetada",
+              detalle_historial = if (is.na(etiqueta)) NA_character_ else etiqueta,
+              extra = list(etiqueta = etiqueta))
+  if (length(hechas) && !is.na(etiqueta)) .req_avisar_etiqueta(cid, hechas, filas, etiqueta, por)
   invisible(list(hechas = hechas, filas = filas, omitidas = setdiff(ids, hechas)))
 }
 
@@ -1449,10 +1543,9 @@ requisicion_comentar <- function(client_id, requisicion_id, texto, por, home = N
     dplyr::bind_rows(df, tibble::tibble(id = id, requisicion_id = requisicion_id,
                                         autor = por, creado = ahora, texto = t))
   })
-  .req_log(cid, "comentar_requisicion", por, requisicion_id, id, home)
+  .req_evento(cid, "comentar_requisicion", por, requisicion_id, id, home, historial = "comentario")
   tryCatch(requisiciones_marcar_leido(cid, requisicion_id, por, hasta = ahora),
            error = function(e) message("[requisiciones] marca de leído falló: ", conditionMessage(e)))
-  .req_historial(cid, requisicion_id, "comentario", por, id)
   destino <- unique(stats::na.omit(c(fila$creado_por, previos)))
   aviso_ok <- tryCatch({
     avisos_personales(cid, destino, list(
@@ -1513,8 +1606,9 @@ evidencia_adjuntar <- function(client_id, requisicion_id, preparado, por, home =
       tamano = as.numeric(preparado$tamano), ancho = as.integer(preparado$ancho),
       alto = as.integer(preparado$alto), llave = llave, creado_por = por, creado = ahora))
   })
-  .req_log(cid, "adjuntar_evidencia", por, requisicion_id, id, home)
-  .req_historial(cid, requisicion_id, "evidencia", por, id)
+  .req_evento(cid, "adjuntar_evidencia", por, requisicion_id, id, home, historial = "evidencia",
+              extra = list(nombre = as.character(preparado$nombre %||% NA_character_)),
+              desc = list(nombre = as.character(preparado$nombre %||% "")))
   id
 }
 
@@ -1547,8 +1641,7 @@ evidencia_tabla_agregar <- function(client_id, requisicion_id, preparada, titulo
       filas_pegadas = as.integer(preparada$filas_pegadas), columnas_pegadas = as.integer(preparada$columnas_pegadas),
       encabezado = isTRUE(encabezado), creado_por = por, creado = ahora))
   })
-  .req_log(cid, "agregar_tabla_evidencia", por, requisicion_id, id, home)
-  .req_historial(cid, requisicion_id, "evidencia", por, id)
+  .req_evento(cid, "agregar_tabla_evidencia", por, requisicion_id, id, home, historial = "evidencia")
   id
 }
 
@@ -1570,8 +1663,7 @@ evidencia_papelera <- function(client_id, evid_id, por, home = NULL) {
     if (is.na(df$papelera_en[i])) { df$papelera_por[i] <- por; df$papelera_en[i] <- .req_ahora() }
     df
   })
-  .req_log(cid, "papelera_evidencia", por, fila$requisicion_id, evid_id, home)
-  .req_historial(cid, fila$requisicion_id, "evidencia_papelera", por, evid_id)
+  .req_evento(cid, "papelera_evidencia", por, fila$requisicion_id, evid_id, home, historial = "evidencia_papelera")
   invisible(TRUE)
 }
 
@@ -1590,8 +1682,7 @@ evidencia_restaurar <- function(client_id, evid_id, por, home = NULL) {
     df$papelera_por[i] <- NA_character_; df$papelera_en[i] <- as.POSIXct(NA, tz = "UTC")
     df
   })
-  .req_log(cid, "restaurar_evidencia", por, fila$requisicion_id, evid_id, home)
-  .req_historial(cid, fila$requisicion_id, "evidencia_restaurada", por, evid_id)
+  .req_evento(cid, "restaurar_evidencia", por, fila$requisicion_id, evid_id, home, historial = "evidencia_restaurada")
   invisible(TRUE)
 }
 
@@ -1632,6 +1723,7 @@ evidencia_tabla <- function(client_id, evid_id) {
   papelera_evidencia = "evidencia_papelera", restaurar_evidencia = "evidencia_restaurada",
   aprobar_requisicion = "aprobada", devolver_requisicion = "devuelta",          # T138
   etiquetar_requisiciones = "etiquetada",                                       # T138 F2
+  quitar_etiqueta_requisiciones = "etiqueta_quitada",                           # T156
   rechazar_requisicion = "rechazada", reenviar_requisicion = "reenviada")
 
 .req_historial_de_log <- function(lg, requisicion_id, hist) {
