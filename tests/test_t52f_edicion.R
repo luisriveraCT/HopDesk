@@ -95,7 +95,7 @@ dos <- tibble::tibble(ledger = "AP", Empresa = "NCS", Moneda = "MXN", Documento 
                       fecha_factura = as.Date(c("2025-03-01", "2026-10-01")))
 una <- dos[2, ]
 rv <- function(v) function(x) if (missing(x)) v else v <<- x
-arranca <- function(ph) { rm(list = ls(.mem, all.names = TRUE), envir = .mem)
+arranca <- function(ph) { rm(list = ls(.mem, all.names = TRUE), envir = .mem); s3_memoria_olvidar_etags()
   q(save_pagar_hoy(ph, USR, client_id = CID)); rv(ph) }
 lee <- function() q(safe_load_pagar_hoy(USR, client_id = CID))
 llave <- function(fecha = NA) data.frame(Empresa = "NCS", Moneda = "MXN", Documento = "1001",

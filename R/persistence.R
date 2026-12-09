@@ -394,7 +394,11 @@ s3_condicion_cabeceras <- function(full_key) {
   .s3_etag_cabeceras(full_key)
 }
 # TRUE for S3's 412 (Precondition Failed) as aws.s3/httr raise it.
-s3_es_412 <- function(e) inherits(e, "http_412") || grepl("(HTTP 412)", conditionMessage(e), fixed = TRUE)
+# With If-Match sent, S3 answers 404 (not 412) when the object was deleted
+# after the read (dev sonda 2026-12-08): someone changed it in between too.
+s3_es_412 <- function(e, cabeceras = NULL)
+  inherits(e, "http_412") || grepl("(HTTP 412)", conditionMessage(e), fixed = TRUE) ||
+    (!is.null(cabeceras[["If-Match"]]) && (inherits(e, "http_404") || grepl("\\(HTTP 404\\)|NoSuchKey", conditionMessage(e))))
 
 # Run f() and, on an s3_conflicto (someone wrote between the read and the
 # write), run it again from its read, up to `intentos` times; then the
@@ -1168,7 +1172,9 @@ unregister_username <- function(username) {
   if (!length(cabeceras)) message(sprintf("[AWS1] write without a read before it: %s", key))
   # 412: someone wrote since the read. Nothing was written; never the
   # unconditional fallback below (it would wipe that write) nor the queue.
-  es_412 <- function(e) inherits(e, "http_412") || grepl("(HTTP 412)", conditionMessage(e), fixed = TRUE)
+  # A 404 with If-Match: deleted since the read -- a conflict too, never the queue.
+  es_412 <- function(e) inherits(e, "http_412") || grepl("(HTTP 412)", conditionMessage(e), fixed = TRUE) ||
+    (!is.null(cabeceras[["If-Match"]]) && (inherits(e, "http_404") || grepl("\\(HTTP 404\\)|NoSuchKey", conditionMessage(e))))
   conflicto <- function() {
     msg <- tryCatch(tr("comun.guardado_conflicto"), error = function(e)
       "Alguien más guardó este dato hace un momento. Recarga y vuelve a intentar.")

@@ -90,8 +90,12 @@ s3_memoria_escribir_otro <- function(object, valor) .mem_escribir(object, valor)
   existe <- exists(object, envir = .mem, inherits = FALSE)
   if (identical(headers[["If-None-Match"]], "*") && existe) .mem_412()
   im <- headers[["If-Match"]]
+  # If-Match on an object that is not there: S3 answers 404, not 412 (dev sonda 2026-12-08).
+  if (!is.null(im) && !existe)
+    stop(structure(class = c("http_404", "http_400", "http_error", "error", "condition"),
+                   list(message = "Not Found (HTTP 404).", call = NULL)))
   # An object a test put straight into .mem (no write) has the implicit ETag "v0", as head_object says.
-  if (!is.null(im) && (!existe || !identical(get0(object, envir = .mem_etag, inherits = FALSE) %||% "v0", im))) .mem_412()
+  if (!is.null(im) && (!identical(get0(object, envir = .mem_etag, inherits = FALSE) %||% "v0", im))) .mem_412()
   invisible(TRUE)
 }
 
@@ -196,6 +200,14 @@ suppressMessages(source("R/persistence.R"))
   invisible()
 }
 
+# AWS1: the app's ETag registry belongs to the store just emptied; a new
+# store never inherits the versions read from the old one. A test that empties
+# .mem by hand (rm(list = ls(.mem))) calls this too.
+s3_memoria_olvidar_etags <- function() {
+  for (env in Filter(Negate(is.null), list(get0(".s3_etag_escritura", mode = "environment"))))
+    rm(list = ls(env, all.names = TRUE), envir = env)
+  invisible(TRUE)
+}
 s3_memoria_reset <- function() {
   .mem_vaciar_auditoria()
   rm(list = ls(.mem, all.names = TRUE), envir = .mem); .mem_falla <<- character(); .mem_escrituras <<- 0L
@@ -203,6 +215,7 @@ s3_memoria_reset <- function() {
   .mem_falla_escritura <<- character(); .mem_falla_lista <<- character(); .mem_prohibido <<- character()
   .mem_falla_cabeza <<- character(); .mem_falla_veces <<- integer()
   rm(list = ls(.mem_etag, all.names = TRUE), envir = .mem_etag); .mem_antes_de_escribir <<- NULL
+  s3_memoria_olvidar_etags()
   for (env in Filter(Negate(is.null), list(get0(".s3_preload_cache"), get0(".s3_missing_cache"), get0(".s3_filas"))))
     rm(list = ls(env), envir = env)
   if (exists(".app_data_cache")) {   # a list in the app (R/global.R); an env in some tests

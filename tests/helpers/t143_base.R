@@ -21,7 +21,7 @@ if (!exists(".s3_preload_cache")) .s3_preload_cache <- new.env(parent = emptyenv
 
 quieto <- function(expr) { r <- NULL; suppressMessages(invisible(utils::capture.output(r <- force(expr)))); invisible(r) }
 t143_reset <- function() {
-  rm(list = ls(.mem, all.names = TRUE), envir = .mem)
+  rm(list = ls(.mem, all.names = TRUE), envir = .mem); s3_memoria_olvidar_etags()
   for (env in list(.s3_missing_cache, .s3_preload_cache)) rm(list = ls(env, all.names = TRUE), envir = env)
   if (exists(".s3_cache_clear", mode = "function")) try(.s3_cache_clear(), silent = TRUE)
   t143_olvidar()

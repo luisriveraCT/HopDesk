@@ -243,6 +243,28 @@ ok("C15 el log de Actividad lleva «titulo» UNA vez (un solo evento editar_requ
 ok("C15 el historial lleva «titulo» UNA vez", nrow(hist_ed) == 1L && identical(hist_ed$detalle, "titulo"))
 rm(log_action)
 
+# ── C16: borrado entre la lectura y la escritura (batería 2026-12-08) ──
+# S3 answers If-Match on a deleted object with 404, not 412 (dev sonda
+# 2026-12-08). Before, that 404 went to the put_object fallback and then to
+# the offline queue, whose replay could bring back what someone deleted.
+borra <- function(k = FULL) { suppressWarnings(rm(list = k, envir = .mem)); suppressWarnings(rm(list = k, envir = .mem_etag)) }
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base")); colas <- 0L; sub0 <- .mem_subidas
+silencio(.s3_leer_para_escribir(KEY, CID)); borra()
+r <- tryCatch(silencio(.s3_write(fila("de_A"), KEY, client_id = CID, permitir_reduccion = TRUE)), error = function(e) e)
+ok("C16 borrado después de leer: s3_conflicto (no un error cualquiera)", inherits(r, "s3_conflicto"))
+ok("C16 ni el respaldo sin condición ni la cola offline, y el objeto sigue borrado",
+   identical(.mem_subidas, sub0) && identical(colas, 0L) && is.null(lee()))
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base")); otro_hecho <- FALSE
+.mem_antes_de_escribir <- function(object) if (identical(object, FULL) && !otro_hecho) { otro_hecho <<- TRUE; borra() }
+r <- tryCatch(silencio(modificar_tabla(KEY, CID, esq, agrega("de_A"))), error = function(e) e)
+.mem_antes_de_escribir <- NULL
+ok("C16 modificar_tabla con un borrado en medio: relee (no existe) y escribe solo lo de A",
+   !inherits(r, "error") && identical(lee()$id, "de_A"))
+e404 <- structure(class = c("http_404", "http_400", "http_error", "error", "condition"), list(message = "Not Found (HTTP 404).", call = NULL))
+ok("C16 s3_es_412: un 404 es conflicto solo si se mandó If-Match",
+   isTRUE(s3_es_412(e404, list(`If-Match` = "abc"))) && !isTRUE(s3_es_412(e404, list())) &&
+     !isTRUE(s3_es_412(e404, list(`If-None-Match` = "*"))) && !isTRUE(s3_es_412(e404)))
+
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

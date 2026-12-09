@@ -464,7 +464,7 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
   # shows. A first table (alta_inicial) never goes over an existing one.
   anotar   <- get0("s3_condicion_anotar", mode = "function", ifnotfound = function(k) invisible(NULL))
   cabecera <- get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())
-  es_412   <- get0("s3_es_412", mode = "function", ifnotfound = function(e) FALSE)
+  es_412   <- get0("s3_es_412", mode = "function", ifnotfound = function(e, cabeceras = NULL) FALSE)
   df_sesion <- df
   for (intento in 1:3) {
   df <- df_sesion
@@ -500,7 +500,7 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
     TRUE
   }, error = function(e) e)
   if (isTRUE(subio)) break
-  if (!es_412(subio)) stop(subio)
+  if (!es_412(subio, cab)) stop(subio)
   if (!is.data.frame(base) || isTRUE(alta_inicial) || intento == 3L)
     stop(structure(class = c("s3_conflicto", "error", "condition"), list(
       message = tryCatch(tr("comun.guardado_conflicto"), error = function(e) "Alguien más guardó este dato hace un momento. Recarga y vuelve a intentar."),
