@@ -6,32 +6,37 @@ name: Vigilante de arranque (VEL)
 # start again (hopdesk_coord/tablas/reportes/VEL_arranque_20261207.md).
 # A stopgap until the move to AWS, where the process never sleeps.
 #
-# Chaining: a job holds at most 340 min (GitHub's limit is 6 h). The crons
-# fire every 30 min; with concurrency "vigilante" and no cancelling, a cron
-# that fires while a job runs leaves ONE run waiting, which starts the
-# moment the running one ends. So a late or skipped cron (GitHub's came
-# 4.7-11.5 h late in Nov) only matters for the first start of the day.
-# Crons are UTC, off the busy :00/:30: 13:07 UTC = 7:07 Mexico.
+# The relay (VEL-VIGILANTE2): on 2026-12-08 none of GitHub's daytime crons
+# fired on time, so the day no longer hangs on them. A run that starts
+# before 7:50 waits and opens at 7:50; 10 min before its 340 min are up it
+# dispatches the next run itself (workflow_dispatch, this job's own token)
+# and keeps holding, so the two overlap. There is NO concurrency group on
+# purpose: a queued relay would leave a gap, and the process dies 30-60 s
+# after its last connection. Duplicates are settled by the script: a run
+# that finds an older one in progress yields (evento=duplicado).
+# Anti-runaway, in the script and tested: never a dispatch outside the
+# window, at most 4 dispatched runs per Mexico day (evento=tope).
+# The crons stay as the day's starter and as a backup. Early ones (9-12 UTC,
+# 3-6 Mexico) are the ones GitHub actually fires on time; a run that early
+# waits for 7:50. Crons are UTC, off the busy :00/:30.
 #
 # Off switch: delete the VIGILANTE_URL secret (the job prints
 # evento=apagado and ends). Or disable this workflow in the Actions tab.
 #
 # THE LOG IS PUBLIC: the script prints only "evento=<name> [n=<count>]";
-# the URL arrives through env from a secret and is never echoed. No AWS,
-# no user, no data. tests/test_vigilante.R guards all of this.
+# the URL arrives through env from a secret and is never echoed, nor is the
+# token. No AWS, no user, no data. tests/test_vigilante.R guards all this.
 
 on:
   schedule:
+    - cron: "23 9-12 * * 1-5"
     - cron: "7,37 13-23 * * 1-5"
     - cron: "7,37 0-1 * * 2-6"
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: vigilante
-  cancel-in-progress: false
+  actions: write
 
 jobs:
   sostener:
@@ -48,4 +53,5 @@ jobs:
       - name: Sostener la pantalla de entrada
         env:
           VIGILANTE_URL: ${{ secrets.VIGILANTE_URL }}
+          VIGILANTE_TOKEN: ${{ github.token }}
         run: node scripts/vigilante/sostener.mjs
