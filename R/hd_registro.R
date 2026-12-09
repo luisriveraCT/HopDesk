@@ -23,6 +23,15 @@ hd_registro <- list(
   vencidos = list(nombre = "Vencidos", clase = "A", archivo = "vencidos_module.R",
     agregar = character(), quitar = character(),
     notas = character()),
+  # T154 (Coordinador, 2026-12-07: added by the Ejecutor 3, Tablas has no
+  # executor now): the maturity ladder by counterparty, a matrix like the
+  # Flujo's, and the invoices behind one of its cells.
+  escalera_vencimientos = list(nombre = "Vencidos · Escalera de vencimientos", clase = "F", archivo = "vencidos_module.R",
+    agregar = character(), quitar = character(),
+    notas = c("Una fila por cliente o proveedor; vencido por antigüedad (1–30, 31–60, 61–90, +90) y por vencer por semana y mes; una sección por moneda (nunca se suman), CxC y CxP agrupadas con su suma y la fila Neto (CxC − CxP). Montos compactos; el completo en la burbuja. Clic en una celda: sus facturas.")),
+  escalera_facturas = list(nombre = "Facturas de una celda de la Escalera", clase = "A", archivo = "vencidos_module.R",
+    agregar = character(), quitar = character(),
+    notas = character()),
   detalle_dia_detalle = list(nombre = "Detalle del día · vista Detalle", clase = "A", archivo = "ledger_module.R",
     agregar = character(), quitar = character(),
     notas = c("Quitar: Cambiar entre Resumen y Detalle cierra y reabre la ventana: Se pierde la posición y la selección; el cambio de vista debería pasar dentro de la misma ventana.", "Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\"")),

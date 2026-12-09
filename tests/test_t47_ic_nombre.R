@@ -136,11 +136,11 @@ llamadas_a <- function(archivo, fn) {
   for (e in parse(archivo, keep.source = FALSE)) buscar(e)
   out
 }
-ok("6: cada llamada a apply_ic_filter en la app (8, en 6 archivos) pasa las empresas de la sesión", {
+ok("6: cada llamada a apply_ic_filter en la app (9, en 6 archivos; T154: la Escalera) pasa las empresas de la sesión", {
   arch <- c("R/ledger_module.R", "R/search_module.R", "R/vencidos_module.R", "R/cashflow_export_module.R",
             "R/avisos_umbrales.R", "R/avisos_datos.R")
   ll <- unlist(lapply(arch, llamadas_a, fn = "apply_ic_filter"), recursive = FALSE)
-  length(ll) == 8L && all(vapply(ll, function(l) "empresas" %in% names(l), logical(1)))
+  length(ll) == 9L && all(vapply(ll, function(l) "empresas" %in% names(l), logical(1)))
 })
 ok("6b: ic_empresas_de(): las empresas de la sesión, o NULL si no hay (fixtures)",
    identical(ic_empresas_de(list(empresas_db = function() EMP)), EMP) && is.null(ic_empresas_de(list())) &&

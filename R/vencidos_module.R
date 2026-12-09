@@ -375,10 +375,26 @@ vencidos_crudos <- function(shared) {
 
 vencidosUI <- function(id) {
   ns <- NS(id)
+  boton <- function(clave, ayuda = NULL) shiny::tags$span(tr(clave), title = if (!is.null(ayuda)) tr(ayuda))
   tagList(
+    # T154: Facturas (the invoices table) or Escalera (the maturity ladder
+    # by counterparty, R/escalera_vencimientos.R). The ladder's IC block is
+    # the global filter's (Sin IC / Con IC / Solo IC): one control.
+    div(class = "vencidos-barra d-flex flex-wrap gap-2 align-items-center px-3 pt-2",
+      shinyWidgets::radioGroupButtons(ns("vista"), label = NULL, choiceValues = c("facturas", "escalera"),
+        choiceNames = list(boton("tablas.escalera.vista.facturas"),
+                           boton("tablas.escalera.vista.escalera", "tablas.escalera.vista.escalera_ayuda")),
+        selected = "facturas", size = "sm", status = "outline-secondary")),
     # The table is the whole tab: it fills what's left of the window below
     # it, footer included (alto = "ventana").
-    div(class = "vencidos-wrap px-3 pt-1 pb-3", facturas_tabla_ui(ns("tabla"), alto = "ventana")),
+    shiny::conditionalPanel("input.vista != 'escalera'", ns = ns,
+      div(class = "vencidos-wrap px-3 pt-1 pb-3", facturas_tabla_ui(ns("tabla"), alto = "ventana"))),
+    # The ladder's notes go above it: the table fills the window down to its
+    # bottom, so anything below it would be out of sight.
+    shiny::conditionalPanel("input.vista == 'escalera'", ns = ns,
+      div(class = "vencidos-wrap px-3 pt-1 pb-3",
+          shiny::uiOutput(ns("escalera_pie")),
+          hd_table_ui(ns("escalera"), alto = "ventana"))),
     # The tab's badge (count of open overdue invoices).
     tags$script(HTML("
       $(document).on('shiny:connected', function () {
@@ -481,5 +497,107 @@ vencidosServer <- function(id, shared, accion_factura = handle_invoice_action) {
       vacio  = list(texto = "tablas.vencidos.vacio", tono = "exito"),
       # The counter, like the tab's badge, leaves paid rows out.
       textos = list(contador = "tablas.contador.vencidas", sin_bloqueadas = TRUE))
+
+    # ── Escalera (T154) ────────────────────────────────────────────────────
+    # The ledgers the user sees (nivel_ve_libro): without CxC, neither its
+    # ladder nor the Neto row.
+    esc_libros <- reactive({
+      tier <- if (is.function(shared$tier_efectivo)) tryCatch(shared$tier_efectivo(), error = function(e) NA_character_)
+              else NULL   # a test app without tiers: both ledgers
+      if (is.null(tier)) c("AR", "AP") else Filter(function(l) nivel_ve_libro(tier, l), c("AR", "AP"))
+    })
+    # Every open, unconfirmed invoice of those ledgers (any date: the ladder
+    # goes forward too), from the same df_combined() as the table above, with
+    # what the invoices table needs and whether it is a third party's
+    # (apply_ic_filter(mode = "exclude"), the rule every screen uses).
+    esc_base <- reactive({
+      ic_reg <- shared$interco_v2()
+      partes <- lapply(esc_libros(), function(l) {
+        df <- tryCatch(if (l == "AR") shared$df_combined_AR() else shared$df_combined_AP(), error = function(e) NULL)
+        if (is.null(df) || !nrow(df)) return(NULL)
+        df <- as.data.frame(df, stringsAsFactors = FALSE)
+        conf <- if ("confirmed" %in% names(df)) !is.na(df$confirmed) & as.logical(df$confirmed) else rep(FALSE, nrow(df))
+        df <- df[!conf, , drop = FALSE]
+        if (!nrow(df)) return(NULL)
+        df[["Ledger"]]        <- l
+        df[["Tipo"]]          <- if (l == "AR") "Cobro" else "Pago"
+        df[["Importe"]]       <- abs(tidyr::replace_na(as.numeric(df[["Saldo vencido"]]), 0))
+        df[["Fecha"]]         <- as.Date(df[["FechaEff"]])
+        df[["FechaOriginal"]] <- if ("FechaVenc_Original" %in% names(df)) as.Date(df[["FechaVenc_Original"]]) else as.Date(NA)
+        df[[".fid"]]          <- paste(l, seq_len(nrow(df)), facturas_ids(df), sep = "|")
+        codes    <- build_ic_fullcodes(ic_reg, l)
+        ic_rfcs  <- unique(toupper(trimws(unname(ic_reg$rfcs %||% character()))))
+        ic_rfcs  <- ic_rfcs[nzchar(ic_rfcs)]
+        ter <- apply_ic_filter(df, mode = "exclude", code_col = if (l == "AR") "Código de cliente" else "Código de proveedor",
+                               ic_codes = codes, ic_rfcs = ic_rfcs, cmap = shared$company_map(),
+                               empresas = ic_empresas_de(shared))
+        df[[".tercero"]] <- df[[".fid"]] %in% ter[[".fid"]]
+        df
+      })
+      escalera_marcar(dplyr::bind_rows(partes), hoy_usuario(session))
+    })
+    # Each ledger's block from the global IC filter (shared$ic_mode, the
+    # same one the invoices table follows); Grupo stays "not a third party"
+    # (escalera_bloque()), never apply_ic_filter(mode = "only").
+    esc_bloque <- reactive({
+      b <- esc_base()
+      if (is.null(b) || !nrow(b)) return(b)
+      partes <- lapply(unique(b$Ledger), function(l) {
+        modo <- tryCatch(shared$ic_mode[[l]](), error = function(e) "exclude")
+        bl <- b[b$Ledger == l, , drop = FALSE]
+        escalera_bloque(bl, bl$.fid[bl$.tercero], escalera_bloque_de_ic(modo))
+      })
+      dplyr::bind_rows(partes)
+    })
+    esc_tabla <- reactive(escalera_tabla(esc_bloque(), hoy_usuario(session), esc_libros()))
+    t_esc <- hd_table_server("escalera", tabla = "escalera_vencimientos", datos = reactive(esc_tabla()$datos),
+      columnas = reactive({
+        cols <- esc_tabla()$columnas
+        c(list(col_texto("Contraparte", "tablas.escalera.col.contraparte", fija = TRUE)),
+          lapply(seq_len(nrow(cols)), function(j)
+            col_dinero(cols$clave[j], cols$titulo[j], moneda = "Moneda", formato = "compacto", cero = "vacio",
+                       accion = TRUE)),
+          list(col_dinero("Total", "tablas.escalera.col.total", moneda = "Moneda", formato = "compacto", cero = "vacio")))
+      }),
+      piezas = c("sumas_columnas", "filas_resumen", "dinero_compacto", "accion_celda", "expandir"),
+      accion_celda = list(clic = "ver_facturas"),
+      # One block per currency (never added up), the base first; CxC and CxP
+      # each a group with its sum, then the currency's Neto.
+      secciones = list(list(campo = "Moneda", orden = function()
+        tryCatch(shared$moneda_base_cliente()$moneda, error = function(e) NULL) %||% MONEDA_BASE_OMISION)),
+      grupo = c("Moneda", "Tipo"),
+      vacio = "tablas.escalera.vacio")
+
+    # A click on a cell: its invoices, in the invoices table, in a modal.
+    esc_sel <- reactiveVal(NULL)
+    observeEvent(t_esc$accion(), {
+      a <- t_esc$accion()
+      if (!identical(a$accion, "ver_facturas") || is.null(a$celda)) return()
+      f <- escalera_facturas_celda(esc_bloque(), a$celda)
+      if (is.null(f) || !nrow(f)) return()
+      esc_sel(f)
+      p <- strsplit(a$celda, "||", fixed = TRUE)[[1]]
+      cols <- esc_tabla()$columnas
+      showModal(hd_modal(
+        titulo = tr("tablas.escalera.modal_titulo", parte = sub("^[^|]*\\|[^|]*\\|", "", p[1]),
+                    columna = cols$titulo[match(p[2], cols$clave)] %||% ""),
+        facturas_tabla_ui(session$ns("esc_facturas"), alto = "auto")))
+    })
+    facturas_tabla_server(
+      "esc_facturas", tabla = "escalera_facturas", shared = shared,
+      datos = reactive({ d <- esc_sel(); req(!is.null(d)); facturas_llenar_empresa(d, shared) }),
+      crudos = function(ids, df) ver_sap(vencidos_crudos(shared)),
+      accion_factura = accion_factura,
+      vacio = list(texto = "tablas.escalera.vacio", tono = "exito"))
+
+    # What the numbers are: SAP's cut-off per ledger, since when they age,
+    # and that HopDesk's new dates win.
+    output$escalera_pie <- renderUI({
+      corte <- escalera_corte(tryCatch(shared$sap_snapshot_info(), error = function(e) NULL), esc_libros(),
+                              zona = tryCatch(zona_navegador(session), error = function(e) ZONA_OMISION))
+      div(class = "text-muted small mb-1",
+          paste(c(corte, tr("tablas.escalera.pie.antiguedad"), tr("tablas.escalera.pie.reprogramado")),
+                collapse = " \u00b7 "))
+    })
   })
 }
