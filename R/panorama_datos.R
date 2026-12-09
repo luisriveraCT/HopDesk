@@ -63,7 +63,7 @@ sap_libros_estado <- function(guardado, ahora = Sys.time(), tz = ZONA_OMISION) {
 
 # Feed kinds (the chips): comunicado, solicitud, actividad, requisiciones
 # (T62), alerta.
-PANORAMA_TIPOS_FEED <- c("com", "sol", "act", "req", "ale")
+PANORAMA_TIPOS_FEED <- c("com", "sol", "act", "req", "ale", "obs")   # T155: obs = Observaciones (a normal publication: whoever sees the feed, the active client's)
 
 # ── Mis avisos de requisiciones (T62) ────────────────────────────────────────
 # Each user chooses whose requisitions reach them as avisos, saved in their

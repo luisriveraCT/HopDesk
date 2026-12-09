@@ -159,6 +159,7 @@ C_CONOCIDAS <- c(
   "editar_publicacion", "editar_publicacion_fallido",   # T91b: the author of a publication (a client user)
   "pasivos_proveedores_last_seen",   # T143: the system's record after a client user's liability save (like provisiones_refrescadas)
   "sembrar_catalogo", "solicitar_usuarios", "subir_reporte_banco", "vaciar_agenda", "vincular_proveedor",
+  "observacion_agregar", "observacion_resolver",   # T155: Observaciones in Panorama (the client's admin/TI resolves them)
   "sesion_cerrada_contrasena")   # T133: a client user's own session, closed because the password changed (Integrador)
 todas <- acciones_en_codigo(".")
 ok("4.0 el escáner ve las acciones de todas las fuentes (log_action, eventos, /parte, sin_evento)",
