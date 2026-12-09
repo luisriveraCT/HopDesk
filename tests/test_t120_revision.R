@@ -24,7 +24,7 @@ ARCHIVOS <- c("R/pasivos_schemas.R", "R/bancos_persistence.R", "R/pasivos_persis
               "R/pasivos_audit.R", "R/forecasting_resolve.R", "R/policy_engine.R", "R/pasivos_engine.R",
               "R/pasivos_wizard_validate.R", "R/pasivos_wizard_steps.R", "R/pasivos_wizard_module.R",
               "R/adjuntos_s3.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/adjuntos_documentos.R",
-              "R/adjuntos_cfdi.R", "R/adjuntos_pasivo_ui.R", "R/pasivos_edit_confirm_module.R", "R/i18n.R",
+              "R/adjuntos_cfdi.R", "R/visor_documentos.R", "R/adjuntos_pasivo_ui.R", "R/pasivos_edit_confirm_module.R", "R/i18n.R",
               "R/pasivos_table_pivot.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
               "R/ui_components.R", "R/tier_registry.R", "R/permisos.R", "R/settings/settings_policies.R")
 for (f in ARCHIVOS) suppressMessages(source(f, encoding = "UTF-8"))

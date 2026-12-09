@@ -161,6 +161,9 @@ test_that("CM35: el historial del detalle muestra los cambios de estatus deducid
     id <- ids_de("Papelería octubre")
     accion(session, "t", "detalle", id)
     expect_identical(mod$detalle_id(), id)
+    # T157: the history is folded at the end of the read view; opening it reads it.
+    expect_identical(paste(as.character(output[["req-historial"]]$html), collapse = ""), "")
+    session$setInputs(`req-hist_toggle` = TRUE)
     h <- paste(as.character(output[["req-historial"]]$html), collapse = "")
     expect_true(grepl(tr("requisiciones.evento.estatus", etapa = requisiciones_etapa_nombre("pagada")), h, fixed = TRUE))
     expect_true(grepl("hdreq-evento-estatus", h, fixed = TRUE))
