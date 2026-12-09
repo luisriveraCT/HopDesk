@@ -7,6 +7,7 @@
 #  - Writes: in THIS process only, aws.s3's write functions are replaced by
 #    no-ops that log "[ARRANQUE] escritura omitida <fn> <key>". The process
 #    ends with the test; nothing else ever runs in it (LEEME rule 5).
+#    ARR_ESCRITURA = "403": they fail as an IAM deny would instead (below).
 #  - Reads: real, from antiguedad-rds-dev only (named; every other bucket
 #    answers NoSuchKey). app.R's local start copies the user accounts from
 #    prod into dev ([DEV SYNC], R/global.R); here that copy can't write
@@ -46,12 +47,25 @@ modo <- Sys.getenv("ARR_MODO", "normal")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 loadNamespace("aws.s3")
+# ARR_ESCRITURA = "403" (VEL, the 11-15 Dec write lock): every write fails the
+# way aws.s3 fails when IAM denies it -- httr::stop_for_status()'s condition,
+# classes http_403/http_400/http_error, "Forbidden (HTTP 403)." -- instead of
+# being skipped, and
+# logs "[ARRANQUE] escritura negada <fn> <key>". Does a session survive a
+# bucket it cannot write to, and does every failure show?
+escritura_403 <- identical(Sys.getenv("ARR_ESCRITURA"), "403")
 .arr_omitida <- function(nombre) {
   force(nombre)
   function(...) {
     a <- list(...)
     llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
-    message(sprintf("[ARRANQUE] escritura omitida %s %s", nombre, if (is.character(llave)) llave[1] else "?"))
+    llave <- if (is.character(llave)) llave[1] else "?"
+    if (escritura_403) {
+      message(sprintf("[ARRANQUE] escritura negada %s %s", nombre, llave))
+      stop(structure(class = c("http_403", "http_400", "http_error", "error", "condition"),
+                     list(message = "Forbidden (HTTP 403).", call = NULL)))
+    }
+    message(sprintf("[ARRANQUE] escritura omitida %s %s", nombre, llave))
     invisible(TRUE)
   }
 }
