@@ -52,9 +52,22 @@
   identical(a, b)
 }
 
+# PERF-MEM: the registry is process-global and outlives every session, but
+# server() registers its loaders on each session start, several as anonymous
+# functions -- whose environment is that session's server() frame. Kept as is,
+# the registry held whole closed sessions alive (measured: 207 MB after four
+# closed). A loader gets everything through its arguments, so it is re-enclosed
+# in its top-level environment: globalenv for app code, its namespace for a
+# package function (unchanged). tests/test_perf_mem_registro.R fails if a loader
+# written inside server() reads a name of server(), which this would break.
+# Inline on purpose: several tests load register_synced() alone from this file.
 register_synced <- function(name, s3_key, loader, per_session_loader = NULL) {
-  .SYNC_REGISTRY[[name]] <<- list(s3_key = s3_key, loader = loader,
-                                   per_session_loader = per_session_loader)
+  sin_marco <- function(f) {
+    if (is.function(f) && !is.primitive(f)) environment(f) <- topenv(environment(f))
+    f
+  }
+  .SYNC_REGISTRY[[name]] <<- list(s3_key = s3_key, loader = sin_marco(loader),
+                                   per_session_loader = sin_marco(per_session_loader))
   if (is.null(.GlobalEnv$.sync_versions)) .GlobalEnv$.sync_versions <- list()
   if (is.null(.GlobalEnv$.sync_versions[[name]])) .GlobalEnv$.sync_versions[[name]] <- 0L
   invisible(NULL)

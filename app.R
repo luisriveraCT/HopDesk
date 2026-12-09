@@ -3191,13 +3191,15 @@ server <- function(input, output, session) {
     message(sprintf("[SAP] sap_trigger armed at t+%.1fs — fires in 10s (fallback) or on Phase 1 completion (session #%d)",
                     (proc.time() - .t_session)[["elapsed"]], .sn))
   }
-  sap_trigger <- reactiveTimer(10000)   # fallback: Phase 1 completes in ~1s normally
+  # PERF-MEM: never reactiveTimer() -- in shiny 1.11 a closed session is not
+  # unscheduled once it fired, and the pending timer holds the whole session.
+  sap_trigger <- reactive({ invalidateLater(10000); Sys.time() })   # fallback: Phase 1 completes in ~1s normally
 
   # Heartbeat: print progress every 5s while waiting for S3 load / sap_trigger.
   # Silences once .sap_triggered flips TRUE so it doesn't run during SAP fetch.
   # No-op for session #1 — auth gate skips all data loading so .sap_triggered
   # never becomes TRUE there; without this guard the heartbeat fires forever.
-  .hb_timer <- reactiveTimer(5000)
+  .hb_timer <- reactive({ invalidateLater(5000); Sys.time() })   # PERF-MEM: not reactiveTimer()
   observe({
     if (.sn <= 1L || .sap_triggered) return()
     .hb_timer()
@@ -3332,7 +3334,7 @@ server <- function(input, output, session) {
 
     load_sap_data(force = TRUE)
   })
-  autoInvalidate <- reactiveTimer(30 * 60 * 1000)
+  autoInvalidate <- reactive({ invalidateLater(30 * 60 * 1000); Sys.time() })   # PERF-MEM: not reactiveTimer()
   observeEvent(autoInvalidate(), { load_sap_data() })
 
   # ── Cash Flow Word export ─────────────────────────────────────────────────
