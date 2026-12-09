@@ -103,6 +103,18 @@ ok("4.5 piso = FALSE (--forzar) sí guarda", is.null(error_de(fetch_all_companie
 configurar(NG = list(AR = 40, modo = "ok"), NT = list(AR = 8, modo = "ok"))
 e <- error_de(fetch_all_companies("AR", cmap_de("NG", "NT"), client_id = CID, piso = TRUE))
 ok("4.6 si S3 no deja leer la foto actual, no se guarda nada", !is.null(e) && nrow(.mem[[paste0(CID, "/sap_snapshot_AR.rds")]]$data) == 8L)
+# T152: a company that collected (or paid) its last 1-3 invoices is not a floor
+# violation; 4+ to 0 still is, and the half rule does not change.
+filas_emp <- function(...) { n <- c(...); data.frame(Empresa = rep(names(n), n), stringsAsFactors = FALSE) }
+ok("4.7 T152: 1 -> 0 no es violación (Networks Group cobró su única factura)",
+   identical(.sap_piso_violaciones(filas_emp(Otra = 5), filas_emp(`Networks Group` = 1, Otra = 5)), character(0)))
+ok("4.8 T152: 3 -> 0 no es violación",
+   identical(.sap_piso_violaciones(filas_emp(Otra = 5), filas_emp(Chica = 3, Otra = 5)), character(0)))
+ok("4.9 T152: 4 -> 0 sí", identical(.sap_piso_violaciones(filas_emp(Otra = 5), filas_emp(Media = 4, Otra = 5)), "Media: 4 -> 0"))
+ok("4.10 T152: 10 -> 4 sí (la regla de la mitad, igual)",
+   identical(.sap_piso_violaciones(filas_emp(Grande = 4), filas_emp(Grande = 10)), "Grande: 10 -> 4"))
+ok("4.11 T152: todo el libro de 1 -> vacío no es violación",
+   identical(.sap_piso_violaciones(data.frame(), filas_emp(Sola = 1)), character(0)))
 .mem_falla <- character()
 
 cat("== 5. guardar = FALSE (--prueba) ==\n")
@@ -264,6 +276,32 @@ x <- correr("--cliente", CID, "--usuario", "operador.ficticio", "--produccion")
 ok("11.12 una empresa que falla: código 4 y las fotos intactas", identical(as.integer(x$codigo), 4L) &&
      identical(list(snap("AR"), snap("AP")), antes))
 ok("11.13 y el candado se soltó igual", isTRUE(.mem[[paste0(CID, "/erp_actualizacion_lock.rds")]]$liberado))
+
+cat("== 11b. T152: un libro detenido se dice en la última línea y en la bitácora ==\n")
+bitacora_de <- function(x) { r <- sub(".*bitácora: ", "", grep("bitácora: ", x$salida, value = TRUE, fixed = TRUE))
+  if (length(r) == 1L && file.exists(r)) readLines(r, warn = FALSE, encoding = "UTF-8") else character(0) }
+configurar(NG = list(AR = 0, AP = 30, modo = "ok"), NT = list(AR = 40, AP = 0, modo = "ok"))
+antes_ar <- snap("AR")
+x <- correr("--cliente", CID, "--usuario", "operador.ficticio", "--produccion")
+res <- grep("^Resumen: ", x$salida, value = TRUE)
+ok("11b.1 700 -> 0 sigue deteniendo AR por el piso (código 4, foto de AR intacta)",
+   identical(as.integer(x$codigo), 4L) && identical(snap("AR"), antes_ar), paste(x$salida, collapse = " | "))
+ok("11b.2 la línea Resumen dice qué libro no se guardó y por qué, y que AP sí",
+   identical(res, sprintf("Resumen: AR NO se guardó (piso: %s: 700 -> 0) · AP guardado", NOMBRES[["NG"]])), res)
+ok("11b.3 el Resumen va justo antes de la línea final", length(res) == 1L &&
+     which(x$salida == res) == length(x$salida) - 1L && grepl("^Terminó con código 4", x$salida[length(x$salida)]))
+b <- bitacora_de(x)
+ok("11b.4 la bitácora (.log) trae el aviso de la consola y el Resumen",
+   any(grepl("AR NO se guardó: ", b, fixed = TRUE)) && any(b == res) && any(grepl("^Terminó con código 4", b)))
+# The case from prod: a company with 1 row that goes to 0 is saved.
+configurar(NG = list(AR = 700, AP = 30, modo = "ok"), NT = list(AR = 1, AP = 0, modo = "ok"))
+x <- correr("--cliente", CID, "--usuario", "operador.ficticio", "--produccion", "--forzar")
+configurar(NG = list(AR = 700, AP = 30, modo = "ok"), NT = list(AR = 0, AP = 0, modo = "ok"))
+x <- correr("--cliente", CID, "--usuario", "operador.ficticio", "--produccion")
+ok("11b.5 una empresa que pasa de 1 a 0 facturas no detiene AR: código 0 y AR guardado (700)",
+   identical(as.integer(x$codigo), 0L) && nrow(snap("AR")$data) == 700L, paste(x$salida, collapse = " | "))
+ok("11b.6 y su Resumen dice los dos guardados",
+   identical(grep("^Resumen: ", x$salida, value = TRUE), "Resumen: AR guardado · AP guardado"))
 
 cat("== 13. T103c: el usuario se valida como en el login (usuarios.rds), no con el índice ==\n")
 # The case from prod: "dev" signs in to the app but is not in

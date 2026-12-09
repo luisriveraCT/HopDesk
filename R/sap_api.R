@@ -595,6 +595,11 @@ sap_ultimo_resumen <- function(ledger) .sap_resumen[[toupper(ledger)]]
 }
 
 # C4: companies whose rows would shrink too much, as text, or character(0).
+# One rule (T152): a company that had 4+ rows and now has less than half. So
+# 50 -> 0 stops the save (the ERP silently empty for a real company), while
+# 1 -> 0 .. 3 -> 0 is normal: its last invoices were collected or paid
+# (Networks Group, 27/11: 1 -> 0 kept AR unsaved for a week). A failed query
+# never gets here: exigir_todas stops it first.
 .sap_piso_violaciones <- function(nuevo, anterior) {
   if (is.null(anterior) || !is.data.frame(anterior) || !nrow(anterior) ||
       !"Empresa" %in% names(anterior)) return(character(0))
@@ -604,8 +609,7 @@ sap_ultimo_resumen <- function(ledger) .sap_resumen[[toupper(ledger)]]
   for (emp in names(antes)) {
     a <- as.integer(antes[[emp]])
     d <- if (emp %in% names(despues)) as.integer(despues[[emp]]) else 0L
-    if (a > 0L && d == 0L) out <- c(out, sprintf("%s: %d -> 0", emp, a))
-    else if (a >= 4L && d < a / 2) out <- c(out, sprintf("%s: %d -> %d", emp, a, d))
+    if (a >= 4L && d < a / 2) out <- c(out, sprintf("%s: %d -> %d", emp, a, d))
   }
   out
 }
