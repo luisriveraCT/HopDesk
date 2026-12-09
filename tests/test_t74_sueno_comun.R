@@ -69,6 +69,9 @@ ok("A4 counter-proof: without HOPDESK_HOST it stages (TRUE)", isTRUE(etapa()) &&
 unlink(qdir, recursive = TRUE)
 Sys.setenv(HOPDESK_HOST = "shinyapps")
 ok("A5 another host: it stages", isTRUE(etapa()))
+unlink(qdir, recursive = TRUE)
+Sys.setenv(HOPDESK_HOST = "aws")   # HOST (AWS0): the replay is last-write-wins on a disk that persists
+ok("A6 aws: nothing staged either (FALSE), no file written", identical(etapa(), FALSE) && archivos() == 0L)
 unlink(qdir, recursive = TRUE); options(hopdesk.queue_dir = NULL)
 
 # ── Part B: .audit_flush_ahora ────────────────────────────────────────────────

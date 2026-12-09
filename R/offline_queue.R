@@ -266,8 +266,14 @@
   # staged there and the write's own error is the whole story. Checked
   # inline, not through a helper, so a test that takes this function alone
   # still sees it.
-  if (identical(tolower(trimws(Sys.getenv("HOPDESK_HOST"))), "connect_cloud")) {
-    message("[offline_queue] disabled on this host (HOPDESK_HOST=connect_cloud): write not queued")
+  # HOST (AWS0, 2026-12-07): aws too (agreed with Velocidad: only these two). On aws the
+  # disk does persist, but the replay is "last write wins" over the whole
+  # table: an entry staged before a long outage would replay days later over
+  # newer data. Turning it on there needs its own step 0 (conflict -> no
+  # replay). Shinyapps sets no HOPDESK_HOST: unchanged.
+  .host_cola <- tolower(trimws(Sys.getenv("HOPDESK_HOST")))
+  if (.host_cola %in% c("connect_cloud", "aws")) {
+    message("[offline_queue] disabled on this host (HOPDESK_HOST=", .host_cola, "): write not queued")
     return(FALSE)
   }
   # T103: a process that is not the app (scripts/actualizar_erp.R) sets
