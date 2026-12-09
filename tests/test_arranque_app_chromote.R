@@ -153,6 +153,19 @@ SIN_DATOS_JS <- "Array.from(document.querySelectorAll('#shiny-notification-panel
 aviso_sin_datos <- function(timeout_s = 15) poll_until(function() nzchar(tryCatch(ev(SIN_DATOS_JS), error = function(x) "") %||% ""),
                                                       timeout_s = timeout_s, interval_s = 1)
 limpiar_avisos <- function() ev("$('#shiny-notification-panel .shiny-notification').remove(); true")
+# ARR_AVISOS=1 (VEL-403): every notification the page shows, even the ones
+# limpiar_avisos() removes, is kept in sessionStorage (it survives the
+# sign-in reload) and printed per run, with its class (error/warning/...).
+# ARR_ESPERA_FINAL=<s>: after the run, hold the session that long (does
+# app_audit stop retrying? does the log keep growing?).
+AVISOS_JS <- "(function(){ function guarda(n){ if (!n.classList || !n.classList.contains('shiny-notification')) return;
+  setTimeout(function(){ var a = JSON.parse(sessionStorage.getItem('hdAvisos') || '[]');
+    a.push({t: new Date().toISOString().slice(11,19), c: n.className.replace('shiny-notification','').trim(), x: (n.textContent||'').replace(/\\s+/g,' ').trim().slice(0,160)});
+    sessionStorage.setItem('hdAvisos', JSON.stringify(a)); }, 300); }
+  function arranca(){ new MutationObserver(function(ms){ ms.forEach(function(m){ m.addedNodes.forEach(guarda); }); })
+    .observe(document.body, {childList: true, subtree: true}); }
+  if (document.body) arranca(); else document.addEventListener('DOMContentLoaded', arranca); })()"
+avisos_vistos <- function() tryCatch(jsonlite::fromJSON(ev("sessionStorage.getItem('hdAvisos') || '[]'")), error = function(x) NULL)
 # The export window's two dates, through the datepicker Shiny's dateInput
 # binds (it listens to changeDate/change); a moment for the server to have them.
 fijar_periodo <- function(p) {
@@ -317,6 +330,7 @@ for (modo in modos) for (quien in quienes) {
   b <- new_chromote_session()
   invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
   invisible(b$Page$addScriptToEvaluateOnNewDocument(source = AMPLIA_BUFER_JS))   # before the page loads
+  if (nzchar(Sys.getenv("ARR_AVISOS"))) invisible(b$Page$addScriptToEvaluateOnNewDocument(source = AVISOS_JS))
   invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
   ok(paste(et, "the sign-in form shows"),
      poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('auth-user_id')"), error = function(e) FALSE)), timeout_s = 60))
@@ -396,6 +410,26 @@ for (modo in modos) for (quien in quienes) {
     e <- errores(n)
     ok(paste(et, "Ajustes opens with no new error and the session alive"), conectado() && !length(e)); mostrar(e)
     ev("$('.modal').modal('hide'); true")
+  }
+  espera <- as.numeric(Sys.getenv("ARR_ESPERA_FINAL", "0"))
+  if (espera > 0) {
+    cat(sprintf("   (sosteniendo la sesión %0.f s)\n", espera))
+    Sys.sleep(espera)
+    ok(paste(et, "after the final hold the session is still connected"), conectado())
+    e <- errores(); ok(paste(et, "after the final hold: no error in the R output"), !length(e)); mostrar(e)
+  }
+  if (nzchar(Sys.getenv("ARR_AVISOS"))) {
+    av <- avisos_vistos()
+    cat(sprintf("   avisos vistos: %d\n", if (is.data.frame(av)) nrow(av) else 0L))
+    if (is.data.frame(av) && nrow(av)) cat(sprintf("      | %s [%s] %s\n", av$t, av$c, av$x), sep = "")
+    reg <- registro()
+    neg <- sub(".*escritura negada ", "", grep("\\[ARRANQUE\\] escritura negada", reg, value = TRUE))
+    cat(sprintf("   escrituras negadas: %d\n", length(neg)))
+    if (length(neg)) { tn <- sort(table(neg), decreasing = TRUE); cat(sprintf("      | %4d %s\n", as.integer(tn), names(tn)), sep = "") }
+    cat(sprintf("   app_audit: %d flush fallidos, %d lotes descartados; registro de R: %d líneas, %.0f KB\n",
+                sum(grepl("[APP_AUDIT] flush failed", reg, fixed = TRUE)),
+                sum(grepl("[APP_AUDIT]", reg, fixed = TRUE) & grepl("giv|drop|descart", reg, ignore.case = TRUE)),
+                length(reg), sum(nchar(reg, type = "bytes") + 1) / 1024))
   }
   escrituras <- grep("\\[ARRANQUE\\] escritura omitida", registro(), value = TRUE)
   cat(sprintf("   (%d escritura(s) que la app intentó y la prueba no dejó llegar a S3)\n", length(escrituras)))
