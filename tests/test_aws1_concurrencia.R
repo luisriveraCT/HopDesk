@@ -10,7 +10,7 @@
 #   C2 the other writer before EVERY try: s3_conflicto after 3, nothing of A,
 #      no fallback upload, nothing queued
 #   C3 two creations at once (If-None-Match): both rows survive
-#   C4 the ETag goes by session (Velocidad): B's later read never lets A
+#   C4 the ETag goes by operation/session (Velocidad): B's later read never lets A
 #      write over a version A did not see
 #   C5 a write with no read before it goes as before (no condition)
 #   C6 one read, one conditional write: the entry is used up
@@ -68,11 +68,14 @@ ok("C3 dos altas a la vez (If-None-Match): quedan las dos", !inherits(r, "error"
 # ── C4 ────────────────────────────────────────────────────────────────────────
 s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base"))
 sesion <- function(tok) structure(list(token = tok), class = "fake_session")
-silencio(shiny::withReactiveDomain(sesion("A"), .s3_leer_para_escribir(KEY, CID)))          # A sees version 1
-s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila("del_otro")))                 # someone writes
-silencio(shiny::withReactiveDomain(sesion("B"), .s3_leer_para_escribir(KEY, CID)))          # B sees version 2
-r <- tryCatch(silencio(shiny::withReactiveDomain(sesion("A"), .s3_write(fila("solo_lo_de_A"), KEY, client_id = CID, permitir_reduccion = TRUE))),
-              error = function(e) e)
+# AWS1b: A's read and write are one operation (as the app's writers now);
+# B reads in its own operation, in between.
+r <- tryCatch(silencio(shiny::withReactiveDomain(sesion("A"), s3_en_escritura(function() {
+  .s3_leer_para_escribir(KEY, CID)                                                        # A sees version 1
+  s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila("del_otro")))               # someone writes
+  shiny::withReactiveDomain(sesion("B"), s3_en_escritura(function() .s3_leer_para_escribir(KEY, CID)))   # B sees version 2
+  .s3_write(fila("solo_lo_de_A"), KEY, client_id = CID, permitir_reduccion = TRUE)
+}))), error = function(e) e)
 ok("C4 la escritura de A usa SU ETag (no el de B): 412 y lo del otro sigue ahí",
    inherits(r, "s3_conflicto") && setequal(lee()$id, c("base", "del_otro")))
 
@@ -249,8 +252,10 @@ rm(log_action)
 # the offline queue, whose replay could bring back what someone deleted.
 borra <- function(k = FULL) { suppressWarnings(rm(list = k, envir = .mem)); suppressWarnings(rm(list = k, envir = .mem_etag)) }
 s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base")); colas <- 0L; sub0 <- .mem_subidas
-silencio(.s3_leer_para_escribir(KEY, CID)); borra()
-r <- tryCatch(silencio(.s3_write(fila("de_A"), KEY, client_id = CID, permitir_reduccion = TRUE)), error = function(e) e)
+r <- tryCatch(silencio(s3_en_escritura(function() {   # AWS1b: the read and the write, one operation
+  .s3_leer_para_escribir(KEY, CID); borra()
+  .s3_write(fila("de_A"), KEY, client_id = CID, permitir_reduccion = TRUE)
+})), error = function(e) e)
 ok("C16 borrado después de leer: s3_conflicto (no un error cualquiera)", inherits(r, "s3_conflicto"))
 ok("C16 ni el respaldo sin condición ni la cola offline, y el objeto sigue borrado",
    identical(.mem_subidas, sub0) && identical(colas, 0L) && is.null(lee()))
@@ -260,6 +265,22 @@ r <- tryCatch(silencio(modificar_tabla(KEY, CID, esq, agrega("de_A"))), error = 
 .mem_antes_de_escribir <- NULL
 ok("C16 modificar_tabla con un borrado en medio: relee (no existe) y escribe solo lo de A",
    !inherits(r, "error") && identical(lee()$id, "de_A"))
+# ── C17: the write's net re-reads to count rows (AWS1b) ──
+# When the row registry has no count, .s3_red_revisar() reads S3 again before
+# the PUT. Inside the operation that re-read noted the ETag of what is there
+# NOW, so the If-Match matched someone else's write: a false protection.
+s3_memoria_reset(); s3_memoria_escribir_otro(FULL, fila("base")); n_cambio <- 0L
+r <- tryCatch(silencio(modificar_tabla(KEY, CID, esq, function(df) {
+  n_cambio <<- n_cambio + 1L
+  if (n_cambio == 1L) {   # someone writes after A's read; the registry forgets the count (the net re-reads)
+    s3_memoria_escribir_otro(FULL, dplyr::bind_rows(lee(), fila("del_otro")))
+    for (env in Filter(Negate(is.null), list(get0(".s3_filas", mode = "environment")))) rm(list = ls(env, all.names = TRUE), envir = env)
+  }
+  dplyr::bind_rows(df, fila("de_A"))
+})), error = function(e) e)
+ok("C17 la red relee para contar (no para escribir): lo del otro no se pisa (412, relee y quedan las dos)",
+   !inherits(r, "error") && n_cambio == 2L && setequal(lee()$id, c("base", "del_otro", "de_A")))
+
 e404 <- structure(class = c("http_404", "http_400", "http_error", "error", "condition"), list(message = "Not Found (HTTP 404).", call = NULL))
 ok("C16 s3_es_412: un 404 es conflicto solo si se mandó If-Match",
    isTRUE(s3_es_412(e404, list(`If-Match` = "abc"))) && !isTRUE(s3_es_412(e404, list())) &&

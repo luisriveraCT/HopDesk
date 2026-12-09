@@ -58,6 +58,8 @@ load_forecasting_metrics <- function(client_id = NULL) {
 modificar_forecasting_metrics <- function(client_id, cambio, evento = NULL) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_forecasting_metrics: sin client_id", call. = FALSE)
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_metrics, client_id)
   fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_metrics()
             else .fcp_unpack_list_col(.fcp_unpack_list_col(.normalize(raw, .schema_forecasting_metrics),
@@ -67,6 +69,7 @@ modificar_forecasting_metrics <- function(client_id, cambio, evento = NULL) {
   if (is.null(evento)) save_forecasting_metrics(nuevo, client_id = client_id)
   else save_forecasting_metrics(nuevo, client_id = client_id, evento = evento)
   invisible(nuevo)
+  })
 }
 
 # evento (T72-C): the write's log entry (evento_sistema() for the seed); without
@@ -99,6 +102,8 @@ save_forecasting_sources <- function(df, evento = NULL) {
 # right before writing (a failed read stop()s, nothing written), and an
 # unchanged table neither written nor logged.
 modificar_forecasting_sources <- function(cambio, evento = NULL) {
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_sources, NULL)
   fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_sources() else .normalize(raw, .schema_forecasting_sources)
   nuevo <- cambio(fresco)
@@ -106,6 +111,7 @@ modificar_forecasting_sources <- function(cambio, evento = NULL) {
   save_forecasting_sources(nuevo, evento = evento)
   if (exists("fcs_flush_caches", mode = "function")) fcs_flush_caches()
   invisible(nuevo)
+  })
 }
 
 # ── methods (static config — no sync) ────────────────────────────────────────
@@ -168,6 +174,8 @@ save_forecasting_subscriptions <- function(df, client_id = NULL, evento = NULL) 
 modificar_forecasting_subscriptions <- function(client_id, cambio, evento = NULL) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_forecasting_subscriptions: sin client_id", call. = FALSE)
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_subscriptions, client_id)
   fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_subscriptions()
             else .fcp_unpack_list_col(.normalize(raw, .schema_forecasting_subscriptions), "method_params")
@@ -176,6 +184,7 @@ modificar_forecasting_subscriptions <- function(client_id, cambio, evento = NULL
   if (is.null(evento)) save_forecasting_subscriptions(nuevo, client_id = client_id)
   else save_forecasting_subscriptions(nuevo, client_id = client_id, evento = evento)
   invisible(nuevo)
+  })
 }
 
 # ── manual_curves ─────────────────────────────────────────────────────────────

@@ -42,6 +42,8 @@
 suppressMessages({ library(dplyr); library(tibble) })
 `%||%` <- function(a, b) if (is.null(a)) b else a
 .mem <- new.env(); .mem_falla <- character(); .mem_escrituras <- 0L; .mem_subidas <- 0L
+.mem_cabezas <- list()   # AWS1b: head_object calls per key (s3_memoria_cabezas())
+s3_memoria_cabezas <- function() .mem_cabezas
 .mem_falla_escritura <- character(); .mem_falla_lista <- character(); .mem_prohibido <- character()
 .mem_falla_cabeza <- character()   # keys whose HEAD (object_exists) fails like the network
 .mem_falla_veces <- integer()      # key -> how many more reads fail before it answers (a transient error)
@@ -118,6 +120,7 @@ s3_memoria_escribir_otro <- function(object, valor) .mem_escribir(object, valor)
 # As aws.s3's HEAD: TRUE with the etag attribute; FALSE with the status in a
 # message; a network error stops.
 .mem_falsos$head_object <- function(object, bucket, ...) {
+  .mem_cabezas[[object]] <<- (.mem_cabezas[[object]] %||% 0L) + 1L   # AWS1b: HEADs per key
   if (object %in% .mem_falla_cabeza) stop("simulated network error (HEAD)")
   if (object %in% .mem_prohibido) { message("Client error: (403) Forbidden"); return(FALSE) }
   if (exists(object, envir = .mem, inherits = FALSE))
@@ -211,7 +214,7 @@ s3_memoria_olvidar_etags <- function() {
 s3_memoria_reset <- function() {
   .mem_vaciar_auditoria()
   rm(list = ls(.mem, all.names = TRUE), envir = .mem); .mem_falla <<- character(); .mem_escrituras <<- 0L
-  .mem_subidas <<- 0L
+  .mem_subidas <<- 0L; .mem_cabezas <<- list()
   .mem_falla_escritura <<- character(); .mem_falla_lista <<- character(); .mem_prohibido <<- character()
   .mem_falla_cabeza <<- character(); .mem_falla_veces <<- integer()
   rm(list = ls(.mem_etag, all.names = TRUE), envir = .mem_etag); .mem_antes_de_escribir <<- NULL

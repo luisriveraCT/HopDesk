@@ -258,11 +258,14 @@ save_pasivos_estimates <- function(df, client_id = NULL) {
 modificar_pasivos_estimates <- function(client_id, cambio) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_pasivos_estimates: sin client_id", call. = FALSE)
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   fresco <- .normalize(.s3_leer_para_escribir(S3_KEYS$pasivos_estimates, client_id), .schema_pasivos_estimates)
   nuevo  <- cambio(fresco)
   if (identical(nuevo, fresco)) return(invisible(fresco))
   save_pasivos_estimates(nuevo, client_id = client_id)
   invisible(nuevo)
+  })
 }
 
 # ── pasivos_card_expenses ─────────────────────────────────────────────────────

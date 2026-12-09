@@ -283,6 +283,11 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
   antes   <- .s3_filas_vigente(full_key)
   # Unknown, or the registry says this shrinks: ask S3 itself (strict read).
   if (is.na(antes) || !is.null(.s3_motivo_reduccion(key, antes, despues))) {
+    # AWS1b: a count, not the read this write starts from -- outside the
+    # write operation, so it never notes the ETag of what is there NOW (the
+    # PUT would then match it: a false If-Match) and never pays a HEAD.
+    op <- get0(".s3_escritura_op", mode = "environment")
+    if (!is.null(op)) { op_previo <- op$id; op$id <- NULL; on.exit(op$id <- op_previo, add = TRUE) }
     actual <- .s3_leer_para_escribir(key, client_id)   # stop()s on a failed read
     antes  <- if (is.data.frame(actual)) nrow(actual) else NA
   }
@@ -418,13 +423,42 @@ s3_es_412 <- function(e, cabeceras = NULL)
   stop(ultimo)
 }
 
+# AWS1b: one write operation WITHOUT a retry. f() must do its strict read
+# (.s3_leer_para_escribir), its change and its write inside: the read takes
+# the ETag, the write sends If-Match, and someone else's write in between is
+# an s3_conflicto for the caller -- f() never runs twice (a cambio() with side
+# effects stays safe). A writer that reads at load time and writes minutes
+# later must not use this to "protect" the write: a HEAD right before the PUT
+# would match whatever is there now (a false protection). Such a writer
+# re-reads and rebases inside, or writes as before AWS1 (and says so in the log).
+s3_en_escritura <- function(f) {
+  cerrar <- s3_op_abrir()
+  on.exit(cerrar(), add = TRUE)
+  f()
+}
+# The same operation for a writer whose read and write sit in a loop or a
+# branch: `cerrar <- s3_op_abrir(); on.exit(cerrar(), add = TRUE)` ONCE, before
+# the loop (each try's re-read notes the ETag again under the same id). Never
+# once per try: on.exit evaluates `cerrar` at exit, so every restore would be
+# the last try's and the operation would stay open after the function.
+s3_op_abrir <- function() {
+  op <- get0(".s3_escritura_op", mode = "environment")
+  if (is.null(op)) return(function() invisible(NULL))
+  previo <- op$id
+  op$id <- paste0(sample(c(letters, 0:9), 12, TRUE), collapse = "")
+  function() { op$id <- previo; invisible(NULL) }
+}
+
 .s3_leer_para_escribir <- function(key, client_id) {
   full_key <- .s3_key(key, client_id = client_id)
   for (env in list(.s3_preload_cache, .s3_missing_cache))
     suppressWarnings(rm(list = intersect(full_key, ls(env)), envir = env))
   # AWS1: the version this write starts from, BEFORE reading it. A fixture
   # that takes this function without AWS1's pieces reads as before.
-  if (all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) && exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")) {
+  # AWS1b: only inside a write operation (.s3_con_reintento / s3_en_escritura).
+  # This is also A2's strict reader for what a screen SHOWS: those reads (31
+  # of a session's 111 at sign-in, ~7 s) never pay the HEAD.
+  if (!is.null(get0(".s3_escritura_op", mode = "environment")$id) && all(vapply(c(".s3_cabeza_etag", ".s3_etag_anotar", ".s3_etag_cabeceras", ".s3_etag_llave", ".s3_contexto_escritura"), exists, logical(1), mode = "function")) && exists(".s3_etag_escritura", mode = "environment") && exists(".s3_escritura_op", mode = "environment")) {
     cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
     if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
     else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))   # never an older one
@@ -1525,6 +1559,13 @@ save_erp_connections <- function(df, client_id, base = NULL) {
 
   norm <- .normalize(df, .schema_erp_connections)
   .assert_erp_connections_isolated(norm, client_id, "write")
+  # AWS1b: with `base` (rebase on the re-read) the read and the write are one
+  # operation; without it the whole table goes up as before AWS1 (only the
+  # never-shrinks check), so no If-Match: a HEAD here would be a false protection.
+  if (!is.null(base)) {
+    cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
+    on.exit(cerrar(), add = TRUE)
+  }
   fresco <- leer_erp_connections_para_escribir(client_id)   # stop()s on a failed read
   if (!is.null(base)) {
     norm <- rebase_por_id(norm, .normalize(base, .schema_erp_connections), fresco, "id")
@@ -2139,7 +2180,11 @@ interco_v2_rebase <- function(nuevo, base, fresco) {
 # onto S3's current registry (strict read) by interco_v2_rebase(), so another
 # session's codes saved since are kept (CM12c). Returns what was written.
 save_interco_v2 <- function(registry, client_id = NULL, base = NULL) {
+  # AWS1b: with `base`, the re-read, the rebase and the write are one operation
+  # (If-Match of that re-read); without it the registry goes up as before AWS1.
   if (!is.null(base)) {
+    cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
+    on.exit(cerrar(), add = TRUE)
     fresco <- .s3_leer_para_escribir(S3_KEYS$interco_v2, client_id)
     registry <- interco_v2_rebase(registry, base, fresco)
   }
@@ -3134,12 +3179,15 @@ load_group_config <- function(client_id = NULL) {
 # the upload worked. NULL logs the write as before T72.
 modificar_group_config <- function(cambio, client_id, evento = NULL) {
   if (is.null(client_id) || !nzchar(client_id)) stop("modificar_group_config: sin client_id", call. = FALSE)
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   fresco <- .group_config_completar(.s3_leer_para_escribir(S3_KEYS$group_config, client_id))
   nuevo  <- .group_config_completar(cambio(fresco))
   if (identical(nuevo, fresco)) return(invisible(fresco))
   if (!is.null(evento)) evento$.diferencia <- .group_config_diferencia(fresco, nuevo)
   .s3_write(nuevo, S3_KEYS$group_config, client_id = client_id, evento = evento)
   invisible(nuevo)
+  })
 }
 
 # T138: the date requisition approvals first went on. Set once -- the first

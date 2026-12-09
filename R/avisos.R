@@ -97,6 +97,9 @@ PREFS_DEFECTO <- list(inicio = NULL, idioma = "es", audiencia = NULL, ultima_vis
 # was an empty table: prefs_guardar() then rewrote preferencias.rds with the
 # one user's row, and everyone else's preferences were gone.
 .s3_modificar <- function(key, client_id, schema, cambio) {
+  # AWS1b: the tries are one write operation (each re-read notes the ETag again).
+  cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
+  on.exit(cerrar(), add = TRUE)
   for (intento in 1:2) {
     leido  <- if (identical(key, .AVISOS_KEY)) .avisos_leer_para_escribir(client_id)
               else .s3_leer_para_escribir(key, client_id)
@@ -445,6 +448,9 @@ avisos_fuera_de_vista <- function(tipo_feed, cuando, ultima_visita, vence = NULL
 # copy, one retry -- as .s3_modificar() -- but always with its T72 event, so
 # the log has who discarded what (the write logs itself once S3 has it).
 modificar_avisos_vista <- function(cid, cambio, evento) {
+  # AWS1b: the tries are one write operation (each re-read notes the ETag again).
+  cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
+  on.exit(cerrar(), add = TRUE)
   for (intento in 1:2) {
     fresco <- .normalizar(.avisos_leer_para_escribir(cid), .schema_avisos)
     nuevo  <- cambio(fresco)

@@ -96,6 +96,9 @@ bump_sync_version <- function(name, client_id = NULL) {
   # bump again (up to 3 times), so neither bump is lost. A higher number than
   # strictly needed is harmless: readers only compare.
   ok <- FALSE
+  # AWS1b: the tries are one write operation (each re-read notes the ETag again).
+  cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
+  on.exit(cerrar(), add = TRUE)
   for (intento in 1:3) {
   if (exists(".s3_leer_para_escribir", mode = "function")) {
     en_s3 <- tryCatch(.s3_leer_para_escribir(S3_KEYS$sync_versions, client_id), error = function(e) e)
