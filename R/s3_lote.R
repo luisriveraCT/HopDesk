@@ -309,8 +309,27 @@ s3_previa_entorno <- function(session = shiny::getDefaultReactiveDomain()) {
 .s3_previa_olvidar <- function(full_key) {
   e <- s3_previa_entorno()
   if (!is.null(e)) suppressWarnings(rm(list = intersect(full_key, ls(e, all.names = TRUE)), envir = e))
+  .s3_previa_nota_quitar(full_key)
+  invisible(NULL)
+}
+
+# The session's ETag notes that came from the batch. PERF11 only ever drops
+# THESE: a writer's own note (s3_condicion_anotar(), then its strict read and
+# its PUT -- auth, pagos, a new counter) is never touched by the read-ahead.
+# In the session's userData, like the read-ahead (gone with the session).
+.s3_previa_nota_marcar <- function(full_key, session = shiny::getDefaultReactiveDomain()) {
+  if (is.null(session)) return(invisible(NULL))
+  tryCatch(session$userData$hd_s3_previa_notas <- union(session$userData$hd_s3_previa_notas, full_key),
+           error = function(e) NULL)
+  invisible(NULL)
+}
+.s3_previa_nota_quitar <- function(full_key, session = shiny::getDefaultReactiveDomain()) {
+  if (is.null(session)) return(invisible(NULL))
+  notas <- tryCatch(session$userData$hd_s3_previa_notas, error = function(e) NULL)
+  if (!length(notas) || !full_key %in% notas) return(invisible(NULL))
+  session$userData$hd_s3_previa_notas <- setdiff(notas, full_key)
   reg <- get0(".s3_etag_escritura", mode = "environment")
-  tok <- tryCatch(shiny::getDefaultReactiveDomain()$token, error = function(e) NULL)
+  tok <- tryCatch(session$token, error = function(e) NULL)
   if (!is.null(reg) && is.character(tok) && length(tok) == 1L && nzchar(tok))
     suppressWarnings(rm(list = intersect(paste(full_key, paste0("sesion:", tok), sep = "\x1f"),
                                          ls(reg, all.names = TRUE)), envir = reg))

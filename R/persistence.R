@@ -505,12 +505,16 @@ s3_revisar_sin_head <- function(leer, cambio) {
     # read-ahead notes the batch's version for this session's next write of
     # the key (AWS1's If-Match / If-None-Match): a change made since the
     # batch is a conflict, never overwritten. Read from S3 instead: no note
-    # (an older one is dropped -- it would not match what was read).
+    # from the batch (an older one the batch left is dropped -- it would not
+    # match what was read); a writer's OWN note (s3_condicion_anotar() just
+    # before this read) is never touched, as in AWS1b.
     previa <- .s3_previa_buscar(full_key)
     et <- if (!is.null(previa) && identical(previa$estado, "ok")) as.character(previa$etag %||% NA_character_)[1] else NA_character_
-    if (!is.null(previa) && identical(previa$estado, "falta")) .s3_etag_anotar(full_key, FALSE)
-    else if (!is.null(previa) && !is.na(et) && nzchar(et)) .s3_etag_anotar(full_key, TRUE, et)
-    else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))
+    if (!is.null(previa) && identical(previa$estado, "falta")) {
+      .s3_etag_anotar(full_key, FALSE); .s3_previa_nota_marcar(full_key)
+    } else if (!is.null(previa) && !is.na(et) && nzchar(et)) {
+      .s3_etag_anotar(full_key, TRUE, et); .s3_previa_nota_marcar(full_key)
+    } else if (is.function(get0(".s3_previa_nota_quitar", mode = "function"))) .s3_previa_nota_quitar(full_key)
   }
   x <- .s3_read_with(key, client_id = client_id)
   if (!is.null(x)) return(x)
@@ -2409,7 +2413,9 @@ rebase_pagar_hoy <- function(nuevo, base, fresco) {
 save_pagar_hoy <- function(df, username = NULL, client_id = NULL, base = NULL, evento = NULL) {
   sync_on <- agenda_sync_activa(client_id)
   por_usuario <- !sync_on && !is.null(username) && nzchar(username %||% "")
-  escribir <- function() {
+  # `evento` passed on: this is the save's own write, a wrapper like
+  # save_pagar_hoy() itself (T72: its inner calls are not event debt).
+  .ph_guardar_agenda <- function(evento = NULL) {
     nuevo <- df; fresco <- NULL
     if (!is.null(base)) {
       fresco <- .pagar_hoy_vivo(sync_on, username, client_id)
@@ -2433,7 +2439,7 @@ save_pagar_hoy <- function(df, username = NULL, client_id = NULL, base = NULL, e
   # is a 412 that save_pagar_hoy_with_retry() reads again for. Without `base`
   # the write replaces the file, as always.
   norm <- if (!is.null(base) && is.function(get0("s3_en_escritura", mode = "function")))
-    s3_en_escritura(escribir) else escribir()
+    s3_en_escritura(function() .ph_guardar_agenda(evento = evento)) else .ph_guardar_agenda(evento = evento)
   if (sync_on || por_usuario) {
     if (exists("bump_sync_version", mode = "function")) bump_sync_version("pagar_hoy_db", client_id = client_id)
   } else if (exists(".cache_set", mode = "function")) .cache_set("pagar_hoy", norm, client_id)

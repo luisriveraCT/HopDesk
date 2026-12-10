@@ -31,6 +31,10 @@
 #   L14 the session's own write drops the batch's ETag note: a later blind
 #        write of the key is no false 412
 #        (mutant: .s3_previa_olvidar without the note -> L14 fails)
+#   L15 a writer's OWN note (s3_condicion_anotar, then a strict read outside
+#        an operation of a key the batch does not hold, then its PUT) is never
+#        dropped by the read-ahead: someone in between is still a 412
+#        (mutant: the read drops any note of the key, as 040071eb did -> L15 fails)
 # Over S3 in memory (tests/helpers/s3_memoria.R), never dev nor prod.
 # Run from the repo root: Rscript --vanilla tests/test_perf11_lectura_previa.R
 # =============================================================================
@@ -239,6 +243,19 @@ en_sesion(s, silencio(s3_en_escritura(function() {               # the session s
 r <- tryCatch(en_sesion(s, silencio(.s3_write(df_ids(c("b1", "b2", "b3")), B, client_id = CID))), error = function(e) e)
 ok("L14 tras un guardado propio, la siguiente escritura de la sesión no da un 412 falso",
    !inherits(r, "error") && "b3" %in% get(full(B), envir = .mem)$id)
+
+# ── L15 · a writer's own note is never dropped by the read-ahead ───────────
+preparar(); s <- nueva()
+silencio(s3_previa_llenar(full(A), session = s)); poner_etags(s)      # the batch holds A, not B
+en_sesion(s, silencio(s3_condicion_anotar(full(B))))                  # the writer's own note (its HEAD)
+nota <- paste(full(B), paste0("sesion:", s$token), sep = "\x1f")
+base_b <- en_sesion(s, silencio(.s3_leer_para_escribir(B, CID)))       # strict, from S3, outside an operation
+ok("L15 la nota propia del escritor sigue ahí tras su lectura estricta fuera de operación",
+   exists(nota, envir = .s3_etag_escritura, inherits = FALSE))
+s3_memoria_escribir_otro(full(B), df_ids(c("b1", "del_otro")))        # someone writes in between
+r <- tryCatch(en_sesion(s, silencio(.s3_write(rbind(base_b, df_ids("mio")), B, client_id = CID))), error = function(e) e)
+ok("L15 ... y el que escribió en medio da un 412: lo del otro intacto",
+   inherits(r, "s3_conflicto") && "del_otro" %in% get(full(B), envir = .mem)$id)
 
 .mem_leer <- orig_leer
 s3_memoria_restaurar()
