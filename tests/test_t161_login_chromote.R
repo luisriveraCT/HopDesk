@@ -95,6 +95,11 @@ ok("la página de entrada cargó la guarda (window.hdLoginGuardia)", isTRUE(ev("
 ev("(function(){ window._t161 = { go: 0 }; var sa = Shiny.shinyapp, f = sa.sendInput.bind(sa);
      sa.sendInput = function(v){ try { for (var k in v) if (k.indexOf('auth-go_auth') === 0) window._t161.go++; } catch (e) {} return f(v); };
      try { sessionStorage.removeItem('hd-tiempo'); } catch (e) {} return true; })()")
+# Who moves the focus, and the keys the page sees (printed when 1a fails).
+ev("(function(){ window._t161.focos = []; window._t161.teclas = [];
+     window.addEventListener('focusin', function(e){ window._t161.focos.push((e.target && e.target.id) + ' <- ' + String(new Error().stack).split('\\n').slice(2, 5).join(' | ')); }, true);
+     ['keydown', 'keypress', 'keyup'].forEach(function(t){ document.addEventListener(t, function(e){ window._t161.teclas.push(t + ':' + e.key + ':' + (e.target && e.target.id) + ':' + e.defaultPrevented); }, true); });
+     return true; })()")
 
 # The sign-in session must have started: shinymanager's server sends
 # focus_input (focus to the user field) then, and a late one took the focus
@@ -112,7 +117,7 @@ Sys.sleep(4)   # an attempt would be on its way by now (one round trip + scrypt)
 captura("t161_1_enter_en_usuario.png")
 f1 <- foco()
 if (!ok("1a Enter en USUARIO con la contraseña autollenada: el foco pasa a la contraseña", identical(f1, "auth-user_pwd")))
-  cat("     foco en:", f1, "\n")
+  cat("     foco en:", f1, "\n     focos:", paste(unlist(ev("window._t161.focos")), collapse = "\n       "), "\n     teclas:", paste(unlist(ev("window._t161.teclas")), collapse = " "), "\n")
 ok("1b ...y no sale ningún auth-go_auth al servidor (ningún intento)", identical(enviados(), 0L))
 ok("1c ...ni la marca «c» de VEL-TIEMPO", isFALSE(marca_c()))
 ok("1d ...y sigue en la página de entrada", !dentro())
