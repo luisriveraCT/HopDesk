@@ -639,6 +639,21 @@ tiers_usuarios_server <- function(id, usuarios, con_codigo, permitido) {
              motivo = as.character(lock_df$reason), stringsAsFactors = FALSE)
 }
 
+# T162: the accounts waiting after failed sign-ins (login_esperas_vigentes(),
+# R/login_intentos.R), as rows of the same table. id "intentos:<user>", so
+# it never collides with an emergency lock of the same name; "Bloqueado el"
+# is the last failure, the reason says until when (in the browser's zone).
+.bloqueadas_esperas <- function(esperas, zona = "UTC") {
+  vacia <- .bloqueadas_filas(NULL)
+  if (is.null(esperas) || !is.data.frame(esperas) || !nrow(esperas)) return(vacia)
+  hasta <- format(esperas$bloqueado_hasta, "%H:%M", tz = zona)
+  data.frame(id = paste0("intentos:", esperas$usuario), usuario = esperas$usuario,
+             bloqueado_el = as.POSIXct(esperas$ultimo_fallo),
+             por = rep(tr("niveles.tablas.bloqueadas.por_sistema"), nrow(esperas)),
+             motivo = vapply(hasta, function(h) tr("niveles.tablas.bloqueadas.motivo_intentos", hora = h), character(1), USE.NAMES = FALSE),
+             stringsAsFactors = FALSE)
+}
+
 tiers_bloqueadas_ui <- function(id) hd_table_ui(shiny::NS(id, "tabla"))
 
 # The table and its 🔓. permitido(): Principal (checked here, on the server:
@@ -650,7 +665,13 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
     datos <- reactive({
       if (!isTRUE(permitido())) return(NULL)
       refresh()
-      .bloqueadas_filas(read_emergency_lock())   # a failed read is the table's notice, never "no locks"
+      filas <- .bloqueadas_filas(read_emergency_lock())   # a failed read is the table's notice, never "no locks"
+      # T162: plus the sign-in waits of real accounts (usuarios.rds, as the
+      # sign-in reads them -- never username_index, T103c). Strict too.
+      esperas <- get0("login_esperas_vigentes", mode = "function")
+      if (is.null(esperas)) return(filas)
+      zona <- tryCatch(zona_navegador(), error = function(e) "UTC")
+      rbind(filas, .bloqueadas_esperas(esperas(auth_get_credentials()$user), zona))
     })
     t <- hd_table_server("tabla", tabla = "cuentas_bloqueadas", datos = datos,
       columnas = list(col_texto("usuario", "niveles.tablas.bloqueadas.usuario"),
@@ -666,6 +687,29 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
       username <- tolower(trimws(a$ids[1] %||% ""))
       req(nzchar(username))
       current_viewer <- shared$current_user() %||% "unknown"
+      # T162: a sign-in wait row: its counter row goes (never the lock list).
+      if (startsWith(username, "intentos:")) {
+        quien <- sub("^intentos:", "", username)
+        req(nzchar(quien))
+        tryCatch({
+          login_desbloquear(quien)
+          refresh(refresh() + 1L)
+          showNotification(tr("niveles.bloqueadas.aviso.desbloqueada", usuario = quien),
+                           type = "message", duration = 4)
+          log_action(user        = shared$current_user(),
+                     module      = "seguridad",
+                     action      = "emergency_unlock",
+                     description = paste0("Sign-in wait (failed attempts) removed from '", quien, "' by ", current_viewer),
+                     target_id   = quien,
+                     s3_key      = "hd-admin/login_intentos.rds",
+                     client_id             = "hd-admin",
+                     viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL))
+          actividad(actividad() + 1L)
+        }, error = function(e) {
+          showNotification(tr("niveles.bloqueadas.aviso.error_desbloquear", error = e$message), type = "error")
+        })
+        return(invisible(NULL))
+      }
       tryCatch({
         # On S3's current list (CM13): only this user's lock is removed.
         modificar_emergency_lock(function(l) l[tolower(l$username) != username, , drop = FALSE])
