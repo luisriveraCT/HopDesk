@@ -1629,12 +1629,23 @@ empresasServer <- function(id, shared) {
             # the ones that exist count as approved (nothing migrated).
             {
               desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde, tz = "UTC"), error = function(e) NA)
+              # T165 §4: who may approve, next to the switch. With nobody it
+              # cannot be turned on (the save refuses it too); with one, a warning.
+              aprob <- req_aprobadores(shared$effective_client_id())
+              casilla <- checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
+                                       value = isTRUE(cfg[["req_aprobacion"]]))
+              if (.req_aprobacion_bloqueada(aprob, isTRUE(cfg[["req_aprobacion"]]), TRUE))
+                casilla <- htmltools::tagQuery(casilla)$find("input")$addAttrs(disabled = NA)$allTags()
+              nombres <- paste(unname(aprob), collapse = ", ")
+              quienes <- if (is.null(aprob)) tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.sin_lectura"))
+                else if (!length(aprob)) tags$div(class = "alert alert-warning py-2 small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.cero"))
+                else if (length(aprob) == 1L) tags$div(class = "alert alert-warning py-2 small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.uno", nombre = nombres))
+                else tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.otros", n = length(aprob), nombres = nombres))
               fluidRow(
                 column(8,
                   tags$label(tr("requisiciones.aprobacion.ajuste.titulo"), class = "form-label small fw-semibold"),
                   tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.ayuda")),
-                  checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
-                                value = isTRUE(cfg[["req_aprobacion"]])),
+                  casilla, quienes,
                   if (length(desde) == 1L && !is.na(desde))
                     tags$p(class = "text-muted small mb-0", tr("requisiciones.aprobacion.ajuste.desde",
                       # CM27: the hour in this user's browser zone, with the zone written.
@@ -1763,8 +1774,16 @@ empresasServer <- function(id, shared) {
 
       # T138: the approvals switch. No input (card not drawn): unchanged. Its
       # date is set the first time it goes on and never moves (see below).
-      if (!is.null(input$req_aprobacion_input))
+      if (!is.null(input$req_aprobacion_input)) {
+        # T165 §4: never turned ON with nobody able to approve (the disabled
+        # box is the screen; this is the rule). Read now, not when drawn.
+        if (.req_aprobacion_bloqueada(req_aprobadores(shared$effective_client_id()),
+                                      isTRUE(base[["req_aprobacion"]]), isTRUE(input$req_aprobacion_input))) {
+          showNotification(tr("requisiciones.aprobacion.ajuste.aprobadores.bloqueo"), type = "error", duration = 8)
+          return()
+        }
         cfg[["req_aprobacion"]] <- isTRUE(input$req_aprobacion_input)
+      }
 
       logo_file <- input$group_logo_upload
       if (!is.null(logo_file) && file.exists(logo_file$datapath)) {

@@ -977,6 +977,31 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
   unique(out)
 }
 
+# T165 §4: who may approve in client `cid`, for the settings' switch -- the
+# same rule as the approval notices (req_aprobacion_destinatarios). A named
+# character: username = shown name. NULL = could not read (never "nobody":
+# a failed read is not an empty table).
+req_aprobadores <- function(cid) {
+  lee <- tryCatch(list(u = .s3_leer_para_escribir(S3_KEYS$usuarios, cid),
+                       c = .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)), error = function(e) NULL)
+  if (is.null(lee) || (!is.null(lee$u) && !is.data.frame(lee$u))) return(NULL)
+  .req_aprobadores_de(lee$u, if (is.list(lee$c)) lee$c else NULL)
+}
+.req_aprobadores_de <- function(usuarios, config) {
+  ids <- req_aprobacion_destinatarios(usuarios, config, aprobadores = TRUE)
+  if (!length(ids)) return(stats::setNames(character(), character()))
+  user <- tolower(trimws(as.character(usuarios$username)))
+  nom  <- if ("display_name" %in% names(usuarios)) trimws(as.character(usuarios$display_name)) else rep(NA_character_, nrow(usuarios))
+  vis  <- vapply(ids, function(u) { x <- nom[match(u, user)]; if (is.na(x) || !nzchar(x)) u else x }, character(1))
+  stats::setNames(unname(vis), ids)
+}
+# What the switch may do with them: 0 approvers -> it cannot be turned ON
+# (everything would wait for nobody); one that is on already can always be
+# kept or turned off. NULL (unread) never blocks: it is what it was before.
+.req_aprobacion_bloqueada <- function(aprobadores, encendida_antes, encender) {
+  isTRUE(encender) && !isTRUE(encendida_antes) && !is.null(aprobadores) && !length(aprobadores)
+}
+
 .req_corto <- function(x) if (is.na(x)) NA_character_ else if (nchar(x) > 140L) paste0(substr(x, 1L, 140L), "\u2026") else x
 
 # T138: "{usuario} pide aprobar {folio}" to the approvers, when the new
