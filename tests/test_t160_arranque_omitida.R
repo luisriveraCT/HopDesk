@@ -1,0 +1,63 @@
+# =============================================================================
+# tests/test_t160_arranque_omitida.R
+# T160: tests/helpers/arranque_app.R's own lines never vanish inside
+# suppressMessages(). A write the app makes there (bump_sync_version's
+# sync_versions.rds, the bus seal) used message() for its "[ARRANQUE]
+# escritura omitida" line, so the tests that demand ZERO voided writes
+# (test_t136 V4, the T15) could pass blind.
+#   1. the harness's voided write, called inside suppressMessages(), still
+#      leaves its line on stderr, with the same format as before;
+#   2. no "[ARRANQUE]" line of the ARR_FORZAR_* knobs uses message() any
+#      more (only the start line, at the top level, which nothing wraps);
+#   3. counter-proof: the old message() line, same call, leaves nothing --
+#      what this test would not catch if it were blind.
+# Run from project root:  Rscript tests/test_t160_arranque_omitida.R
+# =============================================================================
+cat("=== test_t160_arranque_omitida ===\n\n")
+.pass <- 0L; .fail <- 0L
+ok <- function(label, expr) {
+  result <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })
+  if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
+  else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
+}
+ARR <- "tests/helpers/arranque_app.R"
+ex <- parse(ARR, keep.source = FALSE, encoding = "UTF-8")
+# The harness's voided write, alone (the file starts the whole app).
+h <- new.env()
+h$`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
+for (e in ex) if (is.call(e) && identical(as.character(e[[1]]), "<-") &&
+                  as.character(e[[2]]) %in% c(".arr_linea", ".arr_omitida")) eval(e, envir = h)
+# What reaches stderr (and the message stream) while `expr` runs.
+lo_que_sale <- function(expr) {
+  tf <- tempfile(); con <- file(tf, open = "wt")
+  sink(con, type = "message")
+  on.exit({ sink(type = "message"); close(con) })
+  force(expr)
+  sink(type = "message"); close(con); on.exit()
+  readLines(tf, warn = FALSE, encoding = "UTF-8")
+}
+ok("0 arranque_app.R defines .arr_linea and .arr_omitida", is.function(h$.arr_linea) && is.function(h$.arr_omitida))
+escribe <- h$.arr_omitida("s3saveRDS")
+x <- lo_que_sale(suppressMessages(escribe(list(a = 1), object = "networks/sync_versions.rds", bucket = "antiguedad-rds-dev")))
+ok("1 una escritura dentro de suppressMessages() deja su línea «omitida», con el formato de siempre",
+   identical(x, "[ARRANQUE] escritura omitida s3saveRDS networks/sync_versions.rds"))
+x2 <- lo_que_sale(suppressMessages(h$.arr_omitida("put_object")("archivo", "networks/x.bin")))
+ok("1b sin object= nombrado, la llave es el segundo argumento (como antes)",
+   identical(x2, "[ARRANQUE] escritura omitida put_object networks/x.bin"))
+txt <- readLines(ARR, warn = FALSE, encoding = "UTF-8")
+malas <- grep('message\\((sprintf\\()?"\\[ARRANQUE\\]', txt)
+inicio <- grep('message\\(sprintf\\("\\[ARRANQUE\\] app.R from', txt)
+ok(sprintf("2 ninguna línea [ARRANQUE] de las perillas usa message() (solo la de arranque, al nivel superior)%s",
+           if (length(setdiff(malas, inicio))) paste0(" -- líneas ", paste(setdiff(malas, inicio), collapse = ", ")) else ""),
+   length(inicio) == 1L && identical(setdiff(malas, inicio), integer(0)))
+vieja <- function(nombre) function(...) {
+  a <- list(...); llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
+  message(sprintf("[ARRANQUE] escritura omitida %s %s", nombre, if (is.character(llave)) llave[1] else "?"))
+  invisible(TRUE)
+}
+environment(vieja) <- h
+ok("3 contraprueba: la línea vieja con message(), en la misma llamada, no deja nada (lo que la prueba 1 atrapa)",
+   identical(lo_que_sale(suppressMessages(vieja("s3saveRDS")(list(), object = "networks/sync_versions.rds"))), character(0)))
+
+cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
+if (.fail > 0L) quit(status = 1L)
