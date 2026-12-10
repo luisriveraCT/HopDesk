@@ -19,8 +19,9 @@ var crear = ruta === '-' ? null : require(require('path').resolve(ruta)).crear;
 
 function mundo(op) {
   op = op || {};
-  var winL = {}, els = {}, st = { envios: 0, cargas: 0, foco: null };
-  var win = { HD_I18N: dic, addEventListener: function (t, f) { (winL[t] = winL[t] || []).push(f); } };
+  var winL = {}, els = {}, st = { envios: 0, cargas: 0, foco: null, orden: [] };
+  var win = { HD_I18N: dic, addEventListener: function (t, f) { (winL[t] = winL[t] || []).push(f); },
+    Event: function (tipo) { this.type = tipo; } };
   var doc = {
     getElementById: function (id) { return els[id] || null; },
     createElement: function (tag) { return el(null, tag); }
@@ -38,7 +39,8 @@ function mundo(op) {
       focus: function () { st.foco = this.id; },
       closest: function (s) { return s === 'button' && this.tag === 'button' ? this : null; },
       on: function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
-      click: function () { despachar(this, 'click', {}); }
+      click: function () { despachar(this, 'click', {}); },
+      dispatchEvent: function (ev) { despachar(this, ev.type, {}); return true; }
     };
     if (id) els[id] = e;
     return e;
@@ -68,8 +70,11 @@ function mundo(op) {
   var u = el(ns + 'user_id', 'input'), p = el(ns + 'user_pwd', 'input'), b = el(ns + 'go_auth', 'button');
   var p1 = el(ns2 + 'pwd_one', 'input'), p2 = el(ns2 + 'pwd_two', 'input'), b2 = el(ns2 + 'update_pwd', 'button');
   [b, b2].forEach(function (x) {
-    x.on('click', function () { st.envios++; });            // Shiny's actionButton
+    x.on('click', function () { st.envios++; st.orden.push('envio'); });   // Shiny's actionButton
     x.on('click', function () { st.cargas++; });            // overlay_init.js section 6
+  });
+  [u, p, p1, p2].forEach(function (c) {   // Shiny's text binding: change sends the value at once
+    c.on('change', function () { st.orden.push('change:' + c.id); });
   });
   if (op.bindAntes) bindEnter(ns), bindEnter(ns2);
   if (crear) crear(win, doc);
@@ -117,4 +122,6 @@ m = mundo(); m.p1.value = 'nueva1'; m.p2.value = ''; m.b2.click(); R.update_pwd_
 /* 8: another key in the user field is left alone */
 m = mundo(); m.u.value = 'lu'; var e8 = m.despachar(m.u, 'keydown', { key: 'i', keyCode: 73, which: 73 });
 R.otra_tecla = foto(m, { detenida: e8.stopped, prevenida: e8.prevented });
+/* 9: before the Enter's sending, both fields' values go (change), then the click */
+m = mundo(); m.u.value = 'luis'; m.p.value = 'secreta'; m.enter(m.p); R.orden_enter = m.st.orden;
 process.stdout.write(JSON.stringify(R));

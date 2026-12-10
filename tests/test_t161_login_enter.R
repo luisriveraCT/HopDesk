@@ -68,6 +68,8 @@ if (!nzchar(node)) {
      identical(r$pwd_two_enter$envios, 1L) && nada(r$update_pwd_vacio))
   ok("1l otra tecla en el usuario no se toca (ni detenida ni prevenida)",
      isFALSE(r$otra_tecla$detenida) && isFALSE(r$otra_tecla$prevenida))
+  ok("1n Enter con los dos llenos: primero el change de usuario y contraseña (Shiny manda el valor al momento), luego el envío",
+     identical(unlist(r$orden_enter), c("change:auth-user_id", "change:auth-user_pwd", "envio")))
   s <- correr("-")
   ok("1m contraprueba: sin la guarda, el mismo modelo envía con Enter en usuario y con clic vacío (el bug)",
      identical(s$enter_usuario$envios, 1L) && identical(s$clic_vacio$envios, 1L) &&

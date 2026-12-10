@@ -105,6 +105,11 @@
       return null;
     }
 
+    function cambiar(el) {
+      if (!el || !el.dispatchEvent || typeof win.Event !== 'function') return;
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    }
+
     function esEnter(e) {
       return e.key === 'Enter' || e.keyCode === 13 || e.which === 13;
     }
@@ -124,6 +129,12 @@
       }
       if (faltante(u)) return;
       var btn = pieza(u, 2);
+      /* Shiny sends a text input's value on "input" after a debounce, and at
+         once on "change". A mouse click blurs the field (change fires); this
+         Enter was swallowed, so nothing did: the server would check the value
+         it had 250 ms ago (seen in Chrome: the old wrong password). Both
+         fields go first, then the click. */
+      cambiar(pieza(u, 0)); cambiar(pieza(u, 1));
       if (btn && btn.click) btn.click();   // native: clic() lets it through
     }
 

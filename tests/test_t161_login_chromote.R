@@ -74,6 +74,9 @@ marca_c <- function() ev("(function(){ try { var v = JSON.parse(sessionStorage.g
 foco <- function() ev("document.activeElement ? document.activeElement.id : ''")
 lineas_credenciales <- function(desde) {
   l <- registro(); l <- l[seq_along(l) > desde]
+  # "secure_server() resolved" is the sign-in page's own session starting
+  # (logged once per session, sometimes after the first look): not an attempt.
+  l <- l[!grepl("secure_server\\(\\) resolved", l)]
   l[grepl("\\[AUTH\\]|intento vac|check_credentials|Login (denied|blocked)", l)]
 }
 dentro <- function() isTRUE(tryCatch(ev(
@@ -131,11 +134,15 @@ captura("t161_3_contrasena_incorrecta.png")
 ok("3b control: contraseña incorrecta + Enter en contraseña sí es UN intento (1 auth-go_auth, alerta roja)",
    identical(enviados(), 1L) && alerta)
 
-# ── 4. the right password + Enter: signed in ────────────────────────────────
+# ── 4. the right password + Enter at once: signed in ────────────────────────
+# No pause between typing and Enter (a person's pace): Shiny's 250 ms debounce
+# on text inputs must not leave the server with the previous password.
+n0 <- length(registro())
 escribir("auth-user_pwd", P)
 tecla_enter()
-ok("4 contraseña correcta + Enter: entra",
-   poll_until(function() dentro(), timeout_s = 300, interval_s = 1))
+if (!ok("4 contraseña correcta + Enter enseguida: entra",
+        poll_until(function() dentro(), timeout_s = 300, interval_s = 1)))
+  cat("     auth-go_auth enviados:", enviados(), "\n     ", paste(tail(registro()[seq_along(registro()) > n0], 15), collapse = "\n      "), "\n")
 captura("t161_4_dentro.png")
 
 e <- registro(); e <- e[grepl("Warning: Error in|Execution halted", e)]
