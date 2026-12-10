@@ -2,6 +2,19 @@
 # app.R
 # =============================================================================
 
+# PERF10 (2026-12-10): R's JIT compiler off for this process, as the very first
+# thing app.R does. With it on (R's default, level 3), the first session after
+# a process start spent ~27 s compiling server() and every *Server before the
+# app page loaded, plus ~6.5 s more inside it (tablas/reportes/PERF9b_LISTO.md).
+# Measured off (tablas/reportes/PERF10_LISTO.md, 3 rounds against "as today"):
+# the first opening's datos came 38.6 s sooner, warm openings and the Flujo were
+# no slower, and ~26 MB less memory stayed live. Our code spends its time in
+# packages (already compiled when installed) and in S3, not in R loops of its
+# own, so running it interpreted costs nothing measurable. It must run before
+# the first session; nothing in app.R or R/ may turn the JIT back on
+# (tests/test_perf10_jit.R guards both).
+invisible(compiler::enableJIT(0))
+
 # Bootstrap: ALWAYS source global.R, unconditionally, on every app.R launch.
 #
 # CRITICAL FIX (found 2026-08-27): this used to be
