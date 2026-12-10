@@ -26,7 +26,7 @@ ex <- parse(ARR, keep.source = FALSE, encoding = "UTF-8")
 h <- new.env()
 h$`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 for (e in ex) if (is.call(e) && identical(as.character(e[[1]]), "<-") &&
-                  as.character(e[[2]]) %in% c(".arr_linea", ".arr_omitida")) eval(e, envir = h)
+                  as.character(e[[2]]) %in% c(".arr_linea", ".arr_omitida", "escritura_403")) eval(e, envir = h)
 # What reaches stderr (and the message stream) while `expr` runs.
 lo_que_sale <- function(expr) {
   tf <- tempfile(); con <- file(tf, open = "wt")
@@ -36,7 +36,8 @@ lo_que_sale <- function(expr) {
   sink(type = "message"); close(con); on.exit()
   readLines(tf, warn = FALSE, encoding = "UTF-8")
 }
-ok("0 arranque_app.R defines .arr_linea and .arr_omitida", is.function(h$.arr_linea) && is.function(h$.arr_omitida))
+ok("0 arranque_app.R defines .arr_linea and .arr_omitida (normal mode: escritura_403 FALSE here)",
+   is.function(h$.arr_linea) && is.function(h$.arr_omitida) && identical(h$escritura_403, FALSE))
 escribe <- h$.arr_omitida("s3saveRDS")
 x <- lo_que_sale(suppressMessages(escribe(list(a = 1), object = "networks/sync_versions.rds", bucket = "antiguedad-rds-dev")))
 ok("1 una escritura dentro de suppressMessages() deja su línea «omitida», con el formato de siempre",
@@ -44,6 +45,12 @@ ok("1 una escritura dentro de suppressMessages() deja su línea «omitida», con
 x2 <- lo_que_sale(suppressMessages(h$.arr_omitida("put_object")("archivo", "networks/x.bin")))
 ok("1b sin object= nombrado, la llave es el segundo argumento (como antes)",
    identical(x2, "[ARRANQUE] escritura omitida put_object networks/x.bin"))
+h$escritura_403 <- TRUE   # Velocidad's 403 mode: the write fails, and its line shows too
+x3 <- lo_que_sale(suppressMessages(tryCatch(h$.arr_omitida("s3saveRDS")(list(), object = "networks/sync_versions.rds"),
+                                            http_403 = function(e) NULL)))
+h$escritura_403 <- FALSE
+ok("1c modo 403: la escritura negada, dentro de suppressMessages(), también deja su línea",
+   identical(x3, "[ARRANQUE] escritura negada s3saveRDS networks/sync_versions.rds"))
 txt <- readLines(ARR, warn = FALSE, encoding = "UTF-8")
 malas <- grep('message\\((sprintf\\()?"\\[ARRANQUE\\]', txt)
 inicio <- grep('message\\(sprintf\\("\\[ARRANQUE\\] app.R from', txt)
