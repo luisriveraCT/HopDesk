@@ -7,7 +7,8 @@
 #     one "tope" line at the attempt N+1; nothing after it;
 #   - the warning to the user shows all 50 times;
 #   - the cap is per session: a second session logs again.
-# Counter-test: on bbd3c908 blocks 1 and 2 fail (one line per attempt).
+# Counter-test: on bbd3c908 5 of the 6 blocks fail (one line per attempt;
+# only "con permiso" passes).
 # Run from the repo root: Rscript tests/test_t156b_tope_intentos.R
 library(testthat)
 suppressPackageStartupMessages(library(shiny))
