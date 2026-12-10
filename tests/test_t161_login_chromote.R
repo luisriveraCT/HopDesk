@@ -147,11 +147,8 @@ captura("t161_3_contrasena_incorrecta.png")
 n3 <- length(registro())
 if (!ok("3b control: contraseña incorrecta + Enter en contraseña sí es UN intento (1 auth-go_auth, alerta roja)",
         identical(enviados(), 1L) && alerta))
-  cat("     auth-go_auth enviados:", enviados(), " alerta:", alerta, "
-     ",
-      paste(tail(registro(), 25), collapse = "
-      "), "
-")
+  cat("     auth-go_auth enviados:", enviados(), " alerta:", alerta, "\n     ",
+      paste(tail(registro(), 25), collapse = "\n      "), "\n")
 
 # ── 4. the right password + Enter at once: signed in ────────────────────────
 # No pause between typing and Enter (a person's pace): Shiny's 250 ms debounce
