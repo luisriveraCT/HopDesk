@@ -67,6 +67,29 @@ ok <- function(label, expr) {
   else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
   invisible(isTRUE(result))   # callers branch on it (if (!ok(...)) next)
 }
+# T160: every write the app tries during the T15 (the harness voids it and
+# logs "[ARRANQUE] escritura omitida <fn> <key>", now never hidden by a
+# suppressMessages()) must be one of these, by key pattern, each with its
+# reason. A write nobody foresaw fails the T15, and the tanda shows it until
+# someone accepts it here by name.
+ACEPTADAS_T15 <- c(
+  "^hd-admin/(mercado|fx)/" =
+    "caché global de mercado y FX del día (T116 F3, fx_banxico): la T15 nunca puede guardarla y la vuelve a bajar en cada arranque",
+  "^[^/]+/sync_versions\\.rds$" =
+    "sello del bus (bump_sync_version) que acompaña a una escritura aceptada: la siembra de pronósticos",
+  "^[^/]+/forecasting_(metrics|sources|subscriptions)\\.rds$" =
+    "siembra de pronósticos: se repite en cada arranque porque la T15 anula las escrituras (en prod PERF7 siembra una vez)",
+  "^[^/]+/app_audit\\.rds$" =
+    "flush de Actividad (app_audit): el inicio de sesión y lo que la T15 hace",
+  "^[^/]+/pagos_generados\\.rds$" =
+    "el archivo de pago que genera la T15 al exportar desde el Calendario",
+  "^[^/]+/preferencias\\.rds$" =
+    "la última visita a Panorama (prefs_guardar)")
+# The keys of the voided writes in `lineas` that no pattern accepts.
+t15_no_aceptadas <- function(lineas, aceptadas = ACEPTADAS_T15) {
+  llaves <- sub("^.*\\[ARRANQUE\\] escritura omitida \\S+ ", "", grep("\\[ARRANQUE\\] escritura omitida", lineas, value = TRUE))
+  llaves[!vapply(llaves, function(k) any(vapply(names(aceptadas), grepl, logical(1), x = k, perl = TRUE)), logical(1))]
+}
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
 raiz <- Sys.getenv("ARR_RAIZ", repo)
@@ -74,6 +97,7 @@ PORT <- 39030L
 app <- NULL; b <- NULL
 on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
 
+ok("T160 every accepted write (ACEPTADAS_T15) has its reason", length(ACEPTADAS_T15) > 0L && all(nzchar(trimws(ACEPTADAS_T15))))
 registro <- function() c(readLines(app$proc$get_output_file(), warn = FALSE),
                          readLines(app$proc$get_error_file(), warn = FALSE))
 errores <- function(desde = 0L) {
@@ -153,6 +177,19 @@ SIN_DATOS_JS <- "Array.from(document.querySelectorAll('#shiny-notification-panel
 aviso_sin_datos <- function(timeout_s = 15) poll_until(function() nzchar(tryCatch(ev(SIN_DATOS_JS), error = function(x) "") %||% ""),
                                                       timeout_s = timeout_s, interval_s = 1)
 limpiar_avisos <- function() ev("$('#shiny-notification-panel .shiny-notification').remove(); true")
+# ARR_AVISOS=1 (VEL-403): every notification the page shows, even the ones
+# limpiar_avisos() removes, is kept in sessionStorage (it survives the
+# sign-in reload) and printed per run, with its class (error/warning/...).
+# ARR_ESPERA_FINAL=<s>: after the run, hold the session that long (does
+# app_audit stop retrying? does the log keep growing?).
+AVISOS_JS <- "(function(){ function guarda(n){ if (!n.classList || !n.classList.contains('shiny-notification')) return;
+  setTimeout(function(){ var a = JSON.parse(sessionStorage.getItem('hdAvisos') || '[]');
+    a.push({t: new Date().toISOString().slice(11,19), c: n.className.replace('shiny-notification','').trim(), x: (n.textContent||'').replace(/\\s+/g,' ').trim().slice(0,160)});
+    sessionStorage.setItem('hdAvisos', JSON.stringify(a)); }, 300); }
+  function arranca(){ new MutationObserver(function(ms){ ms.forEach(function(m){ m.addedNodes.forEach(guarda); }); })
+    .observe(document.body, {childList: true, subtree: true}); }
+  if (document.body) arranca(); else document.addEventListener('DOMContentLoaded', arranca); })()"
+avisos_vistos <- function() tryCatch(jsonlite::fromJSON(ev("sessionStorage.getItem('hdAvisos') || '[]'")), error = function(x) NULL)
 # The export window's two dates, through the datepicker Shiny's dateInput
 # binds (it listens to changeDate/change); a moment for the server to have them.
 fijar_periodo <- function(p) {
@@ -317,6 +354,7 @@ for (modo in modos) for (quien in quienes) {
   b <- new_chromote_session()
   invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
   invisible(b$Page$addScriptToEvaluateOnNewDocument(source = AMPLIA_BUFER_JS))   # before the page loads
+  if (nzchar(Sys.getenv("ARR_AVISOS"))) invisible(b$Page$addScriptToEvaluateOnNewDocument(source = AVISOS_JS))
   invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
   ok(paste(et, "the sign-in form shows"),
      poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('auth-user_id')"), error = function(e) FALSE)), timeout_s = 60))
@@ -397,8 +435,35 @@ for (modo in modos) for (quien in quienes) {
     ok(paste(et, "Ajustes opens with no new error and the session alive"), conectado() && !length(e)); mostrar(e)
     ev("$('.modal').modal('hide'); true")
   }
+  espera <- as.numeric(Sys.getenv("ARR_ESPERA_FINAL", "0"))
+  if (espera > 0) {
+    cat(sprintf("   (sosteniendo la sesión %0.f s)\n", espera))
+    n_espera <- length(registro())
+    Sys.sleep(espera)
+    ok(paste(et, "after the final hold the session is still connected"), conectado())
+    e <- errores(n_espera); ok(paste(et, "during the final hold: no new error in the R output"), !length(e)); mostrar(e)
+    en_espera <- registro(); en_espera <- en_espera[seq_along(en_espera) > n_espera]
+    cat(sprintf("   durante la espera: %d líneas nuevas de R, %d escrituras negadas\n", length(en_espera),
+                sum(grepl("[ARRANQUE] escritura negada", en_espera, fixed = TRUE))))
+  }
+  if (nzchar(Sys.getenv("ARR_AVISOS"))) {
+    av <- avisos_vistos()
+    cat(sprintf("   avisos vistos: %d\n", if (is.data.frame(av)) nrow(av) else 0L))
+    if (is.data.frame(av) && nrow(av)) cat(sprintf("      | %s [%s] %s\n", av$t, av$c, av$x), sep = "")
+    reg <- registro()
+    neg <- sub(".*escritura negada ", "", grep("\\[ARRANQUE\\] escritura negada", reg, value = TRUE))
+    cat(sprintf("   escrituras negadas: %d\n", length(neg)))
+    if (length(neg)) { tn <- sort(table(neg), decreasing = TRUE); cat(sprintf("      | %4d %s\n", as.integer(tn), names(tn)), sep = "") }
+    cat(sprintf("   app_audit: %d flush fallidos, %d lotes descartados; registro de R: %d líneas, %.0f KB\n",
+                sum(grepl("[APP_AUDIT] flush failed", reg, fixed = TRUE)),
+                sum(grepl("[APP_AUDIT] Gave up", reg, fixed = TRUE)),
+                length(reg), sum(nchar(reg, type = "bytes") + 1) / 1024))
+  }
   escrituras <- grep("\\[ARRANQUE\\] escritura omitida", registro(), value = TRUE)
   cat(sprintf("   (%d escritura(s) que la app intentó y la prueba no dejó llegar a S3)\n", length(escrituras)))
+  fuera <- t15_no_aceptadas(escrituras)
+  ok(sprintf("%s every write the app tried is an accepted one (ACEPTADAS_T15)%s", et,
+             if (length(fuera)) paste0(" -- no aceptadas: ", paste(unique(fuera), collapse = ", ")) else ""), !length(fuera))
   # ARR_REGISTRO=<folder> keeps the app's R output per mode, to see where the time goes.
   if (nzchar(Sys.getenv("ARR_REGISTRO")))
     writeLines(registro(), file.path(Sys.getenv("ARR_REGISTRO"), sprintf("arranque_%s_%s.log", modo, quien)))

@@ -7,6 +7,7 @@
 #  - Writes: in THIS process only, aws.s3's write functions are replaced by
 #    no-ops that log "[ARRANQUE] escritura omitida <fn> <key>". The process
 #    ends with the test; nothing else ever runs in it (LEEME rule 5).
+#    ARR_ESCRITURA = "403": they fail as an IAM deny would instead (below).
 #  - Reads: real, from antiguedad-rds-dev only (named; every other bucket
 #    answers NoSuchKey). app.R's local start copies the user accounts from
 #    prod into dev ([DEV SYNC], R/global.R); here that copy can't write
@@ -46,12 +47,29 @@ modo <- Sys.getenv("ARR_MODO", "normal")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 loadNamespace("aws.s3")
+# ARR_ESCRITURA = "403" (VEL, the 11-15 Dec write lock): every write fails the
+# way aws.s3 fails when IAM denies it -- httr::stop_for_status()'s condition,
+# classes http_403/http_400/http_error, "Forbidden (HTTP 403)." -- instead of
+# being skipped, and logs "[ARRANQUE] escritura negada <fn> <key>". Does a
+# session survive a bucket it cannot write to, and does every failure show?
+# T160: every line of the harness goes to stderr with cat(), never message():
+# a write the app wraps in suppressMessages() (bump_sync_version's
+# sync_versions.rds, the bus seal) hid the "omitida" line too, and the tests
+# that demand ZERO voided writes (test_t136 V4, the T15) could pass blind.
+escritura_403 <- identical(Sys.getenv("ARR_ESCRITURA"), "403")
+.arr_linea <- function(...) cat(sprintf(...), "\n", sep = "", file = stderr())
 .arr_omitida <- function(nombre) {
   force(nombre)
   function(...) {
     a <- list(...)
     llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
-    message(sprintf("[ARRANQUE] escritura omitida %s %s", nombre, if (is.character(llave)) llave[1] else "?"))
+    llave <- if (is.character(llave)) llave[1] else "?"
+    if (escritura_403) {
+      .arr_linea("[ARRANQUE] escritura negada %s %s", nombre, llave)
+      stop(structure(class = c("http_403", "http_400", "http_error", "error", "condition"),
+                     list(message = "Forbidden (HTTP 403).", call = NULL)))
+    }
+    .arr_linea("[ARRANQUE] escritura omitida %s %s", nombre, llave)
     invisible(TRUE)
   }
 }
@@ -179,7 +197,7 @@ DEV <- "antiguedad-rds-dev"
                     error = function(e) list())
       if (!is.list(r)) r <- list()
       r$tema <- tema_f
-      message("[ARRANQUE] tema forzado a ", tema_f, " para ", object)
+      cat("[ARRANQUE] tema forzado a ", tema_f, " para ", object, "\n", sep = "", file = stderr())
       return(r)
     }
     # ARR_FORZAR_AVISOS_CLIENTE + ARR_FORZAR_AVISOS_AUTOR (T91b): in THIS
@@ -193,7 +211,7 @@ DEV <- "antiguedad-rds-dev"
       if (identical(nombre, "s3readRDS")) {
         ra <- tryCatch(if (is.null(bucket)) real(object = object, ...) else real(object = object, bucket = bucket, ...),
                        error = function(e) NULL)
-        message("[ARRANQUE] avisos de prueba T91b forzados para ", object)
+        cat("[ARRANQUE] avisos de prueba T91b forzados para ", object, "\n", sep = "", file = stderr())
         return(.arr_avisos_prueba(ra, tolower(autor_av)))
       }
     }
@@ -215,7 +233,7 @@ DEV <- "antiguedad-rds-dev"
                              actualizado_por = NA_character_, actualizado = t0, provision_id = NA_character_,
                              ligada_por = NA_character_, ligada_en = t0, papelera_por = NA_character_, papelera_en = t0,
                              stringsAsFactors = FALSE)
-        message("[ARRANQUE] requisición de prueba T95b2 forzada para ", object)
+        cat("[ARRANQUE] requisición de prueba T95b2 forzada para ", object, "\n", sep = "", file = stderr())
         return(if (is.data.frame(rq) && nrow(rq)) dplyr::bind_rows(rq, prueba) else prueba)
       }
     }
@@ -232,7 +250,7 @@ DEV <- "antiguedad-rds-dev"
       rl <- tryCatch(if (is.null(bucket)) real(object = object, ...) else real(object = object, bucket = bucket, ...),
                      error = function(e) NULL)
       if (!is.data.frame(rl) || !nrow(rl) || !any(!(rl$estado %in% "deleted"))) {
-        message("[ARRANQUE] pasivo de prueba forzado (sin pasivos en ", object, ") · con=t120-pasivo-prueba · sin= · politica=t120-prueba-habiles")
+        cat("[ARRANQUE] pasivo de prueba forzado (sin pasivos en ", object, ") · con=t120-pasivo-prueba · sin= · politica=t120-prueba-habiles", "\n", sep = "", file = stderr())
         return(data.frame(id = "t120-pasivo-prueba", nombre = "Pasivo de prueba T120", categoria = "regular",
                           empresa = NA_character_, estado = "active", policy_ids = "t120-prueba-habiles",
                           stringsAsFactors = FALSE))
@@ -244,7 +262,7 @@ DEV <- "antiguedad-rds-dev"
                     error = function(e) NULL)
       if (!is.data.frame(r) || !nrow(r)) {
         r <- .arr_catalogo_prueba()
-        message("[ARRANQUE] catálogo de políticas forzado (1 política de prueba) para ", object)
+        cat("[ARRANQUE] catálogo de políticas forzado (1 política de prueba) para ", object, "\n", sep = "", file = stderr())
       }
       return(r)
     }
@@ -271,7 +289,7 @@ DEV <- "antiguedad-rds-dev"
     if (identical(nombre, "s3readRDS") && nzchar(nivel) && nzchar(quien) && grepl("/usuarios[.]rds$", object) &&
         is.data.frame(r) && all(c("username", "tier") %in% names(r))) {
       i <- tolower(trimws(r$username)) == quien
-      if (any(i)) { r$tier[i] <- nivel; message("[ARRANQUE] nivel forzado a ", nivel, " para 1 cuenta de ", object) }
+      if (any(i)) { r$tier[i] <- nivel; cat("[ARRANQUE] nivel forzado a ", nivel, " para 1 cuenta de ", object, "\n", sep = "", file = stderr()) }
     }
     # ARR_FORZAR_POLITICA_CLIENTE (T120): in THIS process only, that client's
     # first active liability reads with the first policy of its catalog, so
@@ -289,8 +307,9 @@ DEV <- "antiguedad-rds-dev"
         if (!"policy_ids" %in% names(r)) r$policy_ids <- NA_character_
         r$policy_ids[i] <- as.character(cat_r$id[1])
         otro <- which(!(r$estado %in% "deleted"))[2]
-        message("[ARRANQUE] política forzada en 1 pasivo de ", object, " · con=", r$id[i],
-                " · sin=", if (!is.na(otro)) r$id[otro] else "", " · politica=", cat_r$id[1])
+        cat("[ARRANQUE] política forzada en 1 pasivo de ", object, " · con=", r$id[i],
+            " · sin=", if (!is.na(otro)) r$id[otro] else "", " · politica=", cat_r$id[1], "
+", sep = "", file = stderr())
       }
     }
     r
