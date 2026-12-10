@@ -63,6 +63,8 @@ source("R/pagos_audit_viewer_module.R")
 source("R/usuarios_cuentas.R")
 # T31: "¿Olvidaste tu contraseña?" -- request, link, new password, alerts.
 source("R/auth_reset.R")
+# T162: the failed sign-in limit (auth_check_credentials() calls it).
+source("R/login_intentos.R")
 source("R/tiers_module.R")
 source("R/empresas_module.R")
 source("R/interco_module.R")
@@ -670,8 +672,8 @@ secured_ui <- shinymanager::secure_app(
     # T161: Enter in the user field never sends; Enter and "Entrar" send only
     # with both fields filled (www/login_guardia.js, window capture: runs
     # before shinymanager's bindEnter whatever the order).
-    i18n_head_parcial("cuentas.entrar.falta_"),
-    tags$script(src = "login_guardia.js?v=1"),
+    i18n_head_parcial("cuentas.entrar."),   # T161 falta_*, T162 espera / bloqueada / sin_verificar
+    tags$script(src = "login_guardia.js?v=2"),
 
     # ── Loading overlay (www/overlay_init.js) ────────────────────────────────
     i18n_head_parcial("cuentas.carga."),   # its texts: the sign-in page has no whole dictionary
