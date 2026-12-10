@@ -108,14 +108,17 @@
 
 /* Roles: clasico (default) */
 :root, [data-hd-tema="clasico"] {
-  --hd-fondo: #FFFFFF;
+  --hd-fondo: #F5F7FA;
   --hd-superficie: #FFFFFF;
   --hd-superficie-2: #F5F8FC;
   --hd-borde: #E5E7EB;
   --hd-borde-fuerte: #CCCCCC;
+  --hd-borde-control: #7F8897;
+  --hd-tabla-encabezado: #EEF1F6;
+  --hd-cebra: #FAFBFD;
   --hd-texto: #374151;
-  --hd-texto-2: #6B7280;
-  --hd-texto-tenue: #9CA3AF;
+  --hd-texto-2: #5B6270;
+  --hd-texto-tenue: #5F6673;
   --hd-texto-inverso: #FFFFFF;
   --hd-primario: #0A58CA;
   --hd-primario-hover: #094BAC;
@@ -169,20 +172,24 @@
   --hd-radio-md: 0.375rem;
   --hd-radio: 0.5rem;
   --hd-sombra: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  --hd-sombra-flotante: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
   --hd-foco: 0 0 0 0.25rem rgba(10, 88, 202, 0.25);
   --hd-foco-color: #0A58CA;
 }
 
 /* Roles: marca */
 [data-hd-tema="marca"] {
-  --hd-fondo: #F7F6F2;
+  --hd-fondo: #EEECE5;
   --hd-superficie: #FFFFFF;
   --hd-superficie-2: #F3F1EA;
-  --hd-borde: #D9D4C6;
+  --hd-borde: #CFC8B6;
   --hd-borde-fuerte: #B7C2D4;
+  --hd-borde-control: #7D8798;
+  --hd-tabla-encabezado: #F1EEE6;
+  --hd-cebra: #FBFAF7;
   --hd-texto: #1A2233;
   --hd-texto-2: #5A6474;
-  --hd-texto-tenue: #5F6D87;
+  --hd-texto-tenue: #5A6782;
   --hd-texto-inverso: #FFFFFF;
   --hd-primario: #13213A;
   --hd-primario-hover: #24365A;
@@ -229,15 +236,16 @@
   --hd-moneda-3: #6B3358;
   --hd-moneda-otra: #5A6474;
   --hd-seleccion: #E3E8F0;
-  --hd-hover: #F3F1EA;
+  --hd-hover: #EDF1F8;
   --hd-fuente-titulos: 'Fraunces', Georgia, 'Times New Roman', serif;
   --hd-fuente-texto: 'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --hd-radio-sm: 12px;
   --hd-radio-md: 18px;
   --hd-radio: 24px;
-  --hd-sombra: 0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06);
+  --hd-sombra: 0 1px 3px rgba(19, 33, 58, 0.10);
+  --hd-sombra-flotante: 0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06);
   --hd-foco: 0 0 0 3px rgba(201, 174, 110, 0.55);
-  --hd-foco-color: #8A6D2C;
+  --hd-foco-color: #7A5F22;
 }
 
 /* .hd-marca outside marca: the brand variables point at the theme's roles (TEMA 6-10) */

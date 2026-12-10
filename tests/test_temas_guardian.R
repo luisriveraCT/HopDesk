@@ -14,6 +14,8 @@
 #      www/hd_marca.css disagrees with the registry on a value;
 #   6. a text pair fails WCAG AA (4.5:1) in Marca, or in Clásico one of the
 #      pairs that pass today (some of Clásico's do not; TEMA_inventario.md §2);
+#   6c. sombra-flotante (the wide shadow) is used by anything but the Clima
+#      bubble, the collapsed menu and the bridge's .dropdown-menu;
 #   7. R/tema_registro.R does anything at the top other than define literal
 #      data and functions (rule 29: shinyapps.io loads R/ before app.R), or
 #      hd_bs_theme() stops being the theme app.R had (identical()).
@@ -206,16 +208,20 @@ contraste <- tema$tema_contraste
   # white on the danger button and on the "rows copied" notice.
   c("texto-2", "superficie-2"), c("oscuro-texto", "encabezado"),
   c("oscuro-exito", "encabezado"), c("oscuro-texto-2", "encabezado"),
-  c("texto-inverso", "peligro-texto"), c("texto-inverso", "texto")
+  c("texto-inverso", "peligro-texto"), c("texto-inverso", "texto"),
+  # TEMA7: the header's band and every other row carry text; a muted text may
+  # sit on a selected or hovered row.
+  c("texto", "tabla-encabezado"), c("texto-2", "tabla-encabezado"), c("texto-tenue", "tabla-encabezado"),
+  c("texto", "cebra"), c("texto-2", "cebra"), c("texto-tenue", "cebra"),
+  c("texto-2", "seleccion"), c("texto-tenue", "seleccion"), c("texto-2", "hover"), c("texto-tenue", "hover")
 )
 # Clásico pairs that fail today (its values are what the app has): they may
 # not get worse, and a migration that fixes one removes it from here.
 # Text on a soft fill uses exito-texto / peligro-texto, which pass (the fills
 # alone, #198754 on #D1E7DD at 3.49, are not text pairs). Can only shrink.
 .CLASICO_BAJO_AA <- c("oscuro-peligro/oscuro-fondo",   # 4.15: Bancos' red on its dark band today (TEMA_e4_mapas2 Q3)
-                      # TEMA 6-7: Clásico's texto-tenue (#9CA3AF, 2.4-2.5) stays as it is: Clásico
-                      # looks like today; a fix is a debt for later, with Luis's leave. Marca's passes.
-                      "texto-tenue/superficie", "texto-tenue/fondo", "texto-tenue/superficie-2",
+                      # TEMA7: Clásico's texto-tenue (#9CA3AF, 2.4-2.5) is #5F6673 now and passes
+                      # everywhere: its 3 exceptions are gone (TEMA 6-7 had kept them).
                       # T136: Bancos' and the Calendario's MXN terracota (3.98), kept by the
                       # Coordinador's call (2026-12-02); Pasivos' white pill on it too.
                       "moneda-1/superficie", "texto-inverso/moneda-1")
@@ -231,6 +237,26 @@ for (t in names(tema$HD_TEMAS)) {
     else
       ok(sprintf("[%s] %s = %.2f >= 4.5", t, id, r), r >= 4.5)
   }
+}
+
+# ── 6a. TEMA7: three levels and a control edge, in every theme ─────────────
+# The page, the cards and tables, the header's band must read as different
+# pieces; the edge of a field or a quiet button must be found (3:1) wherever
+# it sits. Every other row is barely there, never a stripe that competes.
+for (t in names(tema$HD_TEMAS)) {
+  tk <- tema$tema_tokens(t)
+  for (fondo in c("superficie", "fondo", "tabla-encabezado", "superficie-2")) {
+    r <- contraste(tk[["borde-control"]], tk[[fondo]])
+    ok(sprintf("[%s] borde-control on %s = %.2f >= 3", t, fondo, r), r >= 3)
+  }
+  capas <- list(c("superficie", "fondo", 1.05), c("tabla-encabezado", "superficie", 1.10),
+                c("hover", "superficie", 1.08))
+  for (cp in capas) {
+    r <- contraste(tk[[cp[1]]], tk[[cp[2]]])
+    ok(sprintf("[%s] layer %s / %s = %.2f >= %s", t, cp[1], cp[2], r, cp[3]), r >= as.numeric(cp[3]))
+  }
+  r <- contraste(tk[["cebra"]], tk[["superficie"]])
+  ok(sprintf("[%s] cebra / superficie = %.2f, barely (1.01 .. 1.08)", t, r), r >= 1.01 && r <= 1.08)
 }
 
 # ── 6b. .hd-marca follows the theme (TEMA 6-10) ─────────────────────────────
@@ -324,6 +350,65 @@ for (t in otros_temas) for (p in list(c("encabezado", "superficie"), c("encabeza
   r <- contraste(tema$tema_color(p[1], t), tema$tema_color(p[2], t))
   ok(sprintf("[%s] %s/%s = %.2f >= 4.5 (marino -> encabezado)", t, p[1], p[2], r), r >= 4.5)
 }
+
+# ── 6c. TEMA7: sombra-flotante, only for what floats over the page ─────────
+# Cards got one short shadow (sombra); what floats over the page keeps a wide
+# one: the Clima bubble, the collapsed ☰ menu and Bootstrap's dropdowns
+# (Coordinador, 2026-12-10). Anything else that uses it fails here: a card
+# or a modal with sombra-flotante is a new decision, not a slip. In Clásico
+# it is the same shadow as sombra (no visible change there).
+.FLOTANTE_PERMITIDO <- list(
+  list(archivo = "www/panorama.css", sel = ".hd-panorama .pan-clima-globo"),
+  list(archivo = "R/ui_components.R", sel = "nav.navbar .navbar-collapse"))
+.FLOTANTE_PUENTE <- ".dropdown-menu"   # the only bridge rule with {sombra-flotante}
+# "<file> :: <selector>" of every block that uses var(--hd-sombra-flotante).
+usos_flotante <- function(textos) {
+  unlist(lapply(names(textos), function(f) {
+    bl <- Filter(function(b) grepl("var(--hd-sombra-flotante)", b$cuerpo, fixed = TRUE),
+                 bloques_css(paste(textos[[f]], collapse = "\n")))
+    vapply(bl, function(b) paste(f, "::", trimws(sub("(?s)^.*[\"(;]", "", b$sel, perl = TRUE))), character(1))
+  }))
+}
+flotante_mal <- function(textos, bloques_puente) {
+  permitidos <- vapply(.FLOTANTE_PERMITIDO, function(a) paste(a$archivo, "::", a$sel), character(1))
+  puente_mal <- Filter(function(b) any(grepl("{sombra-flotante}", b$decl, fixed = TRUE)) &&
+                         !identical(b$sel, .FLOTANTE_PUENTE), bloques_puente)
+  c(setdiff(usos_flotante(textos), permitidos),
+    vapply(puente_mal, function(b) paste("puente ::", paste(b$sel, collapse = ", ")), character(1)))
+}
+.textos_flotante <- local({
+  fs <- archivos[!archivos %in% c("www/hd_temas.css", "www/hd_clasico_legado.css", "www/hd_tema_bootstrap.css")]
+  fs <- fs[vapply(fs, function(f) any(grepl("--hd-sombra-flotante", leer(f), fixed = TRUE)), logical(1))]
+  setNames(lapply(fs, leer), fs)
+})
+for (t in names(tema$HD_TEMAS)) {
+  tk <- tema$tema_tokens(t)
+  ok(sprintf("[%s] sombra-flotante is a shadow role, defined", t),
+     "sombra-flotante" %in% tema$HD_ROLES_SOMBRA && nzchar(tk[["sombra-flotante"]] %||% ""))
+}
+ok("[clasico] sombra-flotante = sombra (no visible change in Clásico)",
+   identical(tema$tema_tokens("clasico")[["sombra-flotante"]], tema$tema_tokens("clasico")[["sombra"]]))
+ok("[marca] sombra-flotante is wider than sombra (a blur of 16px or more)",
+   grepl("\\b(1[6-9]|[2-9][0-9])px\\s+rgba", tema$tema_tokens("marca")[["sombra-flotante"]], perl = TRUE) &&
+     !grepl("\\b(1[6-9]|[2-9][0-9])px\\s+rgba", tema$tema_tokens("marca")[["sombra"]], perl = TRUE))
+mal_flot <- flotante_mal(.textos_flotante, tema$.tema_puente_bloques())
+ok("sombra-flotante only on the Clima bubble, the ☰ menu and .dropdown-menu",
+   length(mal_flot) == 0L || { message("  not allowed: ", paste(mal_flot, collapse = " | ")); FALSE })
+ok("sombra-flotante: the three are there (bubble, ☰ menu, the bridge's .dropdown-menu)",
+   setequal(usos_flotante(.textos_flotante),
+            vapply(.FLOTANTE_PERMITIDO, function(a) paste(a$archivo, "::", a$sel), character(1))) &&
+     any(vapply(tema$.tema_puente_bloques(), function(b)
+       identical(b$sel, .FLOTANTE_PUENTE) && any(grepl("{sombra-flotante}", b$decl, fixed = TRUE)), logical(1))))
+# Mutants: a card, a modal and a bridge rule with sombra-flotante must fail.
+.mut_pan <- .textos_flotante
+.mut_pan[["www/panorama.css"]] <- c(.mut_pan[["www/panorama.css"]],
+  ".hd-panorama .pan-tarjeta { box-shadow: var(--hd-sombra-flotante); }")
+.mut_modal <- c(.textos_flotante, list(`www/x.css` = ".modal-content { box-shadow: var(--hd-sombra-flotante); }"))
+.mut_puente <- c(tema$.tema_puente_bloques(), list(list(sel = ".card", decl = c(`box-shadow` = "{sombra-flotante}"))))
+ok("sombra-flotante: the check catches a card, a modal and a bridge rule (mutants)",
+   length(flotante_mal(.mut_pan, tema$.tema_puente_bloques())) == 1L &&
+     length(flotante_mal(.mut_modal, tema$.tema_puente_bloques())) == 1L &&
+     length(flotante_mal(.textos_flotante, .mut_puente)) == 1L)
 
 # ── 7. Rule 29 and the Bootstrap theme ──────────────────────────────────────
 exprs <- parse("R/tema_registro.R", keep.source = FALSE)
@@ -476,8 +561,11 @@ ok("the retiring script exists and uses tema_legado_retirar()",
      any(grepl("tema_legado_retirar(", leer("scripts/retirar_legado_clasico.R"), fixed = TRUE)))
 
 # ── 9. The Bootstrap bridge (www/hd_tema_bootstrap.css, TEMA stage 2) ───────
-# Clásico must not move: it has no block, so no rule of the bridge can match
-# it. Every rule starts with html[data-hd-tema="<a theme with puente>"].
+# Clásico keeps flatly: no rule of the bridge reaches it, EXCEPT the common
+# block of TEMA7 (.HD_PUENTE_COMUN): the page's colour on <body> and a 3:1
+# edge on fields and quiet buttons. What a theme without a bridge may get is
+# the explicit list below, written here on purpose: adding a rule to the
+# common block does not widen it, this test has to be changed too.
 con_puente <- names(tema$HD_TEMAS)[vapply(tema$HD_TEMAS, function(x) isTRUE(x$puente), logical(1))]
 ok("every theme says whether it has a bridge; Clásico has none",
    all(vapply(tema$HD_TEMAS, function(x) is.logical(x$puente) && length(x$puente) == 1L && !is.na(x$puente), logical(1))) &&
@@ -490,18 +578,63 @@ ok("www/hd_tema_bootstrap.css is what scripts/generar_temas_css.R generates",
 puente <- leer("www/hd_tema_bootstrap.css")
 puente_txt <- paste(puente, collapse = "\n")
 puente_txt <- gsub("(?s)/\\*.*?\\*/", "", puente_txt, perl = TRUE)   # comments span lines
-selectores <- trimws(unlist(strsplit(unlist(regmatches(puente_txt, gregexpr("(?<=^|\\})[^{}]+(?=\\{)", puente_txt, perl = TRUE))), ",")))
+selectores <- trimws(unlist(strsplit(unlist(regmatches(puente_txt, gregexpr("(?<=^|\\})[^{}]+(?=\\{)", puente_txt, perl = TRUE))), ",(?![^()]*\\))", perl = TRUE)))   # TEMA7: not the commas inside :where(...)
 selectores <- selectores[nzchar(selectores)]
-raices <- sprintf('html[data-hd-tema="%s"]', con_puente)
-ok(sprintf("bridge: all %d selectors start with html[data-hd-tema=\"<theme with bridge>\"]", length(selectores)),
+raices <- sprintf('html[data-hd-tema="%s"]', names(tema$HD_TEMAS))
+ok(sprintf("bridge: all %d selectors start with html[data-hd-tema=\"<a theme>\"]", length(selectores)),
    length(selectores) > 50L &&
-     all(vapply(selectores, function(s) any(startsWith(s, raices) &
-                                              (nchar(s) == nchar(raices) | substr(s, nchar(raices) + 1L, nchar(raices) + 1L) == " ")),
+     all(vapply(selectores, function(s) any(vapply(raices, function(r)   # one root at a time: substr() only recycles to s
+       startsWith(s, r) && (nchar(s) == nchar(r) || substr(s, nchar(r) + 1L, nchar(r) + 1L) == " "), logical(1))),
                 logical(1))))
-ok("bridge: no theme without a bridge is named in it (Clásico included)",
-   !any(vapply(setdiff(names(tema$HD_TEMAS), con_puente), function(t)
-     grepl(sprintf('data-hd-tema="%s"', t), puente_txt, fixed = TRUE), logical(1))))
-plantillas <- unlist(lapply(tema$.tema_puente_bloques(), function(b) unname(b$decl)))
+# TEMA7: the only (selector after the root, declaration) a theme without a
+# bridge may get. Anything else under Clásico fails.
+.SIN_PUENTE_PERMITIDO <- list(
+  list(sel = "body", decl = "background-color: var(--hd-fondo)"),
+  list(sel = ":where(.form-control, .form-select, .form-check-input, .selectize-control .selectize-input)",
+       decl = "border-color: var(--hd-borde-control)"),
+  list(sel = c(".btn-secondary", tema$.HD_BTN_DEFAULT_SEL, ".btn-outline-secondary", ".btn-outline-default"),
+       decl = "--bs-btn-border-color: var(--hd-borde-control)"))
+reglas_de <- function(txt) {   # list(sel = selectors, decl = declarations) per rule
+  m <- regmatches(txt, gregexpr("[^{}]+\\{[^{}]*\\}", txt, perl = TRUE))[[1]]
+  lapply(m, function(r) {
+    p <- strsplit(r, "{", fixed = TRUE)[[1]]
+    list(sel = trimws(strsplit(p[1], ",(?![^()]*\\))", perl = TRUE)[[1]]),
+         decl = trimws(Filter(function(x) nzchar(trimws(x)), strsplit(sub("\\}\\s*$", "", p[2]), ";", fixed = TRUE)[[1]])))
+  })
+}
+sin_puente_mal <- function(txt) {   # rules that reach a theme without a bridge and are not on the list
+  malas <- character(0)
+  for (t in setdiff(names(tema$HD_TEMAS), con_puente)) {
+    raiz <- sprintf('html[data-hd-tema="%s"]', t)
+    for (r in reglas_de(txt)) {
+      if (!any(grepl(raiz, r$sel, fixed = TRUE))) next
+      resto <- trimws(substring(r$sel, nchar(raiz) + 1L))
+      permitida <- any(vapply(.SIN_PUENTE_PERMITIDO, function(a)
+        all(startsWith(r$sel, raiz)) && setequal(resto, a$sel) && all(r$decl %in% a$decl), logical(1)))
+      if (!permitida) malas <- c(malas, paste(t, paste(resto, collapse = ", "), paste(r$decl, collapse = "; ")))
+    }
+  }
+  malas
+}
+malas <- sin_puente_mal(puente_txt)
+ok("bridge: a theme without a bridge (Clásico) gets only the common block's page and control edges",
+   length(malas) == 0L || { message("  not allowed: ", paste(malas, collapse = " | ")); FALSE })
+ok("bridge: the common block reaches Clásico (page, fields, quiet buttons)",
+   all(vapply(.SIN_PUENTE_PERMITIDO, function(a) grepl(paste0('html[data-hd-tema="clasico"] ', a$sel[1]), puente_txt, fixed = TRUE),
+              logical(1))))
+# Mutants: a Marca token or another property slipped into the common block
+# must fail the check above.
+con_mutante <- function(extra) {
+  m <- new.env(); for (n in ls(tema, all.names = TRUE)) assign(n, get(n, tema), envir = m)
+  m$.HD_PUENTE_COMUN <- c(m$.HD_PUENTE_COMUN, list(extra))
+  environment(m$tema_puente_css) <- m
+  gsub("(?s)/\\*.*?\\*/", "", paste(m$tema_puente_css(), collapse = "\n"), perl = TRUE)
+}
+ok("bridge: the check catches a Marca token slipped into the common block (mutants)",
+   length(sin_puente_mal(con_mutante(list(sel = "", decl = c(`--bs-body-bg` = "{superficie}"))))) > 0L &&
+     length(sin_puente_mal(con_mutante(list(sel = "body", decl = c(color = "{texto}"))))) > 0L &&
+     length(sin_puente_mal(con_mutante(list(sel = ".btn-primary", decl = c(`--bs-btn-border-color` = "{borde-control}"))))) > 0L)
+plantillas <- unlist(lapply(c(tema$.tema_puente_bloques(), tema$.HD_PUENTE_COMUN), function(b) unname(b$decl)))
 fijas <- gsub("\\{[^}]+\\}", "", plantillas)
 ok("bridge: no colour written by hand in a template (only {rol}, {rgb:rol}, {rgba:rol:a})",
    length(plantillas) > 100L && cuenta(fijas, RE_HEX) == 0L && cuenta(fijas, RE_FUN) == 0L)
