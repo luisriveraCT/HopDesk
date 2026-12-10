@@ -67,6 +67,29 @@ ok <- function(label, expr) {
   else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
   invisible(isTRUE(result))   # callers branch on it (if (!ok(...)) next)
 }
+# T160: every write the app tries during the T15 (the harness voids it and
+# logs "[ARRANQUE] escritura omitida <fn> <key>", now never hidden by a
+# suppressMessages()) must be one of these, by key pattern, each with its
+# reason. A write nobody foresaw fails the T15, and the tanda shows it until
+# someone accepts it here by name.
+ACEPTADAS_T15 <- c(
+  "^hd-admin/(mercado|fx)/" =
+    "caché global de mercado y FX del día (T116 F3, fx_banxico): la T15 nunca puede guardarla y la vuelve a bajar en cada arranque",
+  "^[^/]+/sync_versions\\.rds$" =
+    "sello del bus (bump_sync_version) que acompaña a una escritura aceptada: la siembra de pronósticos",
+  "^[^/]+/forecasting_(metrics|sources|subscriptions)\\.rds$" =
+    "siembra de pronósticos: se repite en cada arranque porque la T15 anula las escrituras (en prod PERF7 siembra una vez)",
+  "^[^/]+/app_audit\\.rds$" =
+    "flush de Actividad (app_audit): el inicio de sesión y lo que la T15 hace",
+  "^[^/]+/pagos_generados\\.rds$" =
+    "el archivo de pago que genera la T15 al exportar desde el Calendario",
+  "^[^/]+/preferencias\\.rds$" =
+    "la última visita a Panorama (prefs_guardar)")
+# The keys of the voided writes in `lineas` that no pattern accepts.
+t15_no_aceptadas <- function(lineas, aceptadas = ACEPTADAS_T15) {
+  llaves <- sub("^.*\\[ARRANQUE\\] escritura omitida \\S+ ", "", grep("\\[ARRANQUE\\] escritura omitida", lineas, value = TRUE))
+  llaves[!vapply(llaves, function(k) any(vapply(names(aceptadas), grepl, logical(1), x = k, perl = TRUE)), logical(1))]
+}
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
 raiz <- Sys.getenv("ARR_RAIZ", repo)
@@ -74,6 +97,7 @@ PORT <- 39030L
 app <- NULL; b <- NULL
 on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
 
+ok("T160 every accepted write (ACEPTADAS_T15) has its reason", length(ACEPTADAS_T15) > 0L && all(nzchar(trimws(ACEPTADAS_T15))))
 registro <- function() c(readLines(app$proc$get_output_file(), warn = FALSE),
                          readLines(app$proc$get_error_file(), warn = FALSE))
 errores <- function(desde = 0L) {
@@ -437,6 +461,9 @@ for (modo in modos) for (quien in quienes) {
   }
   escrituras <- grep("\\[ARRANQUE\\] escritura omitida", registro(), value = TRUE)
   cat(sprintf("   (%d escritura(s) que la app intentó y la prueba no dejó llegar a S3)\n", length(escrituras)))
+  fuera <- t15_no_aceptadas(escrituras)
+  ok(sprintf("%s every write the app tried is an accepted one (ACEPTADAS_T15)%s", et,
+             if (length(fuera)) paste0(" -- no aceptadas: ", paste(unique(fuera), collapse = ", ")) else ""), !length(fuera))
   # ARR_REGISTRO=<folder> keeps the app's R output per mode, to see where the time goes.
   if (nzchar(Sys.getenv("ARR_REGISTRO")))
     writeLines(registro(), file.path(Sys.getenv("ARR_REGISTRO"), sprintf("arranque_%s_%s.log", modo, quien)))
