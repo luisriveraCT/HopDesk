@@ -22,6 +22,21 @@
   /* Section T's constants: up here, because the functions below run before the end of the file. */
   var SEL_ENTRAR = '#shinymanager-content .btn-primary, .panel-auth .btn-primary';
   var CLAVE_TIEMPO = 'hd-tiempo', VIGENCIA_TIEMPO = 600000;
+  /* Section S (PERF9): id prefixes the code completes with data; the same list as
+     DIAG_FAMILIAS in R/diagnostico_cliente.R (tests/test_perf9_salidas.R G). */
+  var DIAG_FAMILIAS = [
+    'apr_', 'bal_', 'bal_cur_', 'calc_', 'cancel_note_', 'cfg_', 'chk_emp_',
+    'conf_cuenta_ap_', 'conf_cuenta_ar_', 'conf_fecha_ap_', 'conf_fecha_ar_',
+    'confirm_ap_', 'confirm_ar_', 'cur_sel_', 'delete_note_', 'dg_dur_',
+    'dl_ppl_', 'dl_preview_', 'do_confirm_ap_', 'do_confirm_ar_', 'edit_note_',
+    'editor_permisos_grupo_', 'fx_date_', 'fx_mode_', 'fx_rate_', 'hdr_ap_',
+    'hdr_ar_', 'hop_dur_', 'ic_', 'ic_ap_', 'ic_ar_', 'invite_err_', 'legend_',
+    'open_icmap_', 'perm_', 'ph_badge_', 'ppl_clasif_', 'ppl_cuenta_',
+    'pwiz_cargo_desc_', 'pwiz_cargo_fecha_', 'pwiz_cargo_moneda_',
+    'pwiz_cargo_monto_', 'pwiz_cargo_rm_', 'pwiz_imp_base_', 'pwiz_imp_nombre_',
+    'pwiz_imp_rm_', 'pwiz_imp_tipo_', 'pwiz_imp_valor_', 'pwiz_rm_custom_date_',
+    'remove_ap_', 'remove_ar_', 'save_note_', 'secret_', 'tbl_',
+    'c_', 'export_fx_', 'pwiz_'];
   try {
     var PAGINA = (document.currentScript && document.currentScript.getAttribute('data-pagina')) || 'app';
     if (PAGINA === 'entrada') { hdTiempoEntrada(); return; }
@@ -167,7 +182,10 @@
       } catch (x) { return false; }
     }
     try {
-      if (!engancharConexion()) document.addEventListener('DOMContentLoaded', function () { engancharConexion(); arrancar(); });
+      if (!engancharConexion()) document.addEventListener('DOMContentLoaded', function () {
+        engancharConexion(); arrancar();
+        try { if (salidas) salidas.enganchar(); } catch (x) {}   /* PERF9: section S hooks with jQuery too */
+      });
     } catch (x) {}
     /* Backup, in case the hook never fires: once a second for at most 60 s,
        send what waits if Shiny is connected. Stops by itself. */
@@ -177,15 +195,22 @@
           if (!vivo) return;
           vueltas++;
           arrancar();
+          if (salidas) salidas.enganchar();
           if (vueltas >= 60) { vivo = false; clearInterval(reloj); }
         } catch (x) {}
       }, 1000);
     } catch (x) {}
 
-    var tiempo = hdTiempoApp(enviar, conectado);
+    /* PERF9: section S listens while section T measures, and sends its one event
+       right after T's final one (same base, same end). */
+    var salidas = (window.hdSinSalidas === true) ? null : hdSalidasApp(enviar);   /* hdSinSalidas: only Chrome's A/B of S's cost sets it */
+    var tiempo = hdTiempoApp(enviar, conectado, {
+      alFinal: function (base, desde) { if (salidas) salidas.terminar(base, desde); }
+    });
 
     /* For tests only (no data in it). */
-    window.hdDiag = { limpiar: limpiar, estado: st, alClic: alClic, alError: alError, bombear: bombear, tiempo: tiempo };
+    window.hdDiag = { limpiar: limpiar, estado: st, alClic: alClic, alError: alError, bombear: bombear, tiempo: tiempo,
+                      salidas: salidas };
   } catch (e) {}
 
   /* ── T. VEL-TIEMPO ────────────────────────────────────────────────────────
@@ -366,6 +391,9 @@
             t.final = true; enviar(evento('final'));
             soltarSocket();
             if (t.reloj) { clearInterval(t.reloj); t.reloj = null; }
+            if (typeof opts.alFinal === 'function') {   /* PERF9: section S ends here too */
+              try { var E2 = t.entrada; opts.alFinal(E2 ? E2.c : t.a2, E2 ? 'clic' : 'pagina'); } catch (x) {}
+            }
           }
         } catch (e) {}
       };
@@ -375,4 +403,216 @@
     } catch (e) { return null; }
   }
   window.hdTiempo = { entrada: hdTiempoEntrada, leer: hdTiempoLeer, app: hdTiempoApp };
+
+  /* ── S. PERF9 ─────────────────────────────────────────────────────────────
+     Which outputs take the time in this page's opening, from Shiny's own
+     messages (jQuery 'shiny:message'), while section T measures:
+       progress {type:'binding', id}        an output was invalidated
+       recalculating {name, status}         the server starts / ends ITS render
+                                            (sent at that moment, not at the flush)
+       values / errors                      the outputs' values arrive
+       custom                               custom messages: their TYPE only
+     and 'shiny:inputchanged' for the NAMES of the inputs sent (never a value).
+     Per output: renders, server seconds (recalculating -> recalculated), when
+     the last value came, its length (a string's, or an html's; never
+     serialized). Second round: an output invalidated again after a VALUE came
+     (a req() that failed while the data was loading is not a value). Gaps:
+     1 s or more with no message while none of our renders runs. nav: the
+     browser's own long tasks (PerformanceObserver 'longtask'), if it has them.
+     costo: what this listener itself cost. At T's end: one {tipo:'salidas'},
+     the listeners off ('.hdsalidas'), the observer disconnected, all dropped.
+     Ids masked as in R (DIAG_FAMILIAS, digits, hex); capped: 300 outputs,
+     15 inputs, 10 custom types, the 12 that end last.
+     opts (tests): reloj, jq (a jQuery), doc, perf, PO. */
+  var DIAG_FAMILIAS_LARGO = null;
+  function hdSalidasId(x) {
+    try {
+      if (typeof x !== 'string' || !x) return null;
+      if (!DIAG_FAMILIAS_LARGO) DIAG_FAMILIAS_LARGO = DIAG_FAMILIAS.slice().sort(function (a, b) { return b.length - a.length; });
+      var p = x.slice(0, 200).split('-');
+      for (var i = 0; i < p.length; i++) {
+        for (var j = 0; j < DIAG_FAMILIAS_LARGO.length; j++) {
+          var f = DIAG_FAMILIAS_LARGO[j];
+          if (p[i].length > f.length && p[i].indexOf(f) === 0) { p[i] = f + '*'; break; }
+        }
+      }
+      var s = p.join('-').replace(/[0-9]{4,}/g, '#')
+                         .replace(/[0-9A-Fa-f]{8,}/g, function (r) { return /[0-9]/.test(r) ? '#' : r; });
+      s = s.slice(0, 60);
+      return /^[A-Za-z0-9_.:*#-]+$/.test(s) ? s : null;
+    } catch (e) { return null; }
+  }
+
+  function hdSalidasApp(enviar, opts) {
+    try {
+      opts = opts || {};
+      var reloj = opts.reloj || hdTiempoReloj();
+      var P = window.performance;
+      var perf = opts.perf || ((P && typeof P.now === 'function') ? P : { now: function () { return Date.now(); } });
+      var TOPE_SAL = 300, TOPE_ENT = 15, TOPE_CUS = 10, TOP = 12, ORDEN2 = 5, HUECO = 1000;
+      var s = { sal: {}, nsal: 0, ent: [], entVistas: {}, cus: {}, ncus: 0, orden2: [], ronda2: null,
+                ultimo: null, corriendo: 0, huecos: { n: 0, s: 0, max: 0 }, nav: null,
+                costo: { n: 0, ms: 0, max: 0 }, fin: false, jq: null, po: null };
+      var reg = function (id) {
+        var r = s.sal[id];
+        if (r) return r;
+        if (s.nsal >= TOPE_SAL) return null;
+        s.nsal++;
+        r = s.sal[id] = { corridas: 0, ini: null, srv: 0, llega: null, valor: false, kb: null, r2: false };
+        return r;
+      };
+      var segunda = function (id, r, ya) {
+        if (r.r2) return;
+        r.r2 = true;
+        if (!s.ronda2) s.ronda2 = { id: id, t: ya };
+        if (s.orden2.length < ORDEN2) s.orden2.push(id);
+      };
+      var largo = function (v) {
+        if (typeof v === 'string') return v.length;
+        if (v && typeof v === 'object' && typeof v.html === 'string') return v.html.length;
+        return null;
+      };
+      var propio = Object.prototype.hasOwnProperty;
+      var procesar = function (m, ya) {
+        if (!m || typeof m !== 'object') return;
+        if (s.ultimo !== null && s.corriendo === 0 && ya - s.ultimo >= HUECO) {
+          var g = ya - s.ultimo;
+          s.huecos.n++; s.huecos.s += g; if (g > s.huecos.max) s.huecos.max = g;
+        }
+        s.ultimo = ya;
+        var k, r;
+        var pr = m.progress;
+        if (pr && pr.type === 'binding' && pr.message && typeof pr.message.id === 'string') {
+          r = reg(pr.message.id);
+          if (r && r.valor) segunda(pr.message.id, r, ya);
+        }
+        var rc = m.recalculating;
+        if (rc && typeof rc.name === 'string') {
+          r = reg(rc.name);
+          if (r && rc.status === 'recalculating') {
+            if (r.valor) segunda(rc.name, r, ya);
+            r.corridas++;
+            if (r.ini === null) { r.ini = ya; s.corriendo++; }
+          } else if (r && rc.status === 'recalculated' && r.ini !== null) {
+            r.srv += ya - r.ini; r.ini = null; s.corriendo = Math.max(0, s.corriendo - 1);
+          }
+        }
+        if (m.values && typeof m.values === 'object') {
+          for (k in m.values) if (propio.call(m.values, k)) {
+            r = reg(k);
+            if (r) { r.llega = ya; r.valor = true; r.kb = largo(m.values[k]); }
+          }
+        }
+        if (m.errors && typeof m.errors === 'object') {
+          for (k in m.errors) if (propio.call(m.errors, k)) { r = reg(k); if (r) r.llega = ya; }
+        }
+        if (m.custom && typeof m.custom === 'object') {
+          for (k in m.custom) if (propio.call(m.custom, k)) {
+            var c = s.cus[k];
+            if (!c) {
+              if (s.ncus >= TOPE_CUS) continue;
+              s.ncus++; c = s.cus[k] = { n: 0, t: null };
+            }
+            c.n++; c.t = ya;
+          }
+        }
+      };
+      var alMensaje = function (e) {
+        if (s.fin) return;
+        var c0 = perf.now();
+        try { procesar(e && e.message, reloj.ahora()); } catch (x) {}
+        var d = perf.now() - c0;
+        s.costo.n++; s.costo.ms += d; if (d > s.costo.max) s.costo.max = d;
+      };
+      var alInput = function (e) {
+        if (s.fin || s.ent.length >= TOPE_ENT) return;
+        try {
+          var n = e && e.name;
+          if (typeof n !== 'string') return;
+          n = n.split(':')[0];
+          if (!n || n.indexOf('.clientdata') === 0 || n === 'hd_diag' || propio.call(s.entVistas, n)) return;
+          s.entVistas[n] = true;
+          s.ent.push({ id: n, t: reloj.ahora() });
+        } catch (x) {}
+      };
+      var enganchar = function () {
+        try {
+          if (s.jq || s.fin) return true;
+          var $ = opts.jq || window.jQuery;
+          if (!$) return false;
+          var d = $(opts.doc || document);
+          d.on('shiny:message.hdsalidas', alMensaje);
+          d.on('shiny:inputchanged.hdsalidas', alInput);
+          s.jq = d;
+          return true;
+        } catch (x) { return false; }
+      };
+      enganchar();   /* without jQuery yet: the page's own DOMContentLoaded hook and its 1 s backup call s.enganchar */
+      try {
+        var PO = opts.PO || window.PerformanceObserver;
+        if (typeof PO === 'function' && PO.supportedEntryTypes && PO.supportedEntryTypes.indexOf('longtask') >= 0) {
+          s.nav = { n: 0, s: 0, max: 0 };
+          s.po = new PO(function (l) {
+            try {
+              var es = l.getEntries();
+              for (var i = 0; i < es.length; i++) {
+                var d = es[i].duration;
+                s.nav.n++; s.nav.s += d; if (d > s.nav.max) s.nav.max = d;
+              }
+            } catch (x) {}
+          });
+          s.po.observe({ type: 'longtask', buffered: true });
+        }
+      } catch (x) { s.nav = null; s.po = null; }
+
+      /* The one event, at T's end: seconds from T's base, ids masked. */
+      s.terminar = function (base, desde) {
+        if (s.fin) return null;
+        s.fin = true;
+        try { if (s.jq) s.jq.off('.hdsalidas'); } catch (x) {}
+        try { if (s.po) s.po.disconnect(); } catch (x) {}
+        s.jq = null; s.po = null;
+        var ev = null;
+        try {
+          var seg = function (x) { return (x === null || x === undefined) ? null : Math.round((x - base) / 100) / 10; };
+          var dur = function (ms) { return Math.round(ms / 100) / 10; };
+          var lista = [], dobles = 0, srv = 0, k, r, id, i;
+          for (k in s.sal) if (propio.call(s.sal, k)) {
+            r = s.sal[k];
+            if (r.r2) dobles++;
+            srv += r.srv;
+            id = hdSalidasId(k);
+            if (id && r.llega !== null) lista.push({ id: id, t: r.llega, srv: r.srv, r: r.corridas, kb: r.kb });
+          }
+          lista.sort(function (a, b) { return b.t - a.t; });
+          var top = [];
+          for (i = 0; i < lista.length && i < TOP; i++) {
+            var x = lista[i];
+            top.push({ id: x.id, t: seg(x.t), srv: dur(x.srv), r: x.r,
+                       kb: x.kb === null ? null : Math.round(x.kb / 102.4) / 10 });
+          }
+          var orden2 = [], entradas = [], custom = [];
+          for (i = 0; i < s.orden2.length; i++) { id = hdSalidasId(s.orden2[i]); if (id) orden2.push(id); }
+          for (i = 0; i < s.ent.length; i++) { id = hdSalidasId(s.ent[i].id); if (id) entradas.push({ id: id, t: seg(s.ent[i].t) }); }
+          for (k in s.cus) if (propio.call(s.cus, k)) {
+            id = hdSalidasId(k); if (id) custom.push({ tipo: id, n: s.cus[k].n, t: seg(s.cus[k].t) });
+          }
+          var r2 = s.ronda2 ? hdSalidasId(s.ronda2.id) : null;
+          ev = { tipo: 'salidas', desde: desde, n: s.nsal, dobles: dobles,
+                 ronda2: r2 ? { id: r2, t: seg(s.ronda2.t) } : null,
+                 orden2: orden2, entradas: entradas, srv: dur(srv),
+                 huecos: { n: s.huecos.n, s: dur(s.huecos.s), max: dur(s.huecos.max) },
+                 nav: s.nav ? { n: s.nav.n, s: dur(s.nav.s), max: dur(s.nav.max) } : null,
+                 costo: { n: s.costo.n, ms: Math.round(s.costo.ms), max: Math.round(s.costo.max * 10) / 10 },
+                 custom: custom, top: top };
+        } catch (x) { ev = null; }
+        s.sal = {}; s.cus = {}; s.ent = []; s.entVistas = {}; s.orden2 = [];
+        if (ev) enviar(ev);
+        return ev;
+      };
+      s.procesar = procesar; s.alMensaje = alMensaje; s.alInput = alInput; s.enganchar = enganchar;
+      return s;
+    } catch (e) { return null; }
+  }
+  window.hdSalidas = { app: hdSalidasApp, id: hdSalidasId };
 })();
