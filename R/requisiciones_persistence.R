@@ -1833,7 +1833,15 @@ requisiciones_etapas_en <- function(reqs, provs, conf, agenda = NULL, liabs = NU
            ifelse(!is.na(reqs$papelera_en), "papelera",
            ifelse(ep_req %in% c("provisionada", "por_pagar", "en_agenda"), ep_req,
            ifelse(!is.na(apr), apr, "sin_provision"))))
-  list(etapa = unname(etapa), ep = unname(ep), aprobacion = unname(apr))
+  # T165 §1: with the switch on, an open one that needs no approval (created
+  # before it was turned on) reads "Aprobada" -- the design's "count as
+  # approved" -- and `auto` says it was approved automatically (the detail
+  # explains it). Deduced only for the screen: aprobacion stays NA, so the
+  # server's rules (edits, decisions, provisions) do not change.
+  auto <- rep(FALSE, n)
+  if (!is.null(cfg) && isTRUE(.req_config_de(cfg)$activo)) auto <- is.na(apr) & etapa %in% "sin_provision"
+  etapa[auto] <- "aprobada"
+  list(etapa = unname(etapa), ep = unname(ep), aprobacion = unname(apr), auto = unname(auto))
 }
 
 # T95b2: the requisitions waiting for THIS user, for Panorama's Pendiente.
@@ -1875,6 +1883,7 @@ requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, co
   reqs$etapa <- etapa
   # T138: the approval stage (NA = none needed) and its last decision.
   reqs$aprobacion <- et$aprobacion
+  reqs$aprobacion_auto <- et$auto %||% rep(FALSE, n)   # T165 §1
   ia <- if (is.null(aprob)) rep(NA_integer_, n) else .req_ultima_decision_i(aprob, reqs$id)
   de_a <- function(col, vacio) if (is.data.frame(aprob) && nrow(aprob)) aprob[[col]][ia] else rep(vacio, n)
   reqs$aprob_decision   <- de_a("decision", NA_character_)

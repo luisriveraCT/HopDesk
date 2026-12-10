@@ -2004,6 +2004,8 @@
   "requisiciones.aprobacion.comentario_opcional": "What you corrected (optional)",
   "requisiciones.aprobacion.espera": "Waiting for someone allowed to approve it.",
   "requisiciones.aprobacion.espera_propia": "It is yours: someone else allowed to approve it will decide.",
+  "requisiciones.aprobacion.automatica_corta": "Approved automatically",
+  "requisiciones.aprobacion.automatica": "Created on {fecha}, before requisition approval was turned on: it counts as approved and needs no decision. Its provision can be created now.",
   "requisiciones.aprobacion.por_cambio": "Back to “Awaiting approval” because this changed: {campos}.",
   "requisiciones.aprobacion.confirmar.aprobada": "Approve {folio}? Its provision can then be created.",
   "requisiciones.aprobacion.confirmar.devuelta": "Return {folio} to its requester to correct it?",

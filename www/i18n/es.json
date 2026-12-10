@@ -2004,6 +2004,8 @@
   "requisiciones.aprobacion.comentario_opcional": "Qué corregiste (opcional)",
   "requisiciones.aprobacion.espera": "Espera a que la apruebe alguien con permiso para aprobar.",
   "requisiciones.aprobacion.espera_propia": "Es tuya: la aprueba otra persona con permiso para aprobar.",
+  "requisiciones.aprobacion.automatica_corta": "Aprobada automáticamente",
+  "requisiciones.aprobacion.automatica": "Se creó el {fecha}, antes de que se activara la aprobación de requisiciones: cuenta como aprobada y no necesita decisión. Ya se puede crear su provisión.",
   "requisiciones.aprobacion.por_cambio": "Regresó a «Por aprobar» porque cambió: {campos}.",
   "requisiciones.aprobacion.confirmar.aprobada": "¿Aprobar {folio}? Después se podrá crear su provisión.",
   "requisiciones.aprobacion.confirmar.devuelta": "¿Devolver {folio} a quien la pidió para que la corrija?",

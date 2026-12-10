@@ -1025,7 +1025,8 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       ins <- .reqm_mapa_etapas()[[f$etapa]]
       shiny::showModal(hd_modal(
         titulo = htmltools::tagList(htmltools::tags$span(class = "hdreq-folio", f$folio), " ", f$titulo),
-        encabezado = htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", ins$tono), tr(ins$texto)),
+        encabezado = htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", ins$tono), tr(ins$texto),
+          title = if (isTRUE(f$aprobacion_auto[1])) tr("requisiciones.aprobacion.automatica_corta")),   # T165 §1
         shiny::uiOutput(ns("det_cuerpo"))))
     }
 
@@ -1230,7 +1231,16 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     })
     output$aprobacion <- shiny::renderUI({
       f <- fila_det()
-      if (is.null(f) || is.na(f$aprobacion[1])) return(NULL)
+      if (is.null(f) || !nrow(f)) return(NULL)
+      # T165 §1: created before approvals were turned on -> approved by itself; say so.
+      if (is.na(f$aprobacion[1]) && isTRUE(f$aprobacion_auto[1]))
+        return(htmltools::div(class = "hdreq-aprob hdreq-aprob-auto",
+          htmltools::div(class = "hdreq-aprob-cab", htmltools::tags$strong(tr("requisiciones.aprobacion.titulo")), " ",
+            htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", .reqm_mapa_etapas()[["aprobada"]]$tono),
+                                 tr("requisiciones.aprobacion.automatica_corta"))),
+          htmltools::div(class = "text-muted small",
+            tr("requisiciones.aprobacion.automatica", fecha = .reqm_fecha_hora(f$creado[1])))))
+      if (is.na(f$aprobacion[1])) return(NULL)
       f <- f[1, , drop = FALSE]; u <- usr()
       propia <- tolower(trimws(f$creado_por %||% "")) == tolower(trimws(yo()))
       ap <- tryCatch(aprobaciones_det(), error = function(e) "error")
