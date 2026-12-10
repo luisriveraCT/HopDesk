@@ -15,6 +15,7 @@
 #   REQ_VACIO         1 = no seed data
 #   REQ_ABRIR_PROVISION 1 = wire a stand-in provision form (E3): each call
 #                     is kept in .req_llamadas (prefill + al_guardar)
+#   REQ_AUTO          1 = with REQ_APROBACION, «desde» is now: the seed counts as approved by itself (T165 §1)
 #   REQ_APROBACION    1 = the client's approvals switch on (T138), plus two
 #                     requisitions of "dani": one por aprobar, one devuelta
 #
@@ -136,7 +137,8 @@ sembrar <- function() {
 if (!identical(Sys.getenv("REQ_VACIO"), "1")) suppressMessages(sembrar())
 if (identical(Sys.getenv("REQ_APROBACION"), "1")) suppressMessages(local({   # T138
   poner(S3_KEYS$group_config, list(group_name = "Prueba", req_aprobacion = TRUE,
-                                   req_aprobacion_desde = as.POSIXct(Sys.time() - 3600, tz = "UTC")))
+                                   req_aprobacion_desde = as.POSIXct(if (identical(Sys.getenv("REQ_AUTO"), "1")) Sys.time() else Sys.time() - 3600, tz = "UTC")))
+  if (identical(Sys.getenv("REQ_AUTO"), "1")) Sys.sleep(1)   # T165 §1: the seed is before «desde» (approved by itself), what follows after
   requisicion_crear(CID, list(titulo = "Laptop para el almacén de Querétaro", empresa = "NCS", proveedor = "Dell",
                               monto = 28500, moneda = "MXN"), "dani")
   d <- requisicion_crear(CID, list(titulo = "Uniformes de invierno", empresa = "NTS", proveedor = "Textiles del Norte",
