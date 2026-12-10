@@ -85,6 +85,14 @@ ACEPTADAS_T15 <- c(
     "el archivo de pago que genera la T15 al exportar desde el Calendario",
   "^[^/]+/preferencias\\.rds$" =
     "la última visita a Panorama (prefs_guardar)")
+# ARR_MODO = vacio ONLY (the empty tenant), on top of ACEPTADAS_T15. PERF11
+# (2026-12-10, Coordinador's counter-proof): with the harness empty for the
+# GET and the HEAD alike (43038cb7), base bbd3c908 and the PERF11 branch both
+# make these writes; before, the HEAD saw dev's real file and the strict read
+# refused, so the T15 never got here. The normal mode still accepts neither.
+ACEPTADAS_T15_VACIO <- c(
+  "^[^/]+/(pagar_hoy_sync|agenda_sync_config)\\.rds$" =
+    "primera vez de la Agenda compartida (CM34a): en vacío no hay config ni agenda; la T15 anula la escritura y se repite en cada arranque")
 # The keys of the voided writes in `lineas` that no pattern accepts.
 t15_no_aceptadas <- function(lineas, aceptadas = ACEPTADAS_T15) {
   llaves <- sub("^.*\\[ARRANQUE\\] escritura omitida \\S+ ", "", grep("\\[ARRANQUE\\] escritura omitida", lineas, value = TRUE))
@@ -98,6 +106,8 @@ app <- NULL; b <- NULL
 on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
 
 ok("T160 every accepted write (ACEPTADAS_T15) has its reason", length(ACEPTADAS_T15) > 0L && all(nzchar(trimws(ACEPTADAS_T15))))
+ok("PERF11 every write accepted only in vacio (ACEPTADAS_T15_VACIO) has its reason",
+   length(ACEPTADAS_T15_VACIO) > 0L && all(nzchar(trimws(ACEPTADAS_T15_VACIO))))
 registro <- function() c(readLines(app$proc$get_output_file(), warn = FALSE),
                          readLines(app$proc$get_error_file(), warn = FALSE))
 errores <- function(desde = 0L) {
@@ -462,6 +472,8 @@ for (modo in modos) for (quien in quienes) {
   escrituras <- grep("\\[ARRANQUE\\] escritura omitida", registro(), value = TRUE)
   cat(sprintf("   (%d escritura(s) que la app intentó y la prueba no dejó llegar a S3)\n", length(escrituras)))
   fuera <- t15_no_aceptadas(escrituras)
+  if (identical(modo, "vacio"))   # the empty tenant's own first-run writes (ACEPTADAS_T15_VACIO)
+    fuera <- intersect(fuera, t15_no_aceptadas(escrituras, aceptadas = ACEPTADAS_T15_VACIO))
   ok(sprintf("%s every write the app tried is an accepted one (ACEPTADAS_T15)%s", et,
              if (length(fuera)) paste0(" -- no aceptadas: ", paste(unique(fuera), collapse = ", ")) else ""), !length(fuera))
   # ARR_REGISTRO=<folder> keeps the app's R output per mode, to see where the time goes.

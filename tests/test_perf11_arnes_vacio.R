@@ -12,6 +12,10 @@
 #      normal mode still go to the real reader
 #   3. counter-proof: the old wrapper (GET only) leaves the HEAD saying the
 #      file exists -- what this test exists to catch
+#   4. the T15 accepts the empty tenant's first-run writes (the shared
+#      Agenda: pagar_hoy_sync, agenda_sync_config) ONLY in vacio
+#      (ACEPTADAS_T15_VACIO): the normal mode's list still names them, and
+#      the vacio list names nothing else (mutant: a write nobody foresaw)
 # The harness's reader is taken alone (the file starts the whole app); the
 # "real" aws.s3 functions are stand-ins: nothing reaches S3.
 # Run from project root:  Rscript tests/test_perf11_arnes_vacio.R
@@ -79,6 +83,28 @@ ok("3 contraprueba: la forma de antes (solo el GET) es distinta del arnés", !id
 v_viejo <- arnes("vacio", parse(text = viejo, keep.source = FALSE))
 ok("3 contraprueba: con solo el GET parchado, el HEAD dice que existe (GET 404 + HEAD sí)",
    isTRUE(s3_objeto_existe(CLIENTE, DEV, cabeza = v_viejo$.arr_leer("object_exists"))))
+
+# ── 4 · the T15 accepts the first-run writes only in vacio ───────────────────
+T15 <- "tests/test_arranque_app_chromote.R"
+t <- new.env()
+for (e in parse(T15, keep.source = FALSE, encoding = "UTF-8"))
+  if (is.call(e) && identical(as.character(e[[1]]), "<-") &&
+      as.character(e[[2]]) %in% c("ACEPTADAS_T15", "ACEPTADAS_T15_VACIO", "t15_no_aceptadas")) eval(e, envir = t)
+linea <- function(k) sprintf("[ARRANQUE] escritura omitida s3saveRDS %s", k)
+agenda <- c("networks/pagar_hoy_sync.rds", "networks/agenda_sync_config.rds")
+ok("4 vacío: la primera vez de la Agenda está aceptada, con su motivo",
+   length(t$ACEPTADAS_T15_VACIO) == 1L && all(nzchar(trimws(t$ACEPTADAS_T15_VACIO))) &&
+   identical(t$t15_no_aceptadas(linea(agenda), aceptadas = t$ACEPTADAS_T15_VACIO), character(0)))
+ok("4 normal: la lista de siempre NO la acepta (en modo normal la T15 sigue fallando si aparece)",
+   identical(unname(t$t15_no_aceptadas(linea(agenda))), agenda))
+ok("4 mutante: la lista de vacío no acepta otra escritura (bancos_movimientos, otra llave de la Agenda)",
+   identical(unname(t$t15_no_aceptadas(linea(c("networks/bancos_movimientos.rds", "networks/pagar_hoy.rds")),
+                                       aceptadas = t$ACEPTADAS_T15_VACIO)),
+             c("networks/bancos_movimientos.rds", "networks/pagar_hoy.rds")))
+txt15 <- paste(readLines(T15, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+ok("4 la T15 usa la lista de vacío solo con modo == \"vacio\"",
+   grepl('if (identical(modo, "vacio"))   # the empty tenant', txt15, fixed = TRUE) &&
+   grepl("aceptadas = ACEPTADAS_T15_VACIO", txt15, fixed = TRUE))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
