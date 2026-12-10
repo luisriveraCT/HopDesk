@@ -44,7 +44,7 @@ html[data-hd-tema="marca"] .hd-marca {
   --hd-linea:      #E3E8F0;
   --hd-papel:      #F7F6F2;   /* page background */
   --hd-crema:      #F3F1EA;
-  --hd-borde:      #D9D4C6;
+  --hd-borde:      #CFC8B6;
   --hd-blanco:     #FFFFFF;
 
   /* Gold */
@@ -73,7 +73,7 @@ html[data-hd-tema="marca"] .hd-marca {
   --hd-radio-md:  18px;
   --hd-radio-sm:  12px;
   --hd-pildora:   999px;
-  --hd-sombra:    0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06);
+  --hd-sombra:    0 1px 3px rgba(19, 33, 58, 0.10);
   --hd-foco:      0 0 0 3px rgba(201, 174, 110, 0.55);
 }
 

@@ -1,9 +1,39 @@
 /* ============================================================================
    www/hd_tema_bootstrap.css: GENERATED from .HD_PUENTE_BS in R/tema_registro.R
    by scripts/generar_temas_css.R. Do not edit by hand.
-   Bootstrap (flatly) re-pointed at the theme's roles, only under the themes
-   with puente = TRUE. Clasico has no block: Bootstrap stays as it is.
+   Every theme first gets the common block (.HD_PUENTE_COMUN: the page and
+   the edge of fields and quiet buttons); then Bootstrap (flatly) re-pointed
+   at the theme's roles, only under the themes with puente = TRUE. Clasico
+   has no bridge: apart from the common block, Bootstrap stays as it is.
    ========================================================================== */
+
+/* clasico: comun */
+html[data-hd-tema="clasico"] body {
+  background-color: var(--hd-fondo);
+}
+html[data-hd-tema="clasico"] :where(.form-control, .form-select, .form-check-input, .selectize-control .selectize-input) {
+  border-color: var(--hd-borde-control);
+}
+html[data-hd-tema="clasico"] .btn-secondary,
+html[data-hd-tema="clasico"] .btn-default:not(.btn-primary):not(.btn-info):not(.btn-success):not(.btn-warning):not(.btn-danger):not(.btn-dark):not(.btn-light):not([class*='btn-outline-']),
+html[data-hd-tema="clasico"] .btn-outline-secondary,
+html[data-hd-tema="clasico"] .btn-outline-default {
+  --bs-btn-border-color: var(--hd-borde-control);
+}
+
+/* marca: comun */
+html[data-hd-tema="marca"] body {
+  background-color: var(--hd-fondo);
+}
+html[data-hd-tema="marca"] :where(.form-control, .form-select, .form-check-input, .selectize-control .selectize-input) {
+  border-color: var(--hd-borde-control);
+}
+html[data-hd-tema="marca"] .btn-secondary,
+html[data-hd-tema="marca"] .btn-default:not(.btn-primary):not(.btn-info):not(.btn-success):not(.btn-warning):not(.btn-danger):not(.btn-dark):not(.btn-light):not([class*='btn-outline-']),
+html[data-hd-tema="marca"] .btn-outline-secondary,
+html[data-hd-tema="marca"] .btn-outline-default {
+  --bs-btn-border-color: var(--hd-borde-control);
+}
 
 /* marca */
 html[data-hd-tema="marca"] {
@@ -14,8 +44,8 @@ html[data-hd-tema="marca"] {
   --bs-primary-border-subtle: var(--hd-borde-fuerte);
   --bs-body-color: var(--hd-texto);
   --bs-body-color-rgb: 26, 34, 51;
-  --bs-body-bg: var(--hd-fondo);
-  --bs-body-bg-rgb: 247, 246, 242;
+  --bs-body-bg: var(--hd-superficie);
+  --bs-body-bg-rgb: 255, 255, 255;
   --bs-emphasis-color: var(--hd-texto);
   --bs-emphasis-color-rgb: 26, 34, 51;
   --bs-secondary-color: var(--hd-texto-2);
@@ -26,7 +56,7 @@ html[data-hd-tema="marca"] {
   --bs-link-color-rgb: 30, 91, 99;
   --bs-link-hover-color: var(--hd-primario);
   --bs-link-hover-color-rgb: 19, 33, 58;
-  --bs-focus-ring-color: rgba(138, 109, 44, 0.35);
+  --bs-focus-ring-color: rgba(122, 95, 34, 0.35);
   --bs-font-sans-serif: var(--hd-fuente-texto);
   --bs-body-font-family: var(--hd-fuente-texto);
   --bs-success: var(--hd-exito);
@@ -67,7 +97,7 @@ html[data-hd-tema="marca"] {
   --bs-secondary-bg: var(--hd-superficie-2);
   --bs-secondary-bg-rgb: 243, 241, 234;
   --bs-tertiary-bg: var(--hd-fondo);
-  --bs-tertiary-bg-rgb: 247, 246, 242;
+  --bs-tertiary-bg-rgb: 238, 236, 229;
   --bs-border-color-translucent: var(--hd-borde);
 }
 html[data-hd-tema="marca"] .alert-light {
@@ -251,33 +281,33 @@ html[data-hd-tema="marca"] .btn-secondary,
 html[data-hd-tema="marca"] .btn-default:not(.btn-primary):not(.btn-info):not(.btn-success):not(.btn-warning):not(.btn-danger):not(.btn-dark):not(.btn-light):not([class*='btn-outline-']) {
   --bs-btn-color: var(--hd-texto);
   --bs-btn-bg: var(--hd-superficie);
-  --bs-btn-border-color: var(--hd-borde-fuerte);
+  --bs-btn-border-color: var(--hd-borde-control);
   --bs-btn-hover-color: var(--hd-texto);
   --bs-btn-hover-bg: var(--hd-hover);
-  --bs-btn-hover-border-color: var(--hd-texto-2);
-  --bs-btn-focus-shadow-rgb: 138, 109, 44;
+  --bs-btn-hover-border-color: var(--hd-texto);
+  --bs-btn-focus-shadow-rgb: 122, 95, 34;
   --bs-btn-active-color: var(--hd-texto);
   --bs-btn-active-bg: var(--hd-seleccion);
-  --bs-btn-active-border-color: var(--hd-texto-2);
-  --bs-btn-disabled-color: var(--hd-texto);
-  --bs-btn-disabled-bg: var(--hd-superficie);
-  --bs-btn-disabled-border-color: var(--hd-borde-fuerte);
+  --bs-btn-active-border-color: var(--hd-texto);
+  --bs-btn-disabled-color: var(--hd-texto-tenue);
+  --bs-btn-disabled-bg: var(--hd-superficie-2);
+  --bs-btn-disabled-border-color: var(--hd-borde);
 }
 html[data-hd-tema="marca"] .btn-outline-secondary,
 html[data-hd-tema="marca"] .btn-outline-default {
   --bs-btn-color: var(--hd-texto-2);
   --bs-btn-bg: transparent;
-  --bs-btn-border-color: var(--hd-borde-fuerte);
+  --bs-btn-border-color: var(--hd-borde-control);
   --bs-btn-hover-color: var(--hd-texto);
   --bs-btn-hover-bg: var(--hd-hover);
-  --bs-btn-hover-border-color: var(--hd-texto-2);
-  --bs-btn-focus-shadow-rgb: 138, 109, 44;
+  --bs-btn-hover-border-color: var(--hd-texto);
+  --bs-btn-focus-shadow-rgb: 122, 95, 34;
   --bs-btn-active-color: var(--hd-texto);
   --bs-btn-active-bg: var(--hd-seleccion);
-  --bs-btn-active-border-color: var(--hd-texto-2);
-  --bs-btn-disabled-color: var(--hd-texto-2);
-  --bs-btn-disabled-bg: transparent;
-  --bs-btn-disabled-border-color: var(--hd-borde-fuerte);
+  --bs-btn-active-border-color: var(--hd-texto);
+  --bs-btn-disabled-color: var(--hd-texto-tenue);
+  --bs-btn-disabled-bg: var(--hd-superficie-2);
+  --bs-btn-disabled-border-color: var(--hd-borde);
 }
 html[data-hd-tema="marca"] .btn-outline-light {
   --bs-btn-color: var(--hd-barra-texto);

@@ -10,6 +10,9 @@
   --hdt-line: var(--hd-leg-borde-dce1ec);
   --hdt-surface: var(--hd-superficie); --hdt-surface-2: var(--hd-leg-superficie-2-eef1f8);
   --hdt-accent: var(--hd-leg-primario-2456d6); --hdt-accent-soft: var(--hd-leg-primario-suave-e6edff);
+  /* TEMA7: the header's band, every other row, and the 3:1 edge of the
+     engine's own controls (search, bar buttons, chips, months). */
+  --hdt-cab-fondo: var(--hd-tabla-encabezado); --hdt-cebra: var(--hd-cebra); --hdt-control: var(--hd-borde-control);
   --hdt-sel: var(--hd-seleccion); --hdt-hover: var(--hd-hover);
   --hdt-cobro: var(--hd-cobro); --hdt-pago: var(--hd-pago);
   --hdt-warn: var(--hd-leg-aviso-texto-9a5600); --hdt-warn-soft: var(--hd-leg-aviso-suave-fff4dc);
@@ -40,8 +43,8 @@
 /* Toolbar */
 .hdt-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 4px; }
 .hdt-barra[hidden] { display: none; }
-.hdt-buscar { font: inherit; line-height: 1.25; border: 1px solid var(--hdt-line); border-radius: 6px; padding: 2px 8px; min-width: 200px; }
-.hdt-btn { font: inherit; font-size: .78rem; line-height: 1.25; border: 1px solid var(--hdt-line); background: var(--hdt-surface);
+.hdt-buscar { font: inherit; line-height: 1.25; border: 1px solid var(--hdt-control); border-radius: 6px; padding: 2px 8px; min-width: 200px; }
+.hdt-btn { font: inherit; font-size: .78rem; line-height: 1.25; border: 1px solid var(--hdt-control); background: var(--hdt-surface);
   color: var(--hdt-ink); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
 .hdt-btn:hover { border-color: var(--hdt-accent); color: var(--hdt-accent); }
 .hdt-btn.hdt-on { background: var(--hdt-accent-soft); border-color: var(--hdt-accent); color: var(--hdt-accent); }
@@ -75,7 +78,7 @@
 .hdt-meses-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
 .hdt-meses-anio { font-weight: 700; font-variant-numeric: tabular-nums; }
 .hdt-meses-rejilla { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.hdt-mes { font: inherit; position: relative; border: 1px solid var(--hdt-line); background: var(--hdt-surface);
+.hdt-mes { font: inherit; position: relative; border: 1px solid var(--hdt-control); background: var(--hdt-surface);
   color: var(--hdt-ink); border-radius: 5px; padding: 4px 12px; cursor: pointer; }
 .hdt-mes:hover { border-color: var(--hdt-accent); }
 .hdt-mes.hdt-on { background: var(--hdt-accent-soft); border-color: var(--hdt-accent); color: var(--hdt-accent); font-weight: 700; }
@@ -96,7 +99,7 @@
 /* Chips (fichas): count or amount per value; touching one filters. */
 .hdt-fichas { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; }
 .hdt-ficha { font: inherit; font-size: .78rem; display: inline-flex; align-items: baseline; gap: 6px;
-  border: 1px solid var(--hdt-line); background: var(--hdt-surface); color: var(--hdt-ink);
+  border: 1px solid var(--hdt-control); background: var(--hdt-surface); color: var(--hdt-ink);
   border-radius: 999px; padding: 2px 10px; cursor: pointer; }
 .hdt-ficha:hover { border-color: var(--hdt-accent); }
 .hdt-ficha.hdt-on { background: var(--hdt-accent-soft); border-color: var(--hdt-accent); color: var(--hdt-accent); }
@@ -111,10 +114,13 @@
 .hdt-auto .hdt-scroll { max-height: none; }
 
 table.hdt-tabla { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
-.hdt-tabla th { text-align: left; font-weight: 600; font-size: .78rem; color: var(--hdt-muted);
-  border-bottom: 1px solid var(--hdt-line); background: var(--hdt-surface); white-space: nowrap; user-select: none; }
+.hdt-tabla th { text-align: left; font-weight: 600; font-size: .78rem; color: var(--hdt-ink);
+  border-bottom: 1px solid var(--hdt-control); background: var(--hdt-cab-fondo); white-space: nowrap; user-select: none; }
 .hdt-fijo .hdt-tabla th { position: sticky; top: 0; z-index: 2; }
 .hdt-tabla td { border-bottom: 1px solid var(--hdt-line); vertical-align: middle; white-space: nowrap; }
+/* TEMA7: every other row, barely. :where() keeps it the weakest rule, so
+   hover, selection, tags and bands still paint over it. */
+.hdt-tabla tbody tr:where(:nth-child(even)) td { background: var(--hdt-cebra); }
 .hdt-tabla .hdt-der { text-align: right; }
 
 /* Density: compact by default, much lower than today's tables. */
@@ -359,11 +365,12 @@ table.hdt-tabla { border-collapse: separate; border-spacing: 0; width: 100%; fon
   background: var(--hdt-surface); border-radius: 999px; }
 
 /* Totals footer */
-.hdt-pie { flex: none; border-top: 1px solid var(--hdt-line); background: var(--hdt-surface-2);
+.hdt-pie { flex: none; border-top: 1px solid var(--hdt-control); background: var(--hdt-surface-2);
   padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: .8rem;
   font-variant-numeric: tabular-nums; }
 .hdt-pie[hidden] { display: none; }
 .hdt-pie-titulo { font-weight: 700; }
+.hdt-pie-monto { font-weight: 600; }   /* TEMA7: a total reads as a total */
 .hdt-pie-grupo { display: inline-flex; gap: 8px; align-items: baseline; }
 .hdt-pie-tipo { font-weight: 700; font-size: .74rem; text-transform: uppercase; letter-spacing: .03em; }
 .hdt-pie-tipo.hdt-cobro { color: var(--hdt-cobro); }

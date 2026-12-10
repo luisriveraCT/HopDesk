@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 28L
+HD_TEMAS_CSS_VERSION <- 29L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -111,14 +111,22 @@ HD_TEMAS <- list(
     puente = FALSE,   # Bootstrap keeps flatly's colours: Clásico is today's look
     tokens = list(
       # Values: the most used of each group, TEMA_inventario.md §3 (n).
-      fondo              = "#FFFFFF",
+      # TEMA7: the page a shade under the white cards and tables (was #FFFFFF,
+      # 1.00: everything one piece); 1.07 with the cards' border and shadow.
+      fondo              = "#F5F7FA",
       superficie         = "#FFFFFF",   # 137
       `superficie-2`     = "#F5F8FC",
       borde              = "#E5E7EB",   # 34
       `borde-fuerte`     = "#CCCCCC",   # 30
+      # TEMA7: the edge of what you type in or press (fields, quiet buttons,
+      # the table's tools): >= 3:1 on the card, the page and the band (3.58 / 3.33 / 3.16).
+      # Flatly's were #DEE2E6 (1.30) and #95A5A6 (2.56).
+      `borde-control`    = "#7F8897",
+      `tabla-encabezado` = "#EEF1F6",   # TEMA7: the table header's band (1.13 on the rows; it was white)
+      cebra              = "#FAFBFD",   # TEMA7: every other row, barely (1.04)
       texto              = "#374151",   # 16
-      `texto-2`          = "#6B7280",   # 28
-      `texto-tenue`      = "#9CA3AF",   # 13 (disabled, notes; not body text)
+      `texto-2`          = "#5B6270",   # TEMA7: >= 4.5 on the new page and band (#6B7280 gave 4.43 / 4.27)
+      `texto-tenue`      = "#5F6673",   # TEMA7: >= 4.5 on every surface, selection included (was #9CA3AF, 2.4)
       `texto-inverso`    = "#FFFFFF",
       primario           = "#0A58CA",   # 54, bslib's primary
       `primario-hover`   = "#094BAC",   # Bootstrap's 15% shade of it
@@ -186,14 +194,22 @@ HD_TEMAS <- list(
     ofrecer = TRUE,
     puente = TRUE,    # www/hd_tema_bootstrap.css maps Bootstrap onto these roles
     tokens = list(
-      fondo              = "#F7F6F2",   # papel
+      # TEMA7: three levels -- the page a shade darker and warmer than the
+      # paper (#F7F6F2 was 1.08 against the white cards: one piece), the
+      # cards and tables white, the table header in a band of its own.
+      fondo              = "#EEECE5",
       superficie         = "#FFFFFF",
       `superficie-2`     = "#F3F1EA",   # crema
-      borde              = "#D9D4C6",
+      borde              = "#CFC8B6",   # TEMA7: a card's edge you can see (1.67; #D9D4C6 was 1.48)
       `borde-fuerte`     = "#B7C2D4",   # niebla
+      # TEMA7: the edge of what you type in or press (fields, quiet buttons,
+      # the table's tools): >= 3:1 on the card, the page and the band.
+      `borde-control`    = "#7D8798",
+      `tabla-encabezado` = "#F1EEE6",   # TEMA7: the table header's band (1.16 on the rows; it was white)
+      cebra              = "#FBFAF7",   # TEMA7: every other row, barely (1.04)
       texto              = "#1A2233",   # tinta
       `texto-2`          = "#5A6474",   # gris
-      `texto-tenue`      = "#5F6D87",   # TEMA 6-7: text that carries information, >= 4.5 on every surface (was #8B97AD, 2.6-2.95)
+      `texto-tenue`      = "#5A6782",   # TEMA7: >= 4.5 on the darker page too (#5F6D87 fell to 4.41 there)
       `texto-inverso`    = "#FFFFFF",
       primario           = "#13213A",   # marino
       `primario-hover`   = "#24365A",
@@ -235,15 +251,15 @@ HD_TEMAS <- list(
       `moneda-3`         = "#6B3358",   # lila-fg
       `moneda-otra`      = "#5A6474",   # gris
       seleccion          = "#E3E8F0",
-      hover              = "#F3F1EA",
+      hover              = "#EDF1F8",   # TEMA7: cool, so a hovered row is not the warm header band
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
       `fuente-texto`   = "'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif",
       `radio-sm`       = "12px",
       `radio-md`       = "18px",
       radio            = "24px",
-      sombra           = "0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06)",
+      sombra           = "0 1px 3px rgba(19, 33, 58, 0.10)",   # TEMA7: one short level, no wide blur
       foco             = "0 0 0 3px rgba(201, 174, 110, 0.55)",
-      `foco-color`     = "#8A6D2C"   # gold a 1-2 px outline can carry; oro is 2.15:1
+      `foco-color`     = "#7A5F22"   # gold a 1-2 px outline can carry; TEMA7: >= 4.5 on the darker page (#8A6D2C fell to 4.13)
     )
   )
 )
@@ -947,7 +963,11 @@ tema_legado_css <- function() {
     `--bs-primary-text-emphasis` = "{primario}", `--bs-primary-bg-subtle` = "{primario-suave}",
     `--bs-primary-border-subtle` = "{borde-fuerte}",
     `--bs-body-color` = "{texto}", `--bs-body-color-rgb` = "{rgb:texto}",
-    `--bs-body-bg` = "{fondo}", `--bs-body-bg-rgb` = "{rgb:fondo}",
+    # TEMA7: what Bootstrap paints with the body colour (modal, fields,
+    # dropdowns, cards, .table) is a surface, white; the page itself takes
+    # fondo through <body> (.HD_PUENTE_COMUN). With fondo here a modal and
+    # its comment field were the page's colour (Requisiciones' detail).
+    `--bs-body-bg` = "{superficie}", `--bs-body-bg-rgb` = "{rgb:superficie}",
     `--bs-emphasis-color` = "{texto}", `--bs-emphasis-color-rgb` = "{rgb:texto}",
     `--bs-secondary-color` = "{texto-2}", `--bs-secondary-color-rgb` = "{rgb:texto-2}",
     `--bs-heading-color` = "{texto}",
@@ -1065,20 +1085,23 @@ tema_legado_css <- function() {
   # (#95a5a6, white text: 2.56:1); a theme gets its surface, ink and border.
   # The .btn-default selector repeats bslib's :not() chain (0,10,0) to beat it;
   # the guardian checks it against the CSS bslib compiles.
+  # TEMA7: the edge is borde-control (3:1; niebla was 1.80), hover darkens it
+  # to the ink, and disabled is its own state (a soft fill, faint text, the
+  # thin border) instead of the same button at Bootstrap's 65 % opacity.
   list(sel = c(".btn-secondary", .HD_BTN_DEFAULT_SEL), decl = c(
-    `--bs-btn-color` = "{texto}", `--bs-btn-bg` = "{superficie}", `--bs-btn-border-color` = "{borde-fuerte}",
-    `--bs-btn-hover-color` = "{texto}", `--bs-btn-hover-bg` = "{hover}", `--bs-btn-hover-border-color` = "{texto-2}",
+    `--bs-btn-color` = "{texto}", `--bs-btn-bg` = "{superficie}", `--bs-btn-border-color` = "{borde-control}",
+    `--bs-btn-hover-color` = "{texto}", `--bs-btn-hover-bg` = "{hover}", `--bs-btn-hover-border-color` = "{texto}",
     `--bs-btn-focus-shadow-rgb` = "{rgb:foco-color}",
-    `--bs-btn-active-color` = "{texto}", `--bs-btn-active-bg` = "{seleccion}", `--bs-btn-active-border-color` = "{texto-2}",
-    `--bs-btn-disabled-color` = "{texto}", `--bs-btn-disabled-bg` = "{superficie}",
-    `--bs-btn-disabled-border-color` = "{borde-fuerte}")),
+    `--bs-btn-active-color` = "{texto}", `--bs-btn-active-bg` = "{seleccion}", `--bs-btn-active-border-color` = "{texto}",
+    `--bs-btn-disabled-color` = "{texto-tenue}", `--bs-btn-disabled-bg` = "{superficie-2}",
+    `--bs-btn-disabled-border-color` = "{borde}")),
   list(sel = c(".btn-outline-secondary", ".btn-outline-default"), decl = c(
-    `--bs-btn-color` = "{texto-2}", `--bs-btn-bg` = "transparent", `--bs-btn-border-color` = "{borde-fuerte}",
-    `--bs-btn-hover-color` = "{texto}", `--bs-btn-hover-bg` = "{hover}", `--bs-btn-hover-border-color` = "{texto-2}",
+    `--bs-btn-color` = "{texto-2}", `--bs-btn-bg` = "transparent", `--bs-btn-border-color` = "{borde-control}",
+    `--bs-btn-hover-color` = "{texto}", `--bs-btn-hover-bg` = "{hover}", `--bs-btn-hover-border-color` = "{texto}",
     `--bs-btn-focus-shadow-rgb` = "{rgb:foco-color}",
-    `--bs-btn-active-color` = "{texto}", `--bs-btn-active-bg` = "{seleccion}", `--bs-btn-active-border-color` = "{texto-2}",
-    `--bs-btn-disabled-color` = "{texto-2}", `--bs-btn-disabled-bg` = "transparent",
-    `--bs-btn-disabled-border-color` = "{borde-fuerte}")),
+    `--bs-btn-active-color` = "{texto}", `--bs-btn-active-bg` = "{seleccion}", `--bs-btn-active-border-color` = "{texto}",
+    `--bs-btn-disabled-color` = "{texto-tenue}", `--bs-btn-disabled-bg` = "{superficie-2}",
+    `--bs-btn-disabled-border-color` = "{borde}")),
   # TEMA 6-6: the light outline button is the bar's "Salir" (app.R,
   # btn-outline-light). It sits on the bar: its text and border are the bar's
   # text, never flatly's light grey #ECF0F1.
@@ -1096,6 +1119,24 @@ tema_legado_css <- function() {
   # (Bootstrap writes color: #000 !important, so the bridge must too).
   list(sel = c(".modal-backdrop"), decl = c(`--bs-backdrop-bg` = "{encabezado}")),
   list(sel = c(".text-bg-light"), decl = c(color = "{texto} !important"))
+)
+
+# ── TEMA7: lo común a todos los temas ───────────────────────────────────────
+# The few rules every theme gets, Clásico included (Clásico has no bridge:
+# Bootstrap keeps flatly's look, except for these): the page's colour on
+# <body>, and a 3:1 edge on what you type in or press. Same templates as the
+# bridge (roles only, no colour by hand), emitted under each theme's root
+# before the bridges, so a bridge may still say more.
+# Fields go through :where() (0,1,1): they beat Bootstrap's .form-control
+# (0,1,0) but not its :focus, .is-invalid or selectize's .focus (0,2,0),
+# which keep their own colour. Buttons only set the variable for the resting
+# edge (--bs-btn-border-color); hover, focus and disabled read others.
+.HD_PUENTE_COMUN <- list(
+  list(sel = "body", decl = c(`background-color` = "{fondo}")),
+  list(sel = ":where(.form-control, .form-select, .form-check-input, .selectize-control .selectize-input)",
+       decl = c(`border-color` = "{borde-control}")),
+  list(sel = c(".btn-secondary", .HD_BTN_DEFAULT_SEL, ".btn-outline-secondary", ".btn-outline-default"),
+       decl = c(`--bs-btn-border-color` = "{borde-control}"))
 )
 
 # Bootstrap's coloured buttons: fill, the text on it, hover fill (NA: the fill
@@ -1166,18 +1207,25 @@ tema_puente_css <- function() {
     "/* ============================================================================",
     "   www/hd_tema_bootstrap.css: GENERATED from .HD_PUENTE_BS in R/tema_registro.R",
     "   by scripts/generar_temas_css.R. Do not edit by hand.",
-    "   Bootstrap (flatly) re-pointed at the theme's roles, only under the themes",
-    "   with puente = TRUE. Clasico has no block: Bootstrap stays as it is.",
+    "   Every theme first gets the common block (.HD_PUENTE_COMUN: the page and",
+    "   the edge of fields and quiet buttons); then Bootstrap (flatly) re-pointed",
+    "   at the theme's roles, only under the themes with puente = TRUE. Clasico",
+    "   has no bridge: apart from the common block, Bootstrap stays as it is.",
     "   ========================================================================== */")
-  for (t in names(HD_TEMAS)[vapply(HD_TEMAS, function(x) isTRUE(x$puente), logical(1))]) {
+  bloque <- function(b, t) {
     raiz <- paste0("html[data-hd-tema=\"", t, "\"]")
+    sel <- if (identical(b$sel, "")) raiz else paste(raiz, b$sel)   # one selector per line
+    sel <- c(if (length(sel) > 1L) paste0(sel[-length(sel)], ","), paste0(sel[length(sel)], " {"))
+    val <- vapply(unname(b$decl), .tema_puente_valor, character(1), tema = t)
+    c(sel, paste0("  ", names(b$decl), ": ", val, ";"), "}")
+  }
+  for (t in names(HD_TEMAS)) {
+    lineas <- c(lineas, "", paste0("/* ", t, ": comun */"))
+    for (b in .HD_PUENTE_COMUN) lineas <- c(lineas, bloque(b, t))
+  }
+  for (t in names(HD_TEMAS)[vapply(HD_TEMAS, function(x) isTRUE(x$puente), logical(1))]) {
     lineas <- c(lineas, "", paste0("/* ", t, " */"))
-    for (b in .tema_puente_bloques()) {
-      sel <- if (identical(b$sel, "")) raiz else paste(raiz, b$sel)   # one selector per line
-      sel <- c(if (length(sel) > 1L) paste0(sel[-length(sel)], ","), paste0(sel[length(sel)], " {"))
-      val <- vapply(unname(b$decl), .tema_puente_valor, character(1), tema = t)
-      lineas <- c(lineas, sel, paste0("  ", names(b$decl), ": ", val, ";"), "}")
-    }
+    for (b in .tema_puente_bloques()) lineas <- c(lineas, bloque(b, t))
   }
   c(lineas, "")
 }
