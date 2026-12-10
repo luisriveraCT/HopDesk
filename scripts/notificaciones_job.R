@@ -73,6 +73,7 @@ notif_leer_cliente <- function(cid) {
     list(cola = leer_tabla_para_escribir(NOTIF_PENDIENTES_KEY, cid, .schema_notif_pendientes),
          enviadas = leer_tabla_para_escribir(NOTIF_ENVIADAS_KEY, cid, .schema_notif_enviadas),
          etiquetas = .req_leer("etiquetas", cid), reqs = .req_leer("requisiciones", cid),
+         aprob = .req_leer("aprobaciones", cid), cfg = .req_config(cid),   # T165 §2
          usuarios = u, config = if (is.list(conf)) conf else NULL, prefs = if (is.data.frame(pref)) pref else NULL)
   }, error = function(e) NULL)
 }
@@ -87,21 +88,24 @@ notif_cliente <- function(cid, ahora, prueba, url) {
   n_html <- 0L
   for (k in seq_len(nrow(todo))) {
     fila <- todo[k, ]
-    decision <- notif_decidir(fila, x$etiquetas, x$reqs)
+    decision <- notif_decidir(fila, x$etiquetas, x$reqs, x$aprob, x$cfg)
     if (!identical(decision, "enviar")) {
       if (prueba) notif_contar("prueba_no_escrito") else notif_registrar(cid, fila$id, NA_character_, "descartada", decision)
       notif_contar("descartada")
       next
     }
     req <- x$reqs[x$reqs$id %in% fila$requisicion_id, , drop = FALSE][1, ]
-    dests <- notif_destinatarios(x$usuarios, x$config, x$prefs, solicitante = req$creado_por, autor = fila$por)
+    tipo <- notif_tipo(fila$tipo %||% NA_character_)[1]
+    dests <- notif_destinatarios(x$usuarios, x$config, x$prefs, solicitante = req$creado_por, autor = fila$por,
+                                 aprobadores = tipo == "por_aprobar", solo_solicitante = tipo == "decision")
     if (!nrow(dests)) {
       if (prueba) notif_contar("prueba_no_escrito") else notif_registrar(cid, fila$id, NA_character_, "procesada", "sin_destinatarios")
       notif_contar("sin_destinatarios")
       next
     }
     ya <- x$enviadas$usuario[x$enviadas$clave %in% fila$id & x$enviadas$estado %in% "enviada"]
-    d <- notif_correo_datos(fila, req, tema = tema, url = url)
+    d <- notif_correo_datos(fila, req, tema = tema, url = url,
+                            decision = if (tipo == "decision") x$aprob[x$aprob$id %in% fila$ref_id, , drop = FALSE])
     fallas <- 0L
     for (i in seq_len(nrow(dests))) {
       dest <- dests[i, ]

@@ -964,6 +964,16 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
 # T138: "{usuario} pide aprobar {folio}" to the approvers, when the new
 # requisition needs an approval. Its clave depends only on the requisition
 # (created once), not on a history row that may have failed. Never throws.
+# T165 §2: one approval row into the Notificaciones queue (the job emails it
+# after NOTIF_ESPERA_MIN if it still applies). Through .s3_modificar (one
+# write operation, rebased). Never throws: what it follows is already saved.
+.req_notif_encolar <- function(cid, id, tipo, ref_id, por) {
+  tryCatch(.s3_modificar(NOTIF_PENDIENTES_KEY, cid, .schema_notif_pendientes, function(df)
+             notif_cola_agregar_aprob(df, id, tipo, ref_id, por, .req_ahora())),
+           error = function(e) message("[requisiciones] el correo de ", tipo, " no entr\u00f3 a la cola de Notificaciones"))
+  invisible(NULL)
+}
+
 .req_avisar_por_aprobar <- function(cid, id, por) {
   tryCatch({
     ctx <- .req_avisos_contexto(cid)
@@ -971,6 +981,7 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
     if (nrow(fila) && isTRUE(.req_aprobacion_requerida(fila[1, ], .req_config(cid)))) {
       dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, aprobadores = TRUE)
       .req_avisar(cid, ctx, id, por, paste("requisiciones", id, "por_aprobar", sep = "|"), "por_aprobar", dest = dest)
+      .req_notif_encolar(cid, id, "por_aprobar", "alta", por)   # T165 §2
     }
     TRUE
   }, error = function(e) { message("[requisiciones] aviso de por aprobar no se publicó"); FALSE })
@@ -988,9 +999,11 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
     if (identical(decision, "reenviada")) {
       dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, aprobadores = TRUE)
       .req_avisar(cid, ctx, fila$id, por, clave, "por_aprobar", dest = dest)
+      .req_notif_encolar(cid, fila$id, "por_aprobar", aprob_id, por)   # T165 §2
     } else {
       dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, quienes = fila$creado_por)
       .req_avisar(cid, ctx, fila$id, por, clave, decision, dest = dest, cuerpo = .req_corto(comentario))
+      .req_notif_encolar(cid, fila$id, "decision", aprob_id, por)       # T165 §2
     }
     TRUE
   }, error = function(e) { message("[requisiciones] aviso de ", decision, " no se publicó"); FALSE })
