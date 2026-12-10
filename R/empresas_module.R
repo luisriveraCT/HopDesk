@@ -1631,10 +1631,10 @@ empresasServer <- function(id, shared) {
               desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde, tz = "UTC"), error = function(e) NA)
               # T165 §4: who may approve, next to the switch. With nobody it
               # cannot be turned on (the save refuses it too); with one, a warning.
-              aprob <- req_aprobadores(shared$effective_client_id())
+              aprob <- tryCatch(req_aprobadores(shared$effective_client_id()), error = function(e) NULL)   # never takes the card down
               casilla <- checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
                                        value = isTRUE(cfg[["req_aprobacion"]]))
-              if (.req_aprobacion_bloqueada(aprob, isTRUE(cfg[["req_aprobacion"]]), TRUE))
+              if (isTRUE(tryCatch(.req_aprobacion_bloqueada(aprob, isTRUE(cfg[["req_aprobacion"]]), TRUE), error = function(e) FALSE)))
                 casilla <- htmltools::tagQuery(casilla)$find("input")$addAttrs(disabled = NA)$allTags()
               nombres <- paste(unname(aprob), collapse = ", ")
               quienes <- if (is.null(aprob)) tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.sin_lectura"))
