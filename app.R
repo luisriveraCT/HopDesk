@@ -665,6 +665,12 @@ secured_ui <- shinymanager::secure_app(
       });
     ")),
 
+    # T161: Enter in the user field never sends; Enter and "Entrar" send only
+    # with both fields filled (www/login_guardia.js, window capture: runs
+    # before shinymanager's bindEnter whatever the order).
+    i18n_head_parcial("cuentas.entrar.falta_"),
+    tags$script(src = "login_guardia.js?v=1"),
+
     # ── Loading overlay (www/overlay_init.js) ────────────────────────────────
     i18n_head_parcial("cuentas.carga."),   # its texts: the sign-in page has no whole dictionary
     tags$script(src = "overlay_init.js?v=10"),
