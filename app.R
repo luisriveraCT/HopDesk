@@ -12,7 +12,10 @@
 # packages (already compiled when installed) and in S3, not in R loops of its
 # own, so running it interpreted costs nothing measurable. It must run before
 # the first session; nothing in app.R or R/ may turn the JIT back on
-# (tests/test_perf10_jit.R guards both).
+# (tests/test_perf10_jit.R guards both). On shinyapps, shiny's autoload still
+# sources R/ before this file (until PERF6's R/_disable_autoload.R lands): that
+# only defines functions and runs their top level; the costly compiling is the
+# first session's, which always comes after this line.
 invisible(compiler::enableJIT(0))
 
 # Bootstrap: ALWAYS source global.R, unconditionally, on every app.R launch.
