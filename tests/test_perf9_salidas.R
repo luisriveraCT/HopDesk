@@ -303,6 +303,7 @@ if (nzchar(node)) {
   r <- tryCatch(jsonlite::fromJSON(paste(out, collapse = ""), simplifyVector = FALSE), error = function(e) NULL)
   if (is.null(r)) cat(paste(out, collapse = "\n"), "\n")
   e <- r$s_ev
+  ok("J0 window.hdSinSalidas (only Chrome's A/B sets it): no section S, section T still there", isTRUE(r$p3_apagada))
   ok("J1 the page exposes section S and hooks shiny:message + shiny:inputchanged ('.hdsalidas'); without jQuery, on DOMContentLoaded",
      isTRUE(r$p1_expuesto) && isTRUE(r$p1_enganchado) && isTRUE(r$p2_sin_jq) && isTRUE(r$p2_dcl_engancha))
   ok("J2 the second round: opened by empresa_ui at 10.0 s, then ledger_ar-cal; 2 outputs twice",

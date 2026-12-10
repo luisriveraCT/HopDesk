@@ -52,6 +52,10 @@ function cargar(extra) {
   r.p2_dcl_engancha = sin.cuantos('.hdsalidas') === 2;
 }
 
+{
+  const w = cargar({ jQuery: jquery().$, hdSinSalidas: true }).window;   // Chrome's A/B switch
+  r.p3_apagada = w.hdDiag.salidas === null && typeof w.hdDiag.tiempo === 'object';
+}
 // ── S: one opening, by hand ────────────────────────────────────────────────
 const app = cargar({}).window;
 function nueva(conPO) {

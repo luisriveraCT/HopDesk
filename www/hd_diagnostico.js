@@ -203,7 +203,7 @@
 
     /* PERF9: section S listens while section T measures, and sends its one event
        right after T's final one (same base, same end). */
-    var salidas = hdSalidasApp(enviar);
+    var salidas = (window.hdSinSalidas === true) ? null : hdSalidasApp(enviar);   /* hdSinSalidas: only Chrome's A/B of S's cost sets it */
     var tiempo = hdTiempoApp(enviar, conectado, {
       alFinal: function (base, desde) { if (salidas) salidas.terminar(base, desde); }
     });
