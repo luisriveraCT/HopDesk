@@ -293,7 +293,9 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # with the same value, and the 60 s clock re-runs hoy() with the same day.
     zona <- .pan_estable(shiny::reactive(tz() %||% "America/Mexico_City"))
     hoy  <- .pan_estable(shiny::reactive({ reloj(); as.Date(Sys.time(), tz = zona()) }))
-    reloj <- shiny::reactiveTimer(PANORAMA_REFRESCO_MS)
+    # PERF-MEM: not reactiveTimer() -- shiny 1.11 leaves it scheduled after the
+    # session closes, holding the whole session until it fires again.
+    reloj <- shiny::reactive({ shiny::invalidateLater(PANORAMA_REFRESCO_MS); Sys.time() })
     version <- shiny::reactiveVal(0L)
 
     # ── T95b2: requisitions waiting for this user (Pendiente) ─────────────────
