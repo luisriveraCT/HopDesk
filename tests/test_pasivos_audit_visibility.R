@@ -155,8 +155,17 @@ ok <- function(label, expr) {
     ok("the dual-write is wrapped in tryCatch (a log_action failure can't break the primary pasivos_audit write)",
        any(grepl("tryCatch\\(", txt[max(1,start[1]-2):start[1]])))
   }
-  ok("R/pasivos_audit.R is in the log_action scoping guard's file list (tests/test_saas_log_action_scoping.R)",
-     any(grepl('"R/pasivos_audit\\.R"', readLines("tests/test_saas_log_action_scoping.R", warn = FALSE))))
+  # T159: the guardian finds its files itself (no hand-written list): it must
+  # cover this file -- its discovery finds this file's log_action calls -- and
+  # the file is not among its exclusions.
+  .g <- new.env()
+  for (.e in parse("tests/test_saas_log_action_scoping.R", keep.source = FALSE))
+    if (is.call(.e) && identical(as.character(.e[[1]]), "<-") &&
+        as.character(.e[[2]]) %in% c(".LOG_ACTION_EXCLUSIONES", ".la_archivos", ".la_revisar")) eval(.e, envir = .g)
+  .d <- .g$.la_revisar(".")
+  ok("R/pasivos_audit.R is covered by the log_action scoping guard (tests/test_saas_log_action_scoping.R): found, with its calls, and not excluded",
+     "R/pasivos_audit.R" %in% .g$.la_archivos(".") && any(.d$archivo == "R/pasivos_audit.R" & .d$que == "llamada") &&
+       !any(startsWith(names(.g$.LOG_ACTION_EXCLUSIONES), "R/pasivos_audit.R:")))
 }
 
 # ── 4. Conversion's content_diff -- real functional test of the diff logic

@@ -113,9 +113,14 @@ hd_table_ui <- function(id, alto = "auto") {
   if (exists("log_action", mode = "function")) tryCatch({
     u <- tryCatch(shiny::isolate(session$userData$usuario()), error = function(e) NULL)
     usuario <- if (is.list(u)) (u$user %||% u$username %||% "sistema") else if (is.character(u)) u[1] else "sistema"
+    # T159: filed under the session's client, never the CLIENT_ID default
+    # ("hd-admin"); without them (a fixture that loads hd_table alone) both
+    # stay NULL and the line is what it was.
+    cli <- function(k) tryCatch(shiny::isolate(session$userData[[k]]()), error = function(e) NULL)
     log_action(user = usuario, module = "hd_table", action = "datos_fallido",
                description = sprintf("La tabla '%s' no pudo cargar sus %s: %s", tabla, que, msg),
-               metadata = list(tabla = tabla, que = que, error = msg))
+               metadata = list(tabla = tabla, que = que, error = msg),
+               client_id = cli("hd_cliente"), viewer_home_client_id = cli("hd_cliente_casa"))
   }, error = function(e) NULL)
   tryCatch(session$sendCustomMessage("hdt-falla", list(id = id, que = que, texto = tr("tablas.error_datos"))),
            error = function(e) NULL)

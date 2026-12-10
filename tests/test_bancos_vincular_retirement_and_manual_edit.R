@@ -218,8 +218,17 @@ full <- paste(txt, collapse = "\n")
 # new call sites too (this file was already in that scanner's hardcoded
 # list from an earlier stage) ────────────────────────────────────────────────
 {
-  ok("R/bancos_module.R is in the log_action scoping guard's file list (tests/test_saas_log_action_scoping.R)",
-     any(grepl('"R/bancos_module\\.R"', readLines("tests/test_saas_log_action_scoping.R", warn = FALSE))))
+  # T159: the guardian finds its files itself (no hand-written list): it must
+  # cover this file -- its discovery finds this file's log_action calls -- and
+  # the file is not among its exclusions.
+  .g <- new.env()
+  for (.e in parse("tests/test_saas_log_action_scoping.R", keep.source = FALSE))
+    if (is.call(.e) && identical(as.character(.e[[1]]), "<-") &&
+        as.character(.e[[2]]) %in% c(".LOG_ACTION_EXCLUSIONES", ".la_archivos", ".la_revisar")) eval(.e, envir = .g)
+  .d <- .g$.la_revisar(".")
+  ok("R/bancos_module.R is covered by the log_action scoping guard (tests/test_saas_log_action_scoping.R): found, with its calls, and not excluded",
+     "R/bancos_module.R" %in% .g$.la_archivos(".") && any(.d$archivo == "R/bancos_module.R" & .d$que == "llamada") &&
+       !any(startsWith(names(.g$.LOG_ACTION_EXCLUSIONES), "R/bancos_module.R:")))
   # T72-E: Bancos' event carries the viewer's home (the write layer passes it
   # as viewer_home_client_id) and the client is the save's own client_id.
   bm <- paste(readLines("R/bancos_module.R", warn = FALSE), collapse = "\n")
