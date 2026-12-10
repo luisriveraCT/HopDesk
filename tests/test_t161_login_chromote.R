@@ -96,6 +96,12 @@ ev("(function(){ window._t161 = { go: 0 }; var sa = Shiny.shinyapp, f = sa.sendI
      sa.sendInput = function(v){ try { for (var k in v) if (k.indexOf('auth-go_auth') === 0) window._t161.go++; } catch (e) {} return f(v); };
      try { sessionStorage.removeItem('hd-tiempo'); } catch (e) {} return true; })()")
 
+# The sign-in session must have started: shinymanager's server sends
+# focus_input (focus to the user field) then, and a late one took the focus
+# back after the Enter (seen once: 1a failed with nothing sent).
+ok("la sesión de la página de entrada ya arrancó (secure_server resolved)",
+   poll_until(function() any(grepl("secure_server\\(\\) resolved", registro())), timeout_s = 120))
+Sys.sleep(1.5)
 # ── 1. autofill: user typed, password already there, Enter in USER ──────────
 ev(sprintf("(function(){ var p = document.getElementById('auth-user_pwd'); p.value = %s; return true; })()",
            jsonlite::toJSON(P, auto_unbox = TRUE)))
@@ -104,7 +110,9 @@ n0 <- length(registro())
 tecla_enter()
 Sys.sleep(4)   # an attempt would be on its way by now (one round trip + scrypt)
 captura("t161_1_enter_en_usuario.png")
-ok("1a Enter en USUARIO con la contraseña autollenada: el foco pasa a la contraseña", identical(foco(), "auth-user_pwd"))
+f1 <- foco()
+if (!ok("1a Enter en USUARIO con la contraseña autollenada: el foco pasa a la contraseña", identical(f1, "auth-user_pwd")))
+  cat("     foco en:", f1, "\n")
 ok("1b ...y no sale ningún auth-go_auth al servidor (ningún intento)", identical(enviados(), 0L))
 ok("1c ...ni la marca «c» de VEL-TIEMPO", isFALSE(marca_c()))
 ok("1d ...y sigue en la página de entrada", !dentro())
