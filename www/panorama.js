@@ -125,6 +125,91 @@
     }, 0);
   });
 
+  // ── T158: the Clima's "why" ─────────────────────────────────────────────
+  // A real mouse over the row (150 ms), keyboard focus, or a tap opens the
+  // bubble; leaving row and bubble (200 ms), Esc, a tap elsewhere, a scroll
+  // after a tap, or the next tap on the row closes it. A tap's emulated hover
+  // never opens it (it would close on the same tap): only pointerType
+  // "mouse" hovers. One bubble; a re-rendered Clima is born closed. Only
+  // listeners on the document: nothing runs while the page loads.
+  function hdClimaPorque(doc, win) {
+    var SEL_BOTON = '.hd-panorama .pan-clima-porque', SEL_GLOBO = '.hd-panorama .pan-clima-globo';
+    var abierto = null, tVer = null, tCerrar = null, tipo = 'mouse';
+    function cerca(x, sel) { return x && x.closest ? x.closest(sel) : null; }
+    function globoDe(b) { var id = b.getAttribute('aria-describedby'); return id ? doc.getElementById(id) : null; }
+    function parar() { win.clearTimeout(tVer); win.clearTimeout(tCerrar); }
+    function cerrar() {
+      parar();
+      if (abierto) abierto.g.hidden = true;
+      abierto = null;
+    }
+    function abrir(b) {
+      var g = globoDe(b);
+      parar();
+      if (!g || (abierto && abierto.g === g)) return;
+      cerrar();
+      g.classList.remove('pan-clima-globo--arriba');
+      g.style.top = '';
+      g.hidden = false;
+      abierto = { b: b, g: g };
+      // Below the row by default; above it when it does not fit below and does above.
+      var r = g.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      if (r.bottom > win.innerHeight && rb.top - r.height - 10 >= 0) {
+        g.classList.add('pan-clima-globo--arriba');
+        g.style.top = (b.offsetTop - g.offsetHeight - 10) + 'px';
+      }
+    }
+    function teclado(b) { try { return b.matches(':focus-visible'); } catch (err) { return false; } }
+    doc.addEventListener('pointerover', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      var b = cerca(e.target, SEL_BOTON);
+      if (b) {
+        win.clearTimeout(tCerrar);
+        if (!abierto || abierto.b !== b) { win.clearTimeout(tVer); tVer = win.setTimeout(function () { abrir(b); }, 150); }
+      } else if (abierto && cerca(e.target, SEL_GLOBO)) win.clearTimeout(tCerrar);
+    });
+    doc.addEventListener('pointerout', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      if (!cerca(e.target, SEL_BOTON) && !cerca(e.target, SEL_GLOBO)) return;
+      if (cerca(e.relatedTarget, SEL_BOTON) || cerca(e.relatedTarget, SEL_GLOBO)) return;
+      win.clearTimeout(tVer);
+      if (abierto && doc.activeElement === abierto.b && teclado(abierto.b)) return;   // the keyboard's focus keeps it
+      if (abierto) tCerrar = win.setTimeout(cerrar, 200);
+    });
+    doc.addEventListener('pointerdown', function (e) {
+      tipo = e.pointerType || 'mouse';
+      if (abierto && !cerca(e.target, SEL_BOTON) && !cerca(e.target, SEL_GLOBO)) cerrar();
+    }, true);
+    doc.addEventListener('click', function (e) {
+      var b = cerca(e.target, SEL_BOTON);
+      if (!b) return;
+      // A tap or the keyboard (Enter/Space: detail 0) toggles; a mouse click only opens.
+      if ((e.detail === 0 || tipo !== 'mouse') && abierto && abierto.b === b) cerrar(); else abrir(b);
+    });
+    doc.addEventListener('focusin', function (e) {
+      var b = cerca(e.target, SEL_BOTON);
+      if (b && teclado(b)) abrir(b);
+    });
+    doc.addEventListener('focusout', function (e) {
+      if (!abierto || e.target !== abierto.b) return;
+      if (cerca(e.relatedTarget, SEL_GLOBO)) return;
+      cerrar();
+    });
+    doc.addEventListener('keydown', function (e) {
+      if (abierto && (e.key === 'Escape' || e.key === 'Esc')) cerrar();   // the focus stays on the row
+    });
+    win.addEventListener('scroll', function () { if (abierto && tipo !== 'mouse') cerrar(); }, true);
+    return {
+      olvidar: function () { parar(); abierto = null; },   // the Clima was re-rendered
+      abierto: function () { return abierto ? abierto.g.id : null; }
+    };
+  }
+  window.hdClimaPorque = hdClimaPorque;   // for tests/test_t158_clima_porque.R (node)
+  var climaPorque = hdClimaPorque(document, window);
+  $(document).on('shiny:value', function (e) {
+    if (/clima$/.test(e.name || '')) climaPorque.olvidar();
+  });
+
   window.hdPanorama = {
     irA: function (id) {
       var el = document.getElementById(id);

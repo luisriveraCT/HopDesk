@@ -706,35 +706,102 @@ panorama_sap_libros_viejos <- function(s, tz = ZONA_OMISION, idioma = hd_idioma(
 # Clima de hoy, from what already exists:
 #   neblina   SAP data is stale (the numbers may be wrong: that comes first)
 #   nublado   at least one urgent aviso
-#   medio     an alert, a solicitud pending, or a reminder ending by tomorrow
+#   medio     a stale ledger (T151b), an alert, a solicitud pending, or a
+#             reminder ending by tomorrow
 #   despejado none of that
-# Returns list(clima, pendientes, urgentes, razones), razones being
-# list(clave, params) for tr(), at most 3.
+# Returns list(clima, pendientes, urgentes, razones, causas, alertas,
+# recordatorios, ahora, tz):
+#   razones  list(clave, params, causa, manda) for tr(), at most 3; the one
+#            that sets the clima (manda = TRUE) goes first (T158);
+#   causas   list(id, n, ts) of everything that lowers the clima, in
+#            precedence order: neblina > urgentes > libro_ar/libro_ap >
+#            alertas > recordatorio > solicitudes. The first one is the
+#            cause; panorama_clima_porque() turns them into the sentence.
 panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = list(viejo = FALSE),
                            ahora = Sys.time(), tz = ZONA_OMISION) {
   urg  <- if (nrow(feed)) sum(feed$severidad %in% "urgente") else 0L
-  ale  <- if (nrow(feed)) sum(feed$tipo_feed %in% "ale") else 0L
+  # T158: an automatic urgent aviso is named once, as urgent, never again as
+  # an alert (Coordinador, 2026-12-09). The level does not change: with an
+  # urgent one it is already "nublado".
+  ale  <- if (nrow(feed)) sum(feed$tipo_feed %in% "ale" & !(feed$severidad %in% "urgente")) else 0L
   rec  <- if (nrow(feed)) sum(feed$clase_ok %in% "recordatorio" & !is.na(feed$vence) &
                                  as.numeric(difftime(feed$vence, ahora, units = "hours")) <= 36) else 0L
+  n_sol <- as.integer(n_solicitudes)
   pend <- as.integer(n_solicitudes + n_pagos_hoy)
   razones <- list()
-  add <- function(clave, ...) razones[[length(razones) + 1L]] <<- list(clave = clave, params = list(...))
+  add <- function(clave, causa = NA_character_, ...)
+    razones[[length(razones) + 1L]] <<- list(clave = clave, params = list(...), causa = causa)
   # One stale ledger (not all): no neblina, but never "despejado" either --
   # at least "medio", and the first reason names it with its date (T151b,
   # Coordinador: "operación en condiciones normales" can't sit next to a
   # ledger over 7 days old).
   libro_viejo <- panorama_sap_libros_viejos(sap, tz, ahora = ahora)
+  viejos <- if (length(libro_viejo)) as.character(sap$viejos) else character(0)
   clima <- if (isTRUE(sap$viejo)) "neblina" else if (urg > 0) "nublado" else
-    if (length(libro_viejo) || ale > 0 || n_solicitudes > 0 || rec > 0) "medio" else "despejado"
-  if (isTRUE(sap$viejo)) add("panorama.clima.razon.sap_viejo")
-  else if (length(libro_viejo)) razones[[1L]] <- libro_viejo[[1L]]
+    if (length(libro_viejo) || ale > 0 || n_sol > 0 || rec > 0) "medio" else "despejado"
+  if (isTRUE(sap$viejo)) add("panorama.clima.razon.sap_viejo", "neblina")
+  else if (length(libro_viejo)) razones[[1L]] <- c(libro_viejo[[1L]], list(causa = paste0("libro_", tolower(viejos[1L]))))
   else add("panorama.clima.razon.sap_al_dia")
-  if (urg > 0) add("panorama.clima.razon.urgentes", n = urg) else add("panorama.clima.razon.sin_urgentes")
-  if (ale > 0) add("panorama.clima.razon.alertas", n = ale)
-  else if (rec > 0) add("panorama.clima.razon.recordatorio")
-  else if (n_solicitudes > 0) add("panorama.clima.razon.solicitudes", n = n_solicitudes)
+  if (urg > 0) add("panorama.clima.razon.urgentes", "urgentes", n = urg) else add("panorama.clima.razon.sin_urgentes")
+  if (ale > 0) add("panorama.clima.razon.alertas", "alertas", n = ale)
+  else if (rec > 0) add("panorama.clima.razon.recordatorio", "recordatorio")
+  else if (n_sol > 0) add("panorama.clima.razon.solicitudes", "solicitudes", n = n_sol)
   else add("panorama.clima.razon.sin_alertas")
-  list(clima = clima, pendientes = pend, urgentes = as.integer(urg), razones = utils::head(razones, 3))
+  # T158: the causes, in precedence order; the first one sets the clima.
+  causas <- list()
+  causa <- function(id, n = NULL, ts = NULL) causas[[length(causas) + 1L]] <<- list(id = id, n = n, ts = ts)
+  if (isTRUE(sap$viejo)) causa("neblina", ts = sap$ts)
+  if (urg > 0) causa("urgentes", n = as.integer(urg))
+  for (l in viejos) causa(paste0("libro_", tolower(l)), ts = sap$libros[[l]])
+  if (ale > 0) causa("alertas", n = as.integer(ale))
+  if (rec > 0) causa("recordatorio", n = as.integer(rec))
+  if (n_sol > 0) causa("solicitudes", n = n_sol)
+  # The reason that stands for the cause goes first, marked: the list and
+  # the sentence come from this same calculation, so they can't disagree.
+  manda <- if (length(causas)) causas[[1L]]$id else NA_character_
+  for (k in seq_along(razones)) razones[[k]]$manda <- !is.na(manda) && identical(razones[[k]]$causa, manda)
+  orden <- order(!vapply(razones, `[[`, logical(1), "manda"))   # stable: the rest keep their order
+  list(clima = clima, pendientes = pend, urgentes = as.integer(urg),
+       razones = utils::head(razones[orden], 3), causas = causas,
+       alertas = as.integer(ale), recordatorios = as.integer(rec), ahora = ahora, tz = tz)
+}
+
+# T158: why the Clima is what it is, in whole sentences, one dictionary
+# template each (never pieces of a sentence glued by code): the cause with
+# its number; "Además, ..." / "También ..." for the other causes; what is
+# fine, only when it is true; and what to do about the cause. `cl`: what
+# panorama_clima() returned. Returns the sentences (character); the screen
+# joins them with a space.
+PAN_PORQUE <- "panorama.clima.porque."
+panorama_clima_porque <- function(cl, idioma = hd_idioma()) {
+  secc <- list(feed = tr("panorama.feed.titulo", idioma = idioma),
+               alertas = tr("panorama.feed.chip.ale", idioma = idioma),
+               solicitudes = tr("panorama.solicitudes.titulo", idioma = idioma))
+  frase <- function(clave, c = list()) {
+    p <- secc
+    if (length(c$ts) && !is.na(c$ts[1]))
+      p$fecha <- sap_al_texto(c$ts, cl$tz %||% ZONA_OMISION, idioma = idioma,
+                              ahora = cl$ahora %||% Sys.time(), solo_fecha = TRUE)
+    if (is.null(c$n)) do.call(tr, c(list(paste0(PAN_PORQUE, clave)), p, list(idioma = idioma)))
+    else do.call(tr_n, c(list(paste0(PAN_PORQUE, clave), c$n), p, list(idioma = idioma)))
+  }
+  cs <- cl$causas
+  if (!length(cs)) return(c(frase("causa.despejado"), frase("accion.despejado")))
+  p1 <- cs[[1L]]
+  sin_fecha <- identical(p1$id, "neblina") && !(length(p1$ts) && !is.na(p1$ts[1]))
+  out <- frase(paste0("causa.", if (sin_fecha) "neblina_sin_fecha" else p1$id), p1)
+  for (k in seq_along(cs)[-1L])
+    out <- c(out, frase(paste0(if (k == 2L) "ademas." else "tambien.", cs[[k]]$id), cs[[k]]))
+  # What is fine, only when it is true: never "SAP está al día" with a stale
+  # ledger, never "no hay urgentes" with one open; nothing under neblina.
+  ids <- vapply(cs, `[[`, "", "id")
+  if (!identical(p1$id, "neblina")) {
+    sap_ok <- !any(startsWith(ids, "libro_"))
+    urg_ok <- !("urgentes" %in% ids)
+    ctx <- if (sap_ok && urg_ok) "sap_y_urgentes" else if (sap_ok) "sap" else if (urg_ok) "urgentes" else NULL
+    if (!is.null(ctx)) out <- c(out, frase(paste0("contexto.", ctx)))
+  }
+  c(out, frase(paste0("accion.", p1$id), p1))
 }
 
 # ── Formatting ───────────────────────────────────────────────────────────────
