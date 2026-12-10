@@ -229,7 +229,7 @@ app_styles <- function() {
       width: 300px; max-width: calc(100vw - 24px);
       max-height: calc(100vh - var(--hd-barra-alto) - 8px); overflow-y: auto;
       background: var(--hd-blanco); border: 1px solid var(--hd-linea);
-      border-radius: var(--hd-radio-sm); box-shadow: var(--hd-sombra);
+      border-radius: var(--hd-radio-sm); box-shadow: var(--hd-sombra-flotante);
       padding: 6px 0 0;
     }
     nav.navbar.hd-menu-abierto .navbar-collapse { visibility: visible; pointer-events: auto; }

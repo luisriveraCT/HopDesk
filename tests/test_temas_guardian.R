@@ -14,6 +14,8 @@
 #      www/hd_marca.css disagrees with the registry on a value;
 #   6. a text pair fails WCAG AA (4.5:1) in Marca, or in Clásico one of the
 #      pairs that pass today (some of Clásico's do not; TEMA_inventario.md §2);
+#   6c. sombra-flotante (the wide shadow) is used by anything but the Clima
+#      bubble, the collapsed menu and the bridge's .dropdown-menu;
 #   7. R/tema_registro.R does anything at the top other than define literal
 #      data and functions (rule 29: shinyapps.io loads R/ before app.R), or
 #      hd_bs_theme() stops being the theme app.R had (identical()).
@@ -348,6 +350,65 @@ for (t in otros_temas) for (p in list(c("encabezado", "superficie"), c("encabeza
   r <- contraste(tema$tema_color(p[1], t), tema$tema_color(p[2], t))
   ok(sprintf("[%s] %s/%s = %.2f >= 4.5 (marino -> encabezado)", t, p[1], p[2], r), r >= 4.5)
 }
+
+# ── 6c. TEMA7: sombra-flotante, only for what floats over the page ─────────
+# Cards got one short shadow (sombra); what floats over the page keeps a wide
+# one: the Clima bubble, the collapsed ☰ menu and Bootstrap's dropdowns
+# (Coordinador, 2026-12-10). Anything else that uses it fails here: a card
+# or a modal with sombra-flotante is a new decision, not a slip. In Clásico
+# it is the same shadow as sombra (no visible change there).
+.FLOTANTE_PERMITIDO <- list(
+  list(archivo = "www/panorama.css", sel = ".hd-panorama .pan-clima-globo"),
+  list(archivo = "R/ui_components.R", sel = "nav.navbar .navbar-collapse"))
+.FLOTANTE_PUENTE <- ".dropdown-menu"   # the only bridge rule with {sombra-flotante}
+# "<file> :: <selector>" of every block that uses var(--hd-sombra-flotante).
+usos_flotante <- function(textos) {
+  unlist(lapply(names(textos), function(f) {
+    bl <- Filter(function(b) grepl("var(--hd-sombra-flotante)", b$cuerpo, fixed = TRUE),
+                 bloques_css(paste(textos[[f]], collapse = "\n")))
+    vapply(bl, function(b) paste(f, "::", trimws(sub("(?s)^.*[\"(;]", "", b$sel, perl = TRUE))), character(1))
+  }))
+}
+flotante_mal <- function(textos, bloques_puente) {
+  permitidos <- vapply(.FLOTANTE_PERMITIDO, function(a) paste(a$archivo, "::", a$sel), character(1))
+  puente_mal <- Filter(function(b) any(grepl("{sombra-flotante}", b$decl, fixed = TRUE)) &&
+                         !identical(b$sel, .FLOTANTE_PUENTE), bloques_puente)
+  c(setdiff(usos_flotante(textos), permitidos),
+    vapply(puente_mal, function(b) paste("puente ::", paste(b$sel, collapse = ", ")), character(1)))
+}
+.textos_flotante <- local({
+  fs <- archivos[!archivos %in% c("www/hd_temas.css", "www/hd_clasico_legado.css", "www/hd_tema_bootstrap.css")]
+  fs <- fs[vapply(fs, function(f) any(grepl("--hd-sombra-flotante", leer(f), fixed = TRUE)), logical(1))]
+  setNames(lapply(fs, leer), fs)
+})
+for (t in names(tema$HD_TEMAS)) {
+  tk <- tema$tema_tokens(t)
+  ok(sprintf("[%s] sombra-flotante is a shadow role, defined", t),
+     "sombra-flotante" %in% tema$HD_ROLES_SOMBRA && nzchar(tk[["sombra-flotante"]] %||% ""))
+}
+ok("[clasico] sombra-flotante = sombra (no visible change in Clásico)",
+   identical(tema$tema_tokens("clasico")[["sombra-flotante"]], tema$tema_tokens("clasico")[["sombra"]]))
+ok("[marca] sombra-flotante is wider than sombra (a blur of 16px or more)",
+   grepl("\\b(1[6-9]|[2-9][0-9])px\\s+rgba", tema$tema_tokens("marca")[["sombra-flotante"]], perl = TRUE) &&
+     !grepl("\\b(1[6-9]|[2-9][0-9])px\\s+rgba", tema$tema_tokens("marca")[["sombra"]], perl = TRUE))
+mal_flot <- flotante_mal(.textos_flotante, tema$.tema_puente_bloques())
+ok("sombra-flotante only on the Clima bubble, the ☰ menu and .dropdown-menu",
+   length(mal_flot) == 0L || { message("  not allowed: ", paste(mal_flot, collapse = " | ")); FALSE })
+ok("sombra-flotante: the three are there (bubble, ☰ menu, the bridge's .dropdown-menu)",
+   setequal(usos_flotante(.textos_flotante),
+            vapply(.FLOTANTE_PERMITIDO, function(a) paste(a$archivo, "::", a$sel), character(1))) &&
+     any(vapply(tema$.tema_puente_bloques(), function(b)
+       identical(b$sel, .FLOTANTE_PUENTE) && any(grepl("{sombra-flotante}", b$decl, fixed = TRUE)), logical(1))))
+# Mutants: a card, a modal and a bridge rule with sombra-flotante must fail.
+.mut_pan <- .textos_flotante
+.mut_pan[["www/panorama.css"]] <- c(.mut_pan[["www/panorama.css"]],
+  ".hd-panorama .pan-tarjeta { box-shadow: var(--hd-sombra-flotante); }")
+.mut_modal <- c(.textos_flotante, list(`www/x.css` = ".modal-content { box-shadow: var(--hd-sombra-flotante); }"))
+.mut_puente <- c(tema$.tema_puente_bloques(), list(list(sel = ".card", decl = c(`box-shadow` = "{sombra-flotante}"))))
+ok("sombra-flotante: the check catches a card, a modal and a bridge rule (mutants)",
+   length(flotante_mal(.mut_pan, tema$.tema_puente_bloques())) == 1L &&
+     length(flotante_mal(.mut_modal, tema$.tema_puente_bloques())) == 1L &&
+     length(flotante_mal(.textos_flotante, .mut_puente)) == 1L)
 
 # ── 7. Rule 29 and the Bootstrap theme ──────────────────────────────────────
 exprs <- parse("R/tema_registro.R", keep.source = FALSE)

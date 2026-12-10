@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 29L
+HD_TEMAS_CSS_VERSION <- 30L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -182,6 +182,7 @@ HD_TEMAS <- list(
       `radio-md`       = "0.375rem",
       radio            = "0.5rem",
       sombra           = "0 0.5rem 1rem rgba(0, 0, 0, 0.15)",
+      `sombra-flotante` = "0 0.5rem 1rem rgba(0, 0, 0, 0.15)",   # TEMA7: what floats (Clima bubble, the collapsed menu, dropdowns); here the same as sombra
       foco             = "0 0 0 0.25rem rgba(10, 88, 202, 0.25)",
       `foco-color`     = "#0A58CA"   # a focus outline or border (foco is a whole shadow)
     )
@@ -258,6 +259,7 @@ HD_TEMAS <- list(
       `radio-md`       = "18px",
       radio            = "24px",
       sombra           = "0 1px 3px rgba(19, 33, 58, 0.10)",   # TEMA7: one short level, no wide blur
+      `sombra-flotante` = "0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06)",   # TEMA7: the old wide shadow, only for what floats over the page (guardian, section 6c)
       foco             = "0 0 0 3px rgba(201, 174, 110, 0.55)",
       `foco-color`     = "#7A5F22"   # gold a 1-2 px outline can carry; TEMA7: >= 4.5 on the darker page (#8A6D2C fell to 4.13)
     )
@@ -517,7 +519,7 @@ HD_TEMAS <- list(
 )
 
 # Roles whose value is a whole box-shadow, not a colour.
-HD_ROLES_SOMBRA <- c("sombra", "foco")
+HD_ROLES_SOMBRA <- c("sombra", "sombra-flotante", "foco")
 
 # Does a shadow use this colour (as #hex or as rgb()/rgba() of it)?
 .tema_sombra_con_color <- function(sombra, hex) {
@@ -1048,7 +1050,7 @@ tema_legado_css <- function() {
     `--bs-dropdown-bg` = "{superficie}", `--bs-dropdown-border-color` = "{borde}",
     `--bs-dropdown-link-color` = "{texto}", `--bs-dropdown-link-hover-color` = "{texto}",
     `--bs-dropdown-link-hover-bg` = "{hover}", `--bs-dropdown-link-active-color` = "{primario-texto}",
-    `--bs-dropdown-link-active-bg` = "{primario}")),
+    `--bs-dropdown-link-active-bg` = "{primario}", `box-shadow` = "{sombra-flotante}")),   # TEMA7: a menu floats
   list(sel = c(".list-group"), decl = c(
     `--bs-list-group-active-color` = "{primario-texto}", `--bs-list-group-active-bg` = "{primario}",
     `--bs-list-group-active-border-color` = "{primario}", `--bs-list-group-action-hover-bg` = "{hover}",

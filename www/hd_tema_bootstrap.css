@@ -212,6 +212,7 @@ html[data-hd-tema="marca"] .dropdown-menu {
   --bs-dropdown-link-hover-bg: var(--hd-hover);
   --bs-dropdown-link-active-color: var(--hd-primario-texto);
   --bs-dropdown-link-active-bg: var(--hd-primario);
+  box-shadow: var(--hd-sombra-flotante);
 }
 html[data-hd-tema="marca"] .list-group {
   --bs-list-group-active-color: var(--hd-primario-texto);
