@@ -19,6 +19,8 @@
 # Run from project root:  Rscript tests/test_t161_login_chromote.R
 # =============================================================================
 cat("=== test_t161_login_chromote ===\n\n")
+if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")   # as the T15
+`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 U <- Sys.getenv("HOPDESK_TEST_USER"); P <- Sys.getenv("HOPDESK_TEST_PASS")
 if (!nzchar(U) || !nzchar(P)) {
   cat("SKIP: faltan HOPDESK_TEST_USER / HOPDESK_TEST_PASS. Esta prueba NO pasó: no se corrió.\n")
