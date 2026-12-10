@@ -1014,7 +1014,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       solo_lectura <- !is.null(externa) || f$etapa %in% c("pagada", "papelera")
       # T138: a rejected one is closed (comments still allowed); the server refuses edits too.
       solo_ver <- solo_lectura || f$etapa %in% "rechazada" || !puede(usr(), "can_edit_requisiciones")
-      apr_pend(NULL); com_todos(FALSE); hist_abierto(FALSE)
+      apr_pend(NULL); apr_borrador(""); com_todos(FALSE); hist_abierto(FALSE)
       lectura(solo_lectura)
       det_ctx(list(id = id, externa = externa, solo_lectura = solo_lectura, solo_ver = solo_ver))
       det_modo("lectura")
@@ -1217,6 +1217,12 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     # button asks to confirm first (apr_pend) and every observer checks the
     # permission again; the server checks the rest (own one, comment, stage).
     apr_pend <- shiny::reactiveVal(NULL)     # the decision waiting for its confirmation
+    # T165a: what the approver typed survives every redraw of the block (the
+    # confirmation redraws it; so does a refresh from another session). It
+    # follows the box and the block reads it isolated, so typing never redraws.
+    # Cleared when another detail opens (a written decision closes the modal).
+    apr_borrador <- shiny::reactiveVal("")
+    shiny::observeEvent(input$apr_comentario, apr_borrador(input$apr_comentario %||% ""))
     aprobaciones_det <- shiny::reactive({
       version(); otro()
       id <- detalle_id(); if (is.null(id) || is.null(cid())) return(NULL)
@@ -1258,7 +1264,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       ayuda <- if (etapa == "por_aprobar" && propia) tr("requisiciones.aprobacion.espera_propia")
                else if (etapa == "por_aprobar" && !decide) tr("requisiciones.aprobacion.espera")
       comentario <- if (decide || reenvia)
-        shiny::textAreaInput(ns("apr_comentario"), NULL, rows = 2, width = "100%",
+        shiny::textAreaInput(ns("apr_comentario"), NULL, value = shiny::isolate(apr_borrador()), rows = 2, width = "100%",
                              placeholder = tr(if (decide) "requisiciones.aprobacion.comentario_ayuda" else "requisiciones.aprobacion.comentario_opcional")) |>
           htmltools::tagAppendAttributes(maxlength = REQ_MAX_COMENTARIO, .cssSelector = "textarea")
       htmltools::div(class = "hdreq-aprob",
