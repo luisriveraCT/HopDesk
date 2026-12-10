@@ -1002,6 +1002,20 @@ req_aprobadores <- function(cid) {
   isTRUE(encender) && !isTRUE(encendida_antes) && !is.null(aprobadores) && !length(aprobadores)
 }
 
+# T165 §5: what waits for an approval right now (por aprobar or devuelta, not
+# in the trash), to confirm turning approvals off: list(n, montos = the sum
+# per currency, those with an amount). NULL = could not read (never "none").
+req_aprobacion_pendientes <- function(cid)
+  tryCatch(.req_aprobacion_pendientes_de(.req_leer("requisiciones", cid), .req_leer("aprobaciones", cid), .req_config(cid)),
+           error = function(e) NULL)
+.req_aprobacion_pendientes_de <- function(reqs, aprob, cfg) {
+  if (!NROW(reqs)) return(list(n = 0L, montos = numeric()))
+  et <- requisiciones_aprobacion_en(reqs, aprob, cfg)
+  p <- reqs[et %in% c("por_aprobar", "devuelta") & is.na(reqs$papelera_en), , drop = FALSE]
+  m <- p[!is.na(p$monto) & !is.na(p$moneda) & nzchar(p$moneda), , drop = FALSE]
+  list(n = nrow(p), montos = if (nrow(m)) vapply(split(m$monto, m$moneda), sum, numeric(1)) else numeric())
+}
+
 .req_corto <- function(x) if (is.na(x)) NA_character_ else if (nchar(x) > 140L) paste0(substr(x, 1L, 140L), "\u2026") else x
 
 # T138: "{usuario} pide aprobar {folio}" to the approvers, when the new
