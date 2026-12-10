@@ -149,12 +149,12 @@ ui <- bslib::page_navbar(
     tags$link(rel = "stylesheet", type = "text/css", href = "cashflow_preview.css?v=7"),
     tema_head(),   # theme tokens (www/hd_temas.css) + <html data-hd-tema>, R/tema_registro.R
     # T88-1b: the loading overlay on the app page too, in <head> so it paints before the first frame (www/overlay_init.js)
-    tags$head(tags$script(src = "overlay_init.js?v=10", `data-pagina` = "app")),
+    tags$head(tags$script(src = "overlay_init.js?v=11", `data-pagina` = "app")),
     # T107: every button answers the instant it is clicked (www/hd_botones.js;
     # hd_boton(), hd_boton_listo() and HD_BOTONES_SIN_ESPERA in R/ui_components.R).
     tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "hd_botones.css?v=1"),
               tags$script(src = "hd_botones.js?v=1")),
-    tags$head(tags$script(src = "hd_diagnostico.js?v=3", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
+    tags$head(tags$script(src = "hd_diagnostico.js?v=4", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=7"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
@@ -667,8 +667,8 @@ secured_ui <- shinymanager::secure_app(
 
     # ── Loading overlay (www/overlay_init.js) ────────────────────────────────
     i18n_head_parcial("cuentas.carga."),   # its texts: the sign-in page has no whole dictionary
-    tags$script(src = "overlay_init.js?v=10"),
-    tags$script(src = "hd_diagnostico.js?v=3", `data-pagina` = "entrada"),   # VEL-TIEMPO: here only the 3 sign-in time marks, kept in sessionStorage
+    tags$script(src = "overlay_init.js?v=11"),
+    tags$script(src = "hd_diagnostico.js?v=4", `data-pagina` = "entrada"),   # VEL-TIEMPO: here only the 3 sign-in time marks, kept in sessionStorage
 
     .hopdesk_brandmark(tr("cuentas.entrar.subtitulo"))
   ),
@@ -876,8 +876,10 @@ server <- function(input, output, session) {
   .t_session <- proc.time()
   .GlobalEnv$.session_count <- .GlobalEnv$.session_count + 1L
   .sn <- .GlobalEnv$.session_count
-  message(sprintf("[SESSION] server() #%d started at %s  (1=auth gate, 2=real app)",
-                  .sn, format(Sys.time(), "%H:%M:%S")))
+  # PERF14: own UTC time right after the tag, the same format as .diag_utc()
+  # (written inline: some fixtures run server() without diagnostico_cliente.R).
+  message(sprintf("[SESSION] utc=%s server() #%d started (the gate or the app: see [LOAD] Auth gate)",
+                  format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC"), .sn))
 
   # ── Invitation activation ────────────────────────────────────────────────────
   # Fills the page that `ui` serves for ?invite=<token> (see .invite_page_shell
@@ -1140,11 +1142,27 @@ server <- function(input, output, session) {
     return(invisible(NULL))
   }
 
+  # PERF14 (2026-12-10): the sign-in page ("the gate") is the session whose
+  # URL carries no live shinymanager token -- never "session #1". The number
+  # only held for a process's first session: with the process alive all day
+  # (the vigilante, AWS), every sign-in page (Luis's, each vigilante visit)
+  # ran the whole boot (modules, ERP, the SAP trigger) in the one R process,
+  # and got showOverlay ~3 s in -- the loading screen over the login form, and,
+  # once its 120 s cap took it down, a click that left no mark: Panorama
+  # showed empty, then the overlay came back (Luis, prod s=8). The gate's
+  # session is never the app: a good sign-in reloads the page with the token
+  # (a new session). is_valid_server(), never is_valid() (single use, T69c).
+  # T148: the token this session started with (sesion_token(), R/auth.R),
+  # read once -- as secure_server() reads its own token_start. A signed-in
+  # session is always born from a page whose URL already carries its token
+  # (a login adds it and reloads), so the start is the moment to read it.
+  .t148_token_inicio <- isolate(sesion_token(session))
+  .es_puerta <- !tok_sesion_vigente(.t148_token_inicio)
+
   # Tell the browser to show (or keep showing) the loading overlay the instant
-  # session #2 connects.  Priority 10 fires before Phase 1 (priority 0) so the
-  # message is queued in the very first flush — covering the shinymanager
-  # session-swap gap where the overlay could have been lost.
-  if (.sn >= 2L) {
+  # the app's session connects.  Priority 10 fires before Phase 1 (priority 0)
+  # so the message is queued in the very first flush.  Never to the gate.
+  if (!.es_puerta) {
     observe({
       session$sendCustomMessage("showOverlay", list())
     }, priority = 10)
@@ -1212,11 +1230,16 @@ server <- function(input, output, session) {
     if (is.null(info) || identical(info$user, "unknown")) NULL else info$client_id
   })
 
-  # T148: the token this session started with (sesion_token(), R/auth.R),
-  # read once -- as secure_server() reads its own token_start. A signed-in
-  # session is always born from a page whose URL already carries its token
-  # (a login adds it and reloads), so the start is the moment to read it.
-  .t148_token_inicio <- isolate(sesion_token(session))
+  # PERF14: the gate stops here. shinymanager's own server (the login form,
+  # the token, the inactivity timeout), the logout and keep-alive observers
+  # and VEL-CLIC's diagnostics are registered above; nothing below belongs
+  # to a visitor who has not signed in. The session stays connected, so the
+  # vigilante's open sign-in page still keeps the process alive.
+  if (.es_puerta) {
+    message(sprintf("[LOAD] Auth gate session #%d -- application boot skipped (t+%.1fs)",
+                    .sn, (proc.time() - .t_session)[["elapsed"]]))
+    return(invisible(NULL))
+  }
   .usuario_desconocido <- function()
     list(user = "unknown", name = "unknown", tier = "",
          account_code = "", group_ids = "[]",
@@ -2503,11 +2526,11 @@ server <- function(input, output, session) {
   .data_loaded <- FALSE
   observe({
     if (.data_loaded) return()
-    # Session #1 is shinymanager's auth gate — it never needs app data and
+    # The auth gate (PERF14: .es_puerta, not "session #1") never needs app data and
     # its event loop must stay free so the login form renders immediately.
-    # Skipping here also prevents the SAP dispatch from running in session #1
+    # Skipping here also prevents the SAP dispatch from running in the gate
     # (which would block login button clicks until the SAP fetch completes).
-    if (.sn <= 1L) {
+    if (.es_puerta) {   # PERF14: the gate returns before here; kept as a second lock
       .data_loaded <<- TRUE
       message(sprintf("[LOAD] Auth gate session #%d — skipping data load", .sn))
       return()
@@ -3203,7 +3226,7 @@ server <- function(input, output, session) {
   # are commented out above.  The setInputValue call in ledger_module.R is also gone.
 
   .t_sap_armed <- proc.time()   # used by SAP_DATA observer to report the gap
-  if (.sn <= 1L) {
+  if (.es_puerta) {   # PERF14: the gate returns before here; kept as a second lock
     message(sprintf("[SAP] sap_trigger armed at t+%.1fs — inactive (auth gate, session #%d)",
                     (proc.time() - .t_session)[["elapsed"]], .sn))
   } else {
@@ -3216,11 +3239,11 @@ server <- function(input, output, session) {
 
   # Heartbeat: print progress every 5s while waiting for S3 load / sap_trigger.
   # Silences once .sap_triggered flips TRUE so it doesn't run during SAP fetch.
-  # No-op for session #1 — auth gate skips all data loading so .sap_triggered
+  # No-op for the auth gate (PERF14) — it skips all data loading so .sap_triggered
   # never becomes TRUE there; without this guard the heartbeat fires forever.
   .hb_timer <- reactive({ invalidateLater(5000); Sys.time() })   # PERF-MEM: not reactiveTimer()
   observe({
-    if (.sn <= 1L || .sap_triggered) return()
+    if (.es_puerta || .sap_triggered) return()
     .hb_timer()
     message(sprintf("[WAIT] t+%.1fs — S3 loading, SAP trigger pending (session #%d)",
                     (proc.time() - .t_session)[["elapsed"]], .sn))
@@ -3275,11 +3298,11 @@ server <- function(input, output, session) {
   # Fallback: fires at t+35s if .s3_load_complete never fires (e.g. .data_loaded errors).
   # ignoreInit=TRUE prevents this from running on the initial flush.
   # Same priority = -1 so it also yields to CUR_CHOICES and calendar renders.
-  # Session #1 guard: .s3_load_complete() is never set TRUE for the auth gate,
+  # Gate guard (PERF14): .s3_load_complete() is never set TRUE for the auth gate,
   # so the primary observer never fires — but the 35s timer would still trigger
   # this fallback and start a blocking SAP fetch inside the auth session.
   observeEvent(sap_trigger(), {
-    if (.sn <= 1L) return()
+    if (.es_puerta) return()
     isolate(.dispatch_sap())
   }, once = TRUE, ignoreInit = TRUE, priority = -1)
 

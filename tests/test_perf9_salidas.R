@@ -66,6 +66,9 @@ ev <- function(...) {
   base
 }
 ALFABETO <- "^[][A-Za-z0-9_.:*#@/=,+ -]+$"
+# PERF14: the line's own UTC time sits right after the tag; L2 reads the rest.
+UTC_RE <- "utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z"
+sin_utc <- function(x) sub(paste0("^(\\[SALIDAS\\]) ", UTC_RE, " "), "\\1 ", x)
 
 # ── L ───────────────────────────────────────────────────────────────────────
 reiniciar()
@@ -73,13 +76,19 @@ l <- correr(function(s) { manda(s, tiempo()); manda(s, tiempo("final")); manda(s
 ls_ <- l[startsWith(l, "[SALIDAS]")]
 ok("L1 one [SALIDAS] line, after the [TIEMPO] one", length(ls_) == 1L && startsWith(l[1], "[TIEMPO]") && identical(l[2], ls_))
 ok("L2 ... the browser's fields, in order",
-   startsWith(ls_, paste0("[SALIDAS] n=41 dobles=3 ronda2=empresa_ui@18.3s orden2=empresa_ui,ledger_ar-cal ",
+   startsWith(sin_utc(ls_), paste0("[SALIDAS] n=41 dobles=3 ronda2=empresa_ui@18.3s orden2=empresa_ui,ledger_ar-cal ",
                           "entradas=month_sel@2.1s,pagarHoy-bal_cur_*@2.2s srv=9.8s huecos=3/7.4s/max=4.1s ",
                           "nav=2/0.3s/max=0.2s costo=38ms/max=2.1ms custom=hdt-datos:7@22.1s ",
                           "top=ledger_ar-cal:22.4s/srv=3.1s/2r/kb=180.0,pagarHoy-calc_*:20.1s/srv=0.4s/1r/kb=2.5 ")))
 ok("L3 ... then the process's part and desde, s=, cid= at the end",
    grepl(" vivas=1 abriendo=0/max=0 solape=0.0s bloqueado=[0-9.]+s desde=clic s=6 cid=networks$", ls_))
 ok("L4 ... nothing outside the line's alphabet", grepl(ALFABETO, ls_))
+antes <- as.numeric(Sys.time())
+l6 <- correr(function(s) { manda(s, tiempo()); manda(s, ev()) }); l6 <- l6[startsWith(l6, "[SALIDAS]")]
+despues <- as.numeric(Sys.time())
+u6 <- as.numeric(as.POSIXct(sub("^\\[SALIDAS\\] utc=([^ ]+)Z .*$", "\\1", l6), tz = "UTC", format = "%Y-%m-%dT%H:%M:%OS"))
+ok("L6 PERF14: utc= right after the tag, the moment R wrote it, in UTC (between before and after, 1 ms margin)",
+   length(l6) == 1L && grepl(paste0("^\\[SALIDAS\\] ", UTC_RE, " n=41 "), l6) && u6 >= antes - 0.001 && u6 <= despues + 0.001)
 l <- correr(function(s) { manda(s, tiempo()); manda(s, ev(nav = NULL, ronda2 = NULL, orden2 = list(), custom = NULL)) })
 l <- l[startsWith(l, "[SALIDAS]")]
 ok("L5 what the browser did not have: '-' (no long tasks, no second round, nothing listed)",

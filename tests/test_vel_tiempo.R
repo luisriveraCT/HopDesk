@@ -45,7 +45,8 @@ ev <- function(fase = "final", ...) {
   base
 }
 manda <- function(s, e) s$setInputs(hd_diag = e)
-LINEA <- "^\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+UTC_RE <- "utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z"
+LINEA <- "^\\[TIEMPO\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
 
 .diag_proceso$primera <- NULL
 # ── T ───────────────────────────────────────────────────────────────────────
@@ -55,6 +56,15 @@ ok("T2 ... with every field, seconds with 1 decimal, s= and cid=",
    grepl("entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic", l, fixed = TRUE) &&
      grepl("motivo=quitar oculta=no s=6 cid=networks$", l))
 ok("T3 ... and nothing else in it (N1: only numbers and known words)", grepl(LINEA, l))
+
+# PERF14: the line's own time, right after the tag, in UTC (this laptop is
+# UTC-6: a local time would be 6 h off) and with milliseconds.
+utc_de <- function(x) as.numeric(as.POSIXct(sub("^\\[[A-Z]+\\] utc=([^ ]+)Z .*$", "\\1", x), tz = "UTC",
+                                            format = "%Y-%m-%dT%H:%M:%OS"))
+antes <- as.numeric(Sys.time()); l5 <- correr(function(s) manda(s, ev())); despues <- as.numeric(Sys.time())
+ok("T5 utc= right after the tag: the moment R wrote the line, in UTC (between before and after, 1 ms margin)",
+   length(l5) == 1L && grepl(paste0("^\\[TIEMPO\\] ", UTC_RE, " entrada="), l5) &&
+     utc_de(l5) >= antes - 0.001 && utc_de(l5) <= despues + 0.001)
 
 ok("T4 oculta=si when the tab was in the background; anything but TRUE/FALSE -> '-'",
    grepl(" oculta=si ", correr(function(s) manda(s, ev(oculta = TRUE))), fixed = TRUE) &&
@@ -111,14 +121,19 @@ ok("P4 no client yet: cid=-", grepl(" cid=-$", lineas[1]))
 
 # ── A ───────────────────────────────────────────────────────────────────────
 app <- readLines("app.R", warn = FALSE)
-i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=3", `data-pagina` = "entrada")', app, fixed = TRUE)
-i_app <- grep('tags$script(src = "hd_diagnostico.js?v=3", `data-pagina` = "app")', app, fixed = TRUE)
+i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=4", `data-pagina` = "entrada")', app, fixed = TRUE)
+i_app <- grep('tags$script(src = "hd_diagnostico.js?v=4", `data-pagina` = "app")', app, fixed = TRUE)
 i_sec <- grep("^secured_ui <- shinymanager::secure_app\\(", app)
-i_ov  <- grep('tags$script(src = "overlay_init.js?v=10"),', app, fixed = TRUE)
+i_ov  <- grep('tags$script(src = "overlay_init.js?v=11"),', app, fixed = TRUE)
 ok("A1 the sign-in page loads it once, right after its overlay_init.js, inside secure_app()",
    length(i_ent) == 1L && length(i_sec) == 1L && i_ent > i_sec && any(i_ov == i_ent - 1L))
 ok("A2 the app page loads it once, saying data-pagina=app", length(i_app) == 1L && i_app < i_sec)
 ok("A3 no other copy of the script anywhere in app.R", length(grep("src = \"hd_diagnostico.js", app, fixed = TRUE)) == 2L)
+i_ses <- grep('message(sprintf("[SESSION] ', app, fixed = TRUE)
+ok("A4 PERF14: the [SESSION] line starts with utc=, in .diag_utc()'s format, in UTC",
+   length(i_ses) == 1L && grepl('"[SESSION] utc=%s server() #%d started', app[i_ses], fixed = TRUE) &&
+     grepl('format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")', app[i_ses + 1L], fixed = TRUE) &&
+     identical(.diag_utc(as.POSIXct("2026-12-10 09:08:16.7979", tz = "America/Mexico_City")), "2026-12-10T15:08:16.797Z"))
 
 # ── J ───────────────────────────────────────────────────────────────────────
 node <- Sys.which("node")
@@ -150,6 +165,8 @@ if (nzchar(node)) {
   ok("J11 the event carries only the known fields (no content, no names)",
      identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,oculta,quieta,recarga,tipo,total"))
   ok("J17 oculta: false while visible; true once the tab was hidden at some point", identical(r$a4$oculta, FALSE) && isTRUE(r$o1_oculta))
+  ok("J18 PERF14: html.hld-entrando covers before the overlay exists: no d with the menu there; d once the class goes",
+     isTRUE(r$e1_tapada_sin_d) && isTRUE(r$e1_d))
   ok("J12 after the final: the socket hook removed, nothing more sent", isTRUE(r$a5_socket_soltado) && isTRUE(r$a6_una_vez))
   ok("J13 busy again inside the 1.5 s: the quiet starts over (f = 13.4 s)", is.null(r$b1_antes) && identical(r$b1_f, 2013400L))
   ok("J14 without the sign-in marks: from the app page's start, desde=pagina; at 5 min the final with datos null",

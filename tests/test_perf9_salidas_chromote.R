@@ -111,7 +111,12 @@ tryCatch({
      isTRUE(as.integer(campo(l1, "n")) > 0L) && !identical(campo(l1, "top"), "-"))
   ok("1c alone: vivas>=1, abriendo=0/max=0, solape=0.0s", isTRUE(as.integer(campo(l1, "vivas")) >= 1L) &&
        identical(campo(l1, "abriendo"), "0/max=0") && identical(campo(l1, "solape"), "0.0s"))
-  ok("1d only the line's alphabet, no run of 4+ digits", grepl(ALFABETO, l1) && !grepl("[0-9]{4,}", l1))
+  # PERF14: utc= (the line's own time, right after the tag) is the one field with a
+  # 4-digit run (the year); it must be exactly that time, and nothing else may have one.
+  UTC_CAMPO <- " utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z "
+  ok("1d only the line's alphabet, its utc= time right after the tag, no other run of 4+ digits",
+     grepl(ALFABETO, l1) && grepl(paste0("\\[SALIDAS\\]", UTC_CAMPO, "n="), l1) &&
+       !grepl("[0-9]{4,}", sub(UTC_CAMPO, " ", l1)))
   h <- handlers(b1)
   ok("1e after the line: section S finished, 0 '.hdsalidas' handlers left in the page", isTRUE(h$hay) && isTRUE(h$fin) && identical(h$n, 0L))
   costo <- suppressWarnings(as.numeric(sub("ms/.*$", "", campo(l1, "costo"))))

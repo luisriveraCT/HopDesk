@@ -42,7 +42,7 @@ ev <- function(js) {
   if (!is.null(r$exceptionDetails)) stop("JS: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
   r$result$value
 }
-LINEA <- "\\[TIEMPO\\] entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+LINEA <- "\\[TIEMPO\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
 campo <- function(l, k) { m <- regmatches(l, regexpr(paste0(" ", k, "=[^ ]+"), l)); if (!length(m)) NA_character_ else sub(paste0("^ ", k, "="), "", m) }
 seg <- function(x) suppressWarnings(as.numeric(sub("s$", "", x)))
 

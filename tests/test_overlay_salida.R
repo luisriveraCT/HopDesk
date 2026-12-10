@@ -152,17 +152,18 @@ if (!nzchar(node)) {
     "var dos = true; try { p.win._hldSoltar('x'); } catch (e) { dos = false; } r.soltar_dos = dos;",
     # a cold start: the app page 57 s after the click still counts; 3 min does not
     "r.frio = !!pagina({ app: true, ahora: A, ss: marca(A - 57000, 9) }).clases['hld-entrando'];",
-    "var v = pagina({ app: true, ahora: A, ss: marca(A - 181000, 9) }); r.vieja = !v.clases['hld-entrando'] && !v.ss._m.has('hld-entrando');",
-    "var f = pagina({ app: true, ahora: A, ss: marca(A + 5000, 9) }); r.futura = !f.clases['hld-entrando'];",
-    "var b = pagina({ app: true, ahora: A, ss: { 'hld-entrando': '{roto' } }); r.rota = !b.clases['hld-entrando'] && !b.ss._m.has('hld-entrando');",
+    # PERF14: a bad mark is still dropped, but the app page is covered anyway
+    "var v = pagina({ app: true, ahora: A, ss: marca(A - 181000, 9) }); r.vieja = !!v.clases['hld-entrando'] && !v.ss._m.has('hld-entrando');",
+    "var f = pagina({ app: true, ahora: A, ss: marca(A + 5000, 9) }); r.futura = !!f.clases['hld-entrando'] && !f.ss._m.has('hld-entrando');",
+    "var b = pagina({ app: true, ahora: A, ss: { 'hld-entrando': '{roto' } }); r.rota = !!b.clases['hld-entrando'] && !b.ss._m.has('hld-entrando');",
     # the sign-in page (and the login again after signing out): drops any mark, never covers
     "var l = pagina({ app: false, ahora: A, ss: marca(A - 2000, 9) }); r.login = !l.clases['hld-entrando'] && !l.ss._m.has('hld-entrando') && l.tiempos.indexOf(120000) < 0;",
-    # without a mark the app page is not covered at first (showOverlay covers), but the cap is armed
-    "var n = pagina({ app: true, ahora: A, ss: {} }); r.sin_marca = !n.clases['hld-entrando'] && n.tiempos.indexOf(120000) >= 0;",
-    # sessionStorage that throws, or none at all: nothing breaks, nothing covers
-    "var ok1 = true, ok2 = true, e1, e2; try { e1 = pagina({ app: true, ahora: A, ss: 'falla' }); e1.win.hldMarca.poner(9, A); e1.win._hldSoltar('x'); } catch (e) { ok1 = false; }",
-    "try { e2 = pagina({ app: true, ahora: A, ss: 'ninguno' }); e2.win.hldMarca.poner(9, A); e2.win._hldSoltar('x'); } catch (e) { ok2 = false; }",
-    "r.ss_falla = ok1 && !e1.clases['hld-entrando']; r.ss_ninguno = ok2 && !e2.clases['hld-entrando'];",
+    # PERF14: without a mark (an F5, a mark the sign-in page dropped) the app page is covered too, cap armed
+    "var n = pagina({ app: true, ahora: A, ss: {} }); r.sin_marca = !!n.clases['hld-entrando'] && n.tiempos.indexOf(120000) >= 0;",
+    # sessionStorage that throws, or none at all: nothing breaks; covered, and _hldSoltar() uncovers
+    "var ok1 = true, ok2 = true, e1, e2, c1, c2; try { e1 = pagina({ app: true, ahora: A, ss: 'falla' }); c1 = !!e1.clases['hld-entrando']; e1.win.hldMarca.poner(9, A); e1.win._hldSoltar('x'); } catch (e) { ok1 = false; }",
+    "try { e2 = pagina({ app: true, ahora: A, ss: 'ninguno' }); c2 = !!e2.clases['hld-entrando']; e2.win.hldMarca.poner(9, A); e2.win._hldSoltar('x'); } catch (e) { ok2 = false; }",
+    "r.ss_falla = ok1 && c1 && !e1.clases['hld-entrando']; r.ss_ninguno = ok2 && c2 && !e2.clases['hld-entrando'];",
     # loaded twice on one page: the second load does nothing (handlers once)
     "var d = pagina({ app: true, ahora: A, ss: marca(A - 1000, 9), veces: 2 }); r.una_vez = d.head.length === 1 && d.tiempos.filter(function (x) { return x === 120000; }).length === 1;",
     "console.log(JSON.stringify(r));"))
@@ -172,12 +173,12 @@ if (!nzchar(node)) {
   ok("2d  the mark stays while covering, and _hldSoltar() uncovers and drops it", isTRUE(r$marca_sigue) && isTRUE(r$soltar_quita))
   ok("2e  _hldSoltar() twice is harmless", isTRUE(r$soltar_dos))
   ok("2f  a cold start (57 s from click to app page) still covers", isTRUE(r$frio))
-  ok("2g  a mark older than 3 min, from the future, or unreadable: no cover, and it is dropped",
+  ok("2g  a mark older than 3 min, from the future, or unreadable: dropped; the page is covered anyway (PERF14)",
      isTRUE(r$vieja) && isTRUE(r$futura) && isTRUE(r$rota))
   ok("2h  the sign-in page (also the login after signing out) drops the mark and never covers", isTRUE(r$login))
-  ok("2i  the app page without a mark: not covered at first (showOverlay does it), cap armed", isTRUE(r$sin_marca))
-  ok("2j  sessionStorage that throws: nothing breaks, nothing is covered", isTRUE(r$ss_falla))
-  ok("2k  no sessionStorage at all: nothing breaks, nothing is covered", isTRUE(r$ss_ninguno))
+  ok("2i  the app page without a mark: covered from the first frame too (PERF14), cap armed", isTRUE(r$sin_marca))
+  ok("2j  sessionStorage that throws: nothing breaks; covered, and _hldSoltar() uncovers", isTRUE(r$ss_falla))
+  ok("2k  no sessionStorage at all: nothing breaks; covered, and _hldSoltar() uncovers", isTRUE(r$ss_ninguno))
   ok("2l  loaded twice on one page: the second load does nothing (no second cover, no second cap)", isTRUE(r$una_vez))
 }
 

@@ -308,6 +308,10 @@
         return false;
       };
       var cubre = function () {
+        /* PERF14: before the DOM is ready the overlay does not exist yet, but
+           the first-frame cover (overlay_init.js §0c) already hides the page */
+        if (doc.documentElement && doc.documentElement.classList &&
+            doc.documentElement.classList.contains('hld-entrando')) return true;
         var ov = doc.getElementById('hopdesk-loading');
         return !!ov && !ov.classList.contains('hld-fadeout') && estilo(ov).display !== 'none';
       };
