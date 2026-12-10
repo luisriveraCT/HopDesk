@@ -20,6 +20,17 @@
 #   L9 Phase 1/2's batch (s3_lote_precargar) does not read again what the
 #        read-ahead holds
 #   L10 a sync_bus reload drops the key (code guard)
+#   L11 the Agenda's save with `base` is its own write operation: its re-read
+#        goes to S3, never to the batch -- someone else saves between the
+#        opening and the save: both stay, no 412
+#        (mutant: save_pagar_hoy outside the operation -> L11 fails)
+#   L12 .s3_write()'s net counts what S3 holds, never the batch's copy, and
+#        notes nothing (mutant: no sin_previa mark -> L12 fails)
+#   L13 a 412 drops the key: the retry reads S3
+#        (mutant: conflicto() without .s3_previa_olvidar -> L13 fails)
+#   L14 the session's own write drops the batch's ETag note: a later blind
+#        write of the key is no false 412
+#        (mutant: .s3_previa_olvidar without the note -> L14 fails)
 # Over S3 in memory (tests/helpers/s3_memoria.R), never dev nor prod.
 # Run from the repo root: Rscript --vanilla tests/test_perf11_lectura_previa.R
 # =============================================================================
@@ -34,6 +45,7 @@ source("tests/helpers/s3_memoria.R")
 suppressMessages({
   library(shiny)
   source("R/i18n.R"); source("R/sync_bus.R"); source("R/s3_lote.R")
+  source("R/erp_connector_registry.R")   # SAP_B1_ERP_TYPE (.pagar_hoy_vivo)
 })
 CID <- "networks"
 full <- function(k, cid = CID) .s3_key(k, client_id = cid)
@@ -166,6 +178,67 @@ ok(sprintf("L9 el lote de las fases solo lee lo que la lectura previa no tiene (
 # ── L10 · a sync reload drops the key (code guard) ─────────────────────────
 sb <- paste(deparse(setup_sync_bus), collapse = "\n")
 ok("L10 la recarga del sync_bus saca la llave de la lectura previa", grepl(".s3_previa_olvidar(key_full)", sb, fixed = TRUE))
+
+# ── L11 · the Agenda's save with base: its own operation ───────────────────
+PH <- S3_KEYS$pagar_hoy_sync; CFG <- S3_KEYS$agenda_sync_config
+ph_filas <- function(ids) .normalize(tibble::tibble(id = ids, ledger = "AP", status = "pending"), .schema_pagar_hoy)
+preparar_agenda <- function() {
+  s3_memoria_reset(); n_get <<- 0L
+  s3_memoria_escribir_otro(full(CFG), .normalize(tibble::tibble(is_enabled = TRUE), .schema_agenda_sync_config))
+  s3_memoria_escribir_otro(full(PH), ph_filas("p1"))
+  s <- nueva(); silencio(s3_previa_llenar(full(c(CFG, PH)), session = s)); poner_etags(s); s
+}
+s <- preparar_agenda()
+base_ph <- en_sesion(s, silencio(.pagar_hoy_vivo(TRUE, NULL, CID)))     # the screen's read, from the batch
+s3_memoria_escribir_otro(full(PH), ph_filas(c("p1", "del_otro")))      # someone saves after the batch
+r <- tryCatch(en_sesion(s, silencio(save_pagar_hoy(dplyr::bind_rows(base_ph, ph_filas("mio")), NULL,
+                                                   client_id = CID, base = base_ph))), error = function(e) e)
+quedan <- get(full(PH), envir = .mem)$id
+ok(sprintf("L11 Agenda con base: otro guarda entre la apertura y el guardado: quedan los dos, sin 412 (%s)",
+           if (inherits(r, "error")) conditionMessage(r) else paste(sort(quedan), collapse = ",")),
+   !inherits(r, "error") && all(c("p1", "del_otro", "mio") %in% quedan))
+ok("L11 ... y la operación se cierra", is.null(.s3_escritura_op$id))
+s <- preparar_agenda()
+base_ph <- en_sesion(s, silencio(.pagar_hoy_vivo(TRUE, NULL, CID)))
+s3_memoria_escribir_otro(full(PH), ph_filas(c("p1", "del_otro")))
+r <- en_sesion(s, silencio(save_pagar_hoy_with_retry(dplyr::bind_rows(base_ph, ph_filas("mio")), NULL,
+                                                     client_id = CID, retry_delay = 0, base = base_ph)))
+ok("L11 ... también por save_pagar_hoy_with_retry, al primer intento",
+   isTRUE(r$ok) && identical(r$attempts, 1L) && all(c("del_otro", "mio") %in% get(full(PH), envir = .mem)$id))
+
+# ── L12 · the net counts S3, never the batch ──────────────────────────────
+preparar(); s <- nueva()
+silencio(s3_previa_llenar(full(A), session = s)); poner_etags(s)
+s3_memoria_escribir_otro(full(A), df_ids(c("a1", "a2")))   # changed since the batch
+suppressWarnings(rm(list = full(A), envir = .s3_filas))      # no count: the net reads
+g0 <- n_get
+en_sesion(s, silencio(s3_en_escritura(function() .s3_red_revisar(df_ids(c("a1", "a2")), A, CID, full(A)))))
+notas <- grep("sesion:", ls(.s3_etag_escritura, all.names = TRUE), value = TRUE, fixed = TRUE)
+ok(sprintf("L12 la red de .s3_write cuenta lo de S3 dentro de la operación (GET %d), nunca la copia del lote", n_get - g0),
+   n_get - g0 >= 1L && identical(.s3_filas_vigente(full(A)), 2L))
+ok("L12 ... y no deja anotación de sesión", !length(notas))
+
+# ── L13 · a 412 drops the key ─────────────────────────────────────────────
+preparar(); s <- nueva()
+silencio(s3_previa_llenar(full(A), session = s)); poner_etags(s)
+base <- en_sesion(s, silencio(.s3_leer_para_escribir(A, CID)))
+s3_memoria_escribir_otro(full(A), df_ids(c("a1", "del_otro")))
+r <- tryCatch(en_sesion(s, silencio(.s3_write(rbind(base, df_ids("mio")), A, client_id = CID))), error = function(e) e)
+g0 <- n_get
+otra_vez <- en_sesion(s, silencio(.s3_leer_para_escribir(A, CID)))
+ok(sprintf("L13 tras el 412 la llave sale del lote y el reintento lee S3 (GET %d)", n_get - g0),
+   inherits(r, "s3_conflicto") && !exists(full(A), envir = s$userData$hd_s3_previa, inherits = FALSE) &&
+   n_get > g0 && "del_otro" %in% otra_vez$id)
+
+# ── L14 · the session's own write drops the note: no false 412 ────────────
+preparar(); s <- nueva()
+silencio(s3_previa_llenar(full(B), session = s)); poner_etags(s)
+invisible(en_sesion(s, silencio(.s3_leer_para_escribir(B, CID))))   # a screen's read: notes the batch's ETag
+en_sesion(s, silencio(s3_en_escritura(function() {               # the session saves B in its operation
+  x <- .s3_leer_para_escribir(B, CID); .s3_write(rbind(x, df_ids("b2")), B, client_id = CID) })))
+r <- tryCatch(en_sesion(s, silencio(.s3_write(df_ids(c("b1", "b2", "b3")), B, client_id = CID))), error = function(e) e)
+ok("L14 tras un guardado propio, la siguiente escritura de la sesión no da un 412 falso",
+   !inherits(r, "error") && "b3" %in% get(full(B), envir = .mem)$id)
 
 .mem_leer <- orig_leer
 s3_memoria_restaurar()

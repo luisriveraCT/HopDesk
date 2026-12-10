@@ -290,18 +290,30 @@ s3_previa_entorno <- function(session = shiny::getDefaultReactiveDomain()) {
 }
 
 # What the read-ahead holds for full_key: list(estado = "ok", valor, etag) or
-# list(estado = "falta"), or NULL -- also NULL inside a write operation, always.
+# list(estado = "falta"), or NULL -- also NULL inside a write operation, always,
+# and in the re-read of .s3_write()'s net (sin_previa: it counts what S3 holds
+# NOW, from inside the writer's operation).
 .s3_previa_buscar <- function(full_key) {
-  if (!is.null(get0(".s3_escritura_op", mode = "environment")$id)) return(NULL)   # rule 15
+  op <- get0(".s3_escritura_op", mode = "environment")
+  if (!is.null(op$id) || isTRUE(op$sin_previa)) return(NULL)   # rule 15
   e <- s3_previa_entorno()
   if (is.null(e) || !exists(full_key, envir = e, inherits = FALSE)) return(NULL)
   get(full_key, envir = e, inherits = FALSE)
 }
 
-# Drop full_key from this session's read-ahead (a write, a sync reload).
+# Drop full_key from this session's read-ahead (a write, a 412, a sync
+# reload), and with it the session's note of the batch's version of full_key
+# (.s3_leer_para_escribir): after this session's own write, or a reload of
+# someone else's, that version is not what the session holds -- the next
+# write of the key from this session would be a false 412.
 .s3_previa_olvidar <- function(full_key) {
   e <- s3_previa_entorno()
   if (!is.null(e)) suppressWarnings(rm(list = intersect(full_key, ls(e, all.names = TRUE)), envir = e))
+  reg <- get0(".s3_etag_escritura", mode = "environment")
+  tok <- tryCatch(shiny::getDefaultReactiveDomain()$token, error = function(e) NULL)
+  if (!is.null(reg) && is.character(tok) && length(tok) == 1L && nzchar(tok))
+    suppressWarnings(rm(list = intersect(paste(full_key, paste0("sesion:", tok), sep = "\x1f"),
+                                         ls(reg, all.names = TRUE)), envir = reg))
   invisible(NULL)
 }
 

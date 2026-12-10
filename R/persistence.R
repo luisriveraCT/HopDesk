@@ -298,8 +298,14 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
     # AWS1b: a count, not the read this write starts from -- outside the
     # write operation, so it never notes the ETag of what is there NOW (the
     # PUT would then match it: a false If-Match) and never pays a HEAD.
+    # PERF11: and never from the session's read-ahead (sin_previa): the net
+    # counts what S3 holds now, and its read notes nothing either.
     op <- get0(".s3_escritura_op", mode = "environment")
-    if (!is.null(op)) { op_previo <- op$id; op$id <- NULL; on.exit(op$id <- op_previo, add = TRUE) }
+    if (!is.null(op)) {
+      op_previo <- op$id; sin_previo <- op$sin_previa
+      op$id <- NULL; op$sin_previa <- TRUE
+      on.exit({ op$id <- op_previo; op$sin_previa <- sin_previo }, add = TRUE)
+    }
     actual <- .s3_leer_para_escribir(key, client_id)   # stop()s on a failed read
     antes  <- if (is.data.frame(actual)) nrow(actual) else NA
   }
@@ -492,7 +498,8 @@ s3_revisar_sin_head <- function(leer, cambio) {
     cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
     if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
     else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))   # never an older one
-  } else if (is.function(get0(".s3_previa_buscar", mode = "function")) && exists(".s3_etag_escritura", mode = "environment") &&
+  } else if (!isTRUE(get0(".s3_escritura_op", mode = "environment")$sin_previa) &&
+             is.function(get0(".s3_previa_buscar", mode = "function")) && exists(".s3_etag_escritura", mode = "environment") &&
              all(vapply(c(".s3_etag_anotar", ".s3_etag_llave"), exists, logical(1), mode = "function"))) {
     # PERF11: outside an operation, a strict read served by the session's
     # read-ahead notes the batch's version for this session's next write of
@@ -1268,6 +1275,8 @@ unregister_username <- function(username) {
     msg <- tryCatch(tr("comun.guardado_conflicto"), error = function(e)
       "Alguien más guardó este dato hace un momento. Recarga y vuelve a intentar.")
     message(sprintf("[AWS1] 412 on %s: nothing written", key))
+    # PERF11: a retry reads S3, never the read-ahead's copy that lost.
+    if (is.function(get0(".s3_previa_olvidar", mode = "function"))) .s3_previa_olvidar(full_key)
     stop(structure(class = c("s3_conflicto", "error", "condition"),
                    list(message = msg, call = NULL, tabla = key)))
   }
@@ -2399,31 +2408,35 @@ rebase_pagar_hoy <- function(nuevo, base, fresco) {
 # every .s3_write() below is exactly the one before.
 save_pagar_hoy <- function(df, username = NULL, client_id = NULL, base = NULL, evento = NULL) {
   sync_on <- agenda_sync_activa(client_id)
-  fresco <- NULL
-  if (!is.null(base)) {
-    fresco <- .pagar_hoy_vivo(sync_on, username, client_id)
-    df <- rebase_pagar_hoy(df, base, fresco)
+  por_usuario <- !sync_on && !is.null(username) && nzchar(username %||% "")
+  escribir <- function() {
+    nuevo <- df; fresco <- NULL
+    if (!is.null(base)) {
+      fresco <- .pagar_hoy_vivo(sync_on, username, client_id)
+      nuevo <- rebase_pagar_hoy(nuevo, base, fresco)
+    }
+    norm <- .normalize(nuevo, .schema_pagar_hoy)
+    # T138 P7: a provision that ENTERS the Agenda now must not belong to a
+    # requisition waiting for (or refused) an approval. Rows already there
+    # (confirming, archiving, rewriting) are never checked.
+    .agenda_exigir_aprobadas(norm, base, fresco, sync_on, username, client_id)
+    key <- if (sync_on) S3_KEYS$pagar_hoy_sync
+           else if (por_usuario) s3_key_pagar_hoy_user(username)
+           else S3_KEYS$pagar_hoy   # legacy fallback: shared file (callers without a username)
+    if (is.null(evento)) .s3_write(norm, key, client_id = client_id)
+    else .s3_write(norm, key, client_id = client_id, evento = evento)
+    norm
   }
-  norm <- .normalize(df, .schema_pagar_hoy)
-  # T138 P7: a provision that ENTERS the Agenda now must not belong to a
-  # requisition waiting for (or refused) an approval. Rows already there
-  # (confirming, archiving, rewriting) are never checked.
-  .agenda_exigir_aprobadas(norm, base, fresco, sync_on, username, client_id)
-  if (sync_on) {
-    if (is.null(evento)) .s3_write(norm, S3_KEYS$pagar_hoy_sync, client_id = client_id)
-    else .s3_write(norm, S3_KEYS$pagar_hoy_sync, client_id = client_id, evento = evento)
+  # PERF11: with `base`, the re-read, the rebase and the write are ONE write
+  # operation (AWS1b's (a)): the re-read goes to S3 (with its HEAD), never to
+  # the session's read-ahead, and someone else's save between it and the PUT
+  # is a 412 that save_pagar_hoy_with_retry() reads again for. Without `base`
+  # the write replaces the file, as always.
+  norm <- if (!is.null(base) && is.function(get0("s3_en_escritura", mode = "function")))
+    s3_en_escritura(escribir) else escribir()
+  if (sync_on || por_usuario) {
     if (exists("bump_sync_version", mode = "function")) bump_sync_version("pagar_hoy_db", client_id = client_id)
-  } else if (!is.null(username) && nzchar(username %||% "")) {
-    if (is.null(evento)) .s3_write(norm, s3_key_pagar_hoy_user(username), client_id = client_id)
-    else .s3_write(norm, s3_key_pagar_hoy_user(username), client_id = client_id, evento = evento)
-    if (exists("bump_sync_version", mode = "function"))
-      bump_sync_version("pagar_hoy_db", client_id = client_id)
-  } else {
-    # Legacy fallback: shared file (backward compat for callers without a username)
-    if (is.null(evento)) .s3_write(norm, S3_KEYS$pagar_hoy, client_id = client_id)
-    else .s3_write(norm, S3_KEYS$pagar_hoy, client_id = client_id, evento = evento)
-    if (exists(".cache_set", mode = "function")) .cache_set("pagar_hoy", norm, client_id)
-  }
+  } else if (exists(".cache_set", mode = "function")) .cache_set("pagar_hoy", norm, client_id)
   invisible(norm)   # what was written (after the rebase): callers show this
 }
 
