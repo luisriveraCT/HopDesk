@@ -1,6 +1,6 @@
 # T165 §1: with approvals on, a requisition created before they were turned
 # on reads "Aprobada" (not "Abierta") and its detail says why -- "Aprobada
-# automáticamente: se creó el …, antes de que se activara la aprobación" --
+# automáticamente: se creó el …, cuando la aprobación … no estaba encendida" --
 # instead of an approval block with no buttons (Luis, 2026-12-10: "no
 # encuentro el botón de aprobar"). Only the screen: its approval stage stays
 # NA, so editing it never sends it to approval. R/requisiciones_module.R under
@@ -65,7 +65,7 @@ test_that("el detalle lo explica, sin botones de decidir, y la insignia lo dice 
     accion(session, id)
     h <- html(output)
     expect_match(h, tr("requisiciones.aprobacion.automatica_corta"), fixed = TRUE)
-    expect_match(h, "antes de que se activara la aprobación", fixed = TRUE)
+    expect_match(h, "cuando la aprobación de requisiciones no estaba encendida", fixed = TRUE)
     expect_false(grepl("apr_aprobar", h, fixed = TRUE))
     d <- mod$datos()
     expect_identical(d$etapa[d$id == id], "aprobada")

@@ -1851,8 +1851,10 @@ empresasServer <- function(id, shared) {
                                nota_apagado),
           home        = tryCatch(shared$home_client_id(), error = function(e) NULL))
         # T138: the approvals' date is set once, on S3's current copy.
+        # T165 §3: and the period it opens or closes, on that same copy.
+        ahora <- Sys.time()
         guardado <- modificar_group_config(function(fresco)
-          .group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco),
+          .req_periodos_actualizar(.group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco, ahora), fresco, ahora),
           client_id = shared$effective_client_id(), evento = evento)
         shared$group_config(guardado)   # what S3 holds now, other sessions' changes included
         showNotification(tr("tablas.empresas.aviso.grupo_guardado"),

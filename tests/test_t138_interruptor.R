@@ -25,7 +25,7 @@ ok <- function(label, r) {
 .tomar("R/persistence.R", c(".schema_group_config", ".group_config_completar", ".GROUP_CONFIG_UNIDADES",
                             ".group_config_rebase", "modificar_group_config", ".group_config_diferencia",
                             ".group_config_fecha_aprobacion", ".s3_leer_para_escribir"))
-.tomar("R/requisiciones_persistence.R", ".req_config_de")
+.tomar("R/requisiciones_persistence.R", c(".req_config_de", ".req_periodos_leer", ".REQ_SIEMPRE"))   # T165 §3: with its periods
 
 .mem <- new.env(); EVENTOS <- list()
 .s3_key <- function(key, client_id = NULL) paste0(client_id, "/", key)
@@ -83,7 +83,8 @@ ok("7b un guardado que no toca el interruptor no lo menciona", is.null(EVENTOS[[
 # The screen: the card is drawn only with can_manage_group_branding, and the save checks it again.
 src <- paste(readLines("R/empresas_module.R", encoding = "UTF-8"), collapse = "\n")
 ini_card <- regexpr("output$group_config_section <- renderUI({", src, fixed = TRUE)
-ini_save <- regexpr("observeEvent(input$btn_save_group_config, {", src, fixed = TRUE)
+# T165 §5: the save is guardar_config_grupo(), run by Guardar and by the switch-off confirmation.
+ini_save <- regexpr("guardar_config_grupo <- function() {", src, fixed = TRUE)
 casilla <- regexpr("req_aprobacion_input", src, fixed = TRUE)
 permiso_card <- regexpr("can_manage_group_branding", substring(src, ini_card), fixed = TRUE)
 permiso_save <- regexpr("can_manage_group_branding", substring(src, ini_save), fixed = TRUE)
