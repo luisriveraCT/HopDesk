@@ -2129,6 +2129,10 @@ dia_filas_agenda <- function(a_mano, fuente, usuario, ledger, confirmaciones) {
     tryCatch({
       to_write <- updated
       if (is.function(rebase)) {
+        # AWS1b: the re-read, the rebase and save_moves() are one operation
+        # (If-Match of this re-read); a conflict goes to the retry below.
+        cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
+        on.exit(cerrar(), add = TRUE)
         fresh <- .moves_read_live(client_id)   # a failed read goes to the retry below
         if (is.data.frame(fresh)) {
           rebased <- tryCatch(rebase(fresh), error = function(e) NULL)

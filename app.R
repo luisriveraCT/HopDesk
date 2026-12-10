@@ -1528,6 +1528,7 @@ server <- function(input, output, session) {
   bancos_cuentas_db     <- reactiveVal(NULL)
   bancos_confirmados_db <- reactiveVal(NULL)
   .s3_load_complete     <- reactiveVal(FALSE)
+  .carga_lista          <- reactiveVal(FALSE)   # AWS1b: Phase 2 at 100% (shared$carga_lista: writes that wait for it)
   .phase1_done          <- reactiveVal(FALSE)
 
   # ── Empresa data — live source from empresas.rds ─────────────────────────────
@@ -1763,6 +1764,7 @@ server <- function(input, output, session) {
       if (is.function(f)) f(provision_id) else invisible(FALSE)
     },
     sap_data          = sap_data,
+    carga_lista       = .carga_lista,   # AWS1b: read-only for modules (Panorama's last visit waits for it)
     sap_loading       = sap_loading,
     moves_db             = moves_db,
     policy_moves_db      = policy_moves_db,
@@ -2940,6 +2942,7 @@ server <- function(input, output, session) {
                       (proc.time() - t0)[["elapsed"]],
                       (proc.time() - .t_session)[["elapsed"]], .sn))
       session$sendCustomMessage("loadingProgress", list(pct = 100))
+      .carga_lista(TRUE)
       # .cal_fade_pending(TRUE)  # OVERLAY FADE — abandoned; see observer below
     })
   }, priority = -2)

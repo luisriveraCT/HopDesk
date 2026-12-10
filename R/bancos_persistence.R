@@ -199,6 +199,8 @@ save_bancos_confirmados <- function(df, client_id = NULL, base = NULL, evento = 
 # table, which is saved and returned. A failed read stop()s: nothing saved.
 modificar_bancos_confirmados <- function(client_id, cambio, evento = NULL) {
   if (is.null(client_id) || !nzchar(client_id)) stop("modificar_bancos_confirmados: sin client_id")
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   fresco <- .normalize(.s3_leer_para_escribir(S3_KEYS$bancos_confirmados, client_id),
                        .schema_bancos_confirmados)
   fresco$eliminado <- fresco$eliminado %in% TRUE
@@ -206,6 +208,7 @@ modificar_bancos_confirmados <- function(client_id, cambio, evento = NULL) {
   if (is.null(evento)) save_bancos_confirmados(nuevo, client_id = client_id)
   else save_bancos_confirmados(nuevo, client_id = client_id, evento = evento)
   invisible(.normalize(nuevo, .schema_bancos_confirmados))
+  })
 }
 
 # Link confirmations to the papelera event that archived their item, on S3's

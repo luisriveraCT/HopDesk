@@ -281,3 +281,103 @@ test_that("staff dentro de un cliente no escribe en sus preferencias", {
   testServer(panoramaServer, args = list(shared = shared), { session$flushReact() })
   expect_false(is.null(prefs_leer(CID, "ana")$ultima_visita))
 })
+
+# AWS1b: ultima_visita is written once the sign-in's load is ready
+# (shared$carga_lista), off its path. The previous visit is read first and is
+# what this session keeps showing ("nuevo desde tu última visita"); the write
+# happens once (load ready + fallback = one PUT); staff never write.
+test_that("AWS1b: la visita nueva se escribe al terminar la carga y Panorama sigue usando la anterior", {
+  rm(list = ls(.mem), envir = .mem)
+  ANTES <- "2026-11-01 10:00:00 UTC"
+  prefs_guardar(CID, "ana", list(ultima_visita = ANTES))
+  escrituras <- 0L
+  w0 <- .s3_write
+  .s3_write <<- function(obj, key, client_id = NULL) {
+    if (identical(key, .PREFERENCIAS_KEY)) escrituras <<- escrituras + 1L
+    w0(obj, key, client_id)
+  }
+  on.exit(.s3_write <<- w0, add = TRUE)
+  op <- options(hopdesk.visita_respaldo_seg = 2); on.exit(options(op), add = TRUE)
+  base <- list(
+    effective_client_id = function() CID, usuario = function() usr("ana", nivel_ti()),
+    current_user_info = function() list(user = "ana", is_staff = FALSE),
+    tier_efectivo = function() nivel_ti(), pagar_hoy_db = function() NULL,
+    pasivos_provisions_db = function() NULL, sap_snapshot_info = function() list(),
+    df_combined_AR = function() NULL, fx_fix = function() NULL)
+
+  # 1) Load not ready: the previous visit is read and shown, nothing written.
+  lista <- reactiveVal(FALSE)
+  shared <- c(base, list(carga_lista = lista))
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact(); later::run_now(0)
+    expect_identical(visita(), ANTES)
+    expect_identical(prefs_leer(CID, "ana")$ultima_visita, ANTES)
+    expect_identical(escrituras, 0L)
+    # 2) The load finishes: written right after, once; what is shown stays.
+    lista(TRUE); session$flushReact(); later::run_now(0)
+    nueva <- prefs_leer(CID, "ana")$ultima_visita
+    expect_false(identical(nueva, ANTES))
+    expect_identical(escrituras, 1L)
+    expect_identical(visita(), ANTES)
+    # 3) The fallback comes later and does not write again.
+    Sys.sleep(2.5); later::run_now(0)
+    expect_identical(escrituras, 1L)
+    expect_identical(prefs_leer(CID, "ana")$ultima_visita, nueva)
+  })
+
+  # 4) A load that never finishes: the fallback writes the visit, once.
+  rm(list = ls(.mem), envir = .mem); prefs_guardar(CID, "ana", list(ultima_visita = ANTES)); escrituras <- 0L
+  shared <- c(base, list(carga_lista = reactiveVal(FALSE)))
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact(); later::run_now(0)
+    expect_identical(escrituras, 0L)
+    Sys.sleep(2.5); later::run_now(0)
+    expect_identical(escrituras, 1L)
+    expect_false(identical(prefs_leer(CID, "ana")$ultima_visita, ANTES))
+    expect_identical(visita(), ANTES)
+  })
+
+  # 6) PERF-MEM: no timer outlives the visit. With a long fallback (10 min):
+  # once the visit is written nothing of this session is left in later()'s
+  # loop; a session closed before its load was ready writes the visit at its
+  # close and leaves no timer either.
+  options(hopdesk.visita_respaldo_seg = 600)
+  # Timers whose callback is a visit's escribir() (its frame holds ahora_visita).
+  de_visita <- function() sum(vapply(later:::list_queue(), function(x)
+    exists("ahora_visita", envir = environment(x$callback), inherits = FALSE), logical(1)))
+  later::run_now(0)
+  expect_identical(de_visita(), 0L)
+  rm(list = ls(.mem), envir = .mem); prefs_guardar(CID, "ana", list(ultima_visita = ANTES)); escrituras <- 0L
+  lista <- reactiveVal(FALSE)
+  shared <- c(base, list(carga_lista = lista))
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact(); later::run_now(0)
+    expect_identical(de_visita(), 1L)                 # the fallback is waiting
+    lista(TRUE); session$flushReact(); later::run_now(0)
+    expect_identical(escrituras, 1L)
+    expect_identical(de_visita(), 0L)                 # ... and went with the write
+  })
+  expect_identical(escrituras, 1L)                    # the close does not write again
+  rm(list = ls(.mem), envir = .mem); prefs_guardar(CID, "ana", list(ultima_visita = ANTES)); escrituras <- 0L
+  testServer(panoramaServer, args = list(shared = c(base, list(carga_lista = reactiveVal(FALSE)))), {
+    session$flushReact(); later::run_now(0)
+    expect_identical(escrituras, 0L)
+  })                                                  # closed before the load was ready
+  expect_identical(escrituras, 1L)
+  expect_false(identical(prefs_leer(CID, "ana")$ultima_visita, ANTES))
+  expect_identical(de_visita(), 0L)
+  options(hopdesk.visita_respaldo_seg = 2)
+
+  # 5) Staff inside the client: never, neither on load nor on fallback.
+  rm(list = ls(.mem), envir = .mem); escrituras <- 0L
+  lista <- reactiveVal(FALSE)
+  shared <- c(base, list(carga_lista = lista))
+  shared$current_user_info <- function() list(user = "soporte", is_staff = TRUE)
+  shared$usuario <- function() usr("soporte", nivel_ti())
+  testServer(panoramaServer, args = list(shared = shared), {
+    session$flushReact(); lista(TRUE); session$flushReact()
+    Sys.sleep(2.5); later::run_now(0)
+  })
+  expect_identical(escrituras, 0L)
+  expect_null(.mem[[paste0(CID, "/", .PREFERENCIAS_KEY)]])
+})

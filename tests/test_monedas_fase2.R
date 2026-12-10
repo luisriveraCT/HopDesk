@@ -161,7 +161,7 @@ test_that("divisas de Banxico: caché propio, solo vigentes, y un Banxico caído
                       serie = "s", valor = c(20.5085, 9, 24), obtenido_en = "", stringsAsFactors = FALSE)
   llaves <- character(); pedidas <- character()
   assign("leer_hd_admin", function(key, schema_fn) { llaves <<- c(llaves, key); CACHE }, envir = globalenv())
-  assign("modificar_hd_admin", function(key, schema_fn, cambio) { llaves <<- c(llaves, key); CACHE <<- cambio(CACHE); CACHE },
+  assign("modificar_hd_admin", function(key, schema_fn, cambio, evento = NULL, revisar = FALSE) { llaves <<- c(llaves, key); CACHE <<- cambio(CACHE); CACHE },
          envir = globalenv())
   # Banxico down
   assign("fcs_fetch_banxico", function(metric, desde, hasta) { pedidas <<- c(pedidas, metric$fetch_params[[1]]$serie)

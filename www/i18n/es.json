@@ -1948,6 +1948,7 @@
   "comun.adjuntos.descargar": "Descargar",
   "comun.adjuntos.error_leer": "No se pudo leer el archivo. Inténtalo de nuevo.",
   "comun.adjuntos.error_tamano": "El archivo pesa más de {mb} MB.",
+  "comun.guardado_conflicto": "Alguien más guardó este dato hace un momento. Recarga y vuelve a intentar.",
   "comun.adjuntos.error_tipo": "Solo se aceptan PDF, imágenes PNG, JPG o WEBP, Excel (.xlsx), Word (.docx), CSV y XML.",
   "comun.adjuntos.error_doc_viejo": "Los archivos de Office antiguos (.doc, .xls) o con macros (.docm) no se aceptan: guárdalo como .docx (o .xlsx) y vuelve a subirlo.",
   "comun.adjuntos.error_nombre_tipo": "«{nombre}» no es lo que dice su extensión: por dentro es un archivo .{tipo}. Revísalo y vuelve a subirlo.",

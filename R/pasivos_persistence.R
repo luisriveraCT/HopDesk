@@ -110,12 +110,20 @@ save_pasivos_liabilities <- function(df, client_id = NULL, mapa = NULL) {
 modificar_pasivos_liabilities <- function(client_id, cambio, mapa = NULL) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_pasivos_liabilities: sin client_id", call. = FALSE)
-  fresco <- pasivos_liabilities_como_se_leen(.s3_leer_para_escribir(S3_KEYS$pasivos_liabilities, client_id))
-  nuevo <- cambio(fresco)
-  if (identical(nuevo, fresco)) return(invisible(fresco))
-  escrito <- if (is.null(mapa)) save_pasivos_liabilities(nuevo, client_id = client_id)
-             else save_pasivos_liabilities(nuevo, client_id = client_id, mapa = mapa)
-  if (!is.data.frame(escrito)) escrito <- nuevo   # a stand-in save (tests) that returns TRUE
+  # AWS1: read, change and write again if someone wrote in between (412).
+  reintentar <- get0(".s3_con_reintento", mode = "function", ifnotfound = function(f, ...) f())
+  hecho <- reintentar(function() {
+    fresco <- pasivos_liabilities_como_se_leen(.s3_leer_para_escribir(S3_KEYS$pasivos_liabilities, client_id))
+    nuevo <- cambio(fresco)
+    if (identical(nuevo, fresco)) return(list(fresco = fresco, escrito = NULL))
+    escrito <- if (is.null(mapa)) save_pasivos_liabilities(nuevo, client_id = client_id)
+               else save_pasivos_liabilities(nuevo, client_id = client_id, mapa = mapa)
+    if (!is.data.frame(escrito)) escrito <- nuevo   # a stand-in save (tests) that returns TRUE
+    list(fresco = fresco, escrito = escrito)
+  })
+  fresco <- hecho$fresco
+  if (is.null(hecho$escrito)) return(invisible(fresco))
+  escrito <- hecho$escrito
   escrito <- pasivos_liabilities_como_se_leen(escrito)
   # T143: after the write worked, the Pasivos suppliers' last day seen
   # (R/pasivos_proveedores.R). Never takes the liability's save down: a
@@ -250,11 +258,14 @@ save_pasivos_estimates <- function(df, client_id = NULL) {
 modificar_pasivos_estimates <- function(client_id, cambio) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_pasivos_estimates: sin client_id", call. = FALSE)
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
   fresco <- .normalize(.s3_leer_para_escribir(S3_KEYS$pasivos_estimates, client_id), .schema_pasivos_estimates)
   nuevo  <- cambio(fresco)
   if (identical(nuevo, fresco)) return(invisible(fresco))
   save_pasivos_estimates(nuevo, client_id = client_id)
   invisible(nuevo)
+  })
 }
 
 # ── pasivos_card_expenses ─────────────────────────────────────────────────────

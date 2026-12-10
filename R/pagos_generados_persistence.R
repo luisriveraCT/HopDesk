@@ -74,6 +74,8 @@
 # not exist (a new client); a 403, the network... stop()s, nothing is
 # written, and add_pago_generado()'s retry runs again.
 .pagos_read_chunk_para_escribir <- function(key) {
+  # AWS1: the chunk's version before reading it (If-Match on the write).
+  get0("s3_condicion_anotar", mode = "function", ifnotfound = function(k) NULL)(key)
   err <- NULL
   x <- tryCatch(
     suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
@@ -89,7 +91,10 @@
 # archive chunk is written once and never over another one. aws.s3 prints a
 # failed request (its signature included) before raising: kept off the log.
 .pagos_write_chunk <- function(df, key, nuevo = FALSE) {
-  cabeceras <- if (isTRUE(nuevo)) list(`If-None-Match` = "*") else list()
+  # AWS1: the current chunk with the condition of its read (a 412 makes
+  # add_pago_generado() read again and append to what is there now).
+  cabeceras <- if (isTRUE(nuevo)) list(`If-None-Match` = "*")
+               else get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key)
   utils::capture.output(
     r <- aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cabeceras),
     type = "output")

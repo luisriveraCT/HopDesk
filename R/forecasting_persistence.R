@@ -55,18 +55,31 @@ load_forecasting_metrics <- function(client_id = NULL) {
 # The client's metrics catalog changed on S3 as it is now (T63): strict
 # re-read right before writing (a failed read stop()s: nothing is written),
 # `cambio` applied to that fresh copy, and written only if it changed.
-modificar_forecasting_metrics <- function(client_id, cambio, evento = NULL) {
+modificar_forecasting_metrics <- function(client_id, cambio, evento = NULL, revisar = FALSE) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_forecasting_metrics: sin client_id", call. = FALSE)
-  raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_metrics, client_id)
-  fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_metrics()
-            else .fcp_unpack_list_col(.fcp_unpack_list_col(.normalize(raw, .schema_forecasting_metrics),
-                                                           "fallback_source_ids"), "fetch_params")
+  leer <- function() {
+    raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_metrics, client_id)
+    if (is.null(raw) || !nrow(raw)) .schema_forecasting_metrics()
+    else .fcp_unpack_list_col(.fcp_unpack_list_col(.normalize(raw, .schema_forecasting_metrics),
+                                                   "fallback_source_ids"), "fetch_params")
+  }
+  # AWS1b: «revisar sin HEAD, operar solo si cambia» (start-up seeds): a plain
+  # strict read first; nothing to change, nothing else (0 HEAD). Else the
+  # operation as always: HEAD, re-read, cambio() again, write.
+  if (isTRUE(revisar)) {
+    previa <- get0("s3_revisar_sin_head", mode = "function", ifnotfound = function(leer, cambio) list(falta = TRUE))(leer, cambio)
+    if (!isTRUE(previa$falta)) return(invisible(previa$fresco))
+  }
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
+  fresco <- leer()
   nuevo <- cambio(fresco)
   if (identical(nuevo, fresco)) return(invisible(fresco))
   if (is.null(evento)) save_forecasting_metrics(nuevo, client_id = client_id)
   else save_forecasting_metrics(nuevo, client_id = client_id, evento = evento)
   invisible(nuevo)
+  })
 }
 
 # evento (T72-C): the write's log entry (evento_sistema() for the seed); without
@@ -98,14 +111,27 @@ save_forecasting_sources <- function(df, evento = NULL) {
 # T116 F3: the deployment's sources table, changed safely -- a strict re-read
 # right before writing (a failed read stop()s, nothing written), and an
 # unchanged table neither written nor logged.
-modificar_forecasting_sources <- function(cambio, evento = NULL) {
-  raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_sources, NULL)
-  fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_sources() else .normalize(raw, .schema_forecasting_sources)
+modificar_forecasting_sources <- function(cambio, evento = NULL, revisar = FALSE) {
+  leer <- function() {
+    raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_sources, NULL)
+    if (is.null(raw) || !nrow(raw)) .schema_forecasting_sources() else .normalize(raw, .schema_forecasting_sources)
+  }
+  # AWS1b: «revisar sin HEAD, operar solo si cambia» (start-up seeds): a plain
+  # strict read first; nothing to change, nothing else (0 HEAD). Else the
+  # operation as always: HEAD, re-read, cambio() again, write.
+  if (isTRUE(revisar)) {
+    previa <- get0("s3_revisar_sin_head", mode = "function", ifnotfound = function(leer, cambio) list(falta = TRUE))(leer, cambio)
+    if (!isTRUE(previa$falta)) return(invisible(previa$fresco))
+  }
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
+  fresco <- leer()
   nuevo <- cambio(fresco)
   if (identical(nuevo, fresco)) return(invisible(fresco))
   save_forecasting_sources(nuevo, evento = evento)
   if (exists("fcs_flush_caches", mode = "function")) fcs_flush_caches()
   invisible(nuevo)
+  })
 }
 
 # ── methods (static config — no sync) ────────────────────────────────────────
@@ -165,17 +191,30 @@ save_forecasting_subscriptions <- function(df, client_id = NULL, evento = NULL) 
 # fine to show, but its writers saved on it: creating one global subscription
 # with the read down rewrote them all, and the start-up seed took a failed
 # read for "no subscriptions" and wrote the defaults over the real ones.
-modificar_forecasting_subscriptions <- function(client_id, cambio, evento = NULL) {
+modificar_forecasting_subscriptions <- function(client_id, cambio, evento = NULL, revisar = FALSE) {
   if (is.null(client_id) || !nzchar(client_id))
     stop("modificar_forecasting_subscriptions: sin client_id", call. = FALSE)
-  raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_subscriptions, client_id)
-  fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_subscriptions()
-            else .fcp_unpack_list_col(.normalize(raw, .schema_forecasting_subscriptions), "method_params")
+  leer <- function() {
+    raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_subscriptions, client_id)
+    if (is.null(raw) || !nrow(raw)) .schema_forecasting_subscriptions()
+    else .fcp_unpack_list_col(.normalize(raw, .schema_forecasting_subscriptions), "method_params")
+  }
+  # AWS1b: «revisar sin HEAD, operar solo si cambia» (start-up seeds): a plain
+  # strict read first; nothing to change, nothing else (0 HEAD). Else the
+  # operation as always: HEAD, re-read, cambio() again, write.
+  if (isTRUE(revisar)) {
+    previa <- get0("s3_revisar_sin_head", mode = "function", ifnotfound = function(leer, cambio) list(falta = TRUE))(leer, cambio)
+    if (!isTRUE(previa$falta)) return(invisible(previa$fresco))
+  }
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())   # AWS1b: read + change + write, one operation
+  en_escritura(function() {
+  fresco <- leer()
   nuevo <- cambio(fresco)
   if (identical(nuevo, fresco)) return(invisible(fresco))
   if (is.null(evento)) save_forecasting_subscriptions(nuevo, client_id = client_id)
   else save_forecasting_subscriptions(nuevo, client_id = client_id, evento = evento)
   invisible(nuevo)
+  })
 }
 
 # ── manual_curves ─────────────────────────────────────────────────────────────

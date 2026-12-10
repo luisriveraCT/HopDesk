@@ -81,6 +81,7 @@ verify_password <- function(plain, hash) {
   # This narrows that window to just this call's own round trip, matching
   # the risk level already accepted elsewhere in this app.
   key   <- paste0(cid, "/usuarios.rds")
+  get0("s3_condicion_anotar", mode = "function", ifnotfound = function(k) NULL)(key)   # AWS1
   fresh <- tryCatch(
     suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
     error = function(e) NULL
@@ -90,7 +91,7 @@ verify_password <- function(plain, hash) {
     if (any(fresh_legacy)) {
       fresh$password_hash[fresh_legacy] <- vapply(fresh$password_hash[fresh_legacy], hash_password, character(1))
       tryCatch({
-        aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket())
+        aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket(), headers = get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key))   # AWS1: a 412 is a failed backfill; the next login retries
         auth_invalidate_credentials()
         message(sprintf("[AUTH] Migrated %d legacy plaintext password(s) -> scrypt hash for %s",
                         sum(fresh_legacy), cid))
@@ -361,6 +362,7 @@ auth_load_usuarios <- function(client_id = NULL) {
   # already accepted elsewhere in the app (register_username(), tier edits).
   needs_code <- is.na(raw$account_code) | !nzchar(trimws(raw$account_code))
   if (any(needs_code)) {
+    get0("s3_condicion_anotar", mode = "function", ifnotfound = function(k) NULL)(key)   # AWS1
     fresh <- tryCatch(
       suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
       error = function(e) NULL
@@ -378,7 +380,7 @@ auth_load_usuarios <- function(client_id = NULL) {
           next_n <- next_n + 1L
         }
         tryCatch({
-          aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket())
+          aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket(), headers = get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key))   # AWS1: a 412 is a failed backfill; the next login retries
           auth_invalidate_credentials()
         }, error = function(e) message("[AUTH] account_code backfill save failed: ", e$message))
       }
@@ -390,6 +392,7 @@ auth_load_usuarios <- function(client_id = NULL) {
   # Same re-read-immediately-before-write reasoning as account_code above.
   needs_cid <- is.na(raw$client_id) | !nzchar(trimws(raw$client_id %||% ""))
   if (any(needs_cid)) {
+    get0("s3_condicion_anotar", mode = "function", ifnotfound = function(k) NULL)(key)   # AWS1
     fresh <- tryCatch(
       suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
       error = function(e) NULL
@@ -400,7 +403,7 @@ auth_load_usuarios <- function(client_id = NULL) {
       if (any(needs_cid_fresh)) {
         fresh$client_id[needs_cid_fresh] <- cid
         tryCatch({
-          aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket())
+          aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket(), headers = get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key))   # AWS1: a 412 is a failed backfill; the next login retries
           auth_invalidate_credentials()
         }, error = function(e) message("[AUTH] client_id backfill save failed: ", e$message))
         message(sprintf("[AUTH] client_id backfilled for %d user(s) → %s", sum(needs_cid_fresh), cid))
@@ -454,11 +457,23 @@ usuarios_niveles_perdidos <- function(antes, despues) {
 auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base = NULL, evento = NULL) {
   cid <- tolower(trimws(client_id %||% Sys.getenv("CLIENT_ID")))
   key <- paste0(cid, "/usuarios.rds")
+  # AWS1: usuarios.rds goes up with If-Match (the strict read takes its ETag
+  # first). Another save in between is a 412: with `base` (the screen's
+  # rebase) it reads again, rebases and checks again, up to 3 times; without
+  # it the table would go over whole, so the 412 is the error the screen
+  # shows. A first table (alta_inicial) never goes over an existing one.
+  anotar   <- get0("s3_condicion_anotar", mode = "function", ifnotfound = function(k) invisible(NULL))
+  cabecera <- get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())
+  es_412   <- get0("s3_es_412", mode = "function", ifnotfound = function(e, cabeceras = NULL) FALSE)
+  df_sesion <- df
+  for (intento in 1:3) {
+  df <- df_sesion
   actual <- NULL
   if (!isTRUE(alta_inicial)) {
     if (!is.data.frame(df) || !nrow(df))
       stop("[AUTH] refusing to save an empty user table for ", cid,
            " (alta_inicial = TRUE if that is really intended)", call. = FALSE)
+    anotar(key)
     actual <- .usuarios_leer_estricto(key)
     if (is.data.frame(base) && is.data.frame(actual) && nrow(actual))
       df <- rebase_por_id(df, base, actual, "username")
@@ -479,7 +494,19 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
                      cid, quedan, length(activas)), call. = FALSE)
     }
   }
-  aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket())
+  cab <- if (isTRUE(alta_inicial)) list(`If-None-Match` = "*") else cabecera(key)
+  subio <- tryCatch({
+    utils::capture.output(aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cab), type = "output")
+    TRUE
+  }, error = function(e) e)
+  if (isTRUE(subio)) break
+  if (!es_412(subio, cab)) stop(subio)
+  if (!is.data.frame(base) || isTRUE(alta_inicial) || intento == 3L)
+    stop(structure(class = c("s3_conflicto", "error", "condition"), list(
+      message = tryCatch(tr("comun.guardado_conflicto"), error = function(e) "Alguien más guardó este dato hace un momento. Recarga y vuelve a intentar."),
+      call = NULL, tabla = "usuarios.rds")))
+  message("[AWS1] usuarios.rds changed in between (", cid, "): read again and rebase (", intento, "/3)")
+  }
   if (exists(".t72_entrada", mode = "function"))
     tryCatch(.t72_entrada("usuarios.rds", key, df, if (is.data.frame(actual)) nrow(actual) else NA_integer_,
                           evento = evento),
