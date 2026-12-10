@@ -225,6 +225,9 @@ setup_sync_bus <- function(session, shared, poll_ms = 8000,
       )
       if (!is.null(key_full))
         suppressWarnings(rm(list = intersect(key_full, ls(.s3_preload_cache)), envir = .s3_preload_cache))
+      # PERF11: nor this session's read-ahead (a version moved: S3, never the batch).
+      if (!is.null(key_full) && is.function(get0(".s3_previa_olvidar", mode = "function")))
+        .s3_previa_olvidar(key_full)
       # And .app_data_cache, which some loaders read first (see .SYNC_CACHE_KEYS).
       .sync_olvidar_cache(name, if (in_jump_context) active_cid else NULL)
 

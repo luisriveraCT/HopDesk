@@ -2524,6 +2524,27 @@ server <- function(input, output, session) {
     message(sprintf("[SAP] snapshot signal: session #%d re-read the ERP snapshot", .sn))
   }, ignoreInit = TRUE)
 
+  # ── PERF11: the session's read-ahead (R/s3_lote.R) ───────────────────────────
+  # As soon as the tenant is known -- before the modules' first flush, the
+  # sync loaders and Phase 1, which all read in series today (dev T15 of
+  # bbd3c908: 50-64 GET/HEAD between Phase 1 and the 100 %) -- one batch reads
+  # every key of the opening into an environment of THIS session. Dropped at
+  # the 100 % (.carga_lista), at S3_PREVIA_SEG at the latest, or when the
+  # session ends; never read inside a write operation; "no_se" never kept.
+  # Priority 100: it runs before every observer the same login invalidates.
+  .previa_abierta <- FALSE
+  observe({
+    if (.previa_abierta) return()
+    cid_pv <- tolower(tryCatch(home_client_id(), error = function(e) NULL) %||% "")
+    if (!nzchar(cid_pv)) return()
+    .previa_abierta <<- TRUE
+    if (!is.function(get0("s3_previa_abrir", mode = "function"))) return()
+    isolate(tryCatch(
+      s3_previa_abrir(s3_previa_llaves(cid_pv, tryCatch(current_user_info()$user, error = function(e) NULL)),
+                      session = session, listo = .carga_lista),
+      error = function(e) message("[LOAD] read-ahead failed: ", conditionMessage(e))))
+  }, priority = 100)
+
   # ── Phase 1: SAP snapshot seed (fast path) ───────────────────────────────────
   # Fires once on the first Shiny tick after the browser connects.
   # Loads ONLY the two SAP snapshots (AR + AP) and seeds sap_data() immediately.

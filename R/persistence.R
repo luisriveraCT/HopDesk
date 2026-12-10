@@ -154,6 +154,18 @@
     .s3_filas_registrar(full_key, .s3_preload_cache[[full_key]])
     return(.s3_preload_cache[[full_key]])
   }
+  # PERF11: this session's read-ahead (R/s3_lote.R) -- never inside a write
+  # operation (.s3_previa_buscar() answers NULL there). "falta" is S3's own
+  # NoSuchKey from the batch: noted as missing, as a 404 here would be.
+  previa <- if (is.function(get0(".s3_previa_buscar", mode = "function"))) .s3_previa_buscar(full_key) else NULL
+  if (!is.null(previa)) {
+    if (identical(previa$estado, "ok")) {
+      .s3_filas_registrar(full_key, previa$valor)
+      return(previa$valor)
+    }
+    .s3_missing_cache_set(full_key)
+    return(NULL)
+  }
   if (.s3_missing_cache_hit(full_key)) return(NULL)
   result <- .s3_read_raw_with_retry(full_key, bucket)
   if (!isTRUE(result$ok)) {
@@ -309,8 +321,14 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
 # exist; if S3 cannot say, it assumes it exists (fail closed). A 403 is
 # "cannot say" too (s3_objeto_existe() above): object_exists() alone took it
 # for "does not exist".
-.s3_existe <- function(key, client_id)
-  s3_objeto_existe(.s3_key(key, client_id = client_id), .s3_bucket())
+.s3_existe <- function(key, client_id) {
+  full_key <- .s3_key(key, client_id = client_id)
+  # PERF11: the session's read-ahead already asked S3 (never inside a write
+  # operation: .s3_previa_buscar() is NULL there, and S3 is asked).
+  previa <- if (is.function(get0(".s3_previa_buscar", mode = "function"))) .s3_previa_buscar(full_key) else NULL
+  if (!is.null(previa)) return(identical(previa$estado, "ok"))
+  s3_objeto_existe(full_key, .s3_bucket())
+}
 
 # ── AWS1: writes with a condition (If-Match / If-None-Match) ─────────────────
 # "Read again and write" (rule 15) is GET -> change -> PUT: never atomic. One R
@@ -474,9 +492,26 @@ s3_revisar_sin_head <- function(leer, cambio) {
     cab <- tryCatch(.s3_cabeza_etag(full_key, .s3_bucket()), error = function(e) list(estado = NA, etag = NA_character_))
     if (!is.na(cab$estado)) .s3_etag_anotar(full_key, cab$estado, cab$etag)
     else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))   # never an older one
+  } else if (is.function(get0(".s3_previa_buscar", mode = "function")) && exists(".s3_etag_escritura", mode = "environment") &&
+             all(vapply(c(".s3_etag_anotar", ".s3_etag_llave"), exists, logical(1), mode = "function"))) {
+    # PERF11: outside an operation, a strict read served by the session's
+    # read-ahead notes the batch's version for this session's next write of
+    # the key (AWS1's If-Match / If-None-Match): a change made since the
+    # batch is a conflict, never overwritten. Read from S3 instead: no note
+    # (an older one is dropped -- it would not match what was read).
+    previa <- .s3_previa_buscar(full_key)
+    et <- if (!is.null(previa) && identical(previa$estado, "ok")) as.character(previa$etag %||% NA_character_)[1] else NA_character_
+    if (!is.null(previa) && identical(previa$estado, "falta")) .s3_etag_anotar(full_key, FALSE)
+    else if (!is.null(previa) && !is.na(et) && nzchar(et)) .s3_etag_anotar(full_key, TRUE, et)
+    else suppressWarnings(rm(list = .s3_etag_llave(full_key), envir = .s3_etag_escritura))
   }
   x <- .s3_read_with(key, client_id = client_id)
   if (!is.null(x)) return(x)
+  # PERF11: the caches were cleared above, so a "missing" mark now was set by
+  # THIS read -- S3's own 404 (T88-3, CM09) or the read-ahead's NoSuchKey: the
+  # second HEAD below would only ask again.
+  # (get0: a fixture that takes this function alone has no missing cache.)
+  if (is.function(get0(".s3_missing_cache_hit", mode = "function")) && .s3_missing_cache_hit(full_key)) return(NULL)
   if (identical(.s3_existe(key, client_id), FALSE)) return(NULL)
   suppressWarnings(rm(list = intersect(full_key, ls(.s3_missing_cache)), envir = .s3_missing_cache))
   stop("[S3] could not read ", full_key, " before writing it; nothing was saved", call. = FALSE)
@@ -1290,6 +1325,7 @@ unregister_username <- function(username) {
     rm(list = key, envir = .s3_preload_cache)
   if (exists(full_key, envir = .s3_preload_cache, inherits = FALSE))
     rm(list = full_key, envir = .s3_preload_cache)
+  if (is.function(get0(".s3_previa_olvidar", mode = "function"))) .s3_previa_olvidar(full_key)   # PERF11
 
   # ── Step 4 (T72-B): the log is born here, after the upload worked ─────────
   # .t72_entrada() (above): the event's row, or sin_evento with its origin.
