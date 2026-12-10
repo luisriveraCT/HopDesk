@@ -26,6 +26,12 @@ function mundo(op) {
     getElementById: function (id) { return els[id] || null; },
     createElement: function (tag) { return el(null, tag); }
   };
+  Object.defineProperty(doc, 'activeElement', { get: function () { return els[st.foco] || null; } });
+  var manejadores = {};   // Shiny.addCustomMessageHandler, replacing like Shiny does
+  win.Shiny = { addCustomMessageHandler: function (tipo, f) {
+    if (typeof f !== 'function' || f.length !== 1) throw 'handler must be a function that takes one argument.';
+    manejadores[tipo] = f; } };
+  manejadores.focus_input = function (data) { var x = els[data.inputId]; if (x) x.focus(); };   // bindEnter.js, loaded first
   var form = {
     insertBefore: function (m) { m.parentNode = form; if (m.id) els[m.id] = m; },
     removeChild: function (m) { if (m.id) delete els[m.id]; m.parentNode = null; }
@@ -83,7 +89,7 @@ function mundo(op) {
     var k = { key: 'Enter', keyCode: 13, which: 13 };
     despachar(t, 'keydown', k); despachar(t, 'keypress', k); despachar(t, 'keyup', k);
   }
-  return { st: st, u: u, p: p, b: b, p1: p1, p2: p2, b2: b2, els: els, enter: enter, despachar: despachar };
+  return { st: st, u: u, p: p, b: b, p1: p1, p2: p2, b2: b2, els: els, enter: enter, despachar: despachar, manejadores: manejadores };
 }
 
 function foto(m, extra) {
@@ -124,4 +130,8 @@ m = mundo(); m.u.value = 'lu'; var e8 = m.despachar(m.u, 'keydown', { key: 'i', 
 R.otra_tecla = foto(m, { detenida: e8.stopped, prevenida: e8.prevented });
 /* 9: before the Enter's sending, both fields' values go (change), then the click */
 m = mundo(); m.u.value = 'luis'; m.p.value = 'secreta'; m.enter(m.p); R.orden_enter = m.st.orden;
+/* 10: shinymanager's late focus_input: ignored once a field has the focus; obeyed before */
+m = mundo(); m.u.value = 'luis'; m.p.value = 'secreta'; m.enter(m.u); m.manejadores.focus_input({ inputId: 'auth-user_id' });
+R.focus_tardio = foto(m);
+m = mundo(); m.manejadores.focus_input({ inputId: 'auth-user_id' }); R.focus_al_inicio = foto(m);
 process.stdout.write(JSON.stringify(R));

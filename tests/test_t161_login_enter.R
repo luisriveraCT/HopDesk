@@ -70,10 +70,16 @@ if (!nzchar(node)) {
      isFALSE(r$otra_tecla$detenida) && isFALSE(r$otra_tecla$prevenida))
   ok("1n Enter con los dos llenos: primero el change de usuario y contraseña (Shiny manda el valor al momento), luego el envío",
      identical(unlist(r$orden_enter), c("change:auth-user_id", "change:auth-user_pwd", "envio")))
+  ok("1o el focus_input tardío de shinymanager no regresa el foco al usuario si un campo ya lo tiene",
+     identical(r$focus_tardio$foco, "auth-user_pwd") && nada(r$focus_tardio))
+  ok("1p ...y al inicio (nadie con el foco) sí pone el foco en el usuario, como siempre",
+     identical(r$focus_al_inicio$foco, "auth-user_id"))
   s <- correr("-")
   ok("1m contraprueba: sin la guarda, el mismo modelo envía con Enter en usuario y con clic vacío (el bug)",
      identical(s$enter_usuario$envios, 1L) && identical(s$clic_vacio$envios, 1L) &&
        identical(s$enter_pwd_usuario_vacio$envios, 1L))
+  ok("1q contraprueba: sin la guarda, el focus_input tardío sí se lleva el foco al usuario",
+     identical(s$focus_tardio$foco, "auth-user_id"))
 }
 
 # ── 2. The server: an empty attempt is never an attempt ─────────────────────

@@ -153,11 +153,31 @@
       if (u && u.pos < 2) quitarFalta(e.target);
     }
 
+    /* shinymanager's server sends focus_input (focus to the user field) from
+       an observe() that runs only once the sign-in session's server function
+       is done -- seconds after the page shows on a busy process. Seen in
+       Chrome: the user typed, pressed Enter, the focus went to the password,
+       and the late message took it back to the user field, where the
+       password would have been typed. Its handler (bindEnter.js, loaded in
+       <head>, before this file) is replaced: when a field of either form
+       already has the focus, the message is ignored. Shiny replaces a
+       handler of the same type, and wants exactly one argument. */
+    function enfocar(data) {
+      var el = data && data.inputId ? doc.getElementById(data.inputId) : null;
+      if (!el) return;
+      var u = ubicar(doc.activeElement);
+      if (u && u.pos < 2) return;
+      if (el.focus) el.focus();
+    }
+    if (win.Shiny && typeof win.Shiny.addCustomMessageHandler === 'function') {
+      try { win.Shiny.addCustomMessageHandler('focus_input', enfocar); } catch (e) {}
+    }
+
     win.addEventListener('keydown', tecla, true);
     win.addEventListener('keypress', tecla, true);
     win.addEventListener('click', clic, true);
     win.addEventListener('input', escrito, true);
-    return { ubicar: ubicar, faltante: faltante };
+    return { ubicar: ubicar, faltante: faltante, enfocar: enfocar };
   }
 
   if (typeof module === 'object' && module.exports) module.exports = { crear: crear };
