@@ -551,7 +551,18 @@ avisar_senal <- function(nombre, clientes) {
 # already does the right thing via its native scrypt::verifyPassword()
 # support. Nothing to change here when the hashing scheme itself changes.
 auth_check_credentials <- function() {
+  # T161: an empty user or password is never an attempt. It returns FALSE
+  # before the credentials are read and before scrypt runs, so it costs
+  # nothing and can never add to an attempt counter. The user is trimmed
+  # (as below), a password never is. The log line names no user.
+  vacio <- function(x, recortar) {
+    !is.character(x) || length(x) != 1L || is.na(x) || !nzchar(if (recortar) trimws(x) else x)
+  }
   function(user, password) {
+    if (vacio(user, TRUE) || vacio(password, FALSE)) {
+      message("[AUTH] intento vacío ignorado (T161)")
+      return(list(result = FALSE, user_info = NULL))
+    }
     creds <- auth_get_credentials()
     inner <- shinymanager::check_credentials(creds)
     res   <- inner(tolower(trimws(user)), password)
