@@ -50,12 +50,14 @@ arnes <- function(modo, exprs = ex) {
   h$asNamespace <- function(...) NULL
   h
 }
+# GET through the harness's reader of `h` (one call, not f(...)(...): test_aislar_global_guardian reads calls by name)
+leer_get <- function(h, ...) { g <- h$.arr_leer("s3readRDS"); g(...) }
 DEV <- "antiguedad-rds-dev"
 CLIENTE <- "networks/agenda_sync_config.rds"
 
 # ── 1 · vacio: empty for the GET and for the HEAD ────────────────────────────
 v <- arnes("vacio")
-get_v <- tryCatch(v$.arr_leer("s3readRDS")(CLIENTE, bucket = DEV), error = function(e) e)
+get_v <- tryCatch(leer_get(v, CLIENTE, bucket = DEV), error = function(e) e)
 ok("1 vacío: el GET de un dato del cliente es NoSuchKey",
    inherits(get_v, "error") && grepl("NoSuchKey", conditionMessage(get_v)))
 ok("1 vacío: s3_objeto_existe() lee el HEAD (object_exists) como 404: FALSE",
@@ -65,14 +67,14 @@ ok("1 vacío: s3_objeto_existe() con head_object también: FALSE",
 
 # ── 2 · what signing in needs, and the normal mode, read for real ────────────
 ok("2 vacío: hd-admin/* sigue yendo al lector real (GET y HEAD)",
-   identical(v$.arr_leer("s3readRDS")("hd-admin/client_registry.rds", bucket = DEV)$id, "real") &&
+   identical(leer_get(v, "hd-admin/client_registry.rds", bucket = DEV)$id, "real") &&
    isTRUE(s3_objeto_existe("hd-admin/client_registry.rds", DEV, cabeza = v$.arr_leer("object_exists"))))
 ok("2 vacío: usuarios.rds y tiers_config.rds del cliente, también",
-   identical(v$.arr_leer("s3readRDS")("networks/usuarios.rds", bucket = DEV)$id, "real") &&
+   identical(leer_get(v, "networks/usuarios.rds", bucket = DEV)$id, "real") &&
    isTRUE(s3_objeto_existe("networks/tiers_config.rds", DEV, cabeza = v$.arr_leer("object_exists"))))
 n <- arnes("normal")
 ok("2 normal: el dato del cliente se lee y existe",
-   identical(n$.arr_leer("s3readRDS")(CLIENTE, bucket = DEV)$id, "real") &&
+   identical(leer_get(n, CLIENTE, bucket = DEV)$id, "real") &&
    isTRUE(s3_objeto_existe(CLIENTE, DEV, cabeza = n$.arr_leer("object_exists"))))
 
 # ── 3 · counter-proof: the GET-only wrapper says the file exists ─────────────
