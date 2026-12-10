@@ -36,7 +36,9 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/app_audit.R", "R/audit_sticky_ui.R", "R/avisos.R", "R/avisos_alertas_module.R",
   "R/erp_connector_registry.R", "R/offline_queue.R", "R/requisiciones_persistence.R",
   "R/notificaciones.R",            # T138 F3: NOTIF_PENDIENTES_KEY / NOTIF_ENVIADAS_KEY (.S3_SOLO_CRECEN, the tag's queue)
-  "R/sync_bus.R", "R/ui_components.R"
+  "R/sync_bus.R", "R/ui_components.R",
+  "R/login_intentos.R",            # T162: Cuentas bloqueadas shows the sign-in waits (.login_mem, LOGIN_INTENTOS_KEY)
+  "R/zona.R"                       # T162: the wait's "until" hour in the browser's zone (ZONA_OMISION)
 )
 
 # Reached by the server, NOT loaded here, and why.

@@ -24,8 +24,12 @@
  * A blocked click never reaches the loading overlay nor the "c" mark: a click
  * that sends nothing is not a sign-in.
  *
+ * T162: it also puts the server's notice for a refused sign-in (the wait
+ * after failed attempts, an emergency lock, an unverifiable account) into
+ * shinymanager's red alert -- see avisar() below.
+ *
  * Loaded in secure_app's tags_top (app.R). Runs in node too (module.exports)
- * for tests/test_t161_login_enter.R.
+ * for tests/test_t161_login_enter.R and tests/test_t162_login_intentos.R.
  */
 (function (raiz) {
   'use strict';
@@ -173,11 +177,84 @@
       try { win.Shiny.addCustomMessageHandler('focus_input', enfocar); } catch (e) {}
     }
 
+    /* T162: the server's notice for a refused sign-in. shinymanager shows
+       only its own fixed texts in its red alert (never the message the app
+       returns), so the server sends hd_login_aviso {tipo, segundos} and the
+       text goes into that alert here: "espera" with a countdown to the
+       second (at 0 the alert goes), "bloqueada", "sin_verificar". The
+       message comes BEFORE shinymanager inserts the alert (same flush, in
+       order), so it waits for it, up to 5 s. Without this file the generic
+       text stays: the refusal itself never depends on it. */
+    var AVISO = { espera: 'cuentas.entrar.espera', bloqueada: 'cuentas.entrar.bloqueada',
+                  sin_verificar: 'cuentas.entrar.sin_verificar' };
+    var aviso = { pendiente: null, reloj: null, buscar: null };
+    var temporizador = win.setTimeout ? win : { setTimeout: setTimeout, clearTimeout: clearTimeout };
+    function alerta() {
+      if (doc.querySelector) return doc.querySelector('[id$="msg_auth"]');
+      return doc.getElementById ? doc.getElementById('auth-msg_auth') : null;
+    }
+    function tiempo(s) {
+      var m = Math.floor(s / 60), r = s % 60;
+      return m + ':' + (r < 10 ? '0' : '') + r;
+    }
+    function textoAviso(p) {
+      var t = hdT(AVISO[p.tipo]);
+      if (p.tipo !== 'espera') return t;
+      var s = Math.max(0, Math.ceil((p.hasta - Date.now()) / 1000));
+      return String(t).replace('{tiempo}', tiempo(s));
+    }
+    function ponerTexto(el, texto) {
+      var span = null, quitar = [];
+      for (var i = 0; i < el.childNodes.length; i++) {
+        var n = el.childNodes[i];
+        if (n.nodeType === 3) quitar.push(n);
+        else if (n.className === 'hd-login-aviso') span = n;
+      }
+      for (var j = 0; j < quitar.length; j++) el.removeChild(quitar[j]);
+      if (!span) {
+        span = doc.createElement('span');
+        span.className = 'hd-login-aviso';
+        el.appendChild(span);
+      }
+      span.textContent = texto;
+    }
+    function aplicar(el, p) {
+      ponerTexto(el, ' ' + textoAviso(p));
+      if (p.tipo !== 'espera') return;
+      var paso = function () {
+        if (Date.now() >= p.hasta) {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          aviso.reloj = null;
+          return;
+        }
+        ponerTexto(el, ' ' + textoAviso(p));
+        aviso.reloj = temporizador.setTimeout(paso, 1000);
+      };
+      aviso.reloj = temporizador.setTimeout(paso, 1000);
+    }
+    function avisar(data) {
+      if (!data || !AVISO[data.tipo]) return;
+      if (aviso.reloj) { temporizador.clearTimeout(aviso.reloj); aviso.reloj = null; }
+      if (aviso.buscar) { temporizador.clearTimeout(aviso.buscar); aviso.buscar = null; }
+      var p = { tipo: data.tipo, hasta: Date.now() + 1000 * (Number(data.segundos) || 0) };
+      var hasta = Date.now() + 5000;
+      var probar = function () {
+        aviso.buscar = null;
+        var el = alerta();
+        if (el) { aplicar(el, p); return; }
+        if (Date.now() < hasta) aviso.buscar = temporizador.setTimeout(probar, 50);
+      };
+      probar();
+    }
+    if (win.Shiny && typeof win.Shiny.addCustomMessageHandler === 'function') {
+      try { win.Shiny.addCustomMessageHandler('hd_login_aviso', avisar); } catch (e) {}
+    }
+
     win.addEventListener('keydown', tecla, true);
     win.addEventListener('keypress', tecla, true);
     win.addEventListener('click', clic, true);
     win.addEventListener('input', escrito, true);
-    return { ubicar: ubicar, faltante: faltante, enfocar: enfocar };
+    return { ubicar: ubicar, faltante: faltante, enfocar: enfocar, avisar: avisar, tiempo: tiempo };
   }
 
   if (typeof module === 'object' && module.exports) module.exports = { crear: crear };
