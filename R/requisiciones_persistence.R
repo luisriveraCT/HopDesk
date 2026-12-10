@@ -885,6 +885,37 @@ requisicion_intento_rechazado <- function(client_id, id, decision, por, permiso,
   invisible(FALSE)
 }
 
+# T156b: the per-session cap on refused attempts. `estado` is an environment
+# owned by the caller's session (vistos = "id|decision" already logged,
+# tope_escrito). Returns "escribir" (a new pair under the cap: log it),
+# "repetido" (this pair is already logged), "tope" (the first new pair past
+# the cap: log the one cap line) or "omitir" (past the cap: log nothing).
+requisicion_intento_tope <- function(estado, id, decision,
+                                     n_max = getOption("hopdesk.req_intentos_tope", 20L)) {
+  llave <- paste(if (length(id) && !is.na(id[1])) id[1] else "", decision, sep = "|")
+  if (llave %in% estado$vistos) return("repetido")
+  if (length(estado$vistos) >= n_max) {
+    if (isTRUE(estado$tope_escrito)) return("omitir")
+    estado$tope_escrito <- TRUE
+    return("tope")
+  }
+  estado$vistos <- c(estado$vistos, llave)
+  "escribir"
+}
+
+# T156b: the one line when a session reaches the cap: the next refused
+# attempts of this session are not logged. Never throws.
+requisicion_intentos_tope_alcanzado <- function(client_id, por, n, home = NULL) {
+  tryCatch({
+    cid <- .req_cid(client_id)
+    .req_ultimo$cambio <- NULL
+    .req_log(cid, "intentos_tope_requisicion", .req_txt(por), character(), NA_character_, home, forzar = TRUE,
+             extra = list(tope = as.integer(n), resultado = "tope"),
+             desc = list(tope = as.character(n)))
+  }, error = function(e) message("[requisiciones] tope de intentos sin log: ", conditionMessage(e)))
+  invisible(FALSE)
+}
+
 requisicion_aprobar <- function(client_id, id, por, comentario = NULL, home = NULL)
   .req_decidir(client_id, id, "aprobada", por, comentario, home)
 requisicion_devolver <- function(client_id, id, por, comentario, home = NULL)

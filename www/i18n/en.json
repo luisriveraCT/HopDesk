@@ -2790,6 +2790,7 @@
   "requisiciones.log.reenviar_requisicion": "Requisition {ref} sent for approval again ({antes} → {despues})",
   "requisiciones.log.quitar_etiqueta_requisiciones": "Tag removed from {ref}",
   "requisiciones.log.intento_rechazado_requisicion": "Refused attempt: {accion} requisition {ref} without permission",
+  "requisiciones.log.intentos_tope_requisicion": "Reached the limit of {tope} attempts without permission in this session; the next ones are not logged",
   "requisiciones.log.y_mas": " and {n} more",
   "requisiciones.log.verbo.aprobada": "approve",
   "requisiciones.log.verbo.devuelta": "return",

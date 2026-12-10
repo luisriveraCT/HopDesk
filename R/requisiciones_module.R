@@ -1273,11 +1273,22 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     # Requisiciones). Checked here, on the server: the buttons are hidden
     # without it, but a forced input still arrives. T156: a refusal leaves
     # an "intento rechazado" in Actividad, and nothing else is written.
+    # T156b: the refused attempts this session already logged (id|decision),
+    # at most N (option hopdesk.req_intentos_tope, 20); the first attempt past
+    # N logs one "tope" line, the rest log nothing. The warning to the user
+    # (puede_o_avisa) shows every time. Lives in this module's closure: it
+    # ends with the session (no global, no timer, no write at close).
+    intentos_tope <- new.env(parent = emptyenv())
+    intentos_tope$vistos <- character(); intentos_tope$tope_escrito <- FALSE
     apr_negada <- function(decision) {
       permiso <- if (decision == "reenviada") "can_view_requisiciones" else "can_approve_requisiciones"
       if (puede_o_avisa(shared, permiso)) return(FALSE)
-      requisicion_intento_rechazado(cid(), detalle_id() %||% NA_character_, decision, yo(), permiso,
-                                    home = .req_home_de(shared))
+      id <- detalle_id() %||% NA_character_
+      switch(requisicion_intento_tope(intentos_tope, id, decision),
+             escribir = requisicion_intento_rechazado(cid(), id, decision, yo(), permiso, home = .req_home_de(shared)),
+             tope     = requisicion_intentos_tope_alcanzado(cid(), yo(), length(intentos_tope$vistos),
+                                                            home = .req_home_de(shared)),
+             NULL)
       TRUE
     }
     for (b in names(REQM_BOTONES_APR)) local({
