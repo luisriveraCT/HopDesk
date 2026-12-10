@@ -53,6 +53,9 @@ echo "== bajando $PAQ/$QUE"
 aws s3 cp --region "$REGION" --only-show-errors "s3://hopdesk-deploy-$CUENTA/$PAQ/$QUE.tar.gz" "$TMP/p.tar.gz"
 rm -rf "$DESTINO.nuevo"; install -d "$DESTINO.nuevo"
 tar -xzf "$TMP/p.tar.gz" -C "$DESTINO.nuevo"
+# PERF14: the package's hash, for app.R's "[VERSION]" line in the R log (one per
+# process; tablas/scripts/vel_prod.R reads it). Never in git (.gitignore).
+if [ "$PAQ" = hopdesk ]; then echo "$QUE" > "$DESTINO.nuevo/VERSION"; fi
 
 # Environment from SSM: KEY=value, values quoted for R (" and \ escaped).
 aws ssm get-parameters-by-path --region "$REGION" --path "/hopdesk/$APP" --with-decryption \

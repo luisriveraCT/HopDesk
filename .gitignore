@@ -24,3 +24,6 @@ Thumbs.db
 
 # T103: scripts/actualizar_erp.R local run logs (per machine, never committed)
 logs/
+
+# PERF14: written by the deploy (infra/servidor/publicar.sh) with the package hash; never committed
+/VERSION

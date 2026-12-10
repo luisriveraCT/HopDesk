@@ -17,6 +17,9 @@
 #      showOverlay, inside !.es_puerta; nothing but shinymanager's server and
 #      the diagnostics is registered before the gate returns; the log line is
 #      the one tablas/scripts/vel_prod.R reads.
+#   V  [VERSION]: app.R prints the deploy's hash once per process (the real
+#      statement, run in a folder with and without the file); publicar.sh
+#      writes it; .gitignore keeps it out of git.
 #   N  www/overlay_init.js in node with a page that reaches DOM-ready
 #      (tests/helpers/perf14_overlay_node.js): the app page is covered from
 #      the first frame with or without the mark; a click after the sign-in
@@ -119,6 +122,40 @@ vp <- "../hopdesk_coord/tablas/scripts/vel_prod.R"
 ok("C6 the gate's log line is the one vel_prod.R counts as 'arranque omitido'",
    any(grepl("Auth gate session #%d -- application boot skipped", app, fixed = TRUE)) &&
      (!file.exists(vp) || any(grepl("Auth gate session #%d -- application boot skipped", readLines(vp, warn = FALSE), fixed = TRUE))))
+
+# ── V. [VERSION]: which commit each process runs (for vel_prod.R; on AWS the only record) ──
+cat("== V. [VERSION] ==\n")
+for (e in parse("R/diagnostico_cliente.R", keep.source = FALSE))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".diag_utc")) eval(e, globalenv())
+top <- parse("app.R", keep.source = FALSE, encoding = "UTF-8")
+i_diag_src <- which(vapply(top, function(e) identical(texto_de(e), 'source("R/diagnostico_cliente.R")'), TRUE))
+i_ver <- which(vapply(top, function(e) is.call(e) && identical(e[[1]], as.name("if")) &&
+                        grepl("[VERSION]", texto_de(e), fixed = TRUE), TRUE))
+ok("V1 app.R prints [VERSION] once, at the top level, right after source(\"R/diagnostico_cliente.R\") (it uses .diag_utc())",
+   length(i_diag_src) == 1L && length(i_ver) == 1L && i_ver == i_diag_src + 1L &&
+     grepl(".diag_utc()", texto_de(top[[i_ver]]), fixed = TRUE))
+version_con <- function(contenido) {   # runs app.R's own statement in a folder with that VERSION file
+  d <- tempfile("ver"); dir.create(d); vieja <- setwd(d); on.exit({ setwd(vieja); unlink(d, recursive = TRUE) })
+  if (!is.null(contenido)) writeLines(contenido, "VERSION")
+  m <- character()
+  withCallingHandlers(eval(top[[i_ver]], new.env()), message = function(x) { m <<- c(m, conditionMessage(x)); invokeRestart("muffleMessage") })
+  m
+}
+ok("V2 with the deploy's hash: one line, utc= in .diag_utc()'s format, then the hash",
+   { m <- version_con("62b9cff7a1b2c3d4e5f60718293a4b5c6d7e8f90")
+     length(m) == 1L && grepl("^\\[VERSION\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z 62b9cff7a1b2c3d4e5f60718293a4b5c6d7e8f90\n?$", m) })
+ok("V3 no file (local runs, tests): nothing; a file that is not a hash: nothing; spaces and capitals are cleaned",
+   !length(version_con(NULL)) && !length(version_con("hola; rm -rf /")) && !length(version_con("")) &&
+     !length(version_con("62b9c")) && grepl(" 62b9cff7\n?$", version_con("  62B9CFF7  ")))
+pub <- readLines("infra/servidor/publicar.sh", warn = FALSE)
+i_tar <- grep('tar -xzf "$TMP/p.tar.gz" -C "$DESTINO.nuevo"', pub, fixed = TRUE)
+i_vw  <- grep('echo "$QUE" > "$DESTINO.nuevo/VERSION"', pub, fixed = TRUE)
+ok("V4 hopdesk-publicar writes VERSION with the package hash (HopDesk only), after unpacking and before the smoke test",
+   length(i_tar) == 1L && length(i_vw) == 1L && i_vw > i_tar && i_vw < grep("prueba de humo", pub, fixed = TRUE)[1] &&
+     grepl('if [ "$PAQ" = hopdesk ]', pub[i_vw], fixed = TRUE))
+ok("V5 VERSION is never committed (.gitignore), and vel_prod.R reads the line",
+   any(readLines(".gitignore", warn = FALSE) == "/VERSION") &&
+     (!file.exists(vp) || any(grepl("\\[VERSION\\]", readLines(vp, warn = FALSE)))))
 
 # ── N. The browser side ─────────────────────────────────────────────────────
 node <- Sys.which("node")
