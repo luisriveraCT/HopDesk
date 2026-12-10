@@ -42,11 +42,13 @@ escribe <- h$.arr_omitida("s3saveRDS")
 x <- lo_que_sale(suppressMessages(escribe(list(a = 1), object = "networks/sync_versions.rds", bucket = "antiguedad-rds-dev")))
 ok("1 una escritura dentro de suppressMessages() deja su línea «omitida», con el formato de siempre",
    identical(x, "[ARRANQUE] escritura omitida s3saveRDS networks/sync_versions.rds"))
-x2 <- lo_que_sale(suppressMessages(h$.arr_omitida("put_object")("archivo", "networks/x.bin")))
+# Named first: test_aislar_global_guardian reads call heads and trips on f(...)(...).
+pone <- h$.arr_omitida("put_object")
+x2 <- lo_que_sale(suppressMessages(pone("archivo", "networks/x.bin")))
 ok("1b sin object= nombrado, la llave es el segundo argumento (como antes)",
    identical(x2, "[ARRANQUE] escritura omitida put_object networks/x.bin"))
 h$escritura_403 <- TRUE   # Velocidad's 403 mode: the write fails, and its line shows too
-x3 <- lo_que_sale(suppressMessages(tryCatch(h$.arr_omitida("s3saveRDS")(list(), object = "networks/sync_versions.rds"),
+x3 <- lo_que_sale(suppressMessages(tryCatch(escribe(list(), object = "networks/sync_versions.rds"),
                                             http_403 = function(e) NULL)))
 h$escritura_403 <- FALSE
 ok("1c modo 403: la escritura negada, dentro de suppressMessages(), también deja su línea",
