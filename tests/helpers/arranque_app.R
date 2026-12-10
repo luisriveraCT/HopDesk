@@ -15,7 +15,10 @@
 #  - ARR_MODO = "vacio": every read of a tenant's data answers "NoSuchKey"
 #    except what signing in needs (hd-admin/*, <client>/usuarios.rds,
 #    <client>/tiers_config.rds) -- the cold start with empty catalogs, the
-#    2026-11-03 "Cargando… 14%" incident.
+#    2026-11-03 "Cargando… 14%" incident. Its HEAD (head_object,
+#    object_exists) answers 404 the same way: with a real HEAD the GET said
+#    "no such file" and the HEAD "it exists", and a strict read refused
+#    (PERF11, 2026-12-10) -- a tenant that is empty for one is empty for both.
 #  - The single-instance lock (R/global.R) is keyed on client and bucket
 #    under %LOCALAPPDATA%\HopDesk; a dev app already running holds it. This
 #    process takes its own LOCALAPPDATA (a temp folder): it can't overwrite
@@ -162,9 +165,13 @@ DEV <- "antiguedad-rds-dev"
   function(object, bucket = NULL, ...) {
     if (!.arr_cubeta_dev(bucket, object))
       stop("NoSuchKey (prueba de arranque: solo se lee ", DEV, "): ", object)
-    if (identical(nombre, "s3readRDS") && identical(modo, "vacio")) {
+    if (identical(modo, "vacio") && nombre %in% c("s3readRDS", "head_object", "object_exists")) {
       permitida <- grepl("^hd-admin/", object) || grepl("/(usuarios|tiers_config)[.]rds$", object)
-      if (!permitida) stop("NoSuchKey (ARR_MODO = vacio): ", object)
+      if (!permitida && identical(nombre, "s3readRDS")) stop("NoSuchKey (ARR_MODO = vacio): ", object)
+      if (!permitida) {   # what aws.s3 does on a 404 HEAD: FALSE, and says so
+        message("Client error: (404) Not Found (ARR_MODO = vacio): ", object)
+        return(FALSE)
+      }
     }
     # ARR_FORZAR_DATOS_MONEDAS (T136): in THIS process only, that client's
     # bank movements and liabilities read as .arr_datos_monedas()'s invented
