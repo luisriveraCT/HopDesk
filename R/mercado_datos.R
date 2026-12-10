@@ -194,12 +194,17 @@ MERCADO_DIAS_ATRAS    <- 14L    # each request asks for the last 14 days
 # Adds to a global cache only the rows whose (fecha, por) it lacks; an
 # unchanged table is neither written nor logged (modificar_hd_admin). TRUE
 # when nothing had to be added or it was saved; FALSE when the save failed.
+# PERF11a: revisar = TRUE (AWS1b's «revisar sin HEAD, operar solo si cambia»,
+# as the divisas in R/fx_banxico.R): a refresh almost always brings rows the
+# cache has, and then it is one plain read per key -- no write operation, no
+# HEAD. Only when a row is missing does the operation (HEAD + re-read + write)
+# open.
 .mercado_agregar <- function(llave, schema, nuevas, por, evento_texto) {
   if (is.null(nuevas) || !nrow(nuevas)) return(TRUE)
   llave_de <- function(df) if (is.null(por)) as.character(as.Date(df$fecha)) else paste(as.Date(df$fecha), df[[por]])
   ev <- if (exists("evento_sistema", mode = "function")) evento_sistema("mercado", "datos_mercado", evento_texto)
   tryCatch({
-    modificar_hd_admin(llave, schema, evento = ev, function(df) {
+    modificar_hd_admin(llave, schema, evento = ev, revisar = TRUE, function(df) {
       df$fecha <- as.Date(df$fecha)
       kn <- llave_de(nuevas)
       faltan <- nuevas[!kn %in% llave_de(df) & !duplicated(kn), , drop = FALSE]

@@ -224,6 +224,45 @@ ok(sprintf("G5 las divisas con un día nuevo: abre la operación (HEAD %d) y con
 if (is.null(fetch0)) rm(fcs_fetch_banxico) else fcs_fetch_banxico <- fetch0
 if (is.na(tok0)) Sys.unsetenv("BANXICO_TOKEN") else Sys.setenv(BANXICO_TOKEN = tok0)
 
+# ── G6 · PERF11a: the market caches' refresh (.mercado_agregar) ──────────────
+# What the market child brought, written into hd-admin's four caches by
+# .mercado_guardar(): almost always rows the caches already have. A plain read
+# per key, then nothing -- no operation, no HEAD, no write. A new row: the
+# operation, and someone writing after its GET is kept.
+suppressMessages(sys.source("R/mercado_datos.R", envir = globalenv()))
+BCE <- full(MERCADO_BCE_LLAVE, HD); TASAS <- full(MERCADO_TASAS_LLAVE, HD)
+fila_bce <- function(f, m = "USD") data.frame(fecha = as.Date(f), moneda = m, valor = 1.05,
+                                              obtenido_en = "2026-12-08T19:00:00Z", stringsAsFactors = FALSE)
+fila_tasa <- function(f) data.frame(fecha = as.Date(f), metric_id = "sofr", valor = 4.3, fuente = "nyfed",
+                                    obtenido_en = "2026-12-08T19:00:00Z", stringsAsFactors = FALSE)
+fila_fix <- data.frame(fecha = as.Date("2026-12-08"), valor = 18.2, serie = "SF43718",
+                       obtenido_en = "2026-12-08T19:00:00Z", stringsAsFactors = FALSE)
+fila_fix <- fila_fix[, names(.schema_fx_fix()), drop = FALSE]
+div_ya <- cache_div("2026-12-08")
+s3_memoria_reset()
+s3_memoria_escribir_otro(full(FX_FIX_LLAVE, HD), fila_fix); s3_memoria_escribir_otro(DIV, div_ya)
+s3_memoria_escribir_otro(BCE, fila_bce("2026-12-08")); s3_memoria_escribir_otro(TASAS, fila_tasa("2026-12-08"))
+w0 <- .mem_escrituras
+r <- silencio(.mercado_guardar(list(fix = fila_fix, divisas = div_ya, bce = fila_bce("2026-12-08"),
+                                    tasas = fila_tasa("2026-12-08"))))
+ok(sprintf("G6 el refresco de mercado sin filas nuevas: 0 HEAD y 0 escrituras en las 4 llaves (HEAD %d, escrituras %d)",
+           cabezas(), .mem_escrituras - w0),
+   identical(r, "ok") && cabezas() == 0L && .mem_escrituras == w0 && !op_abierta())
+# A new day for the ECB: the operation, and the other writer after its GET (the
+# 2nd; the 1st is the plain check) is kept.
+s3_memoria_reset(); s3_memoria_escribir_otro(BCE, fila_bce("2026-12-08"))
+orig_leer <- .mem_leer; n_get <- 0L
+.mem_leer <- function(object) { x <- orig_leer(object)
+  if (identical(object, BCE)) { n_get <<- n_get + 1L; if (n_get == 2L) s3_memoria_escribir_otro(BCE, rbind(x, fila_bce("2026-12-04", "JPY"))) }
+  x }
+r <- tryCatch(silencio(.mercado_agregar(MERCADO_BCE_LLAVE, .schema_mercado_bce, fila_bce("2026-12-09"), "moneda", "BCE")),
+              error = function(e) e)
+.mem_leer <- orig_leer
+quedan <- get0(BCE, envir = .mem)
+ok(sprintf("G6 el BCE con un día nuevo: abre la operación (HEAD %d), lo guarda y no pisa al otro escritor", cabezas()),
+   isTRUE(r) && cabezas() >= 1L && "JPY" %in% quedan$moneda && any(as.Date(quedan$fecha) == as.Date("2026-12-09")) &&
+     !op_abierta())
+
 # ── G4 · the writers left as before AWS1 ─────────────────────────────────────
 # Not "protected" by a HEAD right before the PUT (that would be (c)): no
 # condition, and the log says so -- the honest (b).
