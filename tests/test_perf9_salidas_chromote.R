@@ -23,7 +23,7 @@
 #   HOPDESK_TEST_CLIENTE_USER / HOPDESK_TEST_CLIENTE_PASS
 # Without them: SKIP, exit status 2 (a skip is never a pass).
 # Run from project root:  Rscript tests/test_perf9_salidas_chromote.R
-# Takes ~10-15 minutes.
+# Takes ~10-15 minutes. PERF9_LOG=<file> keeps a copy of the app's log.
 # =============================================================================
 cat("=== test_perf9_salidas_chromote ===\n\n")
 if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
@@ -44,6 +44,11 @@ ok <- function(label, expr) {
   invisible(isTRUE(result))
 }
 source("tests/helpers/live_app_harness.R")
+# Three tabs of one headless Chrome: two of them are in the background, and Chrome
+# slows their timers (to 1 per minute after 5 min) -- the page's send queue with
+# them. Before the first session: no background throttling in this test.
+chromote::set_chrome_args(unique(c(chromote::get_chrome_args(), "--disable-background-timer-throttling",
+                                   "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows")))
 repo <- normalizePath(".", winslash = "/")
 PORT <- 39043L
 app <- NULL; navegadores <- list()
@@ -52,14 +57,20 @@ registro <- function() c(readLines(app$proc$get_output_file(), warn = FALSE), re
 errores <- function() { l <- registro(); l[grepl("Warning: Error in|Execution halted", l)] }
 campo <- function(l, k) sub(paste0("^.* ", k, "=([^ ]*).*$"), "\\1", l)
 segundos <- function(x) suppressWarnings(as.numeric(sub("s$", "", x)))
-nuevas <- function(n0, etiqueta) { l <- registro(); l <- if (n0 < length(l)) l[(n0 + 1L):length(l)] else character(); l[startsWith(l, etiqueta)] }
+# The app's output and error files grow separately: a mark is one count per file.
+marca <- function() c(length(readLines(app$proc$get_output_file(), warn = FALSE)), length(readLines(app$proc$get_error_file(), warn = FALSE)))
+nuevas <- function(n0, etiqueta) {
+  desde <- function(x, n) if (n < length(x)) x[(n + 1L):length(x)] else character()
+  l <- c(desde(readLines(app$proc$get_output_file(), warn = FALSE), n0[1]), desde(readLines(app$proc$get_error_file(), warn = FALSE), n0[2]))
+  l[startsWith(l, etiqueta)]
+}
 ev <- function(b, js) { r <- b$Runtime$evaluate(js, returnByValue = TRUE); if (!is.null(r$exceptionDetails)) stop("JS"); r$result$value }
 
 preparar <- function(sin_salidas = FALSE) {
   b <- new_chromote_session(); navegadores[[length(navegadores) + 1L]] <<- b
   invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
   if (sin_salidas) invisible(b$Page$addScriptToEvaluateOnNewDocument(source = "window.hdSinSalidas = true;"))
-  invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
+  invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE, timeout_ = 180))   # R may be busy with other openings
   if (!poll_until(function() isTRUE(tryCatch(ev(b, "!!document.getElementById('auth-user_id')"), error = function(e) FALSE)), timeout_s = 90))
     stop("no sign-in page")
   ev(b, sprintf("(function(){ var u = document.getElementById('auth-user_id'), p = document.getElementById('auth-user_pwd');
@@ -74,7 +85,7 @@ cerrar_todos <- function() { for (b in navegadores) try(b$close(), silent = TRUE
 # Waits for `n` [TIEMPO] lines after n0 (the openings' finals) and then their [SALIDAS].
 esperar <- function(n0, n, con_salidas = TRUE, timeout_s = 360) {
   poll_until(function() length(nuevas(n0, "[TIEMPO]")) >= n, timeout_s = timeout_s, interval_s = 2)
-  if (con_salidas) poll_until(function() length(nuevas(n0, "[SALIDAS]")) >= n, timeout_s = 30, interval_s = 1)
+  if (con_salidas) poll_until(function() length(nuevas(n0, "[SALIDAS]")) >= n, timeout_s = 90, interval_s = 1)
   Sys.sleep(2)
   list(tiempo = nuevas(n0, "[TIEMPO]"), salidas = nuevas(n0, "[SALIDAS]"))
 }
@@ -89,7 +100,7 @@ tryCatch({
   Sys.sleep(10)
 
   # ── 1. one session alone ──────────────────────────────────────────────────
-  n0 <- length(registro())
+  n0 <- marca()
   b1 <- preparar(); pulsar(b1)
   r1 <- esperar(n0, 1L)
   l1 <- r1$salidas[1]; t1 <- r1$tiempo[1]
@@ -108,10 +119,10 @@ tryCatch({
   cerrar_todos(); Sys.sleep(5)
 
   # ── 2. three at the same moment ───────────────────────────────────────────
-  n0 <- length(registro())
+  n0 <- marca()
   bs <- list(preparar(), preparar(), preparar())
   for (b in bs) pulsar(b)
-  r2 <- esperar(n0, 3L)
+  r2 <- esperar(n0, 3L, timeout_s = 600)   # three together: the last one waits for the other two
   for (l in r2$salidas) cat("    ", sub("^.* (vivas=.*)$", "\\1", l), "\n")
   ok("2a three [SALIDAS] lines", length(r2$salidas) == 3L)
   ab <- vapply(r2$salidas, function(l) as.integer(sub("/.*$", "", campo(l, "abriendo"))), integer(1))
@@ -125,7 +136,7 @@ tryCatch({
   # ── 3. A/B of the cost: off / on, alternating, one at a time ──────────────
   q <- list(off = numeric(), on = numeric()); sin_linea <- TRUE
   for (i in seq_len(AB_N)) for (modo in c("off", "on")) {
-    n0 <- length(registro())
+    n0 <- marca()
     b <- preparar(sin_salidas = modo == "off"); pulsar(b)
     r <- esperar(n0, 1L, con_salidas = modo == "on")
     if (modo == "off") sin_linea <- sin_linea && length(r$salidas) == 0L && !isTRUE(handlers(b)$hay)
@@ -147,6 +158,7 @@ tryCatch({
   cat(" FAIL: the run stopped:", conditionMessage(e), "\n"); .fail <<- .fail + 1L
 }, finally = {
   cerrar_todos()
+  if (!is.null(app) && nzchar(Sys.getenv("PERF9_LOG"))) try(writeLines(registro(), Sys.getenv("PERF9_LOG")), silent = TRUE)
   if (!is.null(app)) try(stop_bg_app(app), silent = TRUE)
 })
 
