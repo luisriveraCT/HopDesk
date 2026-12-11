@@ -625,6 +625,17 @@ requisicion_crear <- function(client_id, datos, por, home = NULL) {
       ligada_por = if (is.na(provision_id)) NA_character_ else por,
       ligada_en = if (is.na(provision_id)) as.POSIXct(NA, tz = "UTC") else ahora))
   })
+  # T165 §2: one that needs an approval leaves its por_aprobar row in the
+  # Notificaciones queue (the job emails the approvers after NOTIF_ESPERA_MIN
+  # if it still waits). Between the write and its log, like the tags' queue in
+  # requisiciones_etiquetar (T72: the action logs after it writes). One read
+  # of the switch, shared with the T138 notice. Never fails the creation.
+  cfg <- tryCatch(.req_config(cid), error = function(e) NULL)
+  nace <- tibble::tibble(creado = ahora, ligada_en = if (is.na(provision_id)) as.POSIXct(NA, tz = "UTC") else ahora)
+  if (isTRUE(tryCatch(.req_aprobacion_requerida(nace, cfg), error = function(e) FALSE)))
+    tryCatch(.s3_modificar(NOTIF_PENDIENTES_KEY, cid, .schema_notif_pendientes, function(df)
+               notif_cola_agregar_aprob(df, id, "por_aprobar", "alta", por, ahora)),
+             error = function(e) message("[requisiciones] el correo de por aprobar no entró a la cola de Notificaciones"))
   h <- .req_evento(cid, "crear_requisicion", por, id, folio, home, historial = "creada")
   # T156: born linked = its link is an event of its own, in the log too.
   if (!is.na(provision_id))
@@ -632,7 +643,7 @@ requisicion_crear <- function(client_id, datos, por, home = NULL) {
                 extra = list(provision_id = provision_id, al_crear = TRUE), forzar = TRUE)
   # After the write is in S3 (T62); a notice failing never fails the action.
   .req_publicar_evento(cid, id, h, "creada", por)
-  .req_avisar_por_aprobar(cid, id, por)   # T138: to the approvers, when it needs one (never throws)
+  .req_avisar_por_aprobar(cid, id, por, cfg)   # T138: to the approvers, when it needs one (never throws)
   tryCatch(avisos_actividad(cid, "crear_requisicion", por,
                             list(cuerpo = paste(folio, v$titulo, sep = " \u00b7 "), enlace = "REQ")),
            error = function(e) message("[requisiciones] aviso de equipo (crear) no se publicó"))
@@ -857,6 +868,13 @@ requisicion_ligar_provision <- function(client_id, id, provision_id, por, home =
       id = aid, requisicion_id = req_id, decision = decision, comentario = com,
       motivo = as.character(motivo), por = quien, en = ahora))
   })
+  # T165 §2: the step's row in the Notificaciones queue -- sent again: one more
+  # por_aprobar round to the approvers; a decision: to its requester (the job
+  # emails it after NOTIF_ESPERA_MIN if it still applies). Between the write
+  # and its log, like the tags' queue (T72). Never fails the decision.
+  tryCatch(.s3_modificar(NOTIF_PENDIENTES_KEY, cid, .schema_notif_pendientes, function(df)
+             notif_cola_agregar_aprob(df, req_id, if (decision == "reenviada") "por_aprobar" else "decision", aid, quien, ahora)),
+           error = function(e) message("[requisiciones] el correo de la decisión no entró a la cola de Notificaciones"))
   # T156: who decided (the entry's user), the stage before and after, the comment.
   hacia <- unname(REQ_DECISIONES[[decision]])
   .req_evento(cid, .REQ_DECISION_LOG[[decision]], quien, id, fila$folio, home,
@@ -964,24 +982,15 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
 # T138: "{usuario} pide aprobar {folio}" to the approvers, when the new
 # requisition needs an approval. Its clave depends only on the requisition
 # (created once), not on a history row that may have failed. Never throws.
-# T165 §2: one approval row into the Notificaciones queue (the job emails it
-# after NOTIF_ESPERA_MIN if it still applies). Through .s3_modificar (one
-# write operation, rebased). Never throws: what it follows is already saved.
-.req_notif_encolar <- function(cid, id, tipo, ref_id, por) {
-  tryCatch(.s3_modificar(NOTIF_PENDIENTES_KEY, cid, .schema_notif_pendientes, function(df)
-             notif_cola_agregar_aprob(df, id, tipo, ref_id, por, .req_ahora())),
-           error = function(e) message("[requisiciones] el correo de ", tipo, " no entr\u00f3 a la cola de Notificaciones"))
-  invisible(NULL)
-}
-
-.req_avisar_por_aprobar <- function(cid, id, por) {
+# `cfg`: the switch as requisicion_crear read it (T165 §2: one read for the
+# queue and this notice; NULL = unreadable = no notice).
+.req_avisar_por_aprobar <- function(cid, id, por, cfg) {
   tryCatch({
     ctx <- .req_avisos_contexto(cid)
     fila <- ctx$reqs[ctx$reqs$id %in% id, , drop = FALSE]
-    if (nrow(fila) && isTRUE(.req_aprobacion_requerida(fila[1, ], .req_config(cid)))) {
+    if (nrow(fila) && isTRUE(.req_aprobacion_requerida(fila[1, ], cfg))) {
       dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, aprobadores = TRUE)
       .req_avisar(cid, ctx, id, por, paste("requisiciones", id, "por_aprobar", sep = "|"), "por_aprobar", dest = dest)
-      .req_notif_encolar(cid, id, "por_aprobar", "alta", por)   # T165 §2
     }
     TRUE
   }, error = function(e) { message("[requisiciones] aviso de por aprobar no se publicó"); FALSE })
@@ -999,11 +1008,9 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
     if (identical(decision, "reenviada")) {
       dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, aprobadores = TRUE)
       .req_avisar(cid, ctx, fila$id, por, clave, "por_aprobar", dest = dest)
-      .req_notif_encolar(cid, fila$id, "por_aprobar", aprob_id, por)   # T165 §2
     } else {
       dest <- req_aprobacion_destinatarios(ctx$usuarios, ctx$config, autor = por, quienes = fila$creado_por)
       .req_avisar(cid, ctx, fila$id, por, clave, decision, dest = dest, cuerpo = .req_corto(comentario))
-      .req_notif_encolar(cid, fila$id, "decision", aprob_id, por)       # T165 §2
     }
     TRUE
   }, error = function(e) { message("[requisiciones] aviso de ", decision, " no se publicó"); FALSE })
