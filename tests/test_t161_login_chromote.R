@@ -14,7 +14,8 @@
 #      auth-go_auth, shinymanager's red alert) -- what 1 and 2 would miss
 #      if the counting were blind;
 #   4. the right password + Enter: signed in.
-# Screenshots in ARR_REGISTRO (or tests/capturas_t161/).
+# Screenshots in ARR_REGISTRO (or the R session's tempdir(): never inside
+# the repo, which is public -- the sign-in page shows the test user).
 # Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS; Chrome turn (one at a time).
 # Run from project root:  Rscript tests/test_t161_login_chromote.R
 # =============================================================================
@@ -35,7 +36,7 @@ ok <- function(label, expr) {
 }
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
-capturas <- Sys.getenv("ARR_REGISTRO", file.path(repo, "tests", "capturas_t161"))
+capturas <- Sys.getenv("ARR_REGISTRO", file.path(tempdir(), "capturas_t161"))
 dir.create(capturas, recursive = TRUE, showWarnings = FALSE)
 unlink(file.path(capturas, "t161_*.png"))
 PORT <- 39061L

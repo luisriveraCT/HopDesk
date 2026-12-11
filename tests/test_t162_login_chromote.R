@@ -12,7 +12,8 @@
 #   4. the log: the counter's failed writes are said ("not saved"), and
 #      neither the typed wrong password nor the user name appears in a
 #      counter line.
-# Screenshots in ARR_REGISTRO (or tests/capturas_t162/).
+# Screenshots in ARR_REGISTRO (or the R session's tempdir(): never inside
+# the repo, which is public -- the sign-in page shows the test user).
 # Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS; Chrome turn (one at a time).
 # Run from project root:  Rscript tests/test_t162_login_chromote.R
 # =============================================================================
@@ -33,7 +34,7 @@ ok <- function(label, expr) {
 }
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
-capturas <- Sys.getenv("ARR_REGISTRO", file.path(repo, "tests", "capturas_t162"))
+capturas <- Sys.getenv("ARR_REGISTRO", file.path(tempdir(), "capturas_t162"))
 dir.create(capturas, recursive = TRUE, showWarnings = FALSE)
 unlink(file.path(capturas, "t162_*.png"))
 PORT <- 39062L
