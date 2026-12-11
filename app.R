@@ -104,16 +104,10 @@ source("R/pasivos_deuda.R")
 source("R/pasivos_table_module.R")
 source("R/cashflow_preview_module.R")
 source("R/diagnostico_cliente.R")   # VEL-CLIC: the browser's clicks and JS errors, one line each in the log
-# PERF14: which commit this R process runs, once at its start, for the speed
-# logs (tablas/scripts/vel_prod.R reads it per process; on AWS there is no
-# other record). The deploy writes the file VERSION (infra/servidor/publicar.sh:
-# the package's hash); without it, or with anything but a hash, nothing is printed.
-if (file.exists("VERSION")) local({   # a log line: whatever fails here, the app starts anyway
-  v <- tryCatch(tolower(trimws(readLines("VERSION", n = 1L, warn = FALSE))), error = function(e) character())
-  if (length(v) == 1L && grepl("^[0-9a-f]{7,40}$", v)) message(sprintf("[VERSION] utc=%s %s", .diag_utc(), v))
-})
 source("R/tema_registro.R")   # TEMA: hd_bs_theme(), tema_head() (used by ui below)
 # bancos_parser.R / bancos_persistence.R / bancos_module.R sourced in global.R
+
+diag_linea_version()   # PERF14: "[VERSION] utc=… <hash>" once per process, if the deploy wrote VERSION (R/diagnostico_cliente.R)
 
 AR_CONFIG <- list(
   ledger       = "AR",

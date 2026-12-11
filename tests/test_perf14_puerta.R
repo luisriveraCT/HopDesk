@@ -126,19 +126,25 @@ ok("C6 the gate's log line is the one vel_prod.R counts as 'arranque omitido'",
 # ── V. [VERSION]: which commit each process runs (for vel_prod.R; on AWS the only record) ──
 cat("== V. [VERSION] ==\n")
 for (e in parse("R/diagnostico_cliente.R", keep.source = FALSE))
-  if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".diag_utc")) eval(e, globalenv())
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&
+      as.character(e[[2]]) %in% c(".diag_utc", "diag_linea_version")) eval(e, globalenv())
 top <- parse("app.R", keep.source = FALSE, encoding = "UTF-8")
+es_source <- function(e) is.call(e) && identical(e[[1]], as.name("source"))
+i_sources <- which(vapply(top, es_source, TRUE))
 i_diag_src <- which(vapply(top, function(e) identical(texto_de(e), 'source("R/diagnostico_cliente.R")'), TRUE))
-i_ver <- which(vapply(top, function(e) is.call(e) && identical(e[[1]], as.name("if")) &&
-                        grepl("[VERSION]", texto_de(e), fixed = TRUE), TRUE))
-ok("V1 app.R prints [VERSION] once, at the top level, right after source(\"R/diagnostico_cliente.R\") (it uses .diag_utc())",
-   length(i_diag_src) == 1L && length(i_ver) == 1L && i_ver == i_diag_src + 1L &&
-     grepl(".diag_utc()", texto_de(top[[i_ver]]), fixed = TRUE))
-version_con <- function(contenido) {   # runs app.R's own statement in a folder with that VERSION file
+i_llamada <- which(vapply(top, function(e) identical(texto_de(e), "diag_linea_version()"), TRUE))
+# app.R's bootstrap must not mix `if` with its source() lines (tests/test_stage7_global_always_resourced.R):
+# the line is one bare call, after every source() that comes before ui/server, and no top-level `if` mentions VERSION
+i_ui <- which(vapply(top, function(e) is.call(e) && identical(e[[1]], as.name("<-")) && identical(texto_de(e[[2]]), "ui"), TRUE))[1]
+ok("V1 app.R: one bare, unconditional diag_linea_version() at the top level, after the source() block (after diagnostico_cliente.R) and before ui",
+   length(i_llamada) == 1L && length(i_diag_src) == 1L && i_llamada > max(i_sources[i_sources < i_ui]) &&
+     isTRUE(i_llamada < i_ui) &&
+     !any(vapply(top, function(e) is.call(e) && identical(e[[1]], as.name("if")) && grepl("VERSION", texto_de(e), fixed = TRUE), TRUE)))
+version_con <- function(contenido) {   # runs diag_linea_version() in a folder with that VERSION file
   d <- tempfile("ver"); dir.create(d); vieja <- setwd(d); on.exit({ setwd(vieja); unlink(d, recursive = TRUE) })
   if (!is.null(contenido)) writeLines(contenido, "VERSION")
   m <- character()
-  withCallingHandlers(eval(top[[i_ver]], new.env()), message = function(x) { m <<- c(m, conditionMessage(x)); invokeRestart("muffleMessage") })
+  withCallingHandlers(eval(top[[i_llamada]], globalenv()), message = function(x) { m <<- c(m, conditionMessage(x)); invokeRestart("muffleMessage") })
   m
 }
 ok("V2 with the deploy's hash: one line, utc= in .diag_utc()'s format, then the hash",

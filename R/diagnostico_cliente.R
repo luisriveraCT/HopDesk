@@ -174,6 +174,21 @@ diagnostico_cliente_server <- function(input, session, sesion_n = NA, cliente = 
 # is when the app wrote it. app.R writes the same format in [SESSION].
 .diag_utc <- function(t = Sys.time()) format(t, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
 
+# PERF14: which commit this R process runs, once at its start, for the speed
+# logs ("[VERSION] utc=… <hash>"; tablas/scripts/vel_prod.R reads it per
+# process -- on AWS there is no other record). The deploy writes the file
+# VERSION with the package's hash (infra/servidor/publicar.sh). Without the
+# file, or with anything but a hash, it writes nothing; whatever fails here,
+# the app starts anyway. app.R calls it once, unconditionally, after its
+# source() block (tests/test_stage7_global_always_resourced.R: no `if` there).
+diag_linea_version <- function(archivo = "VERSION", escribir = message) {
+  if (!file.exists(archivo)) return(invisible(FALSE))
+  v <- tryCatch(tolower(trimws(readLines(archivo, n = 1L, warn = FALSE))), error = function(e) character())
+  if (length(v) != 1L || is.na(v) || !grepl("^[0-9a-f]{7,40}$", v)) return(invisible(FALSE))
+  escribir(sprintf("[VERSION] utc=%s %s", .diag_utc(), v))
+  invisible(TRUE)
+}
+
 # ── VEL-TIEMPO ───────────────────────────────────────────────────────────────
 DIAG_TIEMPO_CAMPOS <- c("entrada", "escribir", "recarga", "app", "datos", "quieta")
 DIAG_TIEMPO_MAX_S  <- 3600      # a number outside [0, 3600] s is "-"
