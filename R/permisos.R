@@ -26,6 +26,11 @@
 PERMISOS <- list(
   # ── Usuarios y grupo ────────────────────────────────────────────────────
   can_view_tiers                 = list(grupo = "grupo"),
+  # T167: edit Usuarios -- create, edit and delete accounts and save the
+  # client's "Configuración de niveles". Deduced from can_view_tiers while
+  # nobody set it (PERMISOS_DEDUCIDOS): who had the panel keeps editing; a
+  # "view only" is this key off. Read by tiersServer (R/tiers_module.R).
+  can_edit_accounts              = list(grupo = "grupo"),
   can_manage_empresas            = list(grupo = "grupo"),
   can_manage_invites             = list(grupo = "grupo"),
   # T82: told in Panorama when someone joins the client (a new account or an
@@ -103,7 +108,8 @@ PERMISOS_GRUPOS <- c("grupo", "tesoreria", "requisiciones", "panorama", "interno
 # Not a migration: a key absent (or null) in both the client's tier config
 # and the user's overrides takes its source's resolved value, so it follows
 # the source until someone changes it on purpose.
-PERMISOS_DEDUCIDOS <- c(can_receive_notifications = "can_receive_weekly_email")
+PERMISOS_DEDUCIDOS <- c(can_receive_notifications = "can_receive_weekly_email",
+                        can_edit_accounts         = "can_view_tiers")
 
 # Whether `lista` (a tier config or a user's overrides) sets `k` to TRUE or
 # FALSE. Missing, NULL or NA: not set.
@@ -197,6 +203,23 @@ puede <- function(usuario, permiso) {
   # T119: a key that is not there is FALSE (fail-closed). p[["k"]] on an
   # atomic vector without that name stop()s ("subscript out of bounds").
   permiso %in% names(p) && isTRUE(p[[permiso]])
+}
+
+# T167: a per-session cap on logging refused attempts (the warning to the
+# user is not capped). `estado`: an environment owned by the caller's
+# session (vistos = keys already logged, tope_escrito). Returns "escribir"
+# (a new key under the cap), "repetido" (already logged), "tope" (the first
+# new key past the cap: log the one cap line) or "omitir" (log nothing).
+intento_tope <- function(estado, llave, n_max = 20L) {
+  llave <- paste(llave, collapse = "|")
+  if (llave %in% estado$vistos) return("repetido")
+  if (length(estado$vistos) >= n_max) {
+    if (isTRUE(estado$tope_escrito)) return("omitir")
+    estado$tope_escrito <- TRUE
+    return("tope")
+  }
+  estado$vistos <- c(estado$vistos, llave)
+  "escribir"
 }
 
 # T87-M5: the refusal's text for `usuario`. The permission is named only to

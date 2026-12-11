@@ -208,7 +208,7 @@ tiersUI <- function(id) {
       uiOutput(ns("global_audit_section"))
     ),
 
-    # ── Tab: Config. de Tiers (dev only) ──────────────────────────────────
+    # ── Tab: Config. de Tiers (who sees Usuarios; editing: T167) ──────────
     tier_config = bslib::nav_panel(
       title = tagList(icon("sliders"), " Config. de Tiers"),
       value = "tier_config",
@@ -294,7 +294,7 @@ tiersUI <- function(id) {
 # ── Permission editor panel ────────────────────────────────────────────────────
 
 .tiers_perm_editor_ui <- function(ns, row, viewer_tier = "", registry = NULL,
-                                  viewer_is_staff = FALSE, config = NULL) {
+                                  viewer_is_staff = FALSE, config = NULL, puede_guardar = TRUE) {
   tier <- row$tier %||% ""
 
   current_perms <- permisos_resueltos(tier, row$permisos %||% "{}", config)
@@ -486,9 +486,11 @@ tiersUI <- function(id) {
       },
 
       div(class = "mt-3 d-flex gap-2",
-          actionButton(ns("btn_save_perms"),
-                       tagList(icon("floppy-disk"), " Guardar cambios"),
-                       class = "btn btn-primary btn-sm"),
+          # T167: only for who may save (can_edit_accounts); the server checks it again.
+          if (isTRUE(puede_guardar))
+            actionButton(ns("btn_save_perms"),
+                         tagList(icon("floppy-disk"), " Guardar cambios"),
+                         class = "btn btn-primary btn-sm"),
           actionButton(ns("btn_cancel_perms"), "Cancelar",
                        class = "btn btn-outline-secondary btn-sm"))
     )
@@ -1164,6 +1166,41 @@ tiersServer <- function(id, shared) {
       is_staff_tier(current_tier()) ||
         puede(tryCatch(shared$usuario(), error = function(e) NULL), "can_view_tiers")
     })
+    # T167: who EDITS Usuarios (the four saves: create, edit, delete an
+    # account, the tier configuration; and the «Editar configuración»
+    # button), at home and in a jump: staff, or can_edit_accounts (deduced
+    # from can_view_tiers while nobody set it) -- always within the panel.
+    puede_editar      <- reactive({
+      isTRUE(req_authorized()) &&
+        (is_staff_tier(current_tier()) ||
+           puede(tryCatch(shared$usuario(), error = function(e) NULL), "can_edit_accounts"))
+    })
+    # A refused save: the warning every time (puede_o_avisa), and one
+    # "intento rechazado" in Actividad per (action, target) and session, at
+    # most N (option hopdesk.usuarios_intentos_tope, 20) and one cap line
+    # (intento_tope(), R/permisos.R). The state lives in this session.
+    intentos_usuarios <- new.env(parent = emptyenv())
+    intentos_usuarios$vistos <- character(); intentos_usuarios$tope_escrito <- FALSE
+    edicion_negada <- function(accion, objetivo = NA_character_) {
+      if (isTRUE(puede_editar())) return(FALSE)
+      puede_o_avisa(shared, "can_edit_accounts")
+      objetivo <- if (length(objetivo) && !is.na(objetivo[1])) as.character(objetivo[1]) else ""
+      n <- getOption("hopdesk.usuarios_intentos_tope", 20L)
+      que <- intento_tope(intentos_usuarios, c(accion, objetivo), n)
+      if (que %in% c("escribir", "tope")) tryCatch(log_action(
+        user        = tryCatch(shared$current_user(), error = function(e) NULL) %||% "",
+        module      = "usuarios",
+        action      = if (que == "tope") "intentos_tope_usuarios" else "intento_rechazado_usuarios",
+        description = if (que == "tope") tr("niveles.log.intentos_tope", tope = as.character(n))
+                      else tr("niveles.log.intento_rechazado", accion = tr(paste0("niveles.log.accion.", accion))),
+        target_id   = if (que == "tope") NA_character_ else objetivo,
+        metadata    = if (que == "tope") list(tope = as.integer(n), resultado = "tope")
+                      else list(accion = accion, permiso = "can_edit_accounts", resultado = "rechazado"),
+        client_id             = current_client_id(),
+        viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL)
+      ), error = function(e) message("[TIERS] intento rechazado sin log: ", conditionMessage(e)))
+      TRUE
+    }
     # Stage 2 Part A: effective_client_id() (home, or jumped if mid-jump) is
     # the single source of truth — this reactive just exposes it under this
     # module's existing name so its ~10 internal call sites don't all need
@@ -1339,7 +1376,9 @@ tiersServer <- function(id, shared) {
     tier_config_locked <- reactiveVal(TRUE)
 
     output$cfg_lock_btn <- renderUI({
-      if (!is_dev() && !is_hopdesk()) return(NULL)
+      # T167: the same rule as the save below (was dev / hopdesk only: the
+      # principal and anyone with the panel never got it).
+      if (!isTRUE(puede_editar())) return(NULL)
       if (!identical(input$main_tab, "tier_config")) return(NULL)
       locked <- tier_config_locked()
       if (locked) {
@@ -1356,6 +1395,7 @@ tiersServer <- function(id, shared) {
     })
 
     observeEvent(input$btn_toggle_lock, {
+      if (!isTRUE(puede_editar())) return()
       tier_config_locked(!tier_config_locked())
     })
 
@@ -1478,6 +1518,7 @@ tiersServer <- function(id, shared) {
     })
 
     observeEvent(input$btn_save_new_user, {
+      if (edicion_negada("crear_usuario", tolower(trimws(input$new_username %||% "")))) return()   # T167
       display_name <- trimws(input$new_display_name %||% "")
       username     <- tolower(trimws(input$new_username %||% ""))
       password     <- input$new_password  %||% ""
@@ -1657,6 +1698,7 @@ tiersServer <- function(id, shared) {
       uname <- pending_del_user()
       req(!is.null(uname))
       removeModal()
+      if (edicion_negada("borrar_usuario", uname)) { pending_del_user(NULL); return() }   # T167
 
       # The account named in the modal, wherever its row is now.
       usuarios <- usuarios_rv()
@@ -1770,7 +1812,8 @@ tiersServer <- function(id, shared) {
                             config = tier_config_rv(),
                             registry = registry,
                             viewer_is_staff = isTRUE(tryCatch(shared$current_user_info()$is_staff,
-                                                              error = function(e) FALSE)))
+                                                              error = function(e) FALSE)),
+                            puede_guardar = isTRUE(puede_editar()))
     })
 
     observeEvent(input$edit_tier, {
@@ -1784,8 +1827,9 @@ tiersServer <- function(id, shared) {
     observeEvent(input$btn_save_perms, {
       req(!is.null(selected_user()))
       # T124: a session that cannot open Usuarios (staff or can_view_tiers)
-      # writes nothing here, whatever its browser sends.
-      if (!isTRUE(req_authorized())) return()
+      # writes nothing here, whatever its browser sends. T167: nor one that
+      # may only look (can_edit_accounts off): refused with a warning and logged.
+      if (edicion_negada("editar_usuario", selected_user())) return()
       usuarios <- usuarios_rv()
       idx      <- .fila_usuario(usuarios, selected_user())
       if (is.null(idx)) {
@@ -2145,6 +2189,7 @@ tiersServer <- function(id, shared) {
 
     # ── New-user button: dynamic based on client's remaining user slots ────────
     output$new_user_btn_ui <- renderUI({
+      if (!isTRUE(puede_editar())) return(NULL)   # T167: only who may create
       ns <- session$ns
       cid <- current_client_id()
 
@@ -4518,7 +4563,7 @@ tiersServer <- function(id, shared) {
       dev <- isTRUE(req_authorized())
       if (!dev) {
         return(div(class = "alert alert-warning mt-3",
-                   icon("lock"), " Esta sección solo está disponible para Dev y Hopdesk."))
+                   icon("lock"), " ", tr("niveles.config.solo_con_acceso")))
       }
 
       locked    <- tier_config_locked()
@@ -4529,9 +4574,9 @@ tiersServer <- function(id, shared) {
       has_next  <- cur_idx < length(tier_keys)
       defaults  <- get_tier_defaults(sel_tier)
 
-      perm_rows <- lapply(perm_visible_keys(isTRUE(tryCatch(
-                            shared$current_user_info()$is_staff,
-                            error = function(e) FALSE))), function(k) {
+      # T167: a client's tiers never hold internal keys (the save writes only
+      # perm_visible_keys(FALSE)): staff in a jump see what is saved.
+      perm_rows <- lapply(perm_visible_keys(FALSE), function(k) {
         is_sys_locked <- k %in% permisos_bloqueados(sel_tier)
         val           <- if (is_sys_locked) TRUE else isTRUE(defaults[[k]])
         is_disabled   <- locked || is_sys_locked
@@ -4605,14 +4650,14 @@ tiersServer <- function(id, shared) {
           ),
           div(
             class = "d-flex justify-content-end mt-3",
-            if (locked)
+            if (locked && isTRUE(puede_editar()))   # T167: the hint only where the button is
               tags$span(
                 class = "text-muted small fst-italic",
                 style = "line-height:2;",
                 icon("lock"),
                 " Haz clic en «Editar configuración» para habilitar cambios."
               )
-            else
+            else if (!locked)
               actionButton(ns("btn_save_tier_config"),
                            tagList(icon("floppy-disk"), " Guardar"),
                            class = "btn btn-primary btn-sm fw-semibold")
@@ -4696,7 +4741,7 @@ tiersServer <- function(id, shared) {
     pagosAuditViewerServer("pagos_viewer", shared = shared)
 
     observeEvent(input$btn_save_tier_config, {
-      req(req_authorized())
+      if (edicion_negada("guardar_niveles", selected_tier_rv())) return()   # T167
       tk  <- selected_tier_rv()
       req(tk %in% niveles_cliente())
       cid <- current_client_id()

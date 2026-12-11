@@ -163,7 +163,7 @@ mano <- function(env) with(env, {
 # "nothing" comes from the permission, not from a module that never ran.
 reiniciar()
 corrio_ctl <- correr(mano, shared = shared_de(staff = FALSE, tier = T_SIN,
-                                            permisos = { p <- permisos_resueltos(T_SIN); p[["can_view_tiers"]] <- TRUE; p }))
+                                            permisos = permisos_resueltos(T_SIN, '{"can_view_tiers": true}')))
 ok("B.8c control: with can_view_tiers the same hand-sent list IS saved",
    corrio_ctl && identical(correos_extra_leer(fila_c()$emails_extra), "intruso@y.mx"))
 reiniciar(); antes <- firma()
@@ -178,7 +178,7 @@ ok("B.8 a client without the Usuarios permission sends it by hand: NOTHING writt
 # permission from the start the users never reach the session: B.8 alone
 # cannot tell.)
 reiniciar()
-sh <- shared_de(staff = FALSE, tier = T_SIN, permisos = { p <- permisos_resueltos(T_SIN); p[["can_view_tiers"]] <- TRUE; p })
+sh <- shared_de(staff = FALSE, tier = T_SIN, permisos = permisos_resueltos(T_SIN, '{"can_view_tiers": true}'))
 antes <- NULL
 corrio_rev <- correr(function(env) with(env, {
   editar("carla", 1)
