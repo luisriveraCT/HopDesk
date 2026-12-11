@@ -180,9 +180,12 @@ ok(sprintf("L9 el lote de las fases solo lee lo que la lectura previa no tiene (
    n_get - g0 == 1L && identical(puestas, full(B)))
 
 # ── L10 · a sync reload drops the key (code guard) ─────────────────────────
-# PERF16: the reload is .sync_sondeo(), out of the observer.
+# PERF16: the reload is .sync_sondeo(), and what it drops is .sync_olvidar_copias()
+# (tests/test_perf16_sync.R B10 checks it by behaviour).
 sb <- paste(deparse(.sync_sondeo), collapse = "\n")
-ok("L10 la recarga del sync_bus saca la llave de la lectura previa", grepl(".s3_previa_olvidar(key_full)", sb, fixed = TRUE))
+so <- paste(deparse(.sync_olvidar_copias), collapse = "\n")
+ok("L10 la recarga del sync_bus saca la llave de la lectura previa",
+   grepl(".sync_olvidar_copias(name, cargar_cid)", sb, fixed = TRUE) && grepl(".s3_previa_olvidar(key_full)", so, fixed = TRUE))
 
 # ── L11 · the Agenda's save with base: its own operation ───────────────────
 PH <- S3_KEYS$pagar_hoy_sync; CFG <- S3_KEYS$agenda_sync_config

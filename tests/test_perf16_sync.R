@@ -17,7 +17,20 @@
 #      bump from another process within 12 s; this process's own bump seen at
 #      once and the next tick reads S3; a failed read is not kept; through the
 #      real observer, two sessions opened one after the other read once
-#   W  app.R passes the session number to setup_sync_bus()
+#   B  PERF16 (b): the session's base, read BEFORE its data. A new process
+#      with a base reloads nothing (without one, everything with a version);
+#      a bump after the base is one line with base=si; a bump between the
+#      base and the data is reloaded (and, base after the data, lost: the
+#      trap W2 keeps out); no base yet: the poll neither reads, merges nor
+#      reloads, and after 60 s goes the way before (base=no); a base that
+#      cannot be read is never an empty stamp; a signal keeps the process's
+#      number; the copies kept from before the base go (process preload,
+#      the session's read-ahead); staff jumps fix their own base (also back
+#      home); PERF11: an own bump drops the batch's key, and a reload reads
+#      S3, not the batch
+#   W  app.R passes the session number to setup_sync_bus(); (b): the bus
+#      waits 60 s, the base goes before PERF11's batch and before a jump's
+#      first load; the three signals are registered as signals
 # Real sync bus in testServer, in-memory S3 (tests/helpers/s3_memoria.R).
 # Mutants (by hand): writing the line on every poll fails L1; never writing
 # it fails L2; one process store for every client (.sync_versiones_de/_poner
@@ -240,12 +253,209 @@ invisible(sesion(function(session, sh) NULL))
 invisible(sesion(function(session, sh) NULL))
 ok("F8 dos sesiones del mismo cliente por el observer: una lectura (setup_sync_bus pasa la ventana)",
    lecturas() == 1L, lecturas())
+
+cat("== B. (b): la base de la sesión, leída antes que sus datos ==\n")
+suppressMessages(sys.source("R/s3_lote.R", envir = globalenv()))   # PERF11's read-ahead (session$userData)
+RELOJ <- new.env(); RES <- new.env()
+reiniciar_b <- function() {
+  reiniciar(); LEIDAS <<- character(); RELOJ$t <- t0
+  register_synced("t_senal", "t_senal.rds", function(client_id = NULL) as.numeric(Sys.time()), senal = TRUE)
+  register_synced("t_s3", "t_s3.rds", function(client_id = NULL) .s3_read_with("t_s3.rds", client_id = client_id))
+}
+# What runs once at sign-in, by priority (as app.R's observers): the base at
+# 100 is PERF11's observer; each step gets (session, sh, fijar, client).
+BASE <- function(session, sh, fijar, c) RES$base <- fijar(c)
+# A session with the bus as app.R sets it (espera_base_s = 60) on the test's clock.
+sesion_b <- function(cuerpo, cliente = CID, espera = 60, al_entrar = list(`100` = BASE)) {
+  lineas(testServer(function(input, output, session) {
+    cli <- reactiveVal(cliente)
+    sh <- list(t_cambia = reactiveVal(DATOS$t_cambia), t_igual = reactiveVal(data.frame(id = "z", x = 0)),
+               t_falla = reactiveVal(NULL), t_senal = reactiveVal(0), t_s3 = reactiveVal(NULL))
+    session$userData$sh <- sh; session$userData$cli <- cli
+    fijar <- setup_sync_bus(session, sh, poll_ms = 8000, active_client_rv = cli, sesion_n = 7,
+                            espera_base_s = espera, reloj = function() RELOJ$t)
+    session$userData$fijar <- fijar
+    for (p in names(al_entrar)) local({
+      f <- al_entrar[[p]]; hecho <- FALSE
+      observe({ if (hecho) return(); hecho <<- TRUE; isolate(f(session, sh, fijar, cliente)) }, priority = as.numeric(p))
+    })
+  }, { session$flushReact(); cuerpo(session, session$userData$sh) }))
+}
+# A poll `s` seconds after sign-in (t0), on the test's clock.
+tic_b <- function(session, s) { RELOJ$t <- t0 + s; session$elapse(8100); session$flushReact() }
+
+# B1: a new process (nothing in memory), three tables with a version in S3.
+reiniciar_b()
+otro_proceso("t_cambia", 3L); otro_proceso("t_igual", 2L); otro_proceso("t_falla", 1L)
+L <- sesion_b(function(session, sh) { tic_b(session, 8); tic_b(session, 16) })
+ok("B1 proceso nuevo con base: ningún sondeo recarga nada", isTRUE(RES$base) && length(sync_de(L)) == 0L,
+   paste(sync_de(L), collapse = " | "))
+reiniciar_b()
+otro_proceso("t_cambia", 3L); otro_proceso("t_igual", 2L); otro_proceso("t_falla", 1L)
+L <- sesion_b(function(session, sh) tic_b(session, 8), espera = 0, al_entrar = list())
+s <- sync_de(L)
+ok("B1b ...y sin base (como antes de (b)) el primer sondeo recarga las 3, con base=no",
+   length(s) == 1L && grepl(" recarga=3 ", s) && grepl(" base=no s=7 cid=acme$", s), paste(s, collapse = " | "))
+
+# B2: a bump after the base: reloaded, with its line.
+reiniciar_b()
+otro_proceso("t_cambia", 3L)
+L <- sesion_b(function(session, sh) {
+  DATOS$t_cambia <- data.frame(id = "a", x = 4); otro_proceso("t_cambia", 4L)
+  tic_b(session, 8); tic_b(session, 16)
+})
+s <- sync_de(L)
+ok("B2 un bump después de la base: una sola línea, 3>4, cambio, base=si",
+   length(s) == 1L && grepl(" tablas=t_cambia:3>4:cambio base=si s=7 cid=acme$", s), paste(s, collapse = " | "))
+
+# B3: base, then another process's bump, then the session's data read.
+CARGA <- function(session, sh, fijar, c) sh$t_cambia(DATOS$t_cambia)
+BUMP4 <- function(session, sh, fijar, c) { DATOS$t_cambia <- data.frame(id = "a", x = 4); otro_proceso("t_cambia", 4L) }
+reiniciar_b(); otro_proceso("t_cambia", 3L); DATOS$t_cambia <- data.frame(id = "a", x = 3)
+L <- sesion_b(function(session, sh) {
+  tic_b(session, 8)
+  RES$x <- isolate(sh$t_cambia())$x
+}, al_entrar = list(`100` = BASE, `75` = BUMP4, `50` = CARGA))
+s <- sync_de(L)
+ok("B3 un bump entre la lectura de la base y la de los datos se recarga: la sesión tiene el 4",
+   identical(RES$x, 4) && length(s) == 1L && grepl("t_cambia:3>4:", s, fixed = TRUE), paste(c(RES$x, s), collapse = " | "))
+reiniciar_b(); otro_proceso("t_cambia", 3L); DATOS$t_cambia <- data.frame(id = "a", x = 3)
+L <- sesion_b(function(session, sh) {
+  tic_b(session, 8)
+  RES$x <- isolate(sh$t_cambia())$x
+}, al_entrar = list(`100` = CARGA, `75` = BUMP4, `50` = BASE))
+ok("B3b la trampa que evita W2: con la base DESPUÉS de los datos, ese bump se pierde (la sesión se queda en 3)",
+   identical(RES$x, 3) && length(sync_de(L)) == 0L, paste(c(RES$x, sync_de(L)), collapse = " | "))
+
+# B4: no base yet -- the poll neither reads nor reloads; at 60 s, the way before.
+.mem_leer <- function(object) {
+  if (endsWith(object, "/sync_versions.rds")) LEIDAS <<- c(LEIDAS, object)
+  .mem_leer_real(object)
+}
+reiniciar_b()
+otro_proceso("t_cambia", 3L); otro_proceso("t_igual", 2L)
+L <- sesion_b(function(session, sh) {
+  for (s in seq(8, 56, by = 8)) tic_b(session, s)
+  RES$b4 <- list(leidas = lecturas(), memoria = length(.sync_versiones_de(CID)), x = isolate(sh$t_cambia())$x)
+  tic_b(session, 64)
+}, al_entrar = list())
+s <- sync_de(L)
+ok("B4 sin base: en 56 s ni lee el sello ni lo une a la memoria ni recarga",
+   identical(RES$b4$leidas, 0L) && identical(RES$b4$memoria, 0L) && identical(RES$b4$x, 1),
+   paste(unlist(RES$b4), collapse = " "))
+ok("B4b ...y a los 60 s sin base, como antes: recarga las 2, con base=no y un aviso en el log",
+   length(s) == 1L && grepl(" recarga=2 ", s) && grepl(" base=no ", s) && any(grepl("no base for acme after 60 s", L, fixed = TRUE)),
+   paste(L, collapse = " | "))
+
+# B5: the base cannot be read -- never an empty stamp (T72): the way before.
+reiniciar_b()
+otro_proceso("t_cambia", 3L); otro_proceso("t_igual", 2L)
+.sync_versiones_poner(CID, list(t_cambia = 3L))            # what the process already knew
+FALLA <- function(session, sh, fijar, c) {
+  .mem_falla <<- SELLO; RES$base <- fijar(c); .mem_falla <<- character()
+  RES$leido <- exists(CID, envir = .sync_leido, inherits = FALSE)
+}
+L <- sesion_b(function(session, sh) tic_b(session, 8), al_entrar = list(`100` = FALLA))
+s <- sync_de(L)
+ok("B5 una base que no se pudo leer: FALSE, no cuenta como lectura del sello, y el primer sondeo va como antes (base=no)",
+   identical(RES$base, FALSE) && identical(RES$leido, FALSE) && length(s) == 1L &&
+     grepl("tablas=t_igual:0>2:igual base=no ", s, fixed = TRUE), paste(c(RES$base, RES$leido, s), collapse = " | "))
+
+# B6: a signal keeps the process's number in the base -- it still reloads.
+reiniciar_b()
+otro_proceso("t_senal", 5L); otro_proceso("t_cambia", 3L)
+L <- sesion_b(function(session, sh) tic_b(session, 8))
+s <- sync_de(L)
+ok("B6 una señal (senal = TRUE) no toma el número de S3: el primer sondeo la recarga, y nada más",
+   length(s) == 1L && grepl(" tablas=t_senal:0>5:cambio base=si ", s), paste(s, collapse = " | "))
+
+# B7: the copies kept from before the base go -- the data read after it are S3's.
+reiniciar_b()
+.mem[["acme/t_s3.rds"]] <- data.frame(id = "s", x = 2); otro_proceso("t_s3", 2L)
+assign("acme/t_s3.rds", data.frame(id = "s", x = 1), envir = .s3_preload_cache)   # the process's older copy
+LOTE_VIEJO <- function(session, sh, fijar, c) {
+  e <- new.env(); assign("acme/t_s3.rds", list(estado = "ok", valor = data.frame(id = "s", x = 1), etag = "e1"), envir = e)
+  session$userData$hd_s3_previa <- e
+}
+LEER_S3 <- function(session, sh, fijar, c) sh$t_s3(.s3_read_with("t_s3.rds", client_id = c))
+L <- sesion_b(function(session, sh) {
+  RES$b7 <- list(x = isolate(sh$t_s3())$x, previa = is.null(session$userData$hd_s3_previa))
+}, al_entrar = list(`200` = LOTE_VIEJO, `100` = BASE, `50` = LEER_S3))
+ok("B7 la base tira las copias de antes (la del proceso y el lote de la sesión): los datos leídos después son los de S3",
+   identical(RES$b7$x, 2) && isTRUE(RES$b7$previa), paste(unlist(RES$b7), collapse = " "))
+
+# B8: staff jumps. app.R's jump observer is priority -3: the bus's tick sees
+# the new client first, waits, and the jump fixes the base before its loads.
+reiniciar_b()
+DATOS$t_cambia_beta <- data.frame(id = "b", x = 5)
+otro_proceso("t_cambia", 7L); otro_proceso("t_cambia", 5L, cid = "beta")
+L <- sesion_b(function(session, sh) {
+  tic_b(session, 8)                                                     # home, base 7: nothing
+  session$userData$cli("beta"); session$flushReact()                    # the jump: the tick waits
+  session$userData$fijar("beta"); sh$t_cambia(DATOS$t_cambia_beta)      # the jump: base, then loads
+  tic_b(session, 16)                                                    # nothing
+  DATOS$t_cambia_beta <- data.frame(id = "b", x = 6); otro_proceso("t_cambia", 6L, cid = "beta")
+  tic_b(session, 24)                                                    # beta's bump: reloaded
+  DATOS$t_cambia <- data.frame(id = "a", x = 8); otro_proceso("t_cambia", 8L)   # acme moves meanwhile
+  session$userData$cli(CID); session$flushReact()                       # back home: the tick waits
+  session$userData$fijar(CID); sh$t_cambia(DATOS$t_cambia)              # base 8, then loads
+  tic_b(session, 32)                                                    # nothing
+  RES$x <- isolate(sh$t_cambia())$x
+})
+s <- sync_de(L)
+ok("B8 saltos: entrar a beta y volver a casa no recargan nada (cada salto fija su base); el bump de beta, una línea con base=si",
+   identical(RES$x, 8) && length(s) == 1L && grepl(" tablas=t_cambia:5>6:cambio base=si s=7 cid=beta$", s),
+   paste(c(RES$x, s), collapse = " | "))
+
+# B9 / B10: PERF11's batch and the bus.
+reiniciar_b()
+L <- sesion_b(function(session, sh) {
+  e <- new.env(); assign("acme/t_s3.rds", list(estado = "ok", valor = data.frame(id = "s", x = 1), etag = "e1"), envir = e)
+  session$userData$hd_s3_previa <- e
+  assign("acme/t_s3.rds", data.frame(id = "s", x = 1), envir = .s3_preload_cache)
+  q(bump_sync_version("t_s3", client_id = CID))                         # this session saved and bumps
+  RES$b9 <- c(lote = exists("acme/t_s3.rds", envir = e, inherits = FALSE),
+              proceso = exists("acme/t_s3.rds", envir = .s3_preload_cache, inherits = FALSE))
+}, al_entrar = list())
+ok("B9 un bump propio tira la llave del lote de la sesión y la copia del proceso", identical(unname(RES$b9), c(FALSE, FALSE)),
+   paste(names(RES$b9), RES$b9, collapse = " "))
+reiniciar_b()
+.mem[["acme/t_s3.rds"]] <- data.frame(id = "s", x = 1); otro_proceso("t_s3", 1L)
+L <- sesion_b(function(session, sh) {
+  sh$t_s3(data.frame(id = "s", x = 1))
+  e <- new.env(); assign("acme/t_s3.rds", list(estado = "ok", valor = data.frame(id = "s", x = 1), etag = "e1"), envir = e)
+  session$userData$hd_s3_previa <- e                                    # the batch, read after the base
+  .mem[["acme/t_s3.rds"]] <- data.frame(id = "s", x = 2); otro_proceso("t_s3", 2L)   # another process saves
+  tic_b(session, 8)
+  RES$x <- isolate(sh$t_s3())$x
+})
+ok("B10 la recarga por un bump de otro proceso lee S3, no el lote (PERF11): la sesión tiene el 2",
+   identical(RES$x, 2) && any(grepl("t_s3:1>2:cambio", sync_de(L), fixed = TRUE)), paste(c(RES$x, sync_de(L)), collapse = " | "))
 .mem_leer <- .mem_leer_real
 
 cat("== W. app.R ==\n")
 app <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
 llamada <- regmatches(app, regexpr("setup_sync_bus\\(session, shared[^)]*\\)", app))
 ok("W1 app.R pasa el número de sesión (.sn) a setup_sync_bus()", length(llamada) == 1L && grepl("sesion_n = \\.sn", llamada), llamada)
+# (b) in app.R: the bus waits for a base; it is fixed BEFORE the data at
+# sign-in (before PERF11's batch) and on every jump (before its first load);
+# the three signals say so.
+tramo <- function(desde, hasta) {
+  i <- regexpr(desde, app, fixed = TRUE); if (i < 0) return("")
+  r <- substring(app, i); j <- regexpr(hasta, r, fixed = TRUE); if (j < 0) "" else substring(r, 1, j)
+}
+pos <- function(txt, p) { i <- regexpr(p, txt, fixed = TRUE); if (i < 0) Inf else as.numeric(i) }
+entrada <- tramo(".previa_abierta <- FALSE", "}, priority = 100)")
+salto   <- tramo("observeEvent(jump_client_id(), {\n    jcid", "ignoreInit = TRUE, ignoreNULL = FALSE, priority = -3)")
+ok("W2 la base va antes que los datos: al entrar antes del lote de la PERF11, y en el salto antes de su primera carga",
+   grepl("espera_base_s = 60", llamada, fixed = TRUE) &&
+     pos(entrada, ".sync_fijar_base(cid_pv)") < pos(entrada, "s3_previa_abrir(") && is.finite(pos(entrada, "s3_previa_abrir(")) &&
+     pos(salto, ".sync_fijar_base(effective_cid)") < pos(salto, ".ctx_load(") && is.finite(pos(salto, ".ctx_load(")),
+   sprintf("entrada %s/%s salto %s/%s", pos(entrada, ".sync_fijar_base(cid_pv)"), pos(entrada, "s3_previa_abrir("),
+           pos(salto, ".sync_fijar_base(effective_cid)"), pos(salto, ".ctx_load(")))
+ok("W3 las tres señales se registran con senal = TRUE",
+   all(vapply(c("usuarios_db", "invitaciones_db", "erp_foto_db"), function(n)
+     grepl(sprintf('register_synced\\("%s",[^\n]*senal = TRUE\\)', n), app), logical(1))))
 
 s3_memoria_restaurar()
 cat(sprintf("\n%d PASS, %d FAIL\n", .pass, .fail))

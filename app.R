@@ -2085,12 +2085,17 @@ server <- function(input, output, session) {
   # their own client). Their s3_key is no table's on purpose: a registered
   # table's failed .s3_write is staged by the offline queue (R/offline_queue.R),
   # and usuarios / pending_invites must never be replayed from a local copy.
-  register_synced("usuarios_db",     SENAL_USUARIOS,     function(client_id = NULL) as.numeric(Sys.time()))
-  register_synced("invitaciones_db", SENAL_INVITACIONES, function(client_id = NULL) as.numeric(Sys.time()))
-  register_synced("erp_foto_db",     SENAL_FOTO_ERP,     function(client_id = NULL) as.numeric(Sys.time()))   # T103 F2
+  # PERF16 (b): senal = TRUE -- a session's base keeps the process's number for
+  # them (their observers may re-read from a copy the process keeps).
+  register_synced("usuarios_db",     SENAL_USUARIOS,     function(client_id = NULL) as.numeric(Sys.time()), senal = TRUE)
+  register_synced("invitaciones_db", SENAL_INVITACIONES, function(client_id = NULL) as.numeric(Sys.time()), senal = TRUE)
+  register_synced("erp_foto_db",     SENAL_FOTO_ERP,     function(client_id = NULL) as.numeric(Sys.time()), senal = TRUE)   # T103 F2
 
-  setup_sync_bus(session, shared, poll_ms = 8000,
-                 active_client_rv = effective_client_id, sesion_n = .sn)   # PERF16: [SYNC]'s s=
+  # PERF16 (b): .sync_fijar_base(cid) fixes the session's base -- the client's
+  # stamp read BEFORE its data: at sign-in (PERF11's observer, below) and on
+  # every jump. Until then the bus waits (60 s at most, then the way before).
+  .sync_fijar_base <- setup_sync_bus(session, shared, poll_ms = 8000,
+                                     active_client_rv = effective_client_id, sesion_n = .sn, espera_base_s = 60)   # PERF16: [SYNC]'s s=
 
   # ── Abono parcial ─────────────────────────────────────────────────────────────
   setup_abono_browse(input, output, session,
@@ -2551,6 +2556,10 @@ server <- function(input, output, session) {
     cid_pv <- tolower(tryCatch(home_client_id(), error = function(e) NULL) %||% "")
     if (!nzchar(cid_pv)) return()
     .previa_abierta <<- TRUE
+    # PERF16 (b): the base first, then the data -- a bump between the two is
+    # reloaded; one before the base is in what the batch reads.
+    isolate(tryCatch(.sync_fijar_base(cid_pv),
+                     error = function(e) message("[sync_bus] base failed: ", conditionMessage(e))))
     if (!is.function(get0("s3_previa_abrir", mode = "function"))) return()
     isolate(tryCatch(
       s3_previa_abrir(s3_previa_llaves(cid_pv, tryCatch(current_user_info()$user, error = function(e) NULL)),
@@ -3054,6 +3063,11 @@ server <- function(input, output, session) {
     effective_cid <- effective_client_id()
 
     message(sprintf("[CTX] Switching to client context '%s'", effective_cid))
+
+    # PERF16 (b): the base of the client entered (home too), BEFORE its loads
+    # below; it also drops the session's read-ahead, read before it.
+    tryCatch(.sync_fijar_base(effective_cid),
+             error = function(e) message("[sync_bus] base failed: ", conditionMessage(e)))
 
     # CM38: this jump starts with nothing marked as not read.
     ctx_no_cargadas(character())

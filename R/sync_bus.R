@@ -69,13 +69,19 @@
 # package function (unchanged). tests/test_perf_mem_registro.R fails if a loader
 # written inside server() reads a name of server(), which this would break.
 # Inline on purpose: several tests load register_synced() alone from this file.
-register_synced <- function(name, s3_key, loader, per_session_loader = NULL) {
+# PERF16 (b): senal = TRUE for a SIGNAL -- a loader that reads nothing and only
+# hands a new number, so an observer re-reads on its own, perhaps from a copy
+# the process keeps (erp_foto_db: the SAP snapshots in the preload cache and
+# .sap_global_cache). A session's base keeps the process's number for it, never
+# S3's: a move the process has not seen still reloads it, as before (b).
+register_synced <- function(name, s3_key, loader, per_session_loader = NULL, senal = FALSE) {
   sin_marco <- function(f) {
     if (is.function(f) && !is.primitive(f)) environment(f) <- topenv(environment(f))
     f
   }
   .SYNC_REGISTRY[[name]] <<- list(s3_key = s3_key, loader = sin_marco(loader),
-                                   per_session_loader = sin_marco(per_session_loader))
+                                   per_session_loader = sin_marco(per_session_loader),
+                                   senal = isTRUE(senal))
   invisible(NULL)
 }
 
@@ -164,6 +170,13 @@ bump_sync_version <- function(name, client_id = NULL) {
     leido <- get0(".sync_leido", envir = .GlobalEnv, inherits = FALSE)
     if (is.environment(leido) && exists(cid, envir = leido, inherits = FALSE)) rm(list = cid, envir = leido)
   }, add = TRUE)
+  # PERF16 (b) x PERF11: a bump says the table changed, whatever wrote it. The
+  # bumping session's read-ahead and the process's preload copy of it go now
+  # (.s3_write() drops them too; a write by another path would not), so no read
+  # of this session serves the batch's older copy. .app_data_cache stays: the
+  # save_*() that wrote it just set it (get0: tests load this function alone).
+  olvidar <- get0(".sync_olvidar_copias", mode = "function")
+  if (is.function(olvidar)) for (nm in name) tryCatch(olvidar(nm, cid, app_cache = FALSE), error = function(e) NULL)
   ok <- FALSE
   # AWS1b: the tries are one write operation (each re-read notes the ETag again).
   cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
@@ -216,14 +229,93 @@ bump_sync_version <- function(name, client_id = NULL) {
 # as in [TIEMPO] and [SALIDAS] (R/diagnostico_cliente.R), so vel_prod.R joins it
 # to its session the same way; utc= is the line's own time. Inline fallbacks keep
 # this file loadable alone (several tests source only R/sync_bus.R).
-.sync_linea <- function(recargas, sesion_n = NA, cid = NULL) {
+# base= (PERF16 (b)): si, the session's versions of this client start from a
+# base read before its data; no, they start from what the process knew (no
+# base read, or it failed: the way before (b)). Left out when not given.
+.sync_linea <- function(recargas, sesion_n = NA, cid = NULL, base = NULL) {
   utc <- if (is.function(get0(".diag_utc", mode = "function"))) .diag_utc() else
     format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
   sfx <- if (is.function(get0(".diag_sfx", mode = "function"))) .diag_sfx(sesion_n, function() cid) else
     sprintf(" s=%s cid=%s",
             if (is.numeric(sesion_n) && length(sesion_n) == 1L && !is.na(sesion_n)) as.integer(sesion_n) else "-",
             if (is.character(cid) && length(cid) == 1L && !is.na(cid) && nzchar(cid)) cid else "-")
-  sprintf("[SYNC] utc=%s recarga=%d tablas=%s%s", utc, length(recargas), paste(recargas, collapse = ","), sfx)
+  b <- if (is.character(base) && length(base) == 1L && base %in% c("si", "no")) paste0(" base=", base) else ""
+  sprintf("[SYNC] utc=%s recarga=%d tablas=%s%s%s", utc, length(recargas), paste(recargas, collapse = ","), b, sfx)
+}
+
+# The copies of table `name` (client `cargar_cid`; NULL: the deployment's own)
+# that a read finds before S3, dropped -- by a reload, by a session's base for
+# every data table (PERF16 (b)) and by a bump (without app_cache):
+#   - the process's preload cache: .s3_read_with()/.s3_read() (what every
+#     loader() ultimately calls) look there BEFORE S3, and only THIS process's
+#     own .s3_write() clears it for the exact key -- so a version-triggered
+#     reload would otherwise keep serving a stale preloaded snapshot forever,
+#     even for a change made out-of-band (a direct S3 edit, or another R
+#     worker process) that correctly bumped the version stamp (found
+#     2026-07-24, a real incident: an out-of-band manual_inv repair was never
+#     picked up by any already-running session even after adding manual_inv
+#     here);
+#   - PERF11: this session's read-ahead (a version moved: S3, never the batch);
+#   - app_cache: .app_data_cache, which some loaders read first (.SYNC_CACHE_KEYS).
+.sync_olvidar_copias <- function(name, cargar_cid = NULL, app_cache = TRUE) {
+  entry <- .SYNC_REGISTRY[[name]]
+  key_full <- if (is.null(entry)) NULL else tryCatch(
+    .s3_key(entry$s3_key, client_id = cargar_cid),
+    error = function(e) NULL
+  )
+  if (!is.null(key_full)) {
+    precarga <- get0(".s3_preload_cache", mode = "environment")
+    if (!is.null(precarga))
+      suppressWarnings(rm(list = intersect(key_full, ls(precarga)), envir = precarga))
+    if (is.function(get0(".s3_previa_olvidar", mode = "function")))
+      .s3_previa_olvidar(key_full)
+  }
+  if (isTRUE(app_cache)) .sync_olvidar_cache(name, cargar_cid)
+  invisible(key_full)
+}
+
+# PERF16 (b): this client's stamp as S3 holds it NOW, by the strict reader --
+# list(ok = TRUE, versiones), an empty list when S3 says there is no stamp
+# (nothing bumped yet: every version 0), or list(ok = FALSE) when it could not
+# be read (T72: a failed read is never an empty stamp). Outside a write
+# operation, so no ETag is noted; sync_versions is never in the read-ahead.
+.sync_base_leer <- function(cid) {
+  if (!exists(".s3_leer_para_escribir", mode = "function")) return(list(ok = FALSE))
+  x <- tryCatch(suppressMessages(suppressWarnings(.s3_leer_para_escribir(S3_KEYS$sync_versions, cid))),
+                error = function(e) e)
+  if (inherits(x, "error") || !(is.null(x) || is.list(x))) return(list(ok = FALSE))
+  v <- list()
+  for (nm in names(x)) {
+    n <- suppressWarnings(as.integer(x[[nm]]))
+    if (length(n) == 1L && !is.na(n)) v[[nm]] <- n
+  }
+  list(ok = TRUE, versiones = v)
+}
+
+# PERF16 (b): a session's base from the stamp `s3` just read, BEFORE its data.
+# S3's numbers are merged into the process's (the larger per table, as a poll
+# does), and the base is, per table:
+#   - a data table: the merged number -- a bump from before the base is in the
+#     data, which are read after it. So every copy the process or the session
+#     keeps of it goes first (.sync_olvidar_copias()): a copy is older than the
+#     base and would be served without a reload ever coming;
+#   - a signal (register_synced(senal = TRUE)): the number the process had --
+#     its observer re-reads on its own, perhaps from a process copy, so a move
+#     the process had not seen reloads it at the first poll, as before (b).
+# The read counts as this process's stamp read for the window ((f)).
+.sync_base_fijar <- function(cid, s3, cargar_cid = NULL, ahora = Sys.time()) {
+  mem   <- .sync_versiones_de(cid)
+  nueva <- mem
+  for (nm in names(s3)) if (s3[[nm]] > (nueva[[nm]] %||% 0L)) nueva[[nm]] <- s3[[nm]]
+  if (!identical(nueva, mem)) .sync_versiones_poner(cid, nueva)
+  base <- nueva
+  for (nm in names(.SYNC_REGISTRY)) {
+    if (isTRUE(.SYNC_REGISTRY[[nm]]$senal)) { base[[nm]] <- mem[[nm]]; next }
+    .sync_olvidar_copias(nm, cargar_cid)
+  }
+  leido <- get0(".sync_leido", envir = .GlobalEnv, inherits = FALSE)
+  if (is.environment(leido)) assign(cid, ahora, envir = leido)
+  base
 }
 
 # One poll of one session. PERF16: out of the observer, so a test drives it
@@ -295,27 +387,8 @@ bump_sync_version <- function(name, client_id = NULL) {
     local_ver  <- local[[name]] %||% 0L
     if (global_ver == local_ver) next
 
-    # .s3_read_with()/.s3_read() (what every loader() ultimately calls)
-    # check the process-global preload cache BEFORE touching S3, and that
-    # cache is only cleared by THIS process's own .s3_write() for the
-    # exact key -- so a version-triggered reload here would otherwise
-    # keep serving a stale preloaded snapshot forever, even for a change
-    # made out-of-band (a direct S3 edit, or another R worker process)
-    # that correctly bumped the version stamp. Clear it explicitly so this
-    # reload is always a guaranteed S3 hit (found 2026-07-24, a real
-    # incident: an out-of-band manual_inv repair was never picked up by
-    # any already-running session even after adding manual_inv here).
-    key_full <- tryCatch(
-      .s3_key(entry$s3_key, client_id = cargar_cid),
-      error = function(e) NULL
-    )
-    if (!is.null(key_full))
-      suppressWarnings(rm(list = intersect(key_full, ls(.s3_preload_cache)), envir = .s3_preload_cache))
-    # PERF11: nor this session's read-ahead (a version moved: S3, never the batch).
-    if (!is.null(key_full) && is.function(get0(".s3_previa_olvidar", mode = "function")))
-      .s3_previa_olvidar(key_full)
-    # And .app_data_cache, which some loaders read first (see .SYNC_CACHE_KEYS).
-    .sync_olvidar_cache(name, cargar_cid)
+    # Every copy the process or the session keeps goes first: this reload reads S3.
+    .sync_olvidar_copias(name, cargar_cid)
 
     # When in a jump context, pass the jumped-to client so the reload fetches
     # data from the correct prefix (not the env-var CLIENT_ID prefix).
@@ -362,14 +435,56 @@ bump_sync_version <- function(name, client_id = NULL) {
 # sesion_n: this process's session number (app.R's .sn), for [SYNC]'s s=.
 # PERF16 (f): the sessions of one client in this process share the stamp read
 # for half the poll (.sync_sondeo()'s ventana_s).
+#
+# PERF16 (b): the session's BASE. Returns fijar_base(client_id), to be called
+# right BEFORE the session reads a client's data -- at sign-in before the
+# read-ahead (app.R, PERF11's priority-100 observer) and on every staff jump
+# (also back home) before the jump's loads. It reads the client's stamp from
+# S3 (strict) and the session's versions of that client start there
+# (.sync_base_fijar()): a bump from before it is in the data; one from after,
+# a reload with its [SYNC] line. So a new process no longer reloads every
+# table that has a version at its first poll, nor a session born with old
+# versions what moved before it read. The read-ahead the session holds goes
+# too: it was read before this base (a jump back home within its minute).
+# espera_base_s > 0 (app.R: 60): while a client of the session has no base --
+# the first tick, or a jump whose base is not fixed yet -- the poll neither
+# reads nor reloads (a merge it could not reload would leave the process's
+# numbers ahead of the copies it keeps); after espera_base_s without one, or
+# when the base cannot be read, the session goes the way before (b): its
+# versions start from what the process knew at its birth. 0 (default): no
+# waiting, the way before (b) unless fijar_base() is called. reloj: the
+# clock (tests pass their own; testServer does not move Sys.time()).
 setup_sync_bus <- function(session, shared, poll_ms = 8000,
-                           active_client_rv = NULL, sesion_n = NA) {
+                           active_client_rv = NULL, sesion_n = NA,
+                           espera_base_s = 0, reloj = Sys.time) {
   # T163: what this process knew of EVERY client when the session was born. A
   # client's part becomes the session's own versions the first time it polls
   # for that client -- its home, or a client staff jumps to -- as the whole
   # list used to be copied at birth (a bump after birth still reloads).
   nacimiento <- get0(".sync_versiones", envir = .GlobalEnv, inherits = FALSE) %||% list()
   local_versions <- list()   # cid -> table -> the version this session holds
+  # PERF16 (b): cid -> "si" (base read before the data) | "no" (the way before (b)).
+  bases      <- list()
+  espera     <- list()       # cid -> when a tick first found it without a base
+  cid_actual <- NULL         # the client the session's versions follow now
+
+  fijar_base <- function(client_id) {
+    cid <- .sync_cid(client_id)
+    if (is.null(cid)) return(invisible(FALSE))
+    cid_actual <<- cid
+    espera[[cid]] <<- NULL
+    if (is.function(get0("s3_previa_vaciar", mode = "function")))
+      tryCatch(s3_previa_vaciar(session), error = function(e) NULL)
+    b <- .sync_base_leer(cid)
+    if (!isTRUE(b$ok)) {
+      bases[[cid]] <<- "no"
+      message(sprintf("[sync_bus] base not read for %s: this session's versions start from what the process knew", cid))
+      return(invisible(FALSE))
+    }
+    local_versions[[cid]] <<- .sync_base_fijar(cid, b$versiones, cargar_cid = client_id, ahora = reloj())
+    bases[[cid]] <<- "si"
+    invisible(TRUE)
+  }
 
   observe({
     invalidateLater(poll_ms, session)
@@ -387,14 +502,29 @@ setup_sync_bus <- function(session, shared, poll_ms = 8000,
     # refuses to guess): nothing to sync this tick.
     cid <- .sync_cid(active_cid)
     if (is.null(cid)) return(invisible(NULL))
+    ahora <- reloj()
+    # PERF16 (b): a client the session's versions do not follow yet (the first
+    # tick, a jump this tick sees before fijar_base()): its base is pending.
+    if (!identical(cid, cid_actual)) {
+      cid_actual <<- cid; bases[[cid]] <<- NULL; espera[[cid]] <<- NULL
+    }
+    if (espera_base_s > 0 && is.null(bases[[cid]])) {
+      if (is.null(espera[[cid]])) espera[[cid]] <<- ahora
+      if (as.numeric(difftime(ahora, espera[[cid]], units = "secs")) < espera_base_s) return(invisible(NULL))
+      bases[[cid]] <<- "no"
+      message(sprintf("[sync_bus] no base for %s after %s s: this session's versions start from what the process knew",
+                      cid, format(espera_base_s)))
+    }
     if (is.null(local_versions[[cid]])) local_versions[[cid]] <<- nacimiento[[cid]] %||% list()
 
     r <- .sync_sondeo(local_versions[[cid]], shared, cid = cid,
                       cargar_cid = if (in_jump_context) active_cid else NULL,
-                      ventana_s = poll_ms / 2000)   # PERF16 (f): half the poll
+                      ventana_s = poll_ms / 2000,   # PERF16 (f): half the poll
+                      ahora = ahora)
     local_versions[[cid]] <<- r$local
-    if (length(r$recargas)) message(.sync_linea(r$recargas, sesion_n, cid))
+    if (length(r$recargas))
+      message(.sync_linea(r$recargas, sesion_n, cid, base = if (identical(bases[[cid]], "si")) "si" else "no"))
   })
 
-  invisible(NULL)
+  invisible(fijar_base)
 }
