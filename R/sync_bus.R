@@ -148,13 +148,140 @@ bump_sync_version <- function(name, client_id = NULL) {
   invisible(ok)
 }
 
+# PERF16: the line of a poll that reloaded something -- never of an empty poll.
+#   [SYNC] utc=2026-12-10T15:07:59.512Z recarga=2 tablas=moves_db:57>58:igual,manual_inv:3>4:cambio s=8 cid=networks
+# Per table: the version this session held > the one it reloaded to, and what the
+# reload did -- cambio: new content, the reactive was written (all that reads it
+# recomputes); igual: the same content, nothing invalidated (T108); falla: the
+# loader answered NULL. Only table names and numbers. s= and cid= close the line
+# as in [TIEMPO] and [SALIDAS] (R/diagnostico_cliente.R), so vel_prod.R joins it
+# to its session the same way; utc= is the line's own time. Inline fallbacks keep
+# this file loadable alone (several tests source only R/sync_bus.R).
+.sync_linea <- function(recargas, sesion_n = NA, cid = NULL) {
+  utc <- if (is.function(get0(".diag_utc", mode = "function"))) .diag_utc() else
+    format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
+  sfx <- if (is.function(get0(".diag_sfx", mode = "function"))) .diag_sfx(sesion_n, function() cid) else
+    sprintf(" s=%s cid=%s",
+            if (is.numeric(sesion_n) && length(sesion_n) == 1L && !is.na(sesion_n)) as.integer(sesion_n) else "-",
+            if (is.character(cid) && length(cid) == 1L && !is.na(cid) && nzchar(cid)) cid else "-")
+  sprintf("[SYNC] utc=%s recarga=%d tablas=%s%s", utc, length(recargas), paste(recargas, collapse = ","), sfx)
+}
+
+# One poll of one session. PERF16: out of the observer, so a test drives it
+# directly. `local`: the versions this session holds (table -> version);
+# `cid`: the tenant whose stamp is read (NULL: .s3_key() resolves it, or refuses
+# before sign-in -- then nothing is merged this tick); `cargar_cid`: the
+# client_id the loaders and the caches get (the jumped-to client, or NULL).
+# Returns list(local = the new local versions, recargas = "table:local>global:what"
+# for each table reloaded, as .sync_linea() writes them).
+.sync_sondeo <- function(local, shared, cid = NULL, cargar_cid = NULL) {
+  # ── Cross-process merge ─────────────────────────────────────────────────
+  # The missing-key cache in .s3_read() permanently marks absent keys so
+  # subsequent reads return NULL without hitting S3.  sync_versions.rds is
+  # created lazily on the first bump, so we must clear that gate before
+  # every poll to allow discovery once the file appears in S3.
+  # cid is effective_client_id (see setup_sync_bus()'s caller in app.R),
+  # so it is the tenant this tick belongs to. Passing it explicitly -- rather
+  # than letting .s3_key() fall back to CLIENT_ID -- is what keeps a session on
+  # the shared deployment from polling (and merging) hd-admin's version stamps
+  # instead of its own. Before auth resolves, cid is NULL and .s3_key()
+  # now refuses to guess; the tryCatch turns that into "no sync yet this tick",
+  # which is exactly right -- there is no tenant to sync for yet.
+  sv_full_key <- tryCatch(.s3_key(S3_KEYS$sync_versions, client_id = cid), error = function(e) NULL)
+  if (!is.null(sv_full_key))
+    suppressWarnings(
+      rm(list = intersect(sv_full_key, ls(.s3_missing_cache)),
+         envir  = .s3_missing_cache)
+    )
+
+  s3_versions <- tryCatch(
+    suppressWarnings(.s3_read_with(S3_KEYS$sync_versions, client_id = cid)),
+    error = function(e) NULL
+  )
+  if (!is.null(s3_versions) && is.list(s3_versions)) {
+    for (nm in names(s3_versions)) {
+      s3_ver  <- s3_versions[[nm]]  %||% 0L
+      mem_ver <- .GlobalEnv$.sync_versions[[nm]] %||% 0L
+      if (s3_ver > mem_ver)
+        .GlobalEnv$.sync_versions[[nm]] <- s3_ver
+    }
+  }
+
+  recargas <- character()
+  # ── Per-key reload ──────────────────────────────────────────────────────
+  for (name in names(.SYNC_REGISTRY)) {
+    entry      <- .SYNC_REGISTRY[[name]]
+    global_ver <- .GlobalEnv$.sync_versions[[name]] %||% 0L
+    local_ver  <- local[[name]] %||% 0L
+    if (global_ver == local_ver) next
+
+    # .s3_read_with()/.s3_read() (what every loader() ultimately calls)
+    # check the process-global preload cache BEFORE touching S3, and that
+    # cache is only cleared by THIS process's own .s3_write() for the
+    # exact key -- so a version-triggered reload here would otherwise
+    # keep serving a stale preloaded snapshot forever, even for a change
+    # made out-of-band (a direct S3 edit, or another R worker process)
+    # that correctly bumped the version stamp. Clear it explicitly so this
+    # reload is always a guaranteed S3 hit (found 2026-07-24, a real
+    # incident: an out-of-band manual_inv repair was never picked up by
+    # any already-running session even after adding manual_inv here).
+    key_full <- tryCatch(
+      .s3_key(entry$s3_key, client_id = cargar_cid),
+      error = function(e) NULL
+    )
+    if (!is.null(key_full))
+      suppressWarnings(rm(list = intersect(key_full, ls(.s3_preload_cache)), envir = .s3_preload_cache))
+    # PERF11: nor this session's read-ahead (a version moved: S3, never the batch).
+    if (!is.null(key_full) && is.function(get0(".s3_previa_olvidar", mode = "function")))
+      .s3_previa_olvidar(key_full)
+    # And .app_data_cache, which some loaders read first (see .SYNC_CACHE_KEYS).
+    .sync_olvidar_cache(name, cargar_cid)
+
+    # When in a jump context, pass the jumped-to client so the reload fetches
+    # data from the correct prefix (not the env-var CLIENT_ID prefix).
+    new_value <- tryCatch(
+      if (!is.null(cargar_cid))
+        entry$loader(client_id = cargar_cid)
+      else
+        entry$loader(),
+      error = function(e) NULL
+    )
+    # If global loader returned NULL and a per-session loader is registered,
+    # try it with the shared reactive list (has access to current_user() etc.)
+    if (is.null(new_value) && is.function(entry$per_session_loader)) {
+      new_value <- tryCatch(entry$per_session_loader(shared), error = function(e) NULL)
+    }
+
+    # T108: the reload invalidates only when the content changed. A save
+    # leaves the saving session holding what it wrote, as a load returns
+    # it; its own bump used to reload that same table in another row
+    # order, which recomputed the whole app a second time. Another
+    # session's bump brings different content, so it always lands.
+    que <- "falla"
+    if (!is.null(new_value)) {
+      que <- "igual"
+      rv <- shared[[name]]
+      if (is.function(rv)) {
+        actual <- tryCatch(shiny::isolate(rv()), error = function(e) NULL)
+        if (!.sync_mismo_contenido(actual, new_value)) { rv(new_value); que <- "cambio" }
+      }
+    }
+    # Always advance local_ver even on load failure to avoid hammering S3
+    # every tick when a key is persistently unreadable.
+    local[[name]] <- global_ver
+    recargas <- c(recargas, sprintf("%s:%s>%s:%s", name, format(local_ver), format(global_ver), que))
+  }
+  list(local = local, recargas = recargas)
+}
+
 # active_client_rv: optional reactive (function) that returns the current session
 # client context slug when a staff member has jumped to another client.
 # When non-NULL and returning a non-empty string different from CLIENT_ID, the
 # per-key loaders are called with client_id = active_cid so the reload fetches
 # data from the correct prefix rather than the env-var default.
+# sesion_n: this process's session number (app.R's .sn), for [SYNC]'s s=.
 setup_sync_bus <- function(session, shared, poll_ms = 8000,
-                           active_client_rv = NULL) {
+                           active_client_rv = NULL, sesion_n = NA) {
   if (!exists(".sync_versions", envir = .GlobalEnv)) .GlobalEnv$.sync_versions <- list()
   local_versions <- as.list(.GlobalEnv$.sync_versions)
 
@@ -170,98 +297,12 @@ setup_sync_bus <- function(session, shared, poll_ms = 8000,
     in_jump_context <- !is.null(active_cid) && nzchar(active_cid) &&
                        tolower(active_cid) != env_cid
 
-    # ── Cross-process merge ─────────────────────────────────────────────────
-    # The missing-key cache in .s3_read() permanently marks absent keys so
-    # subsequent reads return NULL without hitting S3.  sync_versions.rds is
-    # created lazily on the first bump, so we must clear that gate before
-    # every poll to allow discovery once the file appears in S3.
-    # active_cid is effective_client_id (see setup_sync_bus()'s caller in app.R),
-    # so it is the tenant this tick belongs to. Passing it explicitly -- rather
-    # than letting .s3_key() fall back to CLIENT_ID -- is what keeps a session on
-    # the shared deployment from polling (and merging) hd-admin's version stamps
-    # instead of its own. Before auth resolves, active_cid is NULL and .s3_key()
-    # now refuses to guess; the tryCatch turns that into "no sync yet this tick",
-    # which is exactly right -- there is no tenant to sync for yet.
-    sv_full_key <- tryCatch(.s3_key(S3_KEYS$sync_versions, client_id = active_cid), error = function(e) NULL)
-    if (!is.null(sv_full_key))
-      suppressWarnings(
-        rm(list = intersect(sv_full_key, ls(.s3_missing_cache)),
-           envir  = .s3_missing_cache)
-      )
-
-    s3_versions <- tryCatch(
-      suppressWarnings(.s3_read_with(S3_KEYS$sync_versions, client_id = active_cid)),
-      error = function(e) NULL
-    )
-    if (!is.null(s3_versions) && is.list(s3_versions)) {
-      for (nm in names(s3_versions)) {
-        s3_ver  <- s3_versions[[nm]]  %||% 0L
-        mem_ver <- .GlobalEnv$.sync_versions[[nm]] %||% 0L
-        if (s3_ver > mem_ver)
-          .GlobalEnv$.sync_versions[[nm]] <- s3_ver
-      }
-    }
-
-    # ── Per-key reload ──────────────────────────────────────────────────────
-    for (name in names(.SYNC_REGISTRY)) {
-      entry      <- .SYNC_REGISTRY[[name]]
-      global_ver <- .GlobalEnv$.sync_versions[[name]] %||% 0L
-      local_ver  <- local_versions[[name]] %||% 0L
-      if (global_ver == local_ver) next
-
-      # .s3_read_with()/.s3_read() (what every loader() ultimately calls)
-      # check the process-global preload cache BEFORE touching S3, and that
-      # cache is only cleared by THIS process's own .s3_write() for the
-      # exact key -- so a version-triggered reload here would otherwise
-      # keep serving a stale preloaded snapshot forever, even for a change
-      # made out-of-band (a direct S3 edit, or another R worker process)
-      # that correctly bumped the version stamp. Clear it explicitly so this
-      # reload is always a guaranteed S3 hit (found 2026-07-24, a real
-      # incident: an out-of-band manual_inv repair was never picked up by
-      # any already-running session even after adding manual_inv here).
-      key_full <- tryCatch(
-        .s3_key(entry$s3_key, client_id = if (in_jump_context) active_cid else NULL),
-        error = function(e) NULL
-      )
-      if (!is.null(key_full))
-        suppressWarnings(rm(list = intersect(key_full, ls(.s3_preload_cache)), envir = .s3_preload_cache))
-      # PERF11: nor this session's read-ahead (a version moved: S3, never the batch).
-      if (!is.null(key_full) && is.function(get0(".s3_previa_olvidar", mode = "function")))
-        .s3_previa_olvidar(key_full)
-      # And .app_data_cache, which some loaders read first (see .SYNC_CACHE_KEYS).
-      .sync_olvidar_cache(name, if (in_jump_context) active_cid else NULL)
-
-      # When in a jump context, pass active_cid so the reload fetches data
-      # from the correct prefix (not the env-var CLIENT_ID prefix).
-      new_value <- tryCatch(
-        if (in_jump_context)
-          entry$loader(client_id = active_cid)
-        else
-          entry$loader(),
-        error = function(e) NULL
-      )
-      # If global loader returned NULL and a per-session loader is registered,
-      # try it with the shared reactive list (has access to current_user() etc.)
-      if (is.null(new_value) && is.function(entry$per_session_loader)) {
-        new_value <- tryCatch(entry$per_session_loader(shared), error = function(e) NULL)
-      }
-
-      # T108: the reload invalidates only when the content changed. A save
-      # leaves the saving session holding what it wrote, as a load returns
-      # it; its own bump used to reload that same table in another row
-      # order, which recomputed the whole app a second time. Another
-      # session's bump brings different content, so it always lands.
-      if (!is.null(new_value)) {
-        rv <- shared[[name]]
-        if (is.function(rv)) {
-          actual <- tryCatch(shiny::isolate(rv()), error = function(e) NULL)
-          if (!.sync_mismo_contenido(actual, new_value)) rv(new_value)
-        }
-      }
-      # Always advance local_ver even on load failure to avoid hammering S3
-      # every tick when a key is persistently unreadable.
-      local_versions[[name]] <<- global_ver
-    }
+    r <- .sync_sondeo(local_versions, shared, cid = active_cid,
+                      cargar_cid = if (in_jump_context) active_cid else NULL)
+    local_versions <<- r$local
+    if (length(r$recargas))
+      message(.sync_linea(r$recargas, sesion_n,
+                          if (!is.null(active_cid) && nzchar(active_cid)) tolower(active_cid) else env_cid))
   })
 
   invisible(NULL)

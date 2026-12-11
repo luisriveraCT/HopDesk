@@ -180,7 +180,8 @@ ok(sprintf("L9 el lote de las fases solo lee lo que la lectura previa no tiene (
    n_get - g0 == 1L && identical(puestas, full(B)))
 
 # ── L10 · a sync reload drops the key (code guard) ─────────────────────────
-sb <- paste(deparse(setup_sync_bus), collapse = "\n")
+# PERF16: the reload is .sync_sondeo(), out of the observer.
+sb <- paste(deparse(.sync_sondeo), collapse = "\n")
 ok("L10 la recarga del sync_bus saca la llave de la lectura previa", grepl(".s3_previa_olvidar(key_full)", sb, fixed = TRUE))
 
 # ── L11 · the Agenda's save with base: its own operation ───────────────────

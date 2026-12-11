@@ -44,7 +44,7 @@ for (n in names(.SYNC_CACHE_KEYS))
 sb <- paste(readLines("R/sync_bus.R", warn = FALSE), collapse = "\n")
 ok("the reload loop calls .sync_olvidar_cache() before entry$loader()",
    regexpr(".sync_olvidar_cache(name", sb, fixed = TRUE) > 0 &&
-   regexpr(".sync_olvidar_cache(name", sb, fixed = TRUE) < regexpr("entry$loader(client_id = active_cid)", sb, fixed = TRUE))
+   regexpr(".sync_olvidar_cache(name", sb, fixed = TRUE) < regexpr("entry$loader(client_id = cargar_cid)", sb, fixed = TRUE))   # PERF16: the loop is .sync_sondeo()'s
 
 # 3. Behaviour: a stale cache entry no longer hides S3
 s3_memoria_reset(); .app_data_cache <- list()

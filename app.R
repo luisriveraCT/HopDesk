@@ -2090,7 +2090,7 @@ server <- function(input, output, session) {
   register_synced("erp_foto_db",     SENAL_FOTO_ERP,     function(client_id = NULL) as.numeric(Sys.time()))   # T103 F2
 
   setup_sync_bus(session, shared, poll_ms = 8000,
-                 active_client_rv = effective_client_id)
+                 active_client_rv = effective_client_id, sesion_n = .sn)   # PERF16: [SYNC]'s s=
 
   # ── Abono parcial ─────────────────────────────────────────────────────────────
   setup_abono_browse(input, output, session,
