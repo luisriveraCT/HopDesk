@@ -73,7 +73,7 @@ list(
     "R/reporte_module.R" = 1L,
     "R/requisiciones_module.R" = 1L,
     "R/settings/settings_sincro.R" = 1L,
-    "R/tiers_module.R" = 2L,
+    "R/tiers_module.R" = 3L,   # T162: Cuentas bloqueadas, a sign-in wait's «hasta HH:MM», in the browser's zone with %Z
     "R/ui_components.R" = 1L,
     "app.R" = 5L)
 )

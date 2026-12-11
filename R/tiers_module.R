@@ -642,11 +642,12 @@ tiers_usuarios_server <- function(id, usuarios, con_codigo, permitido) {
 # T162: the accounts waiting after failed sign-ins (login_esperas_vigentes(),
 # R/login_intentos.R), as rows of the same table. id "intentos:<user>", so
 # it never collides with an emergency lock of the same name; "Bloqueado el"
-# is the last failure, the reason says until when (in the browser's zone).
+# is the last failure, the reason says until when (in the browser's zone,
+# the zone written: CM27, every time shown carries its zone).
 .bloqueadas_esperas <- function(esperas, zona = "UTC") {
   vacia <- .bloqueadas_filas(NULL)
   if (is.null(esperas) || !is.data.frame(esperas) || !nrow(esperas)) return(vacia)
-  hasta <- format(esperas$bloqueado_hasta, "%H:%M", tz = zona)
+  hasta <- format(esperas$bloqueado_hasta, "%H:%M %Z", tz = zona)
   data.frame(id = paste0("intentos:", esperas$usuario), usuario = esperas$usuario,
              bloqueado_el = as.POSIXct(esperas$ultimo_fallo),
              por = rep(tr("niveles.tablas.bloqueadas.por_sistema"), nrow(esperas)),

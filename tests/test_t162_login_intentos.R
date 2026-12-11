@@ -265,9 +265,10 @@ nuevo_proceso()
 for (i in 1:5) login_registrar_fallo("Beto", Sys.time())
 for (i in 1:5) login_registrar_fallo("inventado", Sys.time())
 f <- suppressMessages(panel(TRUE))
-ok("3a Principal ve la espera de beto (id intentos:beto, por «Sistema»); el nombre inventado no sale",
+ok("3a Principal ve la espera de beto (id intentos:beto, por «Sistema», «hasta HH:MM» con su zona escrita); el nombre inventado no sale",
    identical(f$id, "intentos:beto") && identical(f$por, tr("niveles.tablas.bloqueadas.por_sistema")) &&
-     grepl(sub("\\{hora\\}.*", "", tr("niveles.tablas.bloqueadas.motivo_intentos", hora = "")), f$motivo, fixed = TRUE))
+     grepl(sub("\\{hora\\}.*", "", tr("niveles.tablas.bloqueadas.motivo_intentos", hora = "")), f$motivo, fixed = TRUE) &&
+     grepl("[0-9]{2}:[0-9]{2} [A-Za-z0-9+-]+$", f$motivo))
 invisible(suppressMessages(panel(TRUE, function(session)
   session$setInputs(`tabla-accion` = list(accion = "desbloquear", ids = "intentos:beto", nonce = 1)))))
 ok("3b 🔓 quita la espera de beto (la de «inventado» sigue) y queda en el registro",
@@ -317,11 +318,15 @@ ok("6z la lectura previa de la PERF11 está cargada (R/s3_lote.R)",
    all(vapply(c(".s3_previa_buscar", "s3_previa_entorno", ".s3_previa_nota_marcar"), exists, logical(1), mode = "function")))
 ses <- new.env(); ses$userData <- new.env(); ses$token <- "tok-previa"
 en_sesion <- function(expr) shiny::withReactiveDomain(ses, expr)
-cabeceras <- list()   # the headers of every PUT of the counter
-utils::assignInNamespace("s3saveRDS", function(x, object, bucket, ..., headers = list()) {
+# The headers of every PUT of the counter: every write of the in-memory S3
+# passes .mem_condicion() (tests/helpers/s3_memoria.R), so this wraps it --
+# aws.s3 itself is never swapped here (test_s3_parches_guardian).
+cabeceras <- list()
+.mem_condicion_orig <- .mem_condicion
+.mem_condicion <- function(object, headers) {
   if (identical(object, KEY)) cabeceras[[length(cabeceras) + 1L]] <<- headers
-  .mem_falsos$s3saveRDS(x, object, bucket, ..., headers = headers)
-}, "aws.s3")
+  .mem_condicion_orig(object, headers)
+}
 OTRA <- "acme/pagar_hoy.rds"
 fila_ana <- function(n, hasta = as.POSIXct(NA, tz = "UTC"))
   data.frame(huella = login_huella("ana"), fallos = as.integer(n), ultimo_fallo = seg(0), bloqueado_hasta = hasta)
@@ -384,7 +389,7 @@ ok("6g esa lectura no anota el ETag del lote ni marca una nota de la sesión",
 vig <- en_sesion(login_esperas_vigentes(c("ana", "beto"), seg(12)))
 ok("6h el panel (Cuentas bloqueadas) también lee S3: ana aparece en espera, y sin nota del lote",
    identical(vig$usuario, "ana") && is.null(nota_sesion(KEY)))
-s3_memoria_reinstalar()
+.mem_condicion <- .mem_condicion_orig
 
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
