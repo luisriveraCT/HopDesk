@@ -99,7 +99,7 @@ dia_datos <- function(detail, ledger, tags_df, agenda_df = NULL, puede_convertir
   # the real amount elsewhere. Display only: dia_ids / dia_llaves, the Agenda
   # and every action read Importe (tests/test_fix_aprox_pantallas_r.R guards it).
   v <- if (exists("fx_columna_ver", mode = "function"))
-    fx_columna_ver(out$Importe, d$aprox, d$importe_aprox)
+    fx_columna_ver(out$Importe, d[["aprox"]], d[["importe_aprox"]])
   else list(ver = out$Importe, aprox = rep("", nrow(out)), aprox_total = "")
   out$ImporteVer <- v$ver; out[["ImporteVer.aprox"]] <- v$aprox; out[["ImporteVer.aprox_total"]] <- v$aprox_total
   out[order(-out$Importe), , drop = FALSE]

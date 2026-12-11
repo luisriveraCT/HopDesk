@@ -941,8 +941,10 @@ to_calendar_data <- function(df, amount_col = "Saldo vencido") {
   # its amount converted at today's FIX (the provision bridge's importe_aprox)
   # instead of 0, and its party says so (aprox). This frame only paints the
   # Calendar's bubbles: the Agenda's keys never come from it.
+  # T168: [[ ]], not $: on a tibble without the columns $ warns «Unknown or
+  # uninitialised column» (prod log, [DF_CALENDAR]); [[ ]] is NULL quietly.
   v <- if (exists("fx_columna_ver", mode = "function"))
-    fx_columna_ver(df[[amount_col]], df$aprox, df$importe_aprox)
+    fx_columna_ver(df[[amount_col]], df[["aprox"]], df[["importe_aprox"]])
   else list(ver = df[[amount_col]], aprox = rep("", nrow(df)))
   df$.aprox <- nzchar(v$aprox)
   df[[amount_col]][df$.aprox] <- v$ver[df$.aprox]
