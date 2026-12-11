@@ -11,6 +11,8 @@
 #      dropped, a malformed event -> nothing, no error
 #   P  proceso_nuevo: the first REAL app session of the process (not the
 #      sign-in session before it), and proceso=<s>
+#   H  PERF18: oculta_s, vuelta, soltada in the line (nunca: hidden, not back;
+#      "-" from a browser before PERF18); the opening ends with the data
 #   N  only numbers and known words in the line (no user data)
 #   A  app.R: the 2 lines (sign-in page and app page)
 #   J  the browser side with node (tests/helpers/vel_tiempo_node.js); the
@@ -46,7 +48,7 @@ ev <- function(fase = "final", ...) {
 }
 manda <- function(s, e) s$setInputs(hd_diag = e)
 UTC_RE <- "utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z"
-LINEA <- "^\\[TIEMPO\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+LINEA <- "^\\[TIEMPO\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) oculta_s=(-|[0-9.]+s) vuelta=(-|nunca|[0-9.]+s) soltada=(cuadros|directa|tope|error|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
 
 .diag_proceso$primera <- NULL
 # ── T ───────────────────────────────────────────────────────────────────────
@@ -54,7 +56,7 @@ l <- correr(function(s) manda(s, ev()))
 ok("T1 the final event: one [TIEMPO] line", length(l) == 1L && startsWith(l, "[TIEMPO] "))
 ok("T2 ... with every field, seconds with 1 decimal, s= and cid=",
    grepl("entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic", l, fixed = TRUE) &&
-     grepl("motivo=quitar oculta=no s=6 cid=networks$", l))
+     grepl("motivo=quitar oculta=no oculta_s=- vuelta=- soltada=- s=6 cid=", l, fixed = TRUE))
 ok("T3 ... and nothing else in it (N1: only numbers and known words)", grepl(LINEA, l))
 
 # PERF14: the line's own time, right after the tag, in UTC (this laptop is
@@ -103,6 +105,36 @@ ok("V4 boundaries: 0 and 3600 s go, kb rounded", grepl("app=0.0s", correr(functi
      grepl("total=3600.0s", correr(function(s) manda(s, ev(total = 3600))), fixed = TRUE) &&
      grepl("kb_datos=12 ", correr(function(s) manda(s, ev(kb_datos = 11.6))), fixed = TRUE))
 
+# ── H (PERF18) ──────────────────────────────────────────────────────────────
+l <- correr(function(s) manda(s, ev(oculta = TRUE, oculta_s = 95.24, vuelta = 0.36, soltada = "directa")))
+ok("H1 the three PERF18 fields, after oculta=: oculta_s and vuelta in seconds, soltada as sent",
+   length(l) == 1L && grepl(" oculta=si oculta_s=95.2s vuelta=0.4s soltada=directa s=6 cid=", l, fixed = TRUE) && grepl(LINEA, l))
+l <- correr(function(s) manda(s, ev(oculta = TRUE, oculta_s = 300, soltada = "directa")))
+l2 <- correr(function(s) manda(s, ev(oculta = FALSE, oculta_s = 0, soltada = "cuadros")))
+ok("H2 hidden and no vuelta: nunca (not back in time); never hidden: vuelta=-",
+   grepl(" oculta=si oculta_s=300.0s vuelta=nunca soltada=directa ", l, fixed = TRUE) &&
+     grepl(" oculta=no oculta_s=0.0s vuelta=- soltada=cuadros ", l2, fixed = TRUE))
+l <- correr(function(s) manda(s, ev(oculta = TRUE)))
+ok("H3 a browser with the code before PERF18 (no oculta_s): oculta_s=- vuelta=- soltada=-, never 'nunca'",
+   grepl(" oculta=si oculta_s=- vuelta=- soltada=- ", l, fixed = TRUE))
+l <- correr(function(s) manda(s, ev(oculta = TRUE, oculta_s = -1, vuelta = 4000, soltada = "<b>")))
+ok("H4 out of range or unknown -> '-' (vuelta out of range with oculta_s missing: '-')",
+   grepl(" oculta_s=- vuelta=- soltada=- ", l, fixed = TRUE) && grepl(LINEA, l))
+# The register of openings: a hidden tab sends a progress with datos and
+# quieta, and keeps its final for the return -- the opening ends there.
+abierta <- function(f) {
+  k <- NULL
+  srv <- function(input, output, session)
+    diagnostico_cliente_server(input, session, sesion_n = 9L, cliente = function() "x", escribir = function(l) NULL)
+  shiny::testServer(srv, { session$flushReact(); f(session)
+    k <<- ls(.diag_proceso$aperturas, sorted = TRUE); k <<- k[length(k)]
+    k <<- is.null(.diag_proceso$aperturas[[k]]$fin) })
+  k
+}
+ok("H5 the opening ends with a progress that brings datos and quieta; one without them leaves it open",
+   identical(abierta(function(s) manda(s, ev("avance", oculta = TRUE, oculta_s = 30, soltada = "directa"))), FALSE) &&
+     identical(abierta(function(s) manda(s, ev("avance", datos = NULL, quieta = NULL))), TRUE))
+
 # ── P ───────────────────────────────────────────────────────────────────────
 .diag_proceso$primera <- NULL
 .diag_proceso$inicio <- Sys.time() - 42
@@ -121,10 +153,10 @@ ok("P4 no client yet: cid=-", grepl(" cid=-$", lineas[1]))
 
 # ── A ───────────────────────────────────────────────────────────────────────
 app <- readLines("app.R", warn = FALSE)
-i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=4", `data-pagina` = "entrada")', app, fixed = TRUE)
-i_app <- grep('tags$script(src = "hd_diagnostico.js?v=4", `data-pagina` = "app")', app, fixed = TRUE)
+i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "entrada")', app, fixed = TRUE)
+i_app <- grep('tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "app")', app, fixed = TRUE)
 i_sec <- grep("^secured_ui <- shinymanager::secure_app\\(", app)
-i_ov  <- grep('tags$script(src = "overlay_init.js?v=11"),', app, fixed = TRUE)
+i_ov  <- grep('tags$script(src = "overlay_init.js?v=12"),', app, fixed = TRUE)
 ok("A1 the sign-in page loads it once, right after its overlay_init.js, inside secure_app()",
    length(i_ent) == 1L && length(i_sec) == 1L && i_ent > i_sec && any(i_ov == i_ent - 1L))
 ok("A2 the app page loads it once, saying data-pagina=app", length(i_app) == 1L && i_app < i_sec)
@@ -163,7 +195,7 @@ if (nzchar(node)) {
   ok("J10 kb: characters on the socket up to e and up to the START of the quiet (lengths only)",
      identical(a4$kb_datos, 1000L) && identical(a4$kb_quieta, 1000L))
   ok("J11 the event carries only the known fields (no content, no names)",
-     identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,oculta,quieta,recarga,tipo,total"))
+     identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,oculta,oculta_s,quieta,recarga,soltada,tipo,total,vuelta"))
   ok("J17 oculta: false while visible; true once the tab was hidden at some point", identical(r$a4$oculta, FALSE) && isTRUE(r$o1_oculta))
   ok("J18 PERF14: html.hld-entrando covers before the overlay exists: no d with the menu there; d once the class goes",
      isTRUE(r$e1_tapada_sin_d) && isTRUE(r$e1_d))

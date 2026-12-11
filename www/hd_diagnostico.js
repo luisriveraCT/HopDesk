@@ -226,7 +226,23 @@
        f  start of the first 1.5 s with no overlay, nothing recalculating, Shiny idle
        g  characters received on Shiny's socket, up to e and up to f (lengths only)
      a, b, c cross the reload in sessionStorage ('hd-tiempo'): read once and
-     removed at once by the app page, dropped when older than 10 min. */
+     removed at once by the app page, dropped when older than 10 min.
+     PERF18 -- the tab hidden. Chrome slows a hidden tab's timers to once a
+     second, and to once a minute after a while (10 s when the page had
+     loaded): the 250 ms poll alone marked d/e/f and sent the line minutes
+     late (prod 2026-12-11, s=7: datos=165.6 s with the data in at ~32 s).
+     So the poll also runs from events: a message on the socket, the tab
+     shown or hidden, the overlay gone (overlay_init.js's 'hld:soltada').
+     A timer set from an event is not slowed that far. Three more fields:
+       oculta_s  seconds the tab was hidden while the page opened (up to e/f)
+       vuelta    seconds from the person's return to the tab to data on
+                 screen (the first frame after the return when the data were
+                 already there); null when the tab was never hidden
+       soltada   how the overlay went (overlay_init.js: cuadros | directa |
+                 tope | error)
+     Data ready while hidden: one progress with everything (so a tab closed
+     unseen still leaves its line), section S ends there, and the final
+     waits for the return -- or for the 5 min limit, without vuelta. */
   function hdTiempoReloj() {
     var P = window.performance;
     var origen = (P && P.timeOrigin) || (P && P.timing && P.timing.navigationStart) || Date.now();
@@ -290,16 +306,25 @@
     return { a: v.a, b: b, c: v.c };
   }
 
-  /* App page. opts (tests): reloj, doc, almacen, estilo(el), sin_reloj. */
+  /* App page. opts (tests): reloj, doc, almacen, estilo(el), sin_reloj,
+     raf(f), programar(f, ms) -> id, cancelar(id). */
   function hdTiempoApp(enviar, conectado, opts) {
     try {
       opts = opts || {};
       var reloj = opts.reloj || hdTiempoReloj(), doc = opts.doc || document;
       var estilo = opts.estilo || function (el) { return window.getComputedStyle(el); };
+      var raf = opts.raf || function (f) {
+        if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(f); else setTimeout(f, 0);
+      };
+      var programar = opts.programar || function (f, ms) { return setTimeout(f, ms); };
+      var cancelar = opts.cancelar || function (id) { try { clearTimeout(id); } catch (x) {} };
       var LIMITE = 300000, SILENCIO = 1500;
       var t = { a2: reloj.origen, entrada: hdTiempoLeer(opts.almacen, reloj.ahora()), d: null, e: null, f: null,
                 quietoDesde: null, chars: 0, charsQuieto: 0, kbE: null, kbF: null, avisado: false, final: false,
-                sock: null, reloj: null, oculta: false };
+                sock: null, reloj: null, oculta: false,
+                /* PERF18 */ listo: null, ocultaMs: 0, ocultaDesde: null, ocultaS: null, volvio: null, vuelta: null,
+                pronto: null, luego: null, sFin: false };
+      if (doc.visibilityState === 'hidden') { t.oculta = true; t.ocultaDesde = reloj.ahora(); }
       var oculto = function (el) {
         for (var h = el; h && h !== doc.documentElement; h = h.parentElement) {
           var s = estilo(h);
@@ -347,8 +372,9 @@
       var evento = function (fase) {
         var E = t.entrada, base = E ? E.c : t.a2, inicio = E ? E.a : t.a2;
         var fin = (t.e !== null && t.f !== null) ? Math.max(t.e, t.f) : null;
-        var motivo = null;
+        var motivo = null, soltada = null;
         try { motivo = window._hld && window._hld.salida && window._hld.salida.motivo; } catch (x) {}
+        try { soltada = window._hld && window._hld.salida && window._hld.salida.soltada; } catch (x) {}
         return { tipo: 'tiempo', fase: fase, desde: E ? 'clic' : 'pagina',
                  entrada: E && E.b !== null ? seg(E.b, E.a) : null,
                  escribir: E && E.b !== null ? seg(E.c, E.b) : null,
@@ -356,53 +382,133 @@
                  app: seg(t.d, base), datos: seg(t.e, base), quieta: seg(t.f, base),
                  kb_datos: t.kbE, kb_quieta: t.kbF, total: seg(fin, inicio),
                  motivo: typeof motivo === 'string' ? motivo : null,
-                 oculta: t.oculta };   /* the tab was in the background at some point: Chrome slows the timers, the numbers inflate */
+                 oculta: t.oculta,   /* the tab was in the background at some point */
+                 oculta_s: seg(t.ocultaS !== null ? t.ocultaS : ocultaHasta(reloj.ahora()), 0),   /* PERF18 */
+                 vuelta: t.vuelta === null ? null : seg(t.vuelta, 0),
+                 soltada: typeof soltada === 'string' ? soltada : null };
       };
+      var ocultaHasta = function (x) { return t.ocultaMs + (t.ocultaDesde !== null ? Math.max(0, x - t.ocultaDesde) : 0); };
       /* Characters received on Shiny's socket (WebSocket, or SockJS on
          shinyapps): lengths only, never the content, never parsed again. */
       var contar = function (m) {
         try { var x = m && m.data; t.chars += (typeof x === 'string') ? x.length : ((x && x.byteLength) || 0); } catch (e) {}
       };
+      /* PERF18: a look soon, and another once a silence could have lasted --
+         set from an event, so a hidden tab runs them within ~1 s (a timer set
+         from the poll would wait for the poll's slowed-down minute). */
+      var despertar = function () {
+        try {
+          if (t.final) return;
+          if (t.pronto === null) t.pronto = programar(function () { t.pronto = null; paso(); }, 50);
+          if (t.luego !== null) cancelar(t.luego);
+          t.luego = programar(function () { t.luego = null; paso(); }, SILENCIO + 100);
+        } catch (e) {}
+      };
+      var alMensaje = function (m) { contar(m); despertar(); };
       var engancharSocket = function () {
         try {
           if (t.sock || t.final) return;
           var s = window.Shiny && window.Shiny.shinyapp && window.Shiny.shinyapp.$socket;
           if (!s) return;
           t.sock = s;
-          if (typeof s.addEventListener === 'function') s.addEventListener('message', contar);
-          else { var prev = s.onmessage; s.onmessage = function (m) { contar(m); return prev && prev.apply(this, arguments); }; }
+          if (typeof s.addEventListener === 'function') s.addEventListener('message', alMensaje);
+          else { var prev = s.onmessage; s.onmessage = function (m) { alMensaje(m); return prev && prev.apply(this, arguments); }; }
         } catch (e) {}
       };
       var soltarSocket = function () {
-        try { if (t.sock && typeof t.sock.removeEventListener === 'function') t.sock.removeEventListener('message', contar); } catch (e) {}
+        try { if (t.sock && typeof t.sock.removeEventListener === 'function') t.sock.removeEventListener('message', alMensaje); } catch (e) {}
+      };
+      var terminarS = function () {   /* PERF9: section S ends with the data ready (or at the final) */
+        if (t.sFin) return;
+        t.sFin = true;
+        if (typeof opts.alFinal === 'function') {
+          try { var E2 = t.entrada; opts.alFinal(E2 ? E2.c : t.a2, E2 ? 'clic' : 'pagina'); } catch (x) {}
+        }
       };
       var paso = function () {
         try {
           if (t.final) return;
           var ya = reloj.ahora();
-          if (doc.visibilityState === 'hidden') t.oculta = true;
+          if (doc.visibilityState === 'hidden') { t.oculta = true; if (t.ocultaDesde === null && t.listo === null) t.ocultaDesde = ya; }
+          else if (t.ocultaDesde !== null && t.listo === null) {   /* shown again and no event said so (a browser without it) */
+            t.ocultaMs += Math.max(0, ya - t.ocultaDesde); t.ocultaDesde = null; t.volvio = ya;
+            if (t.e !== null && t.vuelta === null) t.vuelta = 0;   /* the data were already there */
+          }
           if (conectado()) engancharSocket();
           if (!t.avisado && conectado()) { t.avisado = true; enviar(evento('avance')); }   /* a reload before d still leaves its line */
           if (t.d === null && menu() && !cubre()) { t.d = ya; enviar(evento('avance')); }
-          if (t.e === null && datos()) { t.e = ya; t.kbE = kb(t.chars); }
+          if (t.e === null && datos()) {
+            t.e = ya; t.kbE = kb(t.chars);
+            /* PERF18: the data showed up with the tab showing, after a return */
+            if (t.volvio !== null && t.vuelta === null && doc.visibilityState !== 'hidden') t.vuelta = ya - t.volvio;
+          }
           if (t.d !== null && t.f === null) {
             if (!cubre() && !ocupada()) {
               if (t.quietoDesde === null) { t.quietoDesde = ya; t.charsQuieto = t.chars; }
               if (ya - t.quietoDesde >= SILENCIO) { t.f = t.quietoDesde; t.kbF = kb(t.charsQuieto); }
             } else t.quietoDesde = null;
           }
-          if ((t.e !== null && t.f !== null) || ya - t.a2 >= LIMITE) {
+          var listoAhora = false;
+          if (t.e !== null && t.f !== null && t.listo === null) {
+            t.listo = ya; listoAhora = true;
+            t.ocultaS = ocultaHasta(ya);   /* hidden while opening: up to here */
+          }
+          /* PERF18: ready but the person never saw it (hidden, not back yet):
+             the final waits for the return; meanwhile one progress with
+             everything, and section S ends now (its window stays the opening) */
+          var esperaVuelta = t.listo !== null && t.oculta && t.vuelta === null;
+          if ((t.listo !== null && !esperaVuelta) || ya - t.a2 >= LIMITE) {
             t.final = true; enviar(evento('final'));
             soltarSocket();
             if (t.reloj) { clearInterval(t.reloj); t.reloj = null; }
-            if (typeof opts.alFinal === 'function') {   /* PERF9: section S ends here too */
-              try { var E2 = t.entrada; opts.alFinal(E2 ? E2.c : t.a2, E2 ? 'clic' : 'pagina'); } catch (x) {}
-            }
+            terminarS();
+            if (t.pronto !== null) { cancelar(t.pronto); t.pronto = null; }
+            if (t.luego !== null) { cancelar(t.luego); t.luego = null; }
+            soltarDoc();
+          } else if (listoAhora) {
+            enviar(evento('avance'));
+            terminarS();
           }
         } catch (e) {}
       };
+      /* PERF18: the tab hidden or shown again */
+      var alVisibilidad = function () {
+        try {
+          if (t.final) return;
+          var ya = reloj.ahora();
+          if (doc.visibilityState === 'hidden') {
+            t.oculta = true;
+            if (t.ocultaDesde === null && t.listo === null) t.ocultaDesde = ya;
+          } else {
+            if (t.ocultaDesde !== null) { t.ocultaMs += Math.max(0, ya - t.ocultaDesde); t.ocultaDesde = null; }
+            t.volvio = ya;
+            if (t.e !== null && t.vuelta === null) {   /* the data already there: the first frame shows them */
+              var desde = ya;
+              raf(function () {
+                try { if (t.final || t.vuelta !== null) return; t.vuelta = reloj.ahora() - desde; paso(); } catch (x) {}
+              });
+            }
+          }
+          paso();
+          despertar();
+        } catch (e) {}
+      };
+      var alSoltada = function () { paso(); despertar(); };
+      var soltarDoc = function () {
+        try {
+          if (typeof doc.removeEventListener !== 'function') return;
+          doc.removeEventListener('visibilitychange', alVisibilidad);
+          doc.removeEventListener('hld:soltada', alSoltada);
+        } catch (e) {}
+      };
+      try {
+        if (typeof doc.addEventListener === 'function') {
+          doc.addEventListener('visibilitychange', alVisibilidad);
+          doc.addEventListener('hld:soltada', alSoltada);
+        }
+      } catch (e) {}
       if (!opts.sin_reloj) t.reloj = setInterval(paso, 250);
-      t.paso = paso; t.evento = evento;
+      t.paso = paso; t.evento = evento; t.alVisibilidad = alVisibilidad; t.alSoltada = alSoltada; t.alMensaje = alMensaje;
       return t;
     } catch (e) { return null; }
   }
