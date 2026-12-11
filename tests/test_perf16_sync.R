@@ -12,12 +12,20 @@
 #      other's; each stamp goes up with only its client's numbers; a staff
 #      jump compares against what the session holds OF THAT client; no
 #      tenant, nothing bumped
+#   F  PERF16 (f): one stamp read per process and client in the window (half
+#      the poll): N sessions of a client, one GET; another client, its own; a
+#      bump from another process within 12 s; this process's own bump seen at
+#      once and the next tick reads S3; a failed read is not kept; through the
+#      real observer, two sessions opened one after the other read once
 #   W  app.R passes the session number to setup_sync_bus()
 # Real sync bus in testServer, in-memory S3 (tests/helpers/s3_memoria.R).
 # Mutants (by hand): writing the line on every poll fails L1; never writing
 # it fails L2; one process store for every client (.sync_versiones_de/_poner
 # with a fixed key) fails T1-T3; one session list for every client
-# (setup_sync_bus's local_versions with a fixed key) fails T4.
+# (setup_sync_bus's local_versions with a fixed key) fails T4; (f) --
+# setup_sync_bus without the window fails F8, a poll that always reads F1-F4
+# and F8, the kept read without client (fixed key) T4b, F3 and F6, an own bump
+# that keeps the read F6, a failed read kept F7.
 #
 # Run from project root:  Rscript tests/test_perf16_sync.R
 # =============================================================================
@@ -51,8 +59,10 @@ sync_de <- function(l) l[startsWith(l, "[SYNC]")]
 # Two tables: t_cambia's loader returns what S3 holds (another process's save
 # changes it); t_igual's always the same; t_falla's NULL.
 DATOS <- new.env()
+# A new process: nothing in memory, no stamp read kept (PERF16 (f)).
+olvidar_lecturas <- function() rm(list = ls(.sync_leido, all.names = TRUE), envir = .sync_leido)
 reiniciar <- function() {
-  s3_memoria_reset()
+  s3_memoria_reset(); olvidar_lecturas()
   .SYNC_REGISTRY <<- list(); .GlobalEnv$.sync_versiones <- list()
   DATOS$t_cambia <- data.frame(id = "a", x = 1)
   register_synced("t_cambia", "t_cambia.rds", function(client_id = NULL)
@@ -75,7 +85,9 @@ sesion <- function(cuerpo, sesion_n = 7, cliente = CID) {
   }, { session$flushReact(); cuerpo(session, session$userData$sh) }))
   L
 }
-sondear <- function(session) { session$elapse(8100); session$flushReact() }
+# The next poll, 8.1 s later. Shiny's test clock moves, Sys.time() does not:
+# the stamp read kept for the 4 s window (PERF16 (f)) has expired by then.
+sondear <- function(session) { olvidar_lecturas(); session$elapse(8100); session$flushReact() }
 
 cat("== L. La línea [SYNC] ==\n")
 reiniciar()
@@ -167,6 +179,68 @@ r <- q(bump_sync_version("t_igual"))
 Sys.setenv(CLIENT_ID = cid_antes)
 ok("T5 sin cliente: FALSE, nada en memoria y ningún sello",
    identical(r, FALSE) && length(.GlobalEnv$.sync_versiones) == 0L && !any(grepl("sync_versions", ls(.mem))))
+
+cat("== F. (f): una lectura del sello por proceso y cliente en la ventana ==\n")
+# The stamp reads that reach S3, by client (a wrapper of the in-memory store's
+# reader, local to this test: aws.s3 is not touched again).
+LEIDAS <- character()
+.mem_leer_real <- .mem_leer
+.mem_leer <- function(object) {
+  if (endsWith(object, "/sync_versions.rds")) LEIDAS <<- c(LEIDAS, object)
+  .mem_leer_real(object)
+}
+lecturas <- function(cid = CID) sum(LEIDAS == paste0(cid, "/sync_versions.rds"))
+# One session's tick at t0 + s seconds, straight to .sync_sondeo() with the
+# bus's window (poll_ms / 2 = 4 s); returns the reloads.
+t0 <- as.POSIXct("2026-12-11 10:00:00", tz = "UTC")
+tic <- function(s, cid = CID, local = list()) invisible(.sync_sondeo(local, list(), cid = cid, ventana_s = 4, ahora = t0 + s))
+
+reiniciar(); LEIDAS <- character()
+otro_proceso("t_igual", 1L); otro_proceso("t_igual", 1L, cid = "beta")
+for (s in c(0, 0.5, 1, 2, 3.9)) tic(s)
+ok("F1 cinco sesiones del mismo cliente dentro de la ventana: una lectura del sello", lecturas() == 1L, lecturas())
+tic(4.1)
+ok("F2 pasada la ventana se vuelve a leer", lecturas() == 2L, lecturas())
+tic(4.2, cid = "beta"); tic(4.3, cid = "beta")
+ok("F3 otro cliente en el mismo proceso lee SU sello (su propia ventana)", lecturas("beta") == 1L && lecturas() == 2L,
+   sprintf("acme %d, beta %d", lecturas(), lecturas("beta")))
+
+reiniciar(); LEIDAS <- character()
+otro_proceso("t_igual", 1L)                      # a stamp exists (a missing one is not kept)
+r0 <- tic(0)                                     # a neighbor reads at t0
+otro_proceso("t_cambia", 1L)                     # another process bumps right after
+r1 <- tic(3.9, local = r0$local)                 # a session ticking just before the window ends: not yet
+r2 <- tic(11.9, local = r1$local)                # its next tick (8 s later)
+ok("F4 un bump de otro proceso llega en 12 s o menos (ventana 4 + sondeo 8)",
+   length(r1$recargas) == 0L && any(startsWith(r2$recargas, "t_cambia:0>1:")), paste(c(r1$recargas, "|", r2$recargas), collapse = " "))
+
+reiniciar(); LEIDAS <- character()
+otro_proceso("t_igual", 1L)
+r0 <- tic(0)                                     # read and kept
+q(bump_sync_version("t_cambia", client_id = CID))   # this process saves at t0 + ...
+n_antes <- lecturas()
+r1 <- tic(0.5, local = r0$local)                 # ...and a neighbor ticks half a second later
+ok("F5 un bump propio lo ve la vecina al momento, sin esperar la ventana", any(startsWith(r1$recargas, "t_cambia:0>1:")),
+   paste(r1$recargas, collapse = " "))
+ok("F6 ...y el bump propio borra la lectura guardada: el siguiente sondeo lee S3", lecturas() == n_antes + 1L,
+   sprintf("%d -> %d", n_antes, lecturas()))
+
+reiniciar(); LEIDAS <- character()
+.mem_falla <- SELLO
+tic(0); n1 <- lecturas(); tic(0.5)
+.mem_falla <- character()
+ok("F7 una lectura que falla no se guarda: el siguiente sondeo vuelve a intentar", n1 >= 1L && lecturas() > n1,
+   sprintf("%d -> %d", n1, lecturas()))
+
+# Through the real observer: two sessions of the same client opened one after
+# the other (real time, well inside 4 s) -- the second one does not read.
+reiniciar(); LEIDAS <- character()
+otro_proceso("t_igual", 1L)
+invisible(sesion(function(session, sh) NULL))
+invisible(sesion(function(session, sh) NULL))
+ok("F8 dos sesiones del mismo cliente por el observer: una lectura (setup_sync_bus pasa la ventana)",
+   lecturas() == 1L, lecturas())
+.mem_leer <- .mem_leer_real
 
 cat("== W. app.R ==\n")
 app <- paste(readLines("app.R", warn = FALSE), collapse = "\n")

@@ -27,6 +27,14 @@
 # tests/test_sync_cache.R fails if a .cache_get() key is missing here.
 .SYNC_CACHE_KEYS <- c(moves_db = "moves", interco_v2 = "interco_v2")
 
+# PERF16 (f): when this process last READ each client's stamp (cid -> time),
+# so the sessions of one client share one read per window (half the poll: 4 s)
+# instead of one read each per poll -- at most two per client every 8 s,
+# however many sessions it has. Per client, never shared between clients
+# (T163). Only a read that answered a stamp is kept; this process's own bump
+# drops its client's entry (bump_sync_version()). Used by .sync_sondeo().
+.sync_leido <- new.env(parent = emptyenv())
+
 .sync_olvidar_cache <- function(name, client_id = NULL) {
   ck <- .SYNC_CACHE_KEYS[name]
   if (is.na(ck) || !exists(".app_data_cache", envir = .GlobalEnv)) return(invisible(FALSE))
@@ -148,6 +156,14 @@ bump_sync_version <- function(name, client_id = NULL) {
     message("[sync_bus] version stamp: no tenant to bump (", paste(name, collapse = ", "), ") for -- client_id missing")
     return(invisible(FALSE))
   }
+  # PERF16 (f): the bump is in this process's memory at once (its sessions
+  # compare against it); it also drops the client's kept stamp read, so the
+  # next tick of any of its sessions reads S3 again instead of waiting out
+  # the window. Inline: several tests load this function alone.
+  on.exit({
+    leido <- get0(".sync_leido", envir = .GlobalEnv, inherits = FALSE)
+    if (is.environment(leido) && exists(cid, envir = leido, inherits = FALSE)) rm(list = cid, envir = leido)
+  }, add = TRUE)
   ok <- FALSE
   # AWS1b: the tries are one write operation (each re-read notes the ETag again).
   cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
@@ -214,10 +230,22 @@ bump_sync_version <- function(name, client_id = NULL) {
 # directly. `local`: the versions this session holds for client `cid` (table ->
 # version); `cid`: the tenant whose stamp is read and whose versions compare
 # (T163: .sync_cid(), never NULL here); `cargar_cid`: the client_id the
-# loaders and the caches get (the jumped-to client, or NULL).
+# loaders and the caches get (the jumped-to client, or NULL); `ventana_s`:
+# PERF16 (f)'s window, 0 = read the stamp every time; `ahora`: this tick's time.
 # Returns list(local = the new local versions, recargas = "table:local>global:what"
 # for each table reloaded, as .sync_linea() writes them).
-.sync_sondeo <- function(local, shared, cid, cargar_cid = NULL) {
+.sync_sondeo <- function(local, shared, cid, cargar_cid = NULL, ventana_s = 0, ahora = Sys.time()) {
+  # ── PERF16 (f): one stamp read per process and client in the window ─────
+  # A session of the same client in this process read it less than ventana_s
+  # ago: its numbers are already merged into this process's versions (below),
+  # so this tick compares against them without a GET of its own. A bump from
+  # another process is then seen at most ventana_s + poll after it (4 + 8 =
+  # 12 s; it was 8); one of this process's own, at once (bump_sync_version()
+  # drops the kept read and its number is already in memory).
+  leido <- get0(".sync_leido", envir = .GlobalEnv, inherits = FALSE)
+  hace  <- if (ventana_s > 0 && is.environment(leido)) leido[[cid]] else NULL
+  hace  <- if (is.null(hace)) Inf else as.numeric(difftime(ahora, hace, units = "secs"))
+
   # ── Cross-process merge ─────────────────────────────────────────────────
   # The missing-key cache in .s3_read() permanently marks absent keys so
   # subsequent reads return NULL without hitting S3.  sync_versions.rds is
@@ -229,17 +257,23 @@ bump_sync_version <- function(name, client_id = NULL) {
   # the shared deployment from polling (and merging) hd-admin's version stamps
   # instead of its own. Before auth resolves there is no tenant: the observer
   # (setup_sync_bus) does not call this tick at all.
-  sv_full_key <- tryCatch(.s3_key(S3_KEYS$sync_versions, client_id = cid), error = function(e) NULL)
-  if (!is.null(sv_full_key))
-    suppressWarnings(
-      rm(list = intersect(sv_full_key, ls(.s3_missing_cache)),
-         envir  = .s3_missing_cache)
-    )
+  s3_versions <- NULL
+  if (!(hace >= 0 && hace < ventana_s)) {
+    sv_full_key <- tryCatch(.s3_key(S3_KEYS$sync_versions, client_id = cid), error = function(e) NULL)
+    if (!is.null(sv_full_key))
+      suppressWarnings(
+        rm(list = intersect(sv_full_key, ls(.s3_missing_cache)),
+           envir  = .s3_missing_cache)
+      )
 
-  s3_versions <- tryCatch(
-    suppressWarnings(.s3_read_with(S3_KEYS$sync_versions, client_id = cid)),
-    error = function(e) NULL
-  )
+    s3_versions <- tryCatch(
+      suppressWarnings(.s3_read_with(S3_KEYS$sync_versions, client_id = cid)),
+      error = function(e) NULL
+    )
+    # Kept only when it answered a stamp: after a failure (or with no stamp
+    # yet) the next tick reads again.
+    if (is.list(s3_versions) && ventana_s > 0 && is.environment(leido)) assign(cid, ahora, envir = leido)
+  }
   # T163: merged into THIS client's versions only (the larger number per name).
   v <- .sync_versiones_de(cid)
   if (!is.null(s3_versions) && is.list(s3_versions)) {
@@ -326,6 +360,8 @@ bump_sync_version <- function(name, client_id = NULL) {
 # per-key loaders are called with client_id = active_cid so the reload fetches
 # data from the correct prefix rather than the env-var default.
 # sesion_n: this process's session number (app.R's .sn), for [SYNC]'s s=.
+# PERF16 (f): the sessions of one client in this process share the stamp read
+# for half the poll (.sync_sondeo()'s ventana_s).
 setup_sync_bus <- function(session, shared, poll_ms = 8000,
                            active_client_rv = NULL, sesion_n = NA) {
   # T163: what this process knew of EVERY client when the session was born. A
@@ -354,7 +390,8 @@ setup_sync_bus <- function(session, shared, poll_ms = 8000,
     if (is.null(local_versions[[cid]])) local_versions[[cid]] <<- nacimiento[[cid]] %||% list()
 
     r <- .sync_sondeo(local_versions[[cid]], shared, cid = cid,
-                      cargar_cid = if (in_jump_context) active_cid else NULL)
+                      cargar_cid = if (in_jump_context) active_cid else NULL,
+                      ventana_s = poll_ms / 2000)   # PERF16 (f): half the poll
     local_versions[[cid]] <<- r$local
     if (length(r$recargas)) message(.sync_linea(r$recargas, sesion_n, cid))
   })
