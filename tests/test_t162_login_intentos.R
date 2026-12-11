@@ -16,6 +16,10 @@
 #   3. the Cuentas bloqueadas panel: the wait shows and 🔓 removes it;
 #   4. wiring: app.R sources the file, the page carries the texts, the
 #      subkey is its own.
+#   6. PERF11's read-ahead (R/s3_lote.R): with an old copy of the counter in
+#      the batch, a failure adds to what S3 holds, its PUT carries its own
+#      If-Match, a 412 reads again and keeps the attempt, and the wait and
+#      the panel read S3 (no batch copy, no batch ETag noted).
 # S3 is the in-memory store of tests/helpers/s3_memoria.R (no network).
 # Run from project root:  Rscript tests/test_t162_login_intentos.R
 # T162_LI = another copy of R/login_intentos.R; T162_AUTH = of R/auth.R
@@ -301,6 +305,86 @@ if (nzchar(nodo)) {
   ok("5d «bloqueada» pone su texto", identical(res$bloqueada, "Esta cuenta ha sido bloqueada. Contacta a tu administrador."))
   ok("5e un tipo desconocido no toca la alerta", identical(res$desconocido, "Usuario o contraseña incorrectos"))
 } else cat(" SKIP: node no está instalado\n")
+
+# ── 6. PERF11: the session's read-ahead (R/s3_lote.R) ────────────────────────
+# The batch holds an OLD copy of the counter (as if s3_previa_llaves() took
+# its key in) and this session's notes of the batch's ETags. The counter reads
+# its key in its own write operation, never from the batch (rule 15), writes
+# with its own If-Match, and a 412 under the batch never loses the attempt.
+# The reads that only decide (the wait, the panel) ask S3 and note nothing.
+suppressMessages(source("R/s3_lote.R"))
+ok("6z la lectura previa de la PERF11 está cargada (R/s3_lote.R)",
+   all(vapply(c(".s3_previa_buscar", "s3_previa_entorno", ".s3_previa_nota_marcar"), exists, logical(1), mode = "function")))
+ses <- new.env(); ses$userData <- new.env(); ses$token <- "tok-previa"
+en_sesion <- function(expr) shiny::withReactiveDomain(ses, expr)
+cabeceras <- list()   # the headers of every PUT of the counter
+utils::assignInNamespace("s3saveRDS", function(x, object, bucket, ..., headers = list()) {
+  if (identical(object, KEY)) cabeceras[[length(cabeceras) + 1L]] <<- headers
+  .mem_falsos$s3saveRDS(x, object, bucket, ..., headers = headers)
+}, "aws.s3")
+OTRA <- "acme/pagar_hoy.rds"
+fila_ana <- function(n, hasta = as.POSIXct(NA, tz = "UTC"))
+  data.frame(huella = login_huella("ana"), fallos = as.integer(n), ultimo_fallo = seg(0), bloqueado_hasta = hasta)
+con_lote <- function(copia, notas = TRUE) {   # the batch, read before S3 changed
+  ses$userData$hd_s3_previa <- NULL; ses$userData$hd_s3_previa_notas <- NULL
+  e <- new.env(parent = emptyenv())
+  assign(KEY, list(estado = "ok", valor = copia, etag = "v-lote"), envir = e)
+  assign(OTRA, list(estado = "ok", valor = data.frame(x = 1), etag = "v-otra"), envir = e)
+  ses$userData$hd_s3_previa <- e
+  if (notas) en_sesion({
+    .s3_etag_anotar(KEY, TRUE, "v-lote"); .s3_previa_nota_marcar(KEY)
+    .s3_etag_anotar(OTRA, TRUE, "v-otra"); .s3_previa_nota_marcar(OTRA)
+  })
+  invisible(e)
+}
+nota_sesion <- function(k) get0(paste(k, "sesion:tok-previa", sep = "\x1f"), envir = .s3_etag_escritura, inherits = FALSE)
+
+nuevo_proceso(); cabeceras <- list()
+s3_memoria_escribir_otro(KEY, fila_ana(3))   # S3 now: ana with 3 failures, written after the batch
+con_lote(.login_intentos_schema())           # the batch: nobody
+etag_s3 <- get(KEY, envir = .mem_etag)
+s4 <- en_sesion(login_registrar_fallo("ana", seg(10)))
+ok("6a con el lote activo, el fallo se suma a lo que hay en S3 (3 → 4), no a la copia del lote",
+   identical(fila("ana")$fallos, 4L) && isTRUE(s4 == 0))
+ok("6b el PUT del contador lleva SU If-Match (el ETag de S3 al leer), nunca el del lote",
+   length(cabeceras) == 1L && identical(cabeceras[[1]][["If-Match"]], etag_s3) && !identical(etag_s3, "v-lote"))
+ok("6c el contador no usa ni borra las notas del lote de la sesión (la suya y la de otra tabla siguen)",
+   identical(nota_sesion(KEY)$etag, "v-lote") && identical(nota_sesion(OTRA)$etag, "v-otra") &&
+     setequal(ses$userData$hd_s3_previa_notas, c(KEY, OTRA)))
+
+nuevo_proceso(); cabeceras <- list()
+s3_memoria_escribir_otro(KEY, fila_ana(4))
+con_lote(.login_intentos_schema())
+otro <- TRUE; etag_otro <- NA_character_
+.mem_antes_de_escribir <- function(object) if (otro && identical(object, KEY)) {
+  otro <<- FALSE
+  s3_memoria_escribir_otro(KEY, rbind(get(KEY, envir = .mem),
+                                      data.frame(huella = login_huella("caro"), fallos = 2L, ultimo_fallo = seg(0),
+                                                 bloqueado_hasta = as.POSIXct(NA, tz = "UTC"))))
+  etag_otro <<- get(KEY, envir = .mem_etag)
+}
+s5 <- en_sesion(login_registrar_fallo("ana", seg(11)))
+.mem_antes_de_escribir <- NULL
+tab <- get(KEY, envir = .mem)
+ok("6d con el lote, un 412 vuelve a leer S3 y no se traga el intento: ana pasa de 4 a 5 (espera de 30 s) y la fila de caro se queda",
+   identical(fila("ana")$fallos, 5L) && isTRUE(s5 == 30) && login_huella("caro") %in% tab$huella)
+ok("6e el reintento manda el If-Match nuevo (el ETag tras la escritura del otro), ninguno el del lote",
+   length(cabeceras) == 2L && identical(cabeceras[[2]][["If-Match"]], etag_otro) &&
+     !any(vapply(cabeceras, function(h) identical(h[["If-Match"]], "v-lote"), logical(1))))
+
+nuevo_proceso()
+s3_memoria_escribir_otro(KEY, fila_ana(5, hasta = seg(600)))   # S3: ana waits until +10 min
+con_lote(.login_intentos_schema(), notas = FALSE)               # the batch: nobody waits
+.login_mem$tabla <- NULL; .login_mem$local <- NULL
+espera <- en_sesion(login_espera("ana", seg(12)))
+ok("6f la espera en la entrada se lee de S3, nunca del lote (el lote dice «nadie»; S3, «ana espera»)",
+   is.numeric(espera) && espera > 0)
+ok("6g esa lectura no anota el ETag del lote ni marca una nota de la sesión",
+   is.null(nota_sesion(KEY)) && !KEY %in% ses$userData$hd_s3_previa_notas)
+vig <- en_sesion(login_esperas_vigentes(c("ana", "beto"), seg(12)))
+ok("6h el panel (Cuentas bloqueadas) también lee S3: ana aparece en espera, y sin nota del lote",
+   identical(vig$usuario, "ana") && is.null(nota_sesion(KEY)))
+s3_memoria_reinstalar()
 
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))

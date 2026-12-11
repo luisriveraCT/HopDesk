@@ -70,12 +70,27 @@ login_huella <- function(usuario) {
   raw[, names(s), drop = FALSE]
 }
 
+# PERF11: a read that only decides (the wait at sign-in, the panel) asks S3
+# now, never the session's read-ahead (R/s3_lote.R): a wait set after the
+# batch must count. sin_previa is the flag .s3_write()'s net uses -- no batch
+# copy, no batch ETag noted, no HEAD. The reads a write starts from run in
+# their own operation instead (.login_modificar), where the read-ahead never
+# answers (rule 15) and the HEAD notes the write's own If-Match.
+.login_leer_s3 <- function() {
+  op <- get0(".s3_escritura_op", mode = "environment")
+  if (!is.null(op)) {
+    previo <- op$sin_previa
+    op$sin_previa <- TRUE
+    on.exit(op$sin_previa <- previo, add = TRUE)
+  }
+  .s3_leer_para_escribir(LOGIN_INTENTOS_KEY, .HD_ADMIN_CID)
+}
+
 # The table as S3 has it now: list(tabla, fresca). A failed read: the last
 # good copy (or the empty table) with fresca = FALSE -- usable to DECIDE,
 # never to write on.
 login_intentos_leer <- function() {
-  raw <- tryCatch(suppressMessages(.s3_leer_para_escribir(LOGIN_INTENTOS_KEY, .HD_ADMIN_CID)),
-                  error = function(e) e)
+  raw <- tryCatch(suppressMessages(.login_leer_s3()), error = function(e) e)
   if (inherits(raw, "error")) {
     message("[AUTH] login counter unreadable; using this process's copy (T162): ", conditionMessage(raw))
     return(list(tabla = .login_mem$tabla %||% .login_intentos_schema(), fresca = FALSE))
@@ -234,7 +249,7 @@ login_registrar_exito <- function(usuario, ahora = Sys.time()) {
 login_esperas_vigentes <- function(usuarios, ahora = Sys.time()) {
   vacia <- data.frame(usuario = character(), ultimo_fallo = as.POSIXct(character(), tz = "UTC"),
                       bloqueado_hasta = as.POSIXct(character(), tz = "UTC"), stringsAsFactors = FALSE)
-  tabla <- .login_completar(.s3_leer_para_escribir(LOGIN_INTENTOS_KEY, .HD_ADMIN_CID))
+  tabla <- .login_completar(.login_leer_s3())
   .login_mem$tabla <- tabla
   tabla <- tabla[!is.na(tabla$bloqueado_hasta) & tabla$bloqueado_hasta > ahora, , drop = FALSE]
   u <- unique(tolower(trimws(as.character(usuarios))))
