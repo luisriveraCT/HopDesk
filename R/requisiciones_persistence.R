@@ -908,17 +908,13 @@ requisicion_intento_rechazado <- function(client_id, id, decision, por, permiso,
 # tope_escrito). Returns "escribir" (a new pair under the cap: log it),
 # "repetido" (this pair is already logged), "tope" (the first new pair past
 # the cap: log the one cap line) or "omitir" (past the cap: log nothing).
+# T168: the counting is intento_tope() (R/permisos.R, shared with Usuarios);
+# this only keeps Requisiciones' key (an absent id is "", only its first
+# element counts) and its option.
 requisicion_intento_tope <- function(estado, id, decision,
                                      n_max = getOption("hopdesk.req_intentos_tope", 20L)) {
-  llave <- paste(if (length(id) && !is.na(id[1])) id[1] else "", decision, sep = "|")
-  if (llave %in% estado$vistos) return("repetido")
-  if (length(estado$vistos) >= n_max) {
-    if (isTRUE(estado$tope_escrito)) return("omitir")
-    estado$tope_escrito <- TRUE
-    return("tope")
-  }
-  estado$vistos <- c(estado$vistos, llave)
-  "escribir"
+  id <- if (length(id) && !is.na(id[1])) as.character(id[1]) else ""
+  intento_tope(estado, c(id, decision), n_max)
 }
 
 # T156b: the one line when a session reaches the cap: the next refused
