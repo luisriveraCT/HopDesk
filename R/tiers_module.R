@@ -1605,9 +1605,14 @@ tiersServer <- function(id, shared) {
       saved <- tryCatch({ guardar_cuenta_nueva(all_u, new_row, current_client_id(),
                                                ocupados = .usuarios_en_credenciales(), evento = ev_alta); "ok" },
                         usuario_ocupado = function(e) "ocupado",
+                        usuario_no_comprobado = function(e) "no_comprobado",   # T166 (A)
                         error = function(e) { message("[TIERS] create user save failed: ", e$message); "error" })
       if (identical(saved, "ocupado")) {
         showNotification(tr("niveles.usuarios.aviso.usuario_registrado"), type = "error", duration = 6)
+        return()
+      }
+      if (identical(saved, "no_comprobado")) {
+        showNotification(tr("cuentas.error.usuario_no_comprobado"), type = "error", duration = 6)
         return()
       }
       if (!identical(saved, "ok")) {
