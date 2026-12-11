@@ -121,8 +121,8 @@ app <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\
 top <- regmatches(app, regexpr("tags_top = tagList\\([\\s\\S]*?tags_bottom = ", app, perl = TRUE))
 ok("3c app.R carga login_guardia.js en tags_top de secure_app (la página de entrada)",
    length(top) == 1L && grepl("tags$script(src = \"login_guardia.js", top, fixed = TRUE))
-ok("3d la página de entrada trae los textos de la guarda (i18n_head_parcial de cuentas.entrar.falta_)",
-   length(top) == 1L && grepl("i18n_head_parcial(\"cuentas.entrar.falta_\")", top, fixed = TRUE))
+ok("3d la página de entrada trae los textos de la guarda (i18n_head_parcial de cuentas.entrar.falta_ o de todo cuentas.entrar., T162)",
+   length(top) == 1L && grepl("i18n_head_parcial\\(\"cuentas\\.entrar\\.(falta_)?\"\\)", top))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

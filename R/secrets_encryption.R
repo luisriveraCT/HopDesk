@@ -45,6 +45,8 @@
 .secrets_mac_key <- function(master_key) openssl::sha256(c(as.raw(0x02), master_key))
 # T133: a third one, for the e-mail fingerprint of R/auth_reset.R (correo_huella()).
 .secrets_correo_key <- function(master_key) openssl::sha256(c(as.raw(0x03), master_key))
+# T162: a fourth one, for the fingerprint of a typed sign-in name (R/login_intentos.R).
+.secrets_login_key <- function(master_key) openssl::sha256(c(as.raw(0x04), master_key))
 
 #' Encrypt a named list of secret fields into a single base64 ciphertext blob.
 encrypt_secret <- function(named_list) {

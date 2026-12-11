@@ -563,9 +563,30 @@ auth_check_credentials <- function() {
       message("[AUTH] intento vacío ignorado (T161)")
       return(list(result = FALSE, user_info = NULL))
     }
+    # T162: the attempt limit (R/login_intentos.R). During a wait the attempt
+    # is refused before the credentials and before scrypt (a check would say
+    # whether the password was right) and is not counted. A name that does
+    # not exist runs one scrypt too, so the time never tells which exist.
+    # Each piece via get0(): a fixture that takes this function alone runs
+    # it as before (app.R sources the file; test_t162 checks it does).
+    pieza  <- function(f, otra) get0(f, mode = "function", ifnotfound = otra)
+    ahora  <- Sys.time()
+    espera <- tryCatch(pieza("login_espera", function(u, a) 0)(user, ahora), error = function(e) 0)
+    if (espera > 0) {
+      message("[AUTH] attempt during a sign-in wait refused, not counted (T162)")
+      pieza("login_aviso", function(...) NULL)("espera", espera)
+      return(list(result = FALSE, user_info = NULL))
+    }
     creds <- auth_get_credentials()
     inner <- shinymanager::check_credentials(creds)
+    if (!tolower(trimws(user)) %in% creds$user)
+      pieza("login_relleno_scrypt", function(p, c) NULL)(password, creds)
     res   <- inner(tolower(trimws(user)), password)
+    if (!isTRUE(res$result)) {
+      s <- tryCatch(pieza("login_registrar_fallo", function(u, a) 0)(user, ahora), error = function(e) 0)
+      if (s > 0) pieza("login_aviso", function(...) NULL)("espera", s)
+      return(res)
+    }
 
     # Emergency lock check — runs only after a successful credential match.
     # The lock file is cached for 60s; a compromised active session is terminated
@@ -576,12 +597,14 @@ auth_check_credentials <- function() {
       # account in because S3 failed (CM14). A stale list is used as is.
       if (is.null(lock)) {
         message("[AUTH] Login denied: the lock list could not be verified for ", user)
+        get0("login_aviso", mode = "function", ifnotfound = function(...) NULL)("sin_verificar")   # T162: shinymanager never shows user_info$message
         return(list(result = FALSE,
                     user_info = list(user = user, message = tr("niveles.hdadmin.login_sin_verificar"))))
       }
       if (is.data.frame(lock) && nrow(lock) > 0 &&
           any(tolower(lock$username) == tolower(trimws(user)))) {
         message("[AUTH] Login blocked by emergency lock: ", user)
+        get0("login_aviso", mode = "function", ifnotfound = function(...) NULL)("bloqueada")       # T162: idem
         return(list(
           result    = FALSE,
           user_info = list(
@@ -591,6 +614,12 @@ auth_check_credentials <- function() {
         ))
       }
     }
+
+    # T162: in, so the typed name's failures are forgotten (a write only when
+    # it had a row; a failed write never stops the sign-in).
+    if (isTRUE(res$result))
+      tryCatch(get0("login_registrar_exito", mode = "function", ifnotfound = function(u, a) NULL)(user, ahora),
+               error = function(e) NULL)
 
     # T133: the login moment rides in the token's user_info (.tok) and in
     # res_auth, so a password changed after it closes this session.

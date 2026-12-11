@@ -14,7 +14,8 @@
 #      auth-go_auth, shinymanager's red alert) -- what 1 and 2 would miss
 #      if the counting were blind;
 #   4. the right password + Enter: signed in.
-# Screenshots in ARR_REGISTRO (or tests/capturas_t161/).
+# Screenshots in ARR_REGISTRO (or the R session's tempdir(): never inside
+# the repo, which is public -- the sign-in page shows the test user).
 # Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS; Chrome turn (one at a time).
 # Run from project root:  Rscript tests/test_t161_login_chromote.R
 # =============================================================================
@@ -35,7 +36,7 @@ ok <- function(label, expr) {
 }
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
-capturas <- Sys.getenv("ARR_REGISTRO", file.path(repo, "tests", "capturas_t161"))
+capturas <- Sys.getenv("ARR_REGISTRO", file.path(tempdir(), "capturas_t161"))
 dir.create(capturas, recursive = TRUE, showWarnings = FALSE)
 unlink(file.path(capturas, "t161_*.png"))
 PORT <- 39061L
@@ -144,8 +145,11 @@ tecla_enter()
 alerta <- poll_until(function() isTRUE(tryCatch(ev("(function(){ var a = document.querySelector('.alert-danger'); return !!a && a.offsetParent !== null; })()"),
                                                 error = function(e) FALSE)), timeout_s = 30)
 captura("t161_3_contrasena_incorrecta.png")
-ok("3b control: contraseña incorrecta + Enter en contraseña sí es UN intento (1 auth-go_auth, alerta roja)",
-   identical(enviados(), 1L) && alerta)
+n3 <- length(registro())
+if (!ok("3b control: contraseña incorrecta + Enter en contraseña sí es UN intento (1 auth-go_auth, alerta roja)",
+        identical(enviados(), 1L) && alerta))
+  cat("     auth-go_auth enviados:", enviados(), " alerta:", alerta, "\n     ",
+      paste(tail(registro(), 25), collapse = "\n      "), "\n")
 
 # ── 4. the right password + Enter at once: signed in ────────────────────────
 # No pause between typing and Enter (a person's pace): Shiny's 250 ms debounce
