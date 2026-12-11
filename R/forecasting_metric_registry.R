@@ -286,7 +286,7 @@ forecasting_metricas_sin_fuente <- function(metrics, sources) {
 # the seed writes metrics, sources and methods, so they change only with a
 # deploy (a new process) or a new client. .fcs_sembrado keeps, per client,
 # the sync versions of its metrics and subscriptions after a run that ended
-# with no error; while they are the same (.sync_versions, merged with S3's by
+# with no error; while they are the same (sync_version(), merged with S3's by
 # the sync_bus poller -- no S3 call here), a new session does nothing. A run
 # with any error leaves no mark: the next session tries again, as before.
 # The deployment's sources and methods carry their own mark (".despliegue").
@@ -296,10 +296,12 @@ forecasting_metricas_sin_fuente <- function(metrics, sources) {
 # in another -- one system event per real write, its reasons joined (T72-C).
 .fcs_sembrado <- new.env(parent = emptyenv())
 
-.fcs_versiones_catalogo <- function() {
-  v <- .GlobalEnv$.sync_versions
-  c(m = as.integer(v[["forecasting_metrics_db"]] %||% 0L),
-    s = as.integer(v[["forecasting_subscriptions_db"]] %||% 0L))
+# T163: the client's own versions (R/sync_bus.R's sync_version(); 0 when the
+# bus is not loaded, as for a table it knows nothing of).
+.fcs_versiones_catalogo <- function(client_id = NULL) {
+  ver <- function(t) if (exists("sync_version", mode = "function"))
+    tryCatch(sync_version(t, client_id = client_id), error = function(e) 0L) else 0L
+  c(m = as.integer(ver("forecasting_metrics_db")), s = as.integer(ver("forecasting_subscriptions_db")))
 }
 
 # Forgets every mark (tests; a process never needs it).
@@ -318,7 +320,7 @@ forecasting_metricas_sin_fuente <- function(metrics, sources) {
 
 forecasting_seed_if_empty <- function(client_id = NULL) {
   llave <- if (is.null(client_id) || !nzchar(client_id)) ".default" else client_id
-  if (identical(.fcs_sembrado[[llave]], .fcs_versiones_catalogo())) return(invisible(NULL))
+  if (identical(.fcs_sembrado[[llave]], .fcs_versiones_catalogo(client_id))) return(invisible(NULL))
   # T72-C: each write is a system event (it used to be one hand-written
   # "seed_catalog" entry after them all); nothing written, nothing logged.
   ev <- function(que) if (exists("evento_sistema", mode = "function"))
@@ -437,7 +439,7 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
 
   if (limpio) {
     if (despliegue) .fcs_sembrado[[".despliegue"]] <- TRUE
-    .fcs_sembrado[[llave]] <- .fcs_versiones_catalogo()
+    .fcs_sembrado[[llave]] <- .fcs_versiones_catalogo(client_id)
   }
   invisible(NULL)
 }

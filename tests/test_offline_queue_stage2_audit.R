@@ -159,9 +159,11 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
   .extract_fn("R/offline_queue.R", fn)
 
 assign(".SYNC_REGISTRY", list(), envir = globalenv())
-assign(".sync_versions", list(), envir = globalenv())
+assign(".sync_versiones", list(), envir = globalenv())
 .extract_fn("R/sync_bus.R", "register_synced")
 .extract_fn("R/sync_bus.R", "bump_sync_version")
+for (fn in c(".sync_cid", ".sync_versiones_de", ".sync_versiones_poner", "sync_version"))   # T163
+  .extract_fn("R/sync_bus.R", fn)
 
 .extract_fn("R/persistence.R", ".client_id")
 .extract_fn("R/persistence.R", ".s3_key")
@@ -308,7 +310,7 @@ cat("\n-- Part V2: a crash-recovery retry (row still 'pending' despite an earlie
   cid <- "auditcrash"
   .set_stamp(cid, list(moves_db = 5L))
   pf <- .make_payload("pre-crash-write")
-  .GlobalEnv$.sync_versions[["moves_db"]] <- 5L
+  .GlobalEnv$.sync_versiones[[cid]]$moves_db <- 5L   # T163: this client's version
   .queue_stage_entry(payload_path = pf, s3_key = paste0(cid, "/invoice_moves.rds"),
                       key = "invoice_moves.rds", client_id = cid)
   unlink(pf)

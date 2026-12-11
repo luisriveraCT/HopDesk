@@ -229,7 +229,7 @@ emp <- dplyr::bind_rows(emp, tibble::tibble(id = c("e1", "e2"), account_code = c
                                             nombre_corto = unname(NOMBRES[c("NG", "NT")]), activa = TRUE, deleted = FALSE))
 .mem[[paste0(CID, "/empresas.rds")]] <- emp
 .mem[[paste0(CID, "/sync_versions.rds")]] <- list(moves_db = 7L)   # F2: another table's version, to keep
-assign(".sync_versions", list(), envir = .GlobalEnv)   # the script is a fresh process (sections 2-8 bumped here)
+assign(".sync_versiones", list(), envir = .GlobalEnv)   # the script is a fresh process (sections 2-8 bumped here)
 configurar(NG = list(AR = 700, AP = 30, modo = "ok"), NT = list(AR = 40, AP = 0, modo = "ok"))
 correr <- function(...) { salida <- utils::capture.output(codigo <- erp_main(c(...))); s3_memoria_reinstalar(); list(codigo = codigo, salida = salida) }
 x <- correr("--cliente", CID, "--usuario", "operador.ficticio", "--produccion")

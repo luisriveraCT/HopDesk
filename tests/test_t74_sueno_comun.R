@@ -46,7 +46,7 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
   .extract_fn("R/offline_queue.R", fn)
 assign(".s3_bucket", function(...) "bucket-de-prueba", envir = globalenv())
 assign(".SYNC_REGISTRY", list(moves_db = list(s3_key = "invoice_moves.rds")), envir = globalenv())
-assign(".sync_versions", list(moves_db = 3L), envir = globalenv())
+assign(".sync_versiones", list(acme = list(moves_db = 3L)), envir = globalenv())   # T163: per client
 qdir <- file.path(tempdir(), paste0("t74_cola_", Sys.getpid()))
 options(hopdesk.queue_dir = qdir)
 payload <- tempfile(fileext = ".rds"); saveRDS(data.frame(id = "a"), payload)

@@ -7,10 +7,17 @@
 #      nothing invalidated: T108) or falla (the loader answered NULL); utc=
 #      first, s= and cid= last, as [TIEMPO]; the inline fallbacks when
 #      R/diagnostico_cliente.R is not loaded
+#   T  T163: the versions are each client's. Two clients in one process: a
+#      bump of the client with the low numbers reaches its sessions, not the
+#      other's; each stamp goes up with only its client's numbers; a staff
+#      jump compares against what the session holds OF THAT client; no
+#      tenant, nothing bumped
 #   W  app.R passes the session number to setup_sync_bus()
 # Real sync bus in testServer, in-memory S3 (tests/helpers/s3_memoria.R).
-# Mutants (tests/helpers/perf16_mutantes.R, by hand): writing the line on
-# every poll fails L1; never writing it fails L2.
+# Mutants (by hand): writing the line on every poll fails L1; never writing
+# it fails L2; one process store for every client (.sync_versiones_de/_poner
+# with a fixed key) fails T1-T3; one session list for every client
+# (setup_sync_bus's local_versions with a fixed key) fails T4.
 #
 # Run from project root:  Rscript tests/test_perf16_sync.R
 # =============================================================================
@@ -46,20 +53,25 @@ sync_de <- function(l) l[startsWith(l, "[SYNC]")]
 DATOS <- new.env()
 reiniciar <- function() {
   s3_memoria_reset()
-  .SYNC_REGISTRY <<- list(); .GlobalEnv$.sync_versions <- list()
+  .SYNC_REGISTRY <<- list(); .GlobalEnv$.sync_versiones <- list()
   DATOS$t_cambia <- data.frame(id = "a", x = 1)
-  register_synced("t_cambia", "t_cambia.rds", function(client_id = NULL) DATOS$t_cambia)
+  register_synced("t_cambia", "t_cambia.rds", function(client_id = NULL)
+    if (is.null(client_id)) DATOS$t_cambia else DATOS[[paste0("t_cambia_", client_id)]])
   register_synced("t_igual",  "t_igual.rds",  function(client_id = NULL) data.frame(id = "z", x = 0))
   register_synced("t_falla",  "t_falla.rds",  function(client_id = NULL) NULL)
 }
-# A session of client CID with the bus, session number 7; `cuerpo(session, sh)` runs inside.
-sesion <- function(cuerpo, sesion_n = 7) {
+# A session of client `cliente` (CID: the deployment's own; another one is a
+# staff jump) with the bus, session number 7; `cuerpo(session, sh)` runs inside,
+# session$userData$cli() is its client (a reactiveVal: the jump).
+sesion <- function(cuerpo, sesion_n = 7, cliente = CID) {
   L <- character()
   L <- lineas(testServer(function(input, output, session) {
-    sh <- list(t_cambia = reactiveVal(DATOS$t_cambia), t_igual = reactiveVal(data.frame(id = "z", x = 0)),
+    cli <- reactiveVal(cliente)
+    ini <- if (identical(cliente, CID)) DATOS$t_cambia else DATOS[[paste0("t_cambia_", cliente)]]
+    sh <- list(t_cambia = reactiveVal(ini), t_igual = reactiveVal(data.frame(id = "z", x = 0)),
                t_falla = reactiveVal(NULL))
-    session$userData$sh <- sh
-    setup_sync_bus(session, sh, poll_ms = 8000, active_client_rv = function() CID, sesion_n = sesion_n)
+    session$userData$sh <- sh; session$userData$cli <- cli
+    setup_sync_bus(session, sh, poll_ms = 8000, active_client_rv = cli, sesion_n = sesion_n)
   }, { session$flushReact(); cuerpo(session, session$userData$sh) }))
   L
 }
@@ -99,6 +111,62 @@ s <- sync_de(L)
 ok("L8 con R/diagnostico_cliente.R, el sufijo es el de [TIEMPO] (.diag_sfx)", length(s) == 1L && grepl(" s=12 cid=acme$", s), s)
 ok("L9 .sync_linea() sin sesión ni cliente válidos: s=- cid=-",
    grepl(" s=- cid=-$", .sync_linea("t:1>2:igual", NA, NULL)) && grepl(" s=- cid=-$", .sync_linea("t:1>2:igual", NA, "NO VALE")))
+
+cat("== T. T163: las versiones son de cada cliente ==\n")
+# One process, two clients: .sync_versiones outlives each testServer, as the
+# process's memory outlives its sessions. beta's numbers are high, acme's low
+# (actualizar_erp's 13 against the other client's 57).
+reiniciar()
+DATOS$t_cambia_beta <- data.frame(id = "b", x = 1)
+otro_proceso("t_cambia", 57L, cid = "beta")
+L <- sesion(function(session, sh) sondear(session), cliente = "beta")
+ok("T0 una sesión de beta une el sello de beta (preparación)", identical(sync_version("t_cambia", "beta"), 57L))
+L <- sesion(function(session, sh) {
+  DATOS$t_cambia <- data.frame(id = "a", x = 2); otro_proceso("t_cambia", 1L)
+  sondear(session)
+  ok("T1b ...y la sesión tiene el contenido nuevo", identical(isolate(sh$t_cambia())$x, 2))
+})
+s <- sync_de(L)
+ok("T1 dos clientes en un proceso: el bump de acme a 1 llega a su sesión aunque beta vaya en 57",
+   length(s) == 1L && grepl("t_cambia:0>1:cambio", s) && grepl(" cid=acme$", s), paste(s, collapse = " | "))
+L <- sesion(function(session, sh) { otro_proceso("t_cambia", 60L); sondear(session) }, cliente = "beta")
+ok("T2 el bump de acme (60, más que el 57 de beta) no recarga las sesiones de beta",
+   length(sync_de(L)) == 0L && identical(sync_version("t_cambia", "beta"), 57L), paste(sync_de(L), collapse = " | "))
+q <- function(expr) suppressWarnings(suppressMessages(expr))
+q(bump_sync_version("t_falla", client_id = CID))
+q(bump_sync_version("t_igual", client_id = "beta"))
+sa <- .mem[[SELLO]]; sb <- .mem[["beta/sync_versions.rds"]]
+ok("T3 cada sello sube solo con los números de su cliente",
+   identical(sb$t_cambia, 57L) && identical(sb$t_igual, 1L) && is.null(sb$t_falla) &&
+   identical(sa$t_cambia, 60L) && identical(sa$t_falla, 1L) && is.null(sa$t_igual),
+   sprintf("acme: %s · beta: %s", paste(names(sa), unlist(sa), collapse = ","), paste(names(sb), unlist(sb), collapse = ",")))
+ok("T3b y la memoria del proceso guarda cada cliente aparte",
+   identical(sync_version("t_falla", CID), 1L) && identical(sync_version("t_falla", "beta"), 0L) &&
+   identical(sync_version("t_igual", "beta"), 1L) && identical(sync_version("t_igual", CID), 0L))
+
+# Staff jumps: the session follows the stamp of the client it is on.
+reiniciar()
+DATOS$t_cambia_beta <- data.frame(id = "b", x = 9)
+otro_proceso("t_cambia", 7L); otro_proceso("t_cambia", 5L, cid = "beta")   # acme above beta
+L <- sesion(function(session, sh) {
+  sondear(session)                                       # home: acme's 7 (reloaded at the first tick)
+  session$userData$cli("beta"); session$flushReact()     # the jump: first tick for beta
+  ok("T4b ...con el cargador de beta", identical(isolate(sh$t_cambia())$x, 9))
+  otro_proceso("t_cambia", 8L)                           # acme moves while the session is on beta
+  sondear(session)
+})
+s <- sync_de(L)
+ok("T4 al saltar a beta la sesión compara contra lo que tiene DE BETA (0>5), no lo de acme (7), y no ve el 8 de acme",
+   length(s) == 2L && grepl("t_cambia:0>7:", s[1], fixed = TRUE) && grepl(" cid=acme$", s[1]) &&
+     grepl("t_cambia:0>5:cambio", s[2]) && grepl(" cid=beta$", s[2]), paste(s, collapse = " | "))
+
+# No tenant (the shared deployment, no client_id): nothing to bump, in memory either.
+reiniciar()
+cid_antes <- Sys.getenv("CLIENT_ID"); Sys.setenv(CLIENT_ID = "hd-admin")
+r <- q(bump_sync_version("t_igual"))
+Sys.setenv(CLIENT_ID = cid_antes)
+ok("T5 sin cliente: FALSE, nada en memoria y ningún sello",
+   identical(r, FALSE) && length(.GlobalEnv$.sync_versiones) == 0L && !any(grepl("sync_versions", ls(.mem))))
 
 cat("== W. app.R ==\n")
 app <- paste(readLines("app.R", warn = FALSE), collapse = "\n")

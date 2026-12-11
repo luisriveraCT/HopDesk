@@ -135,7 +135,7 @@ protegido("modificar_avisos_vista", k, function() s3_memoria_escribir_otro(k, co
           function() modificar_avisos_vista(CID, function(df) { df[nrow(df) + 1L, "id"] <- "de_A"; df }, evento = NULL), filas_ok)
 k <- full(S3_KEYS$sync_versions)
 .SYNC_REGISTRY <- list(tabla_a = list(s3_key = "a.rds"), del_otro = list(s3_key = "b.rds"))
-protegido("bump_sync_version (el sello)", k, function() { .GlobalEnv$.sync_versions <- list(); s3_memoria_escribir_otro(k, list(base = 1L)) },
+protegido("bump_sync_version (el sello)", k, function() { .GlobalEnv$.sync_versiones <- list(); s3_memoria_escribir_otro(k, list(base = 1L)) },
           function() bump_sync_version("tabla_a", client_id = CID),
           function(x, solo_otro) is.list(x) && isTRUE(x$del_otro >= 1L) && (solo_otro || isTRUE(x$tabla_a >= 1L)))   # the stamp keeps integers
 k <- full(S3_KEYS$interco_v2)
@@ -159,7 +159,7 @@ protegido("save_erp_connections con base (relee y rebasa)", k,
 # something is missing.
 for (f in c("R/forecasting_metric_registry.R", "R/forecasting_sources.R")) suppressMessages(sys.source(f, envir = globalenv()))
 olvidar <- function() if (exists(".fcs_sembrado_olvidar", mode = "function")) .fcs_sembrado_olvidar()
-s3_memoria_reset(); olvidar(); .GlobalEnv$.sync_versions <- list()
+s3_memoria_reset(); olvidar(); .GlobalEnv$.sync_versiones <- list()
 silencio(forecasting_seed_if_empty(client_id = CID))
 h_primera <- cabezas()
 ok(sprintf("G5 la siembra de un cliente vacío escribe, con su HEAD (%d)", h_primera),

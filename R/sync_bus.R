@@ -68,9 +68,40 @@ register_synced <- function(name, s3_key, loader, per_session_loader = NULL) {
   }
   .SYNC_REGISTRY[[name]] <<- list(s3_key = s3_key, loader = sin_marco(loader),
                                    per_session_loader = sin_marco(per_session_loader))
-  if (is.null(.GlobalEnv$.sync_versions)) .GlobalEnv$.sync_versions <- list()
-  if (is.null(.GlobalEnv$.sync_versions[[name]])) .GlobalEnv$.sync_versions[[name]] <- 0L
   invisible(NULL)
+}
+
+# T163: the versions this process knows are PER CLIENT,
+# .sync_versiones[[cid]][[table]] (a table not there is 0). They used to be one
+# list for the whole process (.sync_versions): every client's stamp merged into
+# it with max(), and every bump uploaded the whole list -- so a client whose
+# numbers were lower than another's never saw a bump that came from another
+# process (actualizar_erp's 13 < the other client's 57: the old ERP photo until
+# an F5), and each client's stamp carried the other's numbers. cid is the prefix
+# where the client's stamp lives in S3, taken from .s3_key() itself, so the
+# memory and the file never name the client differently; NULL when .s3_key()
+# refuses to guess (no client_id on the shared deployment).
+.sync_cid <- function(client_id = NULL) {
+  k <- tryCatch(.s3_key(S3_KEYS$sync_versions, client_id = client_id), error = function(e) NULL)
+  if (!is.character(k) || length(k) != 1L || !grepl("/", k, fixed = TRUE)) return(NULL)
+  sub("/.*$", "", k)
+}
+.sync_versiones_de <- function(cid) {
+  if (is.null(cid)) return(list())
+  todo <- get0(".sync_versiones", envir = .GlobalEnv, inherits = FALSE)
+  if (is.null(todo)) list() else (todo[[cid]] %||% list())
+}
+.sync_versiones_poner <- function(cid, versiones) {
+  todo <- get0(".sync_versiones", envir = .GlobalEnv, inherits = FALSE) %||% list()
+  todo[[cid]] <- versiones
+  assign(".sync_versiones", todo, envir = .GlobalEnv)
+  invisible(versiones)
+}
+# The version this process knows for one table of one client; `si_no` when it
+# knows none (the offline queue wants NA there, the seed's mark 0).
+sync_version <- function(name, client_id = NULL, si_no = 0L) {
+  v <- .sync_versiones_de(.sync_cid(client_id))[[name]]
+  if (is.null(v)) si_no else as.integer(v)
 }
 
 # Returns invisibly whether ITS OWN version-stamp write to S3 succeeded --
@@ -108,33 +139,45 @@ bump_sync_version <- function(name, client_id = NULL) {
   # Another writer between the read and the write is a 412: read, merge and
   # bump again (up to 3 times), so neither bump is lost. A higher number than
   # strictly needed is harmless: readers only compare.
+  # T163: all of it on this client's own versions -- the stamp it uploads
+  # holds only its numbers. Without a tenant (.s3_key() refuses: no client_id
+  # on the shared deployment; tests/test_sync_bump_cid.R keeps every call
+  # naming one) there is no client to bump for: nothing in memory, FALSE.
+  cid <- .sync_cid(client_id)
+  if (is.null(cid)) {
+    message("[sync_bus] version stamp: no tenant to bump (", paste(name, collapse = ", "), ") for -- client_id missing")
+    return(invisible(FALSE))
+  }
   ok <- FALSE
   # AWS1b: the tries are one write operation (each re-read notes the ETag again).
   cerrar <- get0("s3_op_abrir", mode = "function", ifnotfound = function() function() invisible(NULL))()
   on.exit(cerrar(), add = TRUE)
   for (intento in 1:3) {
+  v <- .sync_versiones_de(cid)
   if (exists(".s3_leer_para_escribir", mode = "function")) {
-    en_s3 <- tryCatch(.s3_leer_para_escribir(S3_KEYS$sync_versions, client_id), error = function(e) e)
+    en_s3 <- tryCatch(.s3_leer_para_escribir(S3_KEYS$sync_versions, cid), error = function(e) e)
     if (inherits(en_s3, "error")) {
-      for (nm in name) .GlobalEnv$.sync_versions[[nm]] <- (.GlobalEnv$.sync_versions[[nm]] %||% 0L) + 1L
+      for (nm in name) v[[nm]] <- (v[[nm]] %||% 0L) + 1L
+      .sync_versiones_poner(cid, v)
       message("[sync_bus] version stamp not read, so not written (", paste(name, collapse = ", "), "): ", conditionMessage(en_s3))
       return(invisible(FALSE))
     }
     if (is.list(en_s3))
       for (nm in names(en_s3)) {
-        v <- suppressWarnings(as.integer(en_s3[[nm]]))
-        if (length(v) == 1L && !is.na(v) && v > (.GlobalEnv$.sync_versions[[nm]] %||% 0L))
-          .GlobalEnv$.sync_versions[[nm]] <- v
+        x <- suppressWarnings(as.integer(en_s3[[nm]]))
+        if (length(x) == 1L && !is.na(x) && x > (v[[nm]] %||% 0L))
+          v[[nm]] <- x
       }
   }
   for (nm in name)
-    .GlobalEnv$.sync_versions[[nm]] <- (.GlobalEnv$.sync_versions[[nm]] %||% 0L) + 1L
+    v[[nm]] <- (v[[nm]] %||% 0L) + 1L
+  .sync_versiones_poner(cid, v)
 
   # Write a cross-process stamp to S3 so other R workers detect this bump.
   # Suppress the verbose .s3_write log and swallow errors so a transient S3
   # failure never breaks the save that triggered this bump.
   ok <- tryCatch({
-    suppressMessages(.s3_write(.GlobalEnv$.sync_versions, S3_KEYS$sync_versions, client_id = client_id))
+    suppressMessages(.s3_write(v, S3_KEYS$sync_versions, client_id = cid))
     TRUE
   }, s3_conflicto = function(e) NA, error = function(e) {
     message("[sync_bus] version stamp write failed: ", e$message)
@@ -168,13 +211,13 @@ bump_sync_version <- function(name, client_id = NULL) {
 }
 
 # One poll of one session. PERF16: out of the observer, so a test drives it
-# directly. `local`: the versions this session holds (table -> version);
-# `cid`: the tenant whose stamp is read (NULL: .s3_key() resolves it, or refuses
-# before sign-in -- then nothing is merged this tick); `cargar_cid`: the
-# client_id the loaders and the caches get (the jumped-to client, or NULL).
+# directly. `local`: the versions this session holds for client `cid` (table ->
+# version); `cid`: the tenant whose stamp is read and whose versions compare
+# (T163: .sync_cid(), never NULL here); `cargar_cid`: the client_id the
+# loaders and the caches get (the jumped-to client, or NULL).
 # Returns list(local = the new local versions, recargas = "table:local>global:what"
 # for each table reloaded, as .sync_linea() writes them).
-.sync_sondeo <- function(local, shared, cid = NULL, cargar_cid = NULL) {
+.sync_sondeo <- function(local, shared, cid, cargar_cid = NULL) {
   # ── Cross-process merge ─────────────────────────────────────────────────
   # The missing-key cache in .s3_read() permanently marks absent keys so
   # subsequent reads return NULL without hitting S3.  sync_versions.rds is
@@ -184,9 +227,8 @@ bump_sync_version <- function(name, client_id = NULL) {
   # so it is the tenant this tick belongs to. Passing it explicitly -- rather
   # than letting .s3_key() fall back to CLIENT_ID -- is what keeps a session on
   # the shared deployment from polling (and merging) hd-admin's version stamps
-  # instead of its own. Before auth resolves, cid is NULL and .s3_key()
-  # now refuses to guess; the tryCatch turns that into "no sync yet this tick",
-  # which is exactly right -- there is no tenant to sync for yet.
+  # instead of its own. Before auth resolves there is no tenant: the observer
+  # (setup_sync_bus) does not call this tick at all.
   sv_full_key <- tryCatch(.s3_key(S3_KEYS$sync_versions, client_id = cid), error = function(e) NULL)
   if (!is.null(sv_full_key))
     suppressWarnings(
@@ -198,20 +240,24 @@ bump_sync_version <- function(name, client_id = NULL) {
     suppressWarnings(.s3_read_with(S3_KEYS$sync_versions, client_id = cid)),
     error = function(e) NULL
   )
+  # T163: merged into THIS client's versions only (the larger number per name).
+  v <- .sync_versiones_de(cid)
   if (!is.null(s3_versions) && is.list(s3_versions)) {
+    movio <- FALSE
     for (nm in names(s3_versions)) {
-      s3_ver  <- s3_versions[[nm]]  %||% 0L
-      mem_ver <- .GlobalEnv$.sync_versions[[nm]] %||% 0L
-      if (s3_ver > mem_ver)
-        .GlobalEnv$.sync_versions[[nm]] <- s3_ver
+      s3_ver <- suppressWarnings(as.integer(s3_versions[[nm]]))
+      if (length(s3_ver) == 1L && !is.na(s3_ver) && s3_ver > (v[[nm]] %||% 0L)) {
+        v[[nm]] <- s3_ver; movio <- TRUE
+      }
     }
+    if (movio) .sync_versiones_poner(cid, v)
   }
 
   recargas <- character()
   # ── Per-key reload ──────────────────────────────────────────────────────
   for (name in names(.SYNC_REGISTRY)) {
     entry      <- .SYNC_REGISTRY[[name]]
-    global_ver <- .GlobalEnv$.sync_versions[[name]] %||% 0L
+    global_ver <- v[[name]] %||% 0L
     local_ver  <- local[[name]] %||% 0L
     if (global_ver == local_ver) next
 
@@ -282,8 +328,12 @@ bump_sync_version <- function(name, client_id = NULL) {
 # sesion_n: this process's session number (app.R's .sn), for [SYNC]'s s=.
 setup_sync_bus <- function(session, shared, poll_ms = 8000,
                            active_client_rv = NULL, sesion_n = NA) {
-  if (!exists(".sync_versions", envir = .GlobalEnv)) .GlobalEnv$.sync_versions <- list()
-  local_versions <- as.list(.GlobalEnv$.sync_versions)
+  # T163: what this process knew of EVERY client when the session was born. A
+  # client's part becomes the session's own versions the first time it polls
+  # for that client -- its home, or a client staff jumps to -- as the whole
+  # list used to be copied at birth (a bump after birth still reloads).
+  nacimiento <- get0(".sync_versiones", envir = .GlobalEnv, inherits = FALSE) %||% list()
+  local_versions <- list()   # cid -> table -> the version this session holds
 
   observe({
     invalidateLater(poll_ms, session)
@@ -297,12 +347,16 @@ setup_sync_bus <- function(session, shared, poll_ms = 8000,
     in_jump_context <- !is.null(active_cid) && nzchar(active_cid) &&
                        tolower(active_cid) != env_cid
 
-    r <- .sync_sondeo(local_versions, shared, cid = active_cid,
+    # No tenant yet (before sign-in on the shared deployment, .s3_key()
+    # refuses to guess): nothing to sync this tick.
+    cid <- .sync_cid(active_cid)
+    if (is.null(cid)) return(invisible(NULL))
+    if (is.null(local_versions[[cid]])) local_versions[[cid]] <<- nacimiento[[cid]] %||% list()
+
+    r <- .sync_sondeo(local_versions[[cid]], shared, cid = cid,
                       cargar_cid = if (in_jump_context) active_cid else NULL)
-    local_versions <<- r$local
-    if (length(r$recargas))
-      message(.sync_linea(r$recargas, sesion_n,
-                          if (!is.null(active_cid) && nzchar(active_cid)) tolower(active_cid) else env_cid))
+    local_versions[[cid]] <<- r$local
+    if (length(r$recargas)) message(.sync_linea(r$recargas, sesion_n, cid))
   })
 
   invisible(NULL)

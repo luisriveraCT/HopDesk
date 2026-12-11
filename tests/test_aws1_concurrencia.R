@@ -93,7 +93,7 @@ ok("C6 la entrada se usa una vez: la segunda escritura ya no lleva el ETag viejo
 s3_memoria_reset()
 SV <- paste0(CID, "/", S3_KEYS$sync_versions)
 .SYNC_REGISTRY <- list(tabla_a = list(s3_key = "a.rds"), tabla_b = list(s3_key = "b.rds"))
-.GlobalEnv$.sync_versions <- list()
+.GlobalEnv$.sync_versiones <- list()
 otro_hecho <- FALSE
 .mem_antes_de_escribir <- function(object) if (identical(object, SV) && !otro_hecho) {
   otro_hecho <<- TRUE; s3_memoria_escribir_otro(SV, list(tabla_b = 7L)) }

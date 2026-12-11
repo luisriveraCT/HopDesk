@@ -69,9 +69,11 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
 
 # ── Extract the real sync_bus pieces (registry + version bump) ─────────────
 assign(".SYNC_REGISTRY", list(), envir = globalenv())
-assign(".sync_versions", list(), envir = globalenv())
+assign(".sync_versiones", list(), envir = globalenv())
 .extract_fn("R/sync_bus.R", "register_synced")
 .extract_fn("R/sync_bus.R", "bump_sync_version")
+for (fn in c(".sync_cid", ".sync_versiones_de", ".sync_versiones_poner", "sync_version"))   # T163
+  .extract_fn("R/sync_bus.R", fn)
 
 # ── Extract the real S3 layer bump_sync_version() and replay both depend on ─
 .extract_fn("R/persistence.R", ".client_id")
@@ -275,14 +277,14 @@ cat("\n-- Part T4: full replay, match vs conflict, within one client --\n")
 
   # Entry 1: expected matches current (5 == 5) -- no conflict.
   pf1 <- .make_payload("moves-write")
-  .GlobalEnv$.sync_versions[["moves_db"]] <- 5L
+  .GlobalEnv$.sync_versiones[[cid]]$moves_db <- 5L   # T163: this client's version
   staged1 <- .queue_stage_entry(payload_path = pf1, s3_key = paste0(cid, "/invoice_moves.rds"),
                                  key = "invoice_moves.rds", client_id = cid)
   unlink(pf1)
 
   # Entry 2: expected (3) does NOT match current (9) -- a conflict.
   pf2 <- .make_payload("manual-write")
-  .GlobalEnv$.sync_versions[["manual_inv"]] <- 3L
+  .GlobalEnv$.sync_versiones[[cid]]$manual_inv <- 3L
   staged2 <- .queue_stage_entry(payload_path = pf2, s3_key = paste0(cid, "/manual_invoices.rds"),
                                  key = "manual_invoices.rds", client_id = cid)
   unlink(pf2)
@@ -310,7 +312,7 @@ cat("\n-- Part T4: full replay, match vs conflict, within one client --\n")
   ok("T4h: the client is removed from pending_client_ids.rds once nothing is left pending",
      !(cid %in% .queue_read_pending_index()))
   ok("T4i: bump_sync_version() actually ran for both tables (in-memory counters advanced past what was staged)",
-     .GlobalEnv$.sync_versions[["moves_db"]] > 5L && .GlobalEnv$.sync_versions[["manual_inv"]] > 3L)
+     sync_version("moves_db", cid) > 5L && sync_version("manual_inv", cid) > 3L)
 }
 
 # =============================================================================
@@ -362,10 +364,10 @@ cat("\n-- Part T6: NA baseline replays silently, no false conflict --\n")
 {
   cid <- "nabaseline"
   pf <- .make_payload("no-baseline")
-  # Deliberately clear .sync_versions[["moves_db"]] first (whatever earlier
+  # Deliberately clear this client's moves_db version first (whatever earlier
   # parts left it at), so .queue_stage_entry() captures expected_sync_version
   # = NA, as if this process had never seen a bump for this table before.
-  .GlobalEnv$.sync_versions[["moves_db"]] <- NULL
+  .GlobalEnv$.sync_versiones[[cid]]$moves_db <- NULL
   .queue_stage_entry(payload_path = pf, s3_key = paste0(cid, "/invoice_moves.rds"),
                       key = "invoice_moves.rds", client_id = cid)
   unlink(pf)
