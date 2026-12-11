@@ -2792,6 +2792,7 @@
   "requisiciones.log.reenviar_requisicion": "Requisición {ref} enviada otra vez a aprobar ({antes} → {despues})",
   "requisiciones.log.quitar_etiqueta_requisiciones": "Etiqueta quitada a {ref}",
   "requisiciones.log.intento_rechazado_requisicion": "Intento rechazado: {accion} la requisición {ref} sin permiso",
+  "requisiciones.log.intentos_tope_requisicion": "Se alcanzó el tope de {tope} intentos sin permiso en esta sesión; los siguientes no se registran",
   "requisiciones.log.y_mas": " y {n} más",
   "requisiciones.log.verbo.aprobada": "aprobar",
   "requisiciones.log.verbo.devuelta": "devolver",
