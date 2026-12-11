@@ -649,6 +649,7 @@ ledgerModuleServer <- function(id, config, shared) {
             "FechaEff","FechaVenc_Original","FechaVenc_Proyectada",
             "Movida","Etiqueta","source","Tipo","Codigo","notas","confirmed",
             "has_sap_override","provision_id","id","is_ghost","is_paid_ghost",
+            "aprox","importe_aprox",       # Día's "≈" amount (fix-aprox-pantallas, T168)
             "Fecha de contabilización"),   # each invoice's tags by its posting date (T52d)
           names(d)
         )
@@ -820,6 +821,7 @@ ledgerModuleServer <- function(id, config, shared) {
           "FechaEff","FechaVenc_Original","FechaVenc_Proyectada",
           "Movida","Etiqueta","source","Tipo","Codigo","notas","confirmed",
           "has_sap_override","provision_id","id","is_ghost","is_paid_ghost",
+          "aprox","importe_aprox",       # Día's "≈" amount (fix-aprox-pantallas, T168)
           "Fecha de contabilización"),   # each invoice's tags by its posting date (T52d)
         names(detail)
       )
