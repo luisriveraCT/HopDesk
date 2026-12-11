@@ -72,8 +72,8 @@ function cargar(pagina, extra) {
 
 // ── A: the app page ─────────────────────────────────────────────────────────
 function pagina(conMarcas, conReloj) {
-  const s = { menu: false, overlay: true, fade: false, datos: false, recalc: false, busy: false };
-  const html = { classList: { contains: (c) => c === 'shiny-busy' && s.busy } };
+  const s = { menu: false, overlay: true, fade: false, datos: false, recalc: false, busy: false, entrando: false };
+  const html = { classList: { contains: (c) => (c === 'shiny-busy' && s.busy) || (c === 'hld-entrando' && s.entrando) } };
   const root = { parentElement: null, closest: () => null };
   const navbar = { classList: clases(['navbar']), parentElement: root };
   const link = { classList: clases([]), parentElement: navbar };
@@ -169,5 +169,14 @@ function pagina(conMarcas, conReloj) {
   p.ir(500); p.doc.visibilityState = 'hidden'; p.ir(1000); p.doc.visibilityState = 'visible';
   p.s.menu = true; p.s.overlay = false; p.s.datos = true; p.ir(5000); p.ir(7000);
   r.o1_oculta = p.enviados[p.enviados.length - 1].oculta === true;
+}
+{
+  // PERF14: before the DOM is ready there is no overlay yet, but html.hld-entrando
+  // (overlay_init.js §0c) already hides the page: d must wait for the class to go
+  const p = pagina(true);
+  p.s.overlay = false; p.s.entrando = true; p.s.menu = true; p.ir(5000);
+  r.e1_tapada_sin_d = p.t.d === null;
+  p.s.entrando = false; p.ir(6000);
+  r.e1_d = p.t.d === 2006000;
 }
 console.log(JSON.stringify(r));

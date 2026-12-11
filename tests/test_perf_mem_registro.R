@@ -196,6 +196,7 @@ hacer_srv <- function(exprs) {
   function(input, output, session) {
     SERVIDOR <<- environment()
     .sn <- 2L; .sap_triggered <- FALSE; .t_session <- proc.time()
+    .es_puerta <- FALSE   # PERF14: the app's session (a live token), not the sign-in page
     n <- c(dispatch = 0L, latido = 0L, sap = 0L, reloj = 0L)
     .dispatch_sap <- function() n[["dispatch"]] <<- n[["dispatch"]] + 1L
     message <- function(...) if (grepl("^\\[WAIT\\]", paste0(...))) n[["latido"]] <<- n[["latido"]] + 1L

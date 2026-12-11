@@ -87,9 +87,15 @@
   };
 
   /* 0c -- Right now, while the page is still being parsed. On the app page,
-     with a fresh mark: hide everything but the overlay from the first frame
-     (the overlay itself is built when the DOM is ready). On any other page:
-     drop a mark left over (a failed sign-in, a sign-out, the login again). */
+     ALWAYS (PERF14): hide everything but the overlay from the first frame
+     (the overlay itself is built when the DOM is ready). Every load of the
+     app page starts a session that reads the data, so it is never shown
+     half-built -- before, only a fresh mark covered, and a load without one
+     (the mark dropped by the sign-in page's cap, an F5) showed Panorama empty
+     until the server's showOverlay came ~3 s later, then the overlay again
+     (Luis, prod 2026-12-10, s=8). The mark now only says where the bar was.
+     On any other page: drop a mark left over (a failed sign-in, a sign-out,
+     the login again). */
   var _yo = document.currentScript;
   var _esApp = !!(_yo && _yo.getAttribute('data-pagina') === 'app');
   var _cargaAt = Date.now();
@@ -103,6 +109,7 @@
     window.hldMarca.borrar();
     var H = window._hld;
     if (H) {
+      H.active = false;   /* PERF14: a click after this (the sign-in page's cap) covers and marks again */
       if (H.salidaT) { clearInterval(H.salidaT); H.salidaT = null; }
       if (H.msgT)    { clearInterval(H.msgT);    H.msgT    = null; }
       if (H.creepT)  { clearInterval(H.creepT);  H.creepT  = null; }
@@ -116,7 +123,7 @@
     }
   };
 
-  if (_marca) {
+  if (_esApp) {
     document.documentElement.classList.add('hld-entrando');
     var _tapa = document.createElement('style');
     _tapa.id = 'hld-entrando-css';
@@ -367,14 +374,15 @@
       }, 250);
     }
 
-    /* 5c -- The app page that a sign-in brought: the overlay is already
-       covering (section 0c); show it, from where the sign-in page left the
-       bar, and watch for the way out from now. */
-    if (_esApp && _marca) {
+    /* 5c -- The app page: the cover is already up (section 0c); show the
+       overlay from where the sign-in page left the bar (8 % without a mark:
+       an F5, or a mark the sign-in page dropped), and watch for the way out
+       from now. */
+    if (_esApp) {
       H.active = true;
       H.ov.classList.remove('hld-fadeout');
       H.ov.style.display = 'flex';
-      _setPct(Math.max(8, Math.min(Number(_marca.pct) || 8, 44)));
+      _setPct(Math.max(8, Math.min(Number(_marca && _marca.pct) || 8, 44)));
       if (!H.msgT && !H.creepT) _startAnim();
     }
     if (_esApp) _vigilarSalida();
@@ -389,6 +397,8 @@
         btn.addEventListener('click', function() {
           if (H.active) return;
           H.active = true;
+          H.done = false;                           /* PERF14: after _hldSoltar() (a cap on this page) */
+          H.ov.classList.remove('hld-fadeout');     /* the overlay shows again, as showOverlay does */
           H.ov.style.display = 'flex';
           window.hldMarca.poner(8, Date.now());
           _startAnim();

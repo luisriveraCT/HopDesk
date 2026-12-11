@@ -20,11 +20,12 @@
 # to be trusted.
 # VEL-TIEMPO: how long each real opening took, measured by the browser
 # (www/hd_diagnostico.js, section T) and written as ONE line per session:
-#   [TIEMPO] entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s
+#   [TIEMPO] utc=2026-12-10T15:08:16.797Z entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s
 #     quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic
 #     proceso_nuevo=si proceso=12s motivo=quitar oculta=no s=6 cid=networks [cierre=si]
 # oculta=si: the tab was in the background at some point (document.visibilityState);
 # Chrome slows its timers there, so those numbers are inflated.
+# utc= (PERF14): when R wrote the line, UTC with milliseconds (.diag_utc()).
 # Seconds from the click on "Entrar" (desde=clic) or, without the sign-in
 # marks, from the app page's start (desde=pagina). "nunca" = it never came
 # in the browser's 5 minutes; cierre=si = the session closed first (written
@@ -35,7 +36,7 @@
 # PERF9: which outputs take the time in that opening, measured by the browser
 # from Shiny's own messages (www/hd_diagnostico.js, section S), plus how
 # much of it the process spent on other sessions, measured here. ONE line:
-#   [SALIDAS] n=41 dobles=14 ronda2=empresa_ui@18.3s orden2=a,b,c
+#   [SALIDAS] utc=2026-12-10T15:08:16.803Z n=41 dobles=14 ronda2=empresa_ui@18.3s orden2=a,b,c
 #     entradas=month_sel@2.1s srv=9.8s huecos=3/7.4s/max=4.1s nav=12/3.1s/max=0.8s
 #     costo=38ms/max=2.1ms custom=hdt-datos:7@22.1s top=id:22.4s/srv=3.1s/2r/kb=180,...
 #     vivas=3 abriendo=1/max=2 solape=21.4s bloqueado=26.0s desde=clic s=6 cid=networks
@@ -167,6 +168,27 @@ diagnostico_cliente_server <- function(input, session, sesion_n = NA, cliente = 
   sprintf(" s=%s cid=%s", if (is.numeric(sesion_n) && length(sesion_n) == 1L && !is.na(sesion_n)) as.integer(sesion_n) else "-",
           .diag_cid(cliente))
 
+# PERF14: the line's own time, in UTC with milliseconds, right after the tag
+# ("[TIEMPO] utc=2026-12-10T15:08:16.797Z ..."). The platform's time is when
+# its log received the line (seconds later when its buffer is busy); this one
+# is when the app wrote it. app.R writes the same format in [SESSION].
+.diag_utc <- function(t = Sys.time()) format(t, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
+
+# PERF14: which commit this R process runs, once at its start, for the speed
+# logs ("[VERSION] utc=… <hash>"; tablas/scripts/vel_prod.R reads it per
+# process -- on AWS there is no other record). The deploy writes the file
+# VERSION with the package's hash (infra/servidor/publicar.sh). Without the
+# file, or with anything but a hash, it writes nothing; whatever fails here,
+# the app starts anyway. app.R calls it once, unconditionally, after its
+# source() block (tests/test_stage7_global_always_resourced.R: no `if` there).
+diag_linea_version <- function(archivo = "VERSION", escribir = message) {
+  if (!file.exists(archivo)) return(invisible(FALSE))
+  v <- tryCatch(tolower(trimws(readLines(archivo, n = 1L, warn = FALSE))), error = function(e) character())
+  if (length(v) != 1L || is.na(v) || !grepl("^[0-9a-f]{7,40}$", v)) return(invisible(FALSE))
+  escribir(sprintf("[VERSION] utc=%s %s", .diag_utc(), v))
+  invisible(TRUE)
+}
+
 # ── VEL-TIEMPO ───────────────────────────────────────────────────────────────
 DIAG_TIEMPO_CAMPOS <- c("entrada", "escribir", "recarga", "app", "datos", "quieta")
 DIAG_TIEMPO_MAX_S  <- 3600      # a number outside [0, 3600] s is "-"
@@ -201,8 +223,8 @@ DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser se
   s <- function(k) if (is.null(v[[k]])) "-" else sprintf("%.1fs", v[[k]])
   nunca <- function(k) if (is.null(v[[k]])) "nunca" else sprintf("%.1fs", v[[k]])
   kb <- function(k) if (is.null(v[[k]])) "-" else sprintf("%d", as.integer(round(v[[k]])))
-  sprintf("[TIEMPO] entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s%s%s",
-          s("entrada"), s("escribir"), s("recarga"), s("app"), nunca("datos"), nunca("quieta"),
+  sprintf("[TIEMPO] utc=%s entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s%s%s",
+          .diag_utc(), s("entrada"), s("escribir"), s("recarga"), s("app"), nunca("datos"), nunca("quieta"),
           kb("kb_datos"), kb("kb_quieta"), s("total"), v$desde,
           if (isTRUE(cuenta$proceso_nuevo)) "si" else "no", as.integer(round(cuenta$proceso_s)),
           if (is.null(v$motivo)) "-" else v$motivo, if (is.null(v$oculta)) "-" else if (v$oculta) "si" else "no",
@@ -467,8 +489,8 @@ DIAG_LATIDO_UMBRAL_S <- 0.05    # a later lateness below this is the timer's jit
             if (is.null(kb)) "-" else sprintf("%.1f", kb))
   }))
 
-  cabeza <- sprintf("[SALIDAS] n=%s dobles=%s ronda2=%s orden2=%s entradas=%s srv=%s huecos=%s nav=%s costo=%s custom=%s",
-                    en(ev$n), en(ev$dobles), if (is.null(r2)) "-" else r2,
+  cabeza <- sprintf("[SALIDAS] utc=%s n=%s dobles=%s ronda2=%s orden2=%s entradas=%s srv=%s huecos=%s nav=%s costo=%s custom=%s",
+                    .diag_utc(), en(ev$n), en(ev$dobles), if (is.null(r2)) "-" else r2,
                     .diag_lista(orden2, 250L), .diag_lista(entradas, 200L), sg(ev$srv),
                     tramo(ev$huecos), tramo(ev$nav), tramo(ev$costo, unidad_ms = TRUE),
                     .diag_lista(custom, 150L))
