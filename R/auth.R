@@ -550,6 +550,46 @@ avisar_senal <- function(nombre, clientes) {
 # (.migrate_legacy_passwords()) — so shinymanager's own check_credentials()
 # already does the right thing via its native scrypt::verifyPassword()
 # support. Nothing to change here when the hashing scheme itself changes.
+# ── T166 (B): one user name in two folders ───────────────────────────────────
+# shinymanager takes every row of the name typed and fails on two ("the
+# condition has length > 1"), so auth_check_credentials() hands it only that
+# name's row, and two or more rows never sign in: the rest of the app assumes
+# a user name is unique.
+# TRUE when the password matches ANY of the rows. Every row is checked (no
+# early exit): the time does not depend on which one matches.
+.auth_alguna_coincide <- function(filas, password) {
+  hash <- if ("is_hashed_password" %in% names(filas)) filas$is_hashed_password %in% TRUE else rep(FALSE, nrow(filas))
+  ok <- vapply(seq_len(nrow(filas)), function(i)
+    if (hash[i]) verify_password(password, filas$password[i])
+    else identical(as.character(filas$password[i]), password), logical(1))
+  any(ok)
+}
+
+# Tells hd-admin's staff (Panorama) once per name and process: an aviso with
+# clave login_repetido|<name> and repetir = FALSE, never a password or hash.
+# The process remembers the names it already told, so attempts never add
+# writes. Never throws: the sign-in is refused all the same.
+.auth_repetidos_avisados <- new.env(parent = emptyenv())
+.auth_avisar_repetido <- function(usuario, carpetas) {
+  if (exists(usuario, envir = .auth_repetidos_avisados, inherits = FALSE)) return(invisible(FALSE))
+  assign(usuario, TRUE, envir = .auth_repetidos_avisados)
+  agregar <- get0("avisos_agregar", mode = "function", ifnotfound = NULL)
+  staff   <- get0("niveles_staff", mode = "function", ifnotfound = NULL)
+  if (is.null(agregar) || is.null(staff)) return(invisible(FALSE))
+  tryCatch({
+    agregar("hd-admin", list(
+      tipo = "automatico", severidad = "atencion", niveles = staff(),
+      titulo = tr("cuentas.aviso_repetido.titulo", usuario = usuario),
+      cuerpo = tr("cuentas.aviso_repetido.cuerpo", usuario = usuario,
+                  carpetas = paste(unique(as.character(carpetas)), collapse = ", ")),
+      clave = paste0("login_repetido|", usuario), repetir = FALSE))
+    invisible(TRUE)
+  }, error = function(e) {
+    message("[AUTH] the repeated user name aviso failed (T166): ", conditionMessage(e))
+    invisible(FALSE)
+  })
+}
+
 auth_check_credentials <- function() {
   # T161: an empty user or password is never an attempt. It returns FALSE
   # before the credentials are read and before scrypt runs, so it costs
@@ -578,10 +618,29 @@ auth_check_credentials <- function() {
       return(list(result = FALSE, user_info = NULL))
     }
     creds <- auth_get_credentials()
-    inner <- shinymanager::check_credentials(creds)
-    if (!tolower(trimws(user)) %in% creds$user)
+    u     <- tolower(trimws(user))
+    # T166 (B): shinymanager gets only this name's row. With two or more (one
+    # name in two folders) nobody signs in on it. A password that matches no
+    # row is an ordinary failure: counted (T162) and the usual answer, so
+    # nobody learns the name is repeated. One that matches is refused with
+    # its own notice, hd-admin is told, and it is NOT counted as a failure.
+    # The log names no user (T162: the typed text is never logged).
+    filas <- creds[!is.na(creds$user) & creds$user == u, , drop = FALSE]
+    if (nrow(filas) > 1L) {
+      if (!.auth_alguna_coincide(filas, password)) {
+        s <- tryCatch(pieza("login_registrar_fallo", function(u, a) 0)(user, ahora), error = function(e) 0)
+        if (s > 0) pieza("login_aviso", function(...) NULL)("espera", s)
+        return(list(result = FALSE, user_info = NULL))
+      }
+      message(sprintf("[AUTH] sign-in refused: one user name in %d folders (T166)", nrow(filas)))
+      .auth_avisar_repetido(u, filas$client_id)
+      pieza("login_aviso", function(...) NULL)("repetido")
+      return(list(result = FALSE, user_info = list(user = user, message = tr("cuentas.entrar.repetido"))))
+    }
+    inner <- shinymanager::check_credentials(filas)
+    if (!nrow(filas))
       pieza("login_relleno_scrypt", function(p, c) NULL)(password, creds)
-    res   <- inner(tolower(trimws(user)), password)
+    res   <- inner(u, password)
     if (!isTRUE(res$result)) {
       s <- tryCatch(pieza("login_registrar_fallo", function(u, a) 0)(user, ahora), error = function(e) 0)
       if (s > 0) pieza("login_aviso", function(...) NULL)("espera", s)

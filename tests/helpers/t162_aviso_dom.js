@@ -45,7 +45,8 @@ var win = {
   HD_I18N: {
     'cuentas.entrar.espera': 'Demasiados intentos. Vuelve a intentar en {tiempo}.',
     'cuentas.entrar.bloqueada': 'Esta cuenta ha sido bloqueada. Contacta a tu administrador.',
-    'cuentas.entrar.sin_verificar': 'No pudimos verificar tu cuenta. Intenta de nuevo en un minuto.'
+    'cuentas.entrar.sin_verificar': 'No pudimos verificar tu cuenta. Intenta de nuevo en un minuto.',
+    'cuentas.entrar.repetido': 'Tu usuario necesita una revisión antes de entrar. Ya avisamos a soporte de HopDesk.'
   },
   addEventListener: function () {},
   setTimeout: function (f, ms) { var id = sig++; cola.push({ id: id, t: ahora + (ms || 0), f: f }); return id; },
@@ -84,6 +85,12 @@ var b = cuerpo.appendChild(alertaShiny());
 avisar({ tipo: 'bloqueada', segundos: 0 });
 res.bloqueada = texto(b);
 cuerpo.removeChild(b);
+
+/* T166 (B): one user name in two folders. */
+var r = cuerpo.appendChild(alertaShiny());
+avisar({ tipo: 'repetido', segundos: 0 });
+res.repetido = texto(r);
+cuerpo.removeChild(r);
 
 var c = cuerpo.appendChild(alertaShiny());
 avisar({ tipo: 'otro', segundos: 9 });
