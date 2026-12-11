@@ -14,8 +14,12 @@
 #      data.frame, where $ does not warn but takes a column that only starts
 #      with the name (partial match). B.6: «aprox_algo» without «aprox» is
 #      not the mark: the real amount, the same in the three screens.
+#   C. Día's real path (R/ledger_module.R): the click that opens the day
+#      and .refresh_ctx_detail() keep aprox and importe_aprox, so Día shows
+#      a provision's FIX amount with "≈", as the Calendar does.
 # Mutants: A.1-A.4 kill «T156b's counting back in place»; B.1 kills «$ in
-# to_calendar_data»; B.5 and B.6b kill «$ in dia_datos / facturas_datos».
+# to_calendar_data»; B.5 and B.6b kill «$ in dia_datos / facturas_datos»;
+# C.1 kills «no aprox in the open keep list», C.2 «…in the refresh one».
 #
 # Run from project root:  Rscript tests/test_t168_menores92.R
 # =============================================================================
@@ -195,6 +199,79 @@ ok("B.6a «aprox_algo» sin «aprox»: el monto real, sin ≈, en Día, Vencidos
    real(pantallas(algo)))
 ok("B.6b …también con importe_aprox (999) presente: aprox_algo no es la marca, en las tres pantallas igual",
    real(pantallas(algo_imp)))
+
+# ── C. Día's real path: the two `keep` lists of R/ledger_module.R ───────────
+# The day modal's detail is built inside ledgerModuleServer: by the click
+# handler (observeEvent(input$cal_click)) on opening, and by
+# .refresh_ctx_detail() after a save. Both narrow the ledger to a `keep`
+# list, which dropped aprox and importe_aprox: in the app Día never showed
+# a provision's FIX amount (the Calendar did). Both pieces are taken from
+# R/ledger_module.R as they are and run over a ledger day with a USD
+# provision paid in MXN, with the real collaborators (apply_ic_filter in
+# "include", add_tag_labels without tags); then dia_datos() on the detail.
+tomar("R/data_pipeline.R", c("apply_ic_filter", "build_ic_fullcodes", "ic_empresas_de"))
+tomar("R/persistence.R", "add_tag_labels")
+srv_stmts <- local({
+  ex <- parse("R/ledger_module.R", keep.source = FALSE, encoding = "UTF-8")
+  srv <- Find(function(e) is.call(e) && identical(as.character(e[[2]]), "ledgerModuleServer"), ex)
+  ms <- Find(function(e) is.call(e) && identical(as.character(e[[1]]), "moduleServer"), as.list(srv[[3]][[3]])[-1])
+  as.list(ms[[3]][[3]])[-1]
+})
+refresco_expr <- Find(function(e) is.call(e) && identical(e[[1]], as.name("<-")) &&
+                        identical(e[[2]], as.name(".refresh_ctx_detail")), srv_stmts)
+clic_expr <- Find(function(e) is.call(e) && identical(e[[1]], as.name("observeEvent")) &&
+                    identical(paste(deparse(e[[2]]), collapse = ""), "input$cal_click"), srv_stmts)
+ok("C.0 las dos piezas están en ledgerModuleServer (clic del día y .refresh_ctx_detail)",
+   !is.null(refresco_expr) && !is.null(clic_expr))
+
+# The module's surroundings for one AP day in MXN; modal_ctx() records.
+modulo <- function(libro) {
+  env <- new.env(parent = globalenv())
+  env$capturado <- NULL; env$modales <- 0L
+  env$ledger <- "AP"; env$config <- list(code_col = "Código de proveedor")
+  env$input <- list(cal_click = list(date = format(DIA)))
+  env$df_combined <- function() libro
+  env$moneda_base <- function() "MXN"
+  env$shared <- list(amount_col = function() "Saldo vencido", ic_mode = list(AP = function() "include"),
+                     interco_v2 = function() list(), company_map = function() c(NTS = "N T"),
+                     tags_db = function() NULL, currency_choices = list(AP = function() "MXN"),
+                     currency = list(AP = function() "MXN"), audit_mode = function() FALSE)
+  env$modal_ctx  <- function(v) assign("capturado", v, envir = env)
+  env$showModal  <- function(...) assign("modales", env$modales + 1L, envir = env)
+  # The handler's body as a function (it has early return()s).
+  env$abrir <- eval(call("function", as.pairlist(alist()), clic_expr[[3]]), env)
+  eval(refresco_expr, env)
+  env
+}
+intentar <- function(expr) tryCatch(avisos(expr), error = function(e) list(valor = NULL, avisos = paste("ERROR:", conditionMessage(e))))
+libro <- dplyr::bind_rows(sap, prov)   # 22000 ACEROS + the USD provision (aprox, importe_aprox = 18000)
+el_dia <- function(detalle) con_fix(FIX1, dia_datos(detalle, "AP", NULL))
+se_ve_aprox <- function(d) identical(d$ImporteVer[d$Parte == "RENTA USD"], 18000) &&
+  nzchar(d[["ImporteVer.aprox"]][d$Parte == "RENTA USD"]) &&
+  identical(d$ImporteVer[d$Parte == "ACEROS"], 22000) && identical(d[["ImporteVer.aprox"]][d$Parte == "ACEROS"], "")
+
+m <- modulo(libro)
+r_abrir <- intentar(suppressMessages(m$abrir()))
+det_abrir <- m$capturado$detail
+ok("C.1 al abrir el día (clic): el detalle trae aprox e importe_aprox, y Día muestra 18000 con ≈ (ACEROS igual)",
+   length(r_abrir$avisos) == 0L && m$modales == 0L && is.data.frame(det_abrir) &&
+     all(c("aprox", "importe_aprox") %in% names(det_abrir)) && se_ve_aprox(el_dia(det_abrir)))
+
+viejo <- list(detail = if (is.data.frame(det_abrir)) det_abrir[0, , drop = FALSE] else data.frame(), sel_date = DIA, cur = "MXN", amt = "Saldo vencido")
+r_ref <- intentar(suppressMessages(m$.refresh_ctx_detail(viejo)))
+det_ref <- r_ref$valor$detail
+ok("C.2 al refrescar tras un guardado (.refresh_ctx_detail): lo mismo, el detalle nuevo trae las dos columnas",
+   length(r_ref$avisos) == 0L && is.data.frame(det_ref) && nrow(det_ref) == 2L &&
+     all(c("aprox", "importe_aprox") %in% names(det_ref)) && se_ve_aprox(el_dia(det_ref)))
+
+m0 <- modulo(sap)   # a day without provisions: the ledger has neither column
+r0 <- intentar(suppressMessages(m0$abrir()))
+r0r <- intentar(suppressMessages(m0$.refresh_ctx_detail(viejo)))
+d0 <- el_dia(m0$capturado$detail)
+ok("C.3 un día sin provisiones (el libro no trae las columnas): sin advertencias, Día con el monto real",
+   length(r0$avisos) == 0L && length(r0r$avisos) == 0L &&
+     !any(c("aprox", "importe_aprox") %in% names(m0$capturado$detail)) &&
+     identical(d0$ImporteVer, 22000) && identical(d0[["ImporteVer.aprox"]], ""))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
