@@ -134,8 +134,10 @@ verify_password <- function(plain, hash) {
 }
 
 # ── T166 (A): one credential read, telling "failed" from "absent" ────────────
-# Rule 16: a failed read is not an empty table. ok = FALSE only when S3 did not
-# answer with the object or a 404. A 404 (no usuarios.rds yet) and an object
+# Rule 16: a failed read is not an empty table. ok = FALSE unless S3 answered
+# with the object or CONFIRMED a 404 (its status, "(HTTP 404)", or its code,
+# NoSuchKey): a 403, a timeout, a network error or a 5xx are failures, never
+# "absent" (Coordinador, 2026-12-11). A 404 (no usuarios.rds yet) and an object
 # with 0 rows (a client created but not yet activated: its first invitation
 # must still go through) are ok, with no rows. Not .usuarios_leer_estricto():
 # that one stop()s on a table that exists and is empty.
@@ -144,7 +146,7 @@ verify_password <- function(plain, hash) {
     suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
     error = function(e) e)
   if (inherits(raw, "error")) {
-    if (inherits(raw, "http_404") || grepl("\\(HTTP 404\\)|NoSuchKey|Not Found", conditionMessage(raw)))
+    if (inherits(raw, "http_404") || grepl("\\(HTTP 404\\)|NoSuchKey", conditionMessage(raw)))
       return(list(ok = TRUE, df = NULL))
     message("[AUTH] credentials: could not read ", key, ": ", conditionMessage(raw))
     return(list(ok = FALSE, df = NULL))

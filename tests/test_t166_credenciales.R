@@ -3,8 +3,9 @@
 # T166a (Coordinador, 2026-12-11).
 #   A. Rule 16 in the user-name net. The credential load tells "failed" from
 #      "absent": a folder whose read fails, or a registry that cannot be read,
-#      marks the table attr "completa" = FALSE (a 404 or a table with 0 rows
-#      -- a client created but not yet activated -- is complete). Then
+#      marks the table attr "completa" = FALSE. Only a 404 S3 confirms is
+#      "absent" (and a table with 0 rows -- a client created but not yet
+#      activated -- is complete); a 403, a network error or a 5xx is a failure. Then
 #      .usuarios_en_credenciales() stop()s with class usuario_no_comprobado
 #      and nothing is reserved or saved: "could not check the name, try
 #      again" on the activation page and in Usuarios.
@@ -27,9 +28,9 @@ ok <- function(label, expr) {
 }
 
 # ── In-memory S3, swapped in and always restored ──────────────────────────────
-store <- new.env(); falla <- character()
+store <- new.env(); falla <- list()   # key -> the error S3 answers for it
 fake_read <- function(object, bucket, ...) {
-  if (object %in% falla) stop("simulated S3 timeout")
+  if (object %in% names(falla)) stop(falla[[object]])
   if (!exists(object, envir = store, inherits = FALSE)) stop("NoSuchKey: ", object)
   get(object, envir = store)
 }
@@ -69,7 +70,7 @@ cuentas <- function(users, tier, cid) data.frame(
   username = users, password_hash = "x", display_name = users, tier = tier, client_id = cid,
   deleted = FALSE, stringsAsFactors = FALSE)
 plantar <- function() {
-  rm(list = ls(store), envir = store); falla <<- character(); escrituras <<- character()
+  rm(list = ls(store), envir = store); falla <<- list(); escrituras <<- character()
   assign("hd-admin/usuarios.rds", cuentas("mouse", STAFF, "hd-admin"), envir = store)
   assign("hd-admin/client_registry.rds",
          data.frame(client_id = c("alfa", "beta", "nuevo", "sinarchivo", "viejo"),
@@ -89,14 +90,23 @@ cr <- cargar()
 ok("A1 todo leído: completa, con las cuentas de hd-admin y de cada cliente activo; un cliente con 0 filas o sin archivo no la vuelve incompleta",
    identical(attr(cr, "completa"), TRUE) && setequal(cr$user, c("mouse", "ana", "dev", "beto")))
 
-plantar(); falla <- "beta/usuarios.rds"
+plantar(); falla <- list("beta/usuarios.rds" = "Forbidden (HTTP 403).")
 cr <- cargar()
-ok("A2 falla la lectura de una carpeta: incompleta, y las demás siguen entrando",
+ok("A2 un 403 en una carpeta: incompleta, y las demás siguen entrando",
    identical(attr(cr, "completa"), FALSE) && setequal(cr$user, c("mouse", "ana", "dev")))
+plantar(); falla <- list("beta/usuarios.rds" = "Timeout was reached: [s3.amazonaws.com] Connection timed out")
+ok("A2c un error de red en una carpeta: incompleta", identical(attr(cargar(), "completa"), FALSE))
+plantar(); falla <- list("beta/usuarios.rds" = "Service Unavailable (HTTP 503).")
+ok("A2d un 5xx en una carpeta: incompleta", identical(attr(cargar(), "completa"), FALSE))
+plantar(); falla <- list("beta/usuarios.rds" = "Not Found (HTTP 404).")
+cr <- cargar()
+ok("A2e un 404 que S3 confirma: completa, esa carpeta sin cuentas",
+   identical(attr(cr, "completa"), TRUE) && setequal(cr$user, c("mouse", "ana", "dev")))
+plantar(); falla <- list("beta/usuarios.rds" = "Timeout was reached")
 c1 <- suppressMessages(env$auth_get_credentials()); c2 <- suppressMessages(env$auth_get_credentials())
 ok("A2b la marca viaja por la caché de 60 s", identical(attr(c1, "completa"), FALSE) && identical(attr(c2, "completa"), FALSE))
 
-plantar(); falla <- "hd-admin/client_registry.rds"
+plantar(); falla <- list("hd-admin/client_registry.rds" = "Timeout was reached")
 cr <- cargar()
 ok("A3 no se puede leer el registro: incompleta (no es «sin clientes»)",
    identical(attr(cr, "completa"), FALSE) && setequal(cr$user, "mouse"))
@@ -104,11 +114,11 @@ ok("A3 no se puede leer el registro: incompleta (no es «sin clientes»)",
 plantar()
 ok("A4 la red con la carga completa da los nombres cargados",
    setequal(suppressMessages(env$.usuarios_en_credenciales()), c("mouse", "ana", "dev", "beto")))
-plantar(); falla <- "beta/usuarios.rds"
+plantar(); falla <- list("beta/usuarios.rds" = "Forbidden (HTTP 403).")
 ok("A4b la red con la carga incompleta se niega con usuario_no_comprobado",
    no_comprobado(suppressMessages(env$.usuarios_en_credenciales())))
 
-plantar(); falla <- "beta/usuarios.rds"
+plantar(); falla <- list("beta/usuarios.rds" = "Forbidden (HTTP 403).")
 fila <- data.frame(username = "beto", account_code = "U0009", stringsAsFactors = FALSE)
 r <- tryCatch(suppressMessages(env$guardar_cuenta_nueva(cuentas("ana", CLIENTE, "alfa"), fila, "alfa",
                                                         ocupados = env$.usuarios_en_credenciales())),
@@ -116,7 +126,7 @@ r <- tryCatch(suppressMessages(env$guardar_cuenta_nueva(cuentas("ana", CLIENTE, 
 ok("A5 reservar con la red incompleta: usuario_no_comprobado, sin tocar el índice ni la tabla",
    inherits(r, "usuario_no_comprobado") && !length(escrituras))
 
-plantar(); falla <- "beta/usuarios.rds"
+plantar(); falla <- list("beta/usuarios.rds" = "Forbidden (HTTP 403).")
 devueltas <- 0L
 env$.tomar_invitacion   <- function(token) TRUE
 env$.devolver_invitacion <- function(token) { devueltas <<- devueltas + 1L; invisible(NULL) }
