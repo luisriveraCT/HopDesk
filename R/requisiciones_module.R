@@ -1014,7 +1014,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       solo_lectura <- !is.null(externa) || f$etapa %in% c("pagada", "papelera")
       # T138: a rejected one is closed (comments still allowed); the server refuses edits too.
       solo_ver <- solo_lectura || f$etapa %in% "rechazada" || !puede(usr(), "can_edit_requisiciones")
-      apr_pend(NULL); com_todos(FALSE); hist_abierto(FALSE)
+      apr_pend(NULL); apr_borrador(""); com_todos(FALSE); hist_abierto(FALSE)
       lectura(solo_lectura)
       det_ctx(list(id = id, externa = externa, solo_lectura = solo_lectura, solo_ver = solo_ver))
       det_modo("lectura")
@@ -1025,7 +1025,8 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       ins <- .reqm_mapa_etapas()[[f$etapa]]
       shiny::showModal(hd_modal(
         titulo = htmltools::tagList(htmltools::tags$span(class = "hdreq-folio", f$folio), " ", f$titulo),
-        encabezado = htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", ins$tono), tr(ins$texto)),
+        encabezado = htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", ins$tono), tr(ins$texto),
+          title = if (isTRUE(f$aprobacion_auto[1])) tr("requisiciones.aprobacion.automatica_corta")),   # T165 §1
         shiny::uiOutput(ns("det_cuerpo"))))
     }
 
@@ -1217,6 +1218,12 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     # button asks to confirm first (apr_pend) and every observer checks the
     # permission again; the server checks the rest (own one, comment, stage).
     apr_pend <- shiny::reactiveVal(NULL)     # the decision waiting for its confirmation
+    # T165a: what the approver typed survives every redraw of the block (the
+    # confirmation redraws it; so does a refresh from another session). It
+    # follows the box and the block reads it isolated, so typing never redraws.
+    # Cleared when another detail opens (a written decision closes the modal).
+    apr_borrador <- shiny::reactiveVal("")
+    shiny::observeEvent(input$apr_comentario, apr_borrador(input$apr_comentario %||% ""))
     aprobaciones_det <- shiny::reactive({
       version(); otro()
       id <- detalle_id(); if (is.null(id) || is.null(cid())) return(NULL)
@@ -1224,7 +1231,16 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     })
     output$aprobacion <- shiny::renderUI({
       f <- fila_det()
-      if (is.null(f) || is.na(f$aprobacion[1])) return(NULL)
+      if (is.null(f) || !nrow(f)) return(NULL)
+      # T165 §1: created before approvals were turned on -> approved by itself; say so.
+      if (is.na(f$aprobacion[1]) && isTRUE(f$aprobacion_auto[1]))
+        return(htmltools::div(class = "hdreq-aprob hdreq-aprob-auto",
+          htmltools::div(class = "hdreq-aprob-cab", htmltools::tags$strong(tr("requisiciones.aprobacion.titulo")), " ",
+            htmltools::tags$span(class = paste0("hdt-ins hdt-tono-", .reqm_mapa_etapas()[["aprobada"]]$tono),
+                                 tr("requisiciones.aprobacion.automatica_corta"))),
+          htmltools::div(class = "text-muted small",
+            tr("requisiciones.aprobacion.automatica", fecha = .reqm_fecha_hora(f$creado[1])))))
+      if (is.na(f$aprobacion[1])) return(NULL)
       f <- f[1, , drop = FALSE]; u <- usr()
       propia <- tolower(trimws(f$creado_por %||% "")) == tolower(trimws(yo()))
       ap <- tryCatch(aprobaciones_det(), error = function(e) "error")
@@ -1258,7 +1274,7 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       ayuda <- if (etapa == "por_aprobar" && propia) tr("requisiciones.aprobacion.espera_propia")
                else if (etapa == "por_aprobar" && !decide) tr("requisiciones.aprobacion.espera")
       comentario <- if (decide || reenvia)
-        shiny::textAreaInput(ns("apr_comentario"), NULL, rows = 2, width = "100%",
+        shiny::textAreaInput(ns("apr_comentario"), NULL, value = shiny::isolate(apr_borrador()), rows = 2, width = "100%",
                              placeholder = tr(if (decide) "requisiciones.aprobacion.comentario_ayuda" else "requisiciones.aprobacion.comentario_opcional")) |>
           htmltools::tagAppendAttributes(maxlength = REQ_MAX_COMENTARIO, .cssSelector = "textarea")
       htmltools::div(class = "hdreq-aprob",

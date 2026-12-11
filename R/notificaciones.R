@@ -49,7 +49,10 @@ NOTIF_ESTADOS_CIERRE <- c("descartada", "procesada", "vencida")
   etiqueta         = character(),   # REQ_ETIQUETAS
   etiqueta_fila_id = character(),   # the tag's row in requisiciones_etiquetas.rds
   por              = character(),
-  en               = .notif_t0())
+  en               = .notif_t0(),
+  # T165 §2: what the row is about. NA (every row written before) = "etiqueta".
+  tipo             = character(),   # NOTIF_TIPOS
+  ref_id           = character())   # por_aprobar: "alta" or the "reenviada" decision's id; decision: its id
 .schema_notif_enviadas <- function() tibble::tibble(
   id        = character(),
   clave     = character(),          # the queue row's id
@@ -58,6 +61,27 @@ NOTIF_ESTADOS_CIERRE <- c("descartada", "procesada", "vencida")
   motivo    = character(),
   en        = .notif_t0(),
   resend_id = character())
+
+# T165 §2: the approval emails ride the same queue, wait and job.
+#   por_aprobar -- a requisition waits for a decision: to whoever may approve
+#                  (never its creator); sent only if it still waits, in the
+#                  same round (ref_id).
+#   decision    -- approved / returned / rejected: to its requester, with the
+#                  comment; sent only if that decision is still the last one.
+NOTIF_TIPOS <- c("etiqueta", "por_aprobar", "decision")
+notif_tipo <- function(tipo) { t <- as.character(tipo); t[is.na(t) | !nzchar(t)] <- "etiqueta"; t }
+
+# The queue with one approval row (por_aprobar or decision) for one
+# requisition; idempotent by tipo | requisition | ref_id. Pure: the caller writes it.
+notif_cola_agregar_aprob <- function(cola, requisicion_id, tipo, ref_id, por, en) {
+  cola <- if (is.data.frame(cola)) cola else .schema_notif_pendientes()
+  stopifnot(length(tipo) == 1L, tipo %in% setdiff(NOTIF_TIPOS, "etiqueta"))
+  clave <- paste(tipo, requisicion_id, ref_id, sep = "|")
+  if (clave %in% cola$id) return(cola)
+  dplyr::bind_rows(cola, tibble::tibble(id = clave, requisicion_id = as.character(requisicion_id), etiqueta = NA_character_,
+                                        etiqueta_fila_id = NA_character_, por = por %||% NA_character_,
+                                        en = as.POSIXct(en, tz = "UTC"), tipo = tipo, ref_id = as.character(ref_id)))
+}
 
 # The idempotence key: requisition + tag + the moment it was put.
 notif_clave <- function(requisicion_id, etiqueta, en)
