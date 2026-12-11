@@ -91,6 +91,7 @@ CONOCIDOS <- list(
   "www/overlay_init.js" = c("_k + '.titulo'" = "familia cuentas.carga.mensaje.", "_k + '.detalle'" = "familia cuentas.carga.mensaje.",
                             "k" = "wrapper"),
   "www/requisiciones_paste.js" = c("clave" = "avisar(): its callers pass literals of this same file"),
+  "www/login_guardia.js" = c("k" = "wrapper", "FALTA[nombre]" = "FALTA: literals of this same file (cuentas.entrar.falta_*, b.4)"),
   "R/ui_components.R" = c("k" = "wrapper"))
 js <- setdiff(list.files("www", pattern = "[.]js$", full.names = TRUE), "www/i18n.js")
 rs <- c(setdiff(list.files("R", pattern = "[.]R$", full.names = TRUE), "R/i18n.R"), "app.R")   # i18n.R: the definitions and their docs
@@ -121,6 +122,9 @@ if (length(desconocidas)) cat("     desconocidas:", head(desconocidas, 10), sep 
 ok("b.3 the requisiciones_paste.js avisar() callers pass literal keys that are in the page",
    { x <- leer("www/requisiciones_paste.js"); l <- .i18n_literales(x, "avisar\\([^,]+,\\s*'([a-z][A-Za-z0-9_.]+)'")
      length(l) >= 1L && all(l %in% base) })
+ok("b.4 the login_guardia.js FALTA map holds literal keys that are in the page",
+   { x <- leer("www/login_guardia.js"); l <- .i18n_literales(x, "(?:user_id|user_pwd|pwd_one|pwd_two):\\s*'([a-z][A-Za-z0-9_.]+)'")
+     length(l) == 4L && all(l %in% base) })
 
 cat("== c. a table's own words travel with its data ==\n")
 d <- data.frame(id = c("a", "b"), Parte = c("UNO", "DOS"), Importe = c(10, 20), stringsAsFactors = FALSE)
