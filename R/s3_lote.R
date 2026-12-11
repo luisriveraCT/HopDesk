@@ -222,6 +222,10 @@ s3_lote_precargar <- function(llaves, etiqueta = "S3 batch", cache = .s3_preload
                               marcar_falta = .s3_missing_cache_set, ...) {
   llaves <- unique(as.character(llaves))
   llaves <- llaves[!vapply(llaves, exists, logical(1), envir = cache, inherits = FALSE)]
+  # PERF11: nor what this session's read-ahead already holds ("ok" or
+  # "falta"; a "no_se" there is not held, so it is read again here).
+  previa <- if (is.function(get0("s3_previa_entorno", mode = "function"))) s3_previa_entorno() else NULL
+  if (!is.null(previa)) llaves <- llaves[!vapply(llaves, exists, logical(1), envir = previa, inherits = FALSE)]
   if (!length(llaves)) return(character())
   t0 <- proc.time()[["elapsed"]]
   res <- s3_lote_leer(llaves, ...)
@@ -247,4 +251,165 @@ s3_lote_resumen <- function(res, segundos) {
   est <- vapply(res, function(r) r$estado, character(1))
   sprintf("%d objects: %d ok, %d missing, %d unknown in %.1fs", length(res),
           sum(est == "ok"), sum(est == "falta"), sum(est == "no_se"), segundos)
+}
+
+# =============================================================================
+# PERF11 · the session's read-ahead ("lectura previa")
+# At sign-in, as soon as the session's tenant is known, ONE batch reads every
+# key the opening will ask for (the session's S3_KEYS, the ones Panorama and
+# the notices read on their own, and hd-admin's market caches) into an
+# environment that belongs to THIS session (session$userData), not to the
+# process. The opening's reads -- Phase 1, the modules' first flush, the sync
+# loaders, Phase 2 -- find them there instead of paying one round trip each
+# (dev, T15 of bbd3c908: 50-64 GET/HEAD between Phase 1 and the 100 %).
+# The rules (the Coordinador's conditions, 2026-12-10):
+#   - session only: dropped whole when the load reaches 100 % (carga_lista),
+#     at S3_PREVIA_SEG at the latest (a later() that is cancelled), and when
+#     the session ends; nothing at process level, no timer left behind;
+#   - never inside a write operation (rule 15): .s3_previa_buscar() answers
+#     NULL while .s3_escritura_op$id is set, so a write always reads S3;
+#   - "no_se" is never stored (rule 16, A2): only "ok" (value + ETag) and
+#     "falta" (S3 said NoSuchKey); any other answer leaves the key out and
+#     its reader goes to S3 with its retries;
+#   - a write of a key in this process drops it (.s3_write), and so does a
+#     sync_bus reload (a version moved: read S3, never the batch);
+#   - a strict read (.s3_leer_para_escribir) served from here notes the
+#     batch's ETag for the session's next write of that key (AWS1): a write
+#     built on it goes with If-Match / If-None-Match, so a change made since
+#     the batch is a conflict, never overwritten.
+# =============================================================================
+
+S3_PREVIA_SEG <- 60
+
+# This session's read-ahead environment, or NULL (no session, none filled,
+# or already dropped). Module sessions share their root's userData.
+s3_previa_entorno <- function(session = shiny::getDefaultReactiveDomain()) {
+  if (is.null(session)) return(NULL)
+  e <- tryCatch(session$userData$hd_s3_previa, error = function(e) NULL)
+  if (is.environment(e)) e else NULL
+}
+
+# What the read-ahead holds for full_key: list(estado = "ok", valor, etag) or
+# list(estado = "falta"), or NULL -- also NULL inside a write operation, always,
+# and in the re-read of .s3_write()'s net (sin_previa: it counts what S3 holds
+# NOW, from inside the writer's operation).
+.s3_previa_buscar <- function(full_key) {
+  op <- get0(".s3_escritura_op", mode = "environment")
+  if (!is.null(op$id) || isTRUE(op$sin_previa)) return(NULL)   # rule 15
+  e <- s3_previa_entorno()
+  if (is.null(e) || !exists(full_key, envir = e, inherits = FALSE)) return(NULL)
+  get(full_key, envir = e, inherits = FALSE)
+}
+
+# Drop full_key from this session's read-ahead (a write, a 412, a sync
+# reload), and with it the session's note of the batch's version of full_key
+# (.s3_leer_para_escribir): after this session's own write, or a reload of
+# someone else's, that version is not what the session holds -- the next
+# write of the key from this session would be a false 412.
+.s3_previa_olvidar <- function(full_key) {
+  e <- s3_previa_entorno()
+  if (!is.null(e)) suppressWarnings(rm(list = intersect(full_key, ls(e, all.names = TRUE)), envir = e))
+  .s3_previa_nota_quitar(full_key)
+  invisible(NULL)
+}
+
+# The session's ETag notes that came from the batch. PERF11 only ever drops
+# THESE: a writer's own note (s3_condicion_anotar(), then its strict read and
+# its PUT -- auth, pagos, a new counter) is never touched by the read-ahead.
+# In the session's userData, like the read-ahead (gone with the session).
+.s3_previa_nota_marcar <- function(full_key, session = shiny::getDefaultReactiveDomain()) {
+  if (is.null(session)) return(invisible(NULL))
+  tryCatch(session$userData$hd_s3_previa_notas <- union(session$userData$hd_s3_previa_notas, full_key),
+           error = function(e) NULL)
+  invisible(NULL)
+}
+.s3_previa_nota_quitar <- function(full_key, session = shiny::getDefaultReactiveDomain()) {
+  if (is.null(session)) return(invisible(NULL))
+  notas <- tryCatch(session$userData$hd_s3_previa_notas, error = function(e) NULL)
+  if (!length(notas) || !full_key %in% notas) return(invisible(NULL))
+  session$userData$hd_s3_previa_notas <- setdiff(notas, full_key)
+  reg <- get0(".s3_etag_escritura", mode = "environment")
+  tok <- tryCatch(session$token, error = function(e) NULL)
+  if (!is.null(reg) && is.character(tok) && length(tok) == 1L && nzchar(tok))
+    suppressWarnings(rm(list = intersect(paste(full_key, paste0("sesion:", tok), sep = "\x1f"),
+                                         ls(reg, all.names = TRUE)), envir = reg))
+  invisible(NULL)
+}
+
+# The full keys of the opening for tenant `cid` (and `usuario`, for the
+# per-user opening balances). Constants by get0(): a fixture that loads
+# s3_lote.R alone gets only what it defined. sync_versions and notes stay
+# out (the sync poll and the notes always read S3, as in Phase 2's batch),
+# and so do the tables written outside .s3_write() (users, the audit logs,
+# the generated payments): .s3_write() is where a key leaves the read-ahead.
+S3_PREVIA_FUERA <- c("sync_versions", "notes", "usuarios", "app_audit", "pagos_generados", "pasivos_audit")
+s3_previa_llaves <- function(cid, usuario = NULL) {
+  cid <- tolower(trimws(cid %||% ""))
+  if (!nzchar(cid)) return(character())
+  k <- function(x, c) if (is.character(x) && length(x) == 1L && nzchar(x)) paste0(c, "/", x) else character()
+  claves <- get0("S3_KEYS", ifnotfound = list())
+  fuera <- get0("S3_PREVIA_FUERA", ifnotfound = c("sync_versions", "notes", "usuarios", "app_audit", "pagos_generados", "pasivos_audit"))
+  cli <- unlist(claves[setdiff(names(claves), fuera)], use.names = FALSE)
+  cli <- c(cli, unlist(get0("S3_KEYS_CRITICAL", ifnotfound = list())[c("sap_snap_ar", "sap_snap_ap")], use.names = FALSE),
+           get0(".AVISOS_KEY", ifnotfound = NULL), get0(".AVISOS_KEY_VIEJA", ifnotfound = NULL),
+           get0(".PREFERENCIAS_KEY", ifnotfound = NULL), get0(".ALERTAS_KEY", ifnotfound = NULL),
+           get0("CORREO_VIGIA_KEY", ifnotfound = NULL), get0("NOTIF_PENDIENTES_KEY", ifnotfound = NULL),
+           get0("REQ_KEYS", ifnotfound = list())$requisiciones,
+           if (!is.null(usuario) && nzchar(usuario %||% "") && is.function(get0("s3_key_saldos_apertura_user", mode = "function")))
+             s3_key_saldos_apertura_user(usuario))
+  cli <- unique(cli[is.character(cli) & grepl("[.]rds$", cli)])
+  adm <- c(get0("FX_FIX_LLAVE", ifnotfound = NULL), get0("FX_DIVISAS_LLAVE", ifnotfound = NULL),
+           get0("MERCADO_BCE_LLAVE", ifnotfound = NULL), get0("MERCADO_TASAS_LLAVE", ifnotfound = NULL),
+           get0(".MERCADO_INHABILES_KEY", ifnotfound = NULL))
+  unique(c(unlist(lapply(cli, k, c = cid)), unlist(lapply(adm, k, c = get0(".HD_ADMIN_CID", ifnotfound = "hd-admin")))))
+}
+
+# Fill this session's read-ahead with one batch (s3_lote_leer: same pool,
+# same three states). Keys already in the process's preload cache are not
+# read (their readers find them there first). Returns the counts invisibly;
+# one log line, counts only. `session` NULL: nothing (no session to own it).
+s3_previa_llenar <- function(llaves, session = shiny::getDefaultReactiveDomain(),
+                             cache = get0(".s3_preload_cache", mode = "environment"), ...) {
+  if (is.null(session)) return(invisible(NULL))
+  llaves <- unique(as.character(llaves))
+  if (is.environment(cache)) llaves <- llaves[!vapply(llaves, exists, logical(1), envir = cache, inherits = FALSE)]
+  e <- s3_previa_entorno(session)
+  if (is.null(e)) { e <- new.env(parent = emptyenv()); session$userData$hd_s3_previa <- e }
+  llaves <- llaves[!vapply(llaves, exists, logical(1), envir = e, inherits = FALSE)]
+  if (!length(llaves)) return(invisible(c(ok = 0L, falta = 0L, no_se = 0L)))
+  t0 <- proc.time()[["elapsed"]]
+  res <- s3_lote_leer(llaves, ...)
+  n <- s3_lote_guardar(res,
+    guardar = function(k, v) assign(k, list(estado = "ok", valor = v, etag = res[[k]]$etag), envir = e),
+    marcar_falta = function(k) assign(k, list(estado = "falta"), envir = e))
+  message(sprintf("[LOAD] read-ahead: %s", s3_lote_resumen(res, proc.time()[["elapsed"]] - t0)))
+  invisible(n)
+}
+
+# Drop this session's read-ahead whole.
+s3_previa_vaciar <- function(session = shiny::getDefaultReactiveDomain()) {
+  if (is.null(session)) return(invisible(NULL))
+  tryCatch(session$userData$hd_s3_previa <- NULL, error = function(e) NULL)
+  invisible(NULL)
+}
+
+# For app.R: fill now, and drop it when listo() turns TRUE (the 100 %), at
+# S3_PREVIA_SEG at the latest, or when the session ends -- whichever comes
+# first; the timer is cancelled by the other two (PERF-MEM: no timer of a
+# closed session). Returns the batch's counts invisibly.
+s3_previa_abrir <- function(llaves, session, listo = NULL, segundos = getOption("hopdesk.previa_seg", S3_PREVIA_SEG), ...) {
+  n <- s3_previa_llenar(llaves, session = session, ...)
+  cancelar <- NULL
+  hecho <- FALSE
+  cerrar <- function() {
+    if (hecho) return(invisible(NULL))
+    hecho <<- TRUE
+    if (is.function(cancelar)) cancelar()
+    s3_previa_vaciar(session)
+  }
+  cancelar <- later::later(cerrar, segundos)
+  session$onSessionEnded(cerrar)
+  if (is.function(listo))
+    shiny::observeEvent(if (isTRUE(listo())) TRUE else NULL, cerrar(), once = TRUE, domain = session)
+  invisible(n)
 }
