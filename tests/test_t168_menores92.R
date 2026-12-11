@@ -12,9 +12,10 @@
 #      gives the same result as with them empty. Día (dia_datos) and
 #      Vencidos/Lupa (facturas_datos) also use [[ ]]: they work on a
 #      data.frame, where $ does not warn but takes a column that only starts
-#      with the name (partial match).
+#      with the name (partial match). B.6: «aprox_algo» without «aprox» is
+#      not the mark: the real amount, the same in the three screens.
 # Mutants: A.1-A.4 kill «T156b's counting back in place»; B.1 kills «$ in
-# to_calendar_data»; B.5 kills «$ in dia_datos / facturas_datos».
+# to_calendar_data»; B.5 and B.6b kill «$ in dia_datos / facturas_datos».
 #
 # Run from project root:  Rscript tests/test_t168_menores92.R
 # =============================================================================
@@ -172,6 +173,28 @@ v_par <- con_fix(FIX1, facturas_datos(fact(parcial), NULL))
 ok("B.5 Día y Vencidos/Lupa: una columna que solo empieza con «aprox» no se toma por aprox",
    identical(d_par$ImporteVer, 22000) && identical(d_par[["ImporteVer.aprox"]], "") &&
      identical(v_par$ImporteVer, 22000) && identical(v_par[["ImporteVer.aprox"]], ""))
+
+# «aprox_algo» without «aprox» (coordinator, 2026-12-11). Only the provision
+# bridge writes the mark, by its exact name and always with importe_aprox
+# (pasivos_provisions_as_ledger_rows, R/pasivos_calendar_glue.R); a column
+# that only starts with "aprox" is not the mark. Correct: the real amount,
+# no "≈", and the same in Día, Vencidos/Lupa and the Calendar (a tibble,
+# where $ never matched partially either). Alone, aprox_algo changes nothing
+# even with $ (no importe_aprox to show); with importe_aprox present, $ on
+# Día's / Vencidos' data.frame took it as the mark and showed 999 "≈".
+algo <- sap; algo$aprox_algo <- TRUE
+algo_imp <- algo; algo_imp$importe_aprox <- 999
+pantallas <- function(df) list(
+  dia = con_fix(FIX1, dia_datos(df, "AP", NULL)),
+  ven = con_fix(FIX1, facturas_datos(fact(df), NULL)),
+  cal = avisos(cal(df)))
+real <- function(p) identical(p$dia$ImporteVer, 22000) && identical(p$dia[["ImporteVer.aprox"]], "") &&
+  identical(p$ven$ImporteVer, 22000) && identical(p$ven[["ImporteVer.aprox"]], "") &&
+  identical(p$cal$valor$Importe, 22000) && identical(p$cal$valor$aprox, FALSE) && length(p$cal$avisos) == 0L
+ok("B.6a «aprox_algo» sin «aprox»: el monto real, sin ≈, en Día, Vencidos/Lupa y Calendario",
+   real(pantallas(algo)))
+ok("B.6b …también con importe_aprox (999) presente: aprox_algo no es la marca, en las tres pantallas igual",
+   real(pantallas(algo_imp)))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
