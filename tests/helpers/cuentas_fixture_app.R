@@ -16,7 +16,11 @@ local({
   muerto <- "http://127.0.0.1:9"
   Sys.setenv(http_proxy = muerto, https_proxy = muerto, HTTP_PROXY = muerto, HTTPS_PROXY = muerto,
              no_proxy = "127.0.0.1,localhost", NO_PROXY = "127.0.0.1,localhost")
-  Sys.unsetenv(c("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "RESEND_API_KEY"))
+  # HOPDESK_SECRETS_KEY too: the Chrome runner loads the main checkout's
+  # .Renviron, so this process would inherit the real key; it gets a test
+  # one below, after R/secrets_encryption.R (T170).
+  Sys.unsetenv(c("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "RESEND_API_KEY",
+                 "HOPDESK_SECRETS_KEY"))
 })
 suppressPackageStartupMessages(library(shiny))
 source("tests/helpers/s3_memoria.R")
