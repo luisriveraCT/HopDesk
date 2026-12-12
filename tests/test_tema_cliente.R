@@ -209,6 +209,7 @@ servidor <- function(cfg_inicial, tema_usuario = NULL, salto = NULL) function(in
   group_config_rv <- reactiveVal(cfg_inicial)
   tema_usuario_rv <- reactiveVal(tema_usuario)
   jump_client_id  <- reactiveVal(salto)
+  tema_cargado    <- reactiveVal(1L)   # T169: hd_tema recomputes on it (this client's config is in)
   eval(hd_tema_expr[[1]])
   session$userData$hd_tema <- hd_tema
   output$t <- renderText(tema_de_sesion(session))

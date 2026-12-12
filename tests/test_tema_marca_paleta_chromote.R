@@ -113,7 +113,13 @@ clasifica <- function(hex, alfa) {
   "fuera"
 }
 # Control: Bootstrap's and Clásico's own colours are outside Marca.
-CONTROL <- c("#0D6EFD", "#0A58CA", "#6C757D", "#ECF0F1", "#DEE2E6", "#212529", "#198754", "#F0F4FF")
+# T169: Clásico's hover #F0F4FF left the control. TEMA7 fase 1 (2b8b6897,
+# 2026-12-09) made Marca's hover #EDF1F8 on purpose (cool, so a hovered row
+# is not the warm header band), ΔE 2.34 from it: under TOL, so the control
+# failed and stopped the run. TOL stays; the light cool Clásico colour of the
+# control is now its selection #D8E5FF (--hd-seleccion), ΔE 9.71 from the
+# nearest colour Marca paints (#E3E8F0) and 40.9 from the nearest data colour.
+CONTROL <- c("#0D6EFD", "#0A58CA", "#6C757D", "#ECF0F1", "#DEE2E6", "#212529", "#198754", "#D8E5FF")
 fuera_ctl <- vapply(CONTROL, function(h) identical(clasifica(h, 1), "fuera"), logical(1))
 if (!ok(sprintf("control: Bootstrap / Clásico colours come out as outside Marca (%s)",
                 paste(sprintf("%s %s", CONTROL, ifelse(fuera_ctl, "fuera", "PASA")), collapse = ", ")), all(fuera_ctl))) {

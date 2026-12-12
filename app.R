@@ -1925,8 +1925,19 @@ server <- function(input, output, session) {
     t   <- if (nzchar(u) && nzchar(cid)) tryCatch(prefs_leer(cid, u)$tema, error = function(e) NULL) else NULL
     tema_usuario_rv(if (is.character(t) && length(t) == 1L && !is.na(t)) t else NULL)
   }, ignoreInit = TRUE)
-  hd_tema <- reactive(tema_de_usuario(tema_usuario_rv(), group_config_rv(),
-                                      viendo_cliente = !is.null(jump_client_id())))
+  # T169: the jump is read isolated and the theme is recomputed on
+  # tema_cargado. jump_client_id() changes at the START of a jump, and its
+  # context switch (observeEvent(jump_client_id()) below) reads the new
+  # client's group_config later. Reacting to the jump itself sent the previous
+  # client's theme under the new client's id (and the page remembered it for
+  # that client) until the second message. tema_cargado also covers a jump
+  # between two clients with identical configs (the reactiveVal does not
+  # change, so only the bump says "recompute with the new jump").
+  hd_tema <- reactive({
+    tema_cargado()
+    tema_de_usuario(tema_usuario_rv(), group_config_rv(),
+                    viendo_cliente = !is.null(isolate(jump_client_id())))
+  })
   session$userData$hd_tema <- hd_tema
   # The page's <html data-hd-tema>: R/tema_registro.R's head script applies
   # it (closed list) and remembers it per client for the next first paint.
