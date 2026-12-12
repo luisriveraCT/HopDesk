@@ -294,7 +294,8 @@ forecastingServer <- function(id, shared) {
                             date_from    = hoy_en() - days,   # T131 D: the client's day
                             date_to      = hoy_en(),
                             triggered_by = "manual_ui",
-                            user         = user),
+                            user         = user,
+                            client_id    = shared$effective_client_id()),   # T172: the client on screen, also in a jump
         error = function(e) {
           shiny::showNotification(tr("tablas.pronosticos.aviso.error", error = e$message), type = "error")
           0L
@@ -339,10 +340,11 @@ forecastingServer <- function(id, shared) {
       )
       total <- 0L
       fallidas <- 0L   # T74: a failed fetch-and-store used to count as 0 and vanish
+      cid <- shared$effective_client_id()   # T172: the client on screen, also in a jump
       for (mid in active_metrics$metric_id) {
         total <- total + tryCatch(
           fcs_fetch_and_store(mid, date_from = hoy_en() - 30L,   # T131 D
-                              triggered_by = "manual_ui", user = user),
+                              triggered_by = "manual_ui", user = user, client_id = cid),
           error = function(e) { fallidas <<- fallidas + 1L; 0L }
         )
       }

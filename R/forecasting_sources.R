@@ -156,6 +156,12 @@ fcs_fetch_and_store <- function(metric_id,
                                  triggered_by = "manual_ui",
                                  user         = "system",
                                  client_id    = NULL) {
+  # T172: the series are the client's own. Without client_id the shared
+  # deployment's .s3_key() refuses (and the metric lookup swallowed it: the
+  # button said "0 new" and never wrote), and a single-client one writes in
+  # CLIENT_ID's folder, also while staff looks at another client. Refuse here.
+  if (is.null(client_id) || !nzchar(client_id))
+    stop("fcs_fetch_and_store: sin client_id", call. = FALSE)
   new_rows <- tryCatch(
     fcs_fetch_metric(metric_id, date_from, date_to, triggered_by, client_id = client_id),
     error = function(e) {
