@@ -69,5 +69,9 @@ if (length(mouse_rows)) {
   message("[RECOVER] mouse not found — added fresh record.")
 }
 
+# T166 (C): never a name another folder already holds in the index (this
+# script can bring a deleted mouse back).
+nombre_libre_para_hd_admin("mouse")
+
 s3_write_as("hd-admin", S3_KEYS$usuarios, raw)
 message("\n[RECOVER] Done. Mouse account is active in hd-admin/usuarios.rds.")

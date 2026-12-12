@@ -133,31 +133,55 @@ verify_password <- function(plain, hash) {
   )
 }
 
+# ── T166 (A): one credential read, telling "failed" from "absent" ────────────
+# Rule 16: a failed read is not an empty table. ok = FALSE unless S3 answered
+# with the object or CONFIRMED a 404 (its status, "(HTTP 404)", or its code,
+# NoSuchKey): a 403, a timeout, a network error or a 5xx are failures, never
+# "absent" (Coordinador, 2026-12-11). A 404 (no usuarios.rds yet) and an object
+# with 0 rows (a client created but not yet activated: its first invitation
+# must still go through) are ok, with no rows. Not .usuarios_leer_estricto():
+# that one stop()s on a table that exists and is empty.
+.cred_leer <- function(key) {
+  raw <- tryCatch(
+    suppressMessages(suppressWarnings(aws.s3::s3readRDS(object = key, bucket = .s3_bucket()))),
+    error = function(e) e)
+  if (inherits(raw, "error")) {
+    if (inherits(raw, "http_404") || grepl("\\(HTTP 404\\)|NoSuchKey", conditionMessage(raw)))
+      return(list(ok = TRUE, df = NULL))
+    message("[AUTH] credentials: could not read ", key, ": ", conditionMessage(raw))
+    return(list(ok = FALSE, df = NULL))
+  }
+  if (is.null(raw)) return(list(ok = TRUE, df = NULL))
+  if (!is.data.frame(raw)) {
+    message("[AUTH] credentials: ", key, " is not a table")
+    return(list(ok = FALSE, df = NULL))
+  }
+  list(ok = TRUE, df = as.data.frame(raw, stringsAsFactors = FALSE))   # T124: never a tibble
+}
+
+# The credential table shinymanager logs in against. attr "completa" (T166):
+# FALSE when any read it needed failed (rule 16) -- the table then lacks some
+# accounts, so reservar_usuario() must not take a name's absence from it as
+# "free" (.usuarios_en_credenciales()). The table itself is used as before.
 .load_or_init_credentials <- function() {
   cid <- tolower(Sys.getenv("CLIENT_ID"))
+  completa <- TRUE
+  leer <- function(key) {
+    r <- .cred_leer(key)
+    if (!isTRUE(r$ok)) completa <<- FALSE
+    r$df
+  }
 
   # Primary: this deployment's own users.
   # Use direct S3 read (not .s3_read) to bypass the missing-key blacklist and
   # avoid the CLIENT_ID env-var dependency inside .s3_key() — the same pattern
   # used for the hd-admin staff overlay below.
   raw <- if (nzchar(cid)) {
-    tryCatch(
-      suppressMessages(suppressWarnings(
-        aws.s3::s3readRDS(
-          object = paste0(cid, "/", S3_KEYS$usuarios),
-          bucket = .s3_bucket()
-        )
-      )),
-      error = function(e) {
-        message("[AUTH] Could not read client usuarios.rds: ", e$message)
-        NULL
-      }
-    )
+    leer(paste0(cid, "/", S3_KEYS$usuarios))
   } else {
     message("[AUTH] CLIENT_ID not set — skipping client credential load")
     NULL
   }
-  if (is.data.frame(raw)) raw <- as.data.frame(raw, stringsAsFactors = FALSE)   # T124: never a tibble
   if (!is.null(raw) && nrow(raw) > 0) raw <- .migrate_legacy_passwords(raw, cid)
   client_creds <- if (!is.null(raw) && nrow(raw) > 0)
     .normalize_credentials(raw, cid) else NULL
@@ -167,14 +191,10 @@ verify_password <- function(plain, hash) {
   # Stage 4 will formalize cross-client access; this is the credential layer.
   staff_creds <- NULL
   if (cid != "hd-admin") {
-    hd_raw <- tryCatch(
-      aws.s3::s3readRDS(object = "hd-admin/usuarios.rds", bucket = .s3_bucket()),
-      error = function(e) NULL
-    )
-    if (is.data.frame(hd_raw)) hd_raw <- as.data.frame(hd_raw, stringsAsFactors = FALSE)   # T124: hd-admin's is a tibble in prod
-    if (!is.null(hd_raw) && is.data.frame(hd_raw) && nrow(hd_raw))
+    hd_raw <- leer("hd-admin/usuarios.rds")   # T124: a plain data.frame (hd-admin's is a tibble in prod)
+    if (!is.null(hd_raw) && nrow(hd_raw))
       hd_raw <- .migrate_legacy_passwords(hd_raw, "hd-admin")
-    if (!is.null(hd_raw) && is.data.frame(hd_raw) && nrow(hd_raw)) {
+    if (!is.null(hd_raw) && nrow(hd_raw)) {
       hd_staff <- hd_raw[hd_raw$tier %in% niveles_staff(), , drop = FALSE]
       if (nrow(hd_staff))
         staff_creds <- .normalize_credentials(hd_staff, "hd-admin")
@@ -184,18 +204,16 @@ verify_password <- function(plain, hash) {
   merged <- do.call(rbind, Filter(Negate(is.null), list(client_creds, staff_creds)))
 
   # Stage 4: when running as the shared hd-admin deployment, also load credentials
-  # from every active client folder so client users can log in here.
+  # from every active client folder so client users can log in here. The
+  # registry is read strictly too (T166): read_client_registry() answers an
+  # empty registry when S3 fails, which would look like "no clients".
   if (cid == "hd-admin") {
-    registry <- tryCatch(read_client_registry(), error = function(e) NULL)
+    registry <- leer("hd-admin/client_registry.rds")
     if (!is.null(registry) && nrow(registry)) {
-      active_clients <- registry[registry$status == "active", , drop = FALSE]
+      active_clients <- registry[registry$status %in% "active", , drop = FALSE]
       client_creds_list <- lapply(active_clients$client_id, function(ccid) {
-        raw_c <- tryCatch(
-          aws.s3::s3readRDS(object = paste0(ccid, "/usuarios.rds"), bucket = .s3_bucket()),
-          error = function(e) NULL
-        )
+        raw_c <- leer(paste0(ccid, "/usuarios.rds"))
         if (is.null(raw_c) || !nrow(raw_c)) return(NULL)
-        if (is.data.frame(raw_c)) raw_c <- as.data.frame(raw_c, stringsAsFactors = FALSE)   # T124: never a tibble
         raw_c <- .migrate_legacy_passwords(raw_c, ccid)
         raw_c <- raw_c[!raw_c$tier %in% niveles_staff(), , drop = FALSE]
         if (!nrow(raw_c)) return(NULL)
@@ -206,16 +224,18 @@ verify_password <- function(plain, hash) {
         merged <- do.call(rbind, c(list(merged), client_creds_list))
     }
   }
+  if (!completa) message("[AUTH] credentials loaded INCOMPLETE: a read failed (T166)")
 
   if (!is.null(merged) && nrow(merged) > 0) {
     message(sprintf("[AUTH] Credentials loaded: %d client, %d staff",
                     nrow(client_creds %||% data.frame()),
                     nrow(staff_creds  %||% data.frame())))
+    attr(merged, "completa") <- completa
     return(merged)
   }
 
   message("[AUTH] No credentials found in S3. Login will be rejected until accounts are created.")
-  data.frame(
+  vacia <- data.frame(
     user     = character(),
     password = character(),
     admin    = logical(),
@@ -223,6 +243,8 @@ verify_password <- function(plain, hash) {
     tier     = character(),
     stringsAsFactors = FALSE
   )
+  attr(vacia, "completa") <- completa
+  vacia
 }
 
 # Cached at startup — avoids S3 read on every login attempt. Bounded by a TTL
@@ -266,6 +288,24 @@ auth_get_credentials <- function() {
 auth_invalidate_credentials <- function() {
   .auth_credentials    <<- NULL
   .auth_credentials_at <<- NULL
+}
+
+# T166 (C): the emergency scripts (scripts/add_bunny.R, scripts/recover_mouse.R)
+# write hd-admin/usuarios.rds outside the app, and recover_mouse.R even brings
+# a deleted account back. Before either writes, the name must not be held in
+# the index by ANOTHER folder: a staff account and a client account with the
+# same name make shinymanager fail for both. The name's own row (home_folder
+# hd-admin) is fine. The index is read strictly (.read_username_index()): a
+# failed read stops the script too (rule 16), never "free".
+nombre_libre_para_hd_admin <- function(username, leer_indice = .read_username_index) {
+  u   <- tolower(trimws(username))
+  idx <- leer_indice()
+  casa <- tolower(trimws(as.character(idx$home_folder %||% rep(NA_character_, nrow(idx)))))
+  otra <- which(tolower(trimws(idx$username)) == u & idx$active %in% TRUE & !casa %in% "hd-admin")
+  if (length(otra))
+    stop(sprintf("[UINDEX] '%s' is held in the index by folder '%s': nothing written", u, casa[otra[1]]),
+         call. = FALSE)
+  invisible(TRUE)
 }
 
 # Load raw usuarios.rds as a data.frame (all columns, not shinymanager format).

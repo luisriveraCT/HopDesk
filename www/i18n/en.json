@@ -2473,6 +2473,7 @@
   "cuentas.error.usuario_correo": "The user name cannot be an e-mail address.",
   "cuentas.error.usuario_formato": "The user name must have 3 to 30 characters: lowercase letters, digits or _.",
   "cuentas.error.usuario_ocupado": "That user name is taken. Try another one.",
+  "cuentas.error.usuario_no_comprobado": "We couldn't check that the user name is free. Nothing was saved; try again.",
   "cuentas.error.nombre_obligatorio": "Enter your name.",
   "cuentas.error.nombre_largo": "The name cannot be longer than 80 characters.",
   "cuentas.error.puesto_obligatorio": "Enter your job title.",

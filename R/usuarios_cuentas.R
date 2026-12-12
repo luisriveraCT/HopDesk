@@ -164,6 +164,13 @@ contrasena_error <- function(x) {
   structure(class = c("usuario_ocupado", "error", "condition"),
             list(message = paste0("[UINDEX] user name taken: ", u), call = NULL))
 
+# T166 (A): the name could not be checked -- the loaded logins are incomplete
+# (rule 16). The screen says "could not check the name, try again".
+.usuario_no_comprobado <- function()
+  structure(class = c("usuario_no_comprobado", "error", "condition"),
+            list(message = "[UINDEX] the loaded logins are incomplete: the user name could not be checked",
+                 call = NULL))
+
 # Claims `username` in hd-admin/username_index.rds, or stop()s:
 #   - class "usuario_ocupado" when an account already has it -- in the index
 #     (read strictly, inside the same change that claims it) or in `ocupados`
@@ -212,9 +219,19 @@ guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character
 }
 
 # The logins loaded now, as a safety net for reservar_usuario(); never the
-# authority (a failed load is just "nothing more to add").
-.usuarios_en_credenciales <- function()
-  tryCatch(as.character(auth_get_credentials()$user), error = function(e) character())
+# authority. T166 (A, rule 16): accounts older than the index are only in this
+# net, so a load that failed, or that came back without some folder (attr
+# "completa" FALSE, .load_or_init_credentials()), is not "nothing more to
+# add": it stop()s with class usuario_no_comprobado and nothing is reserved.
+# A table with no "completa" attribute (a test's stand-in) counts as complete.
+.usuarios_en_credenciales <- function() {
+  creds <- tryCatch(auth_get_credentials(), error = function(e) e)
+  if (!is.data.frame(creds) || identical(attr(creds, "completa"), FALSE)) {
+    message("[UINDEX] the loaded logins are incomplete; the user name is not reserved (T166)")
+    stop(.usuario_no_comprobado())
+  }
+  as.character(creds$user)
+}
 
 # ── Activation (?invite=) ────────────────────────────────────────────────────
 # campos: list(nombre, puesto, usuario, contrasena, confirmar) as typed.
@@ -257,10 +274,15 @@ activar_invitacion <- function(invite, campos) {
                   target_id = fila$account_code)
   r <- tryCatch(guardar_cuenta_nueva(usuarios, fila, cid, ocupados = .usuarios_en_credenciales(), evento = ev_alta),
                 usuario_ocupado = function(e) e,
+                usuario_no_comprobado = function(e) e,
                 error = function(e) { .devolver_invitacion(invite$token); stop(e) })
   if (inherits(r, "usuario_ocupado")) {
     .devolver_invitacion(invite$token)
     return(list(ok = FALSE, errores = list(usuario = "cuentas.error.usuario_ocupado")))
+  }
+  if (inherits(r, "usuario_no_comprobado")) {   # T166 (A): nothing saved, the invitation goes back
+    .devolver_invitacion(invite$token)
+    return(list(ok = FALSE, errores = list(usuario = "cuentas.error.usuario_no_comprobado")))
   }
   list(ok = TRUE, username = fila$username, nombre = fila$display_name, account_code = fila$account_code,
        # T82: what avisar_cuenta_nueva() says (never the hash).
