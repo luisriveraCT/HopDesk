@@ -431,6 +431,22 @@ empresasUI <- function(id) {
 
 # ── Server ────────────────────────────────────────────────────────────────────
 
+# T165 §5: the confirmation before turning approvals off with requisitions
+# waiting (`pend` from req_aprobacion_pendientes(); NULL = could not count).
+.emp_confirmar_apagado <- function(ns, pend) {
+  montos <- if (is.null(pend) || !length(pend$montos)) "" else
+    paste(vapply(names(pend$montos), function(m) monto_moneda(pend$montos[[m]], m), character(1)), collapse = " + ")
+  cuerpo <- if (is.null(pend)) tr("requisiciones.aprobacion.ajuste.apagar.sin_lectura")
+    else tr_n(if (nzchar(montos)) "requisiciones.aprobacion.ajuste.apagar.cuerpo" else "requisiciones.aprobacion.ajuste.apagar.cuerpo_sin_monto",
+              pend$n, montos = montos)
+  modalDialog(
+    title = tr("requisiciones.aprobacion.ajuste.apagar.titulo"),
+    tags$p(cuerpo), tags$p(class = "text-muted small mb-0", tr("requisiciones.aprobacion.ajuste.apagar.decisiones")),
+    footer = tagList(modalButton(tr("comun.cancelar")),
+                     actionButton(ns("req_apagar_confirmar"), tr("requisiciones.aprobacion.ajuste.apagar.confirmar"), class = "btn-danger")),
+    size = "m", easyClose = TRUE)
+}
+
 empresasServer <- function(id, shared) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -1629,12 +1645,23 @@ empresasServer <- function(id, shared) {
             # the ones that exist count as approved (nothing migrated).
             {
               desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde, tz = "UTC"), error = function(e) NA)
+              # T165 §4: who may approve, next to the switch. With nobody it
+              # cannot be turned on (the save refuses it too); with one, a warning.
+              aprob <- tryCatch(req_aprobadores(shared$effective_client_id()), error = function(e) NULL)   # never takes the card down
+              casilla <- checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
+                                       value = isTRUE(cfg[["req_aprobacion"]]))
+              if (isTRUE(tryCatch(.req_aprobacion_bloqueada(aprob, isTRUE(cfg[["req_aprobacion"]]), TRUE), error = function(e) FALSE)))
+                casilla <- htmltools::tagQuery(casilla)$find("input")$addAttrs(disabled = NA)$allTags()
+              nombres <- paste(unname(aprob), collapse = ", ")
+              quienes <- if (is.null(aprob)) tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.sin_lectura"))
+                else if (!length(aprob)) tags$div(class = "alert alert-warning py-2 small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.cero"))
+                else if (length(aprob) == 1L) tags$div(class = "alert alert-warning py-2 small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.uno", nombre = nombres))
+                else tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.aprobadores.otros", n = length(aprob), nombres = nombres))
               fluidRow(
                 column(8,
                   tags$label(tr("requisiciones.aprobacion.ajuste.titulo"), class = "form-label small fw-semibold"),
                   tags$p(class = "text-muted small mb-1", tr("requisiciones.aprobacion.ajuste.ayuda")),
-                  checkboxInput(ns("req_aprobacion_input"), tr("requisiciones.aprobacion.ajuste.casilla"),
-                                value = isTRUE(cfg[["req_aprobacion"]])),
+                  casilla, quienes,
                   if (length(desde) == 1L && !is.na(desde))
                     tags$p(class = "text-muted small mb-0", tr("requisiciones.aprobacion.ajuste.desde",
                       # CM27: the hour in this user's browser zone, with the zone written.
@@ -1690,7 +1717,16 @@ empresasServer <- function(id, shared) {
       )
     })
 
-    observeEvent(input$btn_save_group_config, {
+    # T165 §5: turning approvals off with requisitions waiting asks first; the
+    # confirmation runs the same save again with this set (only for that run).
+    apagar_ok <- reactiveVal(FALSE)
+    observeEvent(input$btn_save_group_config, { apagar_ok(FALSE); guardar_config_grupo() })
+    observeEvent(input$req_apagar_confirmar, {
+      removeModal(); apagar_ok(TRUE)
+      on.exit(apagar_ok(FALSE), add = TRUE)
+      guardar_config_grupo()
+    })
+    guardar_config_grupo <- function() {
       # The card is drawn only with the permission; the save checks it again.
       if (!puede(shared$usuario(), "can_manage_group_branding")) return()
       name <- trimws(input$group_name_input %||% "")
@@ -1707,6 +1743,7 @@ empresasServer <- function(id, shared) {
       # this session changed is written over S3's current config.
       base <- tryCatch(shared$group_config(), error = function(e) NULL) %||% .schema_group_config()
       cfg  <- base
+      nota_apagado <- ""   # T165 §5: the Actividad line when approvals go off
       cfg$group_name <- name
       # "" = automatic; anything else must be a catalog code (never trust the
       # browser's value).
@@ -1763,8 +1800,27 @@ empresasServer <- function(id, shared) {
 
       # T138: the approvals switch. No input (card not drawn): unchanged. Its
       # date is set the first time it goes on and never moves (see below).
-      if (!is.null(input$req_aprobacion_input))
+      if (!is.null(input$req_aprobacion_input)) {
+        # T165 §4: never turned ON with nobody able to approve (the disabled
+        # box is the screen; this is the rule). Read now, not when drawn.
+        if (.req_aprobacion_bloqueada(req_aprobadores(shared$effective_client_id()),
+                                      isTRUE(base[["req_aprobacion"]]), isTRUE(input$req_aprobacion_input))) {
+          showNotification(tr("requisiciones.aprobacion.ajuste.aprobadores.bloqueo"), type = "error", duration = 8)
+          return()
+        }
+        # T165 §5: off with requisitions waiting -> confirm first (they stay
+        # open and can be provisioned with no decision). Unread = ask too.
+        if (isTRUE(base[["req_aprobacion"]]) && !isTRUE(input$req_aprobacion_input)) {
+          pend <- req_aprobacion_pendientes(shared$effective_client_id())
+          if (!isTRUE(apagar_ok()) && (is.null(pend) || pend$n > 0L)) {
+            showModal(.emp_confirmar_apagado(ns, pend))
+            return()
+          }
+          nota_apagado <- if (is.null(pend)) "; apagó la aprobación de requisiciones sin poder contar las pendientes"
+                          else paste0("; apagó la aprobación de requisiciones con ", pend$n, " pendientes")
+        }
         cfg[["req_aprobacion"]] <- isTRUE(input$req_aprobacion_input)
+      }
 
       logo_file <- input$group_logo_upload
       if (!is.null(logo_file) && file.exists(logo_file$datapath)) {
@@ -1791,12 +1847,19 @@ empresasServer <- function(id, shared) {
           modulo      = "empresas",
           accion      = "guardar_config_grupo",
           descripcion = paste0("Configuración del grupo actualizada: nombre='", name, "'",
-                               if (!is.null(logo_file)) ", logo actualizado" else ""),
+                               if (!is.null(logo_file)) ", logo actualizado" else "",
+                               nota_apagado),
           home        = tryCatch(shared$home_client_id(), error = function(e) NULL))
         # T138: the approvals' date is set once, on S3's current copy.
-        guardado <- modificar_group_config(function(fresco)
-          .group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco),
-          client_id = shared$effective_client_id(), evento = evento)
+        # T165 §3: and the period it opens or closes, on that same copy --
+        # only when this form has the approvals box: without it the switch
+        # stays as S3 holds it (the rebase), so there is nothing to record.
+        ahora <- Sys.time()
+        con_casilla <- !is.null(input$req_aprobacion_input)
+        guardado <- modificar_group_config(function(fresco) {
+          nuevo <- .group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco, ahora)
+          if (con_casilla) .req_periodos_actualizar(nuevo, fresco, ahora) else nuevo
+        }, client_id = shared$effective_client_id(), evento = evento)
         shared$group_config(guardado)   # what S3 holds now, other sessions' changes included
         showNotification(tr("tablas.empresas.aviso.grupo_guardado"),
                          type = "message", duration = 4)
@@ -1804,7 +1867,7 @@ empresasServer <- function(id, shared) {
         showNotification(tr("tablas.empresas.aviso.error_guardar", error = conditionMessage(e)),
                          type = "error", duration = 6)
       })
-    })
+    }
 
   })
 }

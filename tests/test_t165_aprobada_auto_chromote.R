@@ -67,7 +67,7 @@ ok("2 la creada después (Laptop) sigue «Por aprobar», sin esa ayuda", local({
 }))
 ok("3 el detalle de Extintores explica por qué", abrir("Extintores") && local({
   x <- ev("document.querySelector('.modal.show .hdreq-aprob').innerText")
-  grepl("Aprobada automáticamente", x, fixed = TRUE) && grepl("antes de que se activara la aprobación", x, fixed = TRUE) &&
+  grepl("Aprobada automáticamente", x, fixed = TRUE) && grepl("cuando la aprobación de requisiciones no estaba encendida", x, fixed = TRUE) &&
     # the stage chip in the header says it on hover
     any(grepl("Aprobada automáticamente", unlist(ev("Array.from(document.querySelectorAll('.modal.show .hdt-ins[title]')).map(function(e){ return e.getAttribute('title'); })")), fixed = TRUE))
 }))

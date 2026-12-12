@@ -85,15 +85,55 @@ REQ_CAMPOS_APROBADOS <- c("monto", "moneda", "proveedor", "empresa")
 
 # The switch, from group_config as read (a list, or NULL when there is no
 # file). Anything that is not TRUE is off; a date that cannot be read is NA.
+# T165 §3: `periodos`, the spans it was on (inicio/fin UTC, fin NA = still
+# on), from req_aprobacion_periodos or, in a file without it, deduced, no
+# migration: on with its date = one open period from it; on with no readable
+# date = open since always (fail closed); off with a date = [desde, desde],
+# empty (it was on, nothing known of when it went off: dev's case); never on
+# = none. Saved ones come sorted. All of it inside, no helper or constant of
+# its own: tests take .req_config_de alone (test_t95b2_req_pendientes).
 .req_config_de <- function(cfg) {
-  if (is.list(cfg) && !is.null(cfg[["activo"]]) && !is.null(cfg[["desde"]]) && is.null(cfg[["req_aprobacion"]]))
+  periodos_de <- function(p, activo, desde) {
+    na <- as.POSIXct(NA, tz = "UTC")
+    if (is.data.frame(p) && all(c("inicio", "fin") %in% names(p))) {
+      ini <- tryCatch(as.POSIXct(p$inicio, tz = "UTC"), error = function(e) NULL)
+      fin <- tryCatch(as.POSIXct(p$fin, tz = "UTC"), error = function(e) NULL)
+      if (!is.null(ini) && !is.null(fin) && length(ini) == length(fin)) {
+        o <- order(ini)[!is.na(ini[order(ini)])]
+        return(data.frame(inicio = ini[o], fin = fin[o]))
+      }
+    }
+    if (isTRUE(activo)) return(data.frame(inicio = if (is.na(desde)) as.POSIXct("1900-01-01", tz = "UTC") else desde, fin = na))
+    if (!is.na(desde)) return(data.frame(inicio = desde, fin = desde))
+    data.frame(inicio = as.POSIXct(character(), tz = "UTC"), fin = as.POSIXct(character(), tz = "UTC"))
+  }
+  if (is.list(cfg) && !is.null(cfg[["activo"]]) && !is.null(cfg[["desde"]]) && is.null(cfg[["req_aprobacion"]])) {
+    if (is.null(cfg[["periodos"]])) cfg$periodos <- periodos_de(NULL, cfg$activo, cfg$desde)
     return(cfg)                                     # already resolved
+  }
   # [[ ]], never $: `$` matches partially (req_aprobacion -> req_aprobacion_desde).
   activo <- is.list(cfg) && length(cfg[["req_aprobacion"]]) && isTRUE(cfg[["req_aprobacion"]][[1]])   # only a logical TRUE
   desde <- as.POSIXct(NA, tz = "UTC")
-  if (is.list(cfg) && length(cfg$req_aprobacion_desde))
-    desde <- tryCatch(as.POSIXct(cfg$req_aprobacion_desde[[1]], tz = "UTC"), error = function(e) desde)
-  list(activo = activo, desde = desde)
+  if (is.list(cfg) && length(cfg[["req_aprobacion_desde"]]))
+    desde <- tryCatch(as.POSIXct(cfg[["req_aprobacion_desde"]][[1]], tz = "UTC"), error = function(e) desde)
+  list(activo = activo, desde = desde,
+       periodos = periodos_de(if (is.list(cfg)) cfg[["req_aprobacion_periodos"]], activo, desde))
+}
+
+# T165 §3: what a group_config save writes as periods. `fresco` is S3's copy
+# (inside modificar_group_config(), after .group_config_fecha_aprobacion()):
+# turning it on opens a period at `ahora`, turning it off closes the open
+# one; no flip leaves S3's field as it is (a deduced one stays deduced).
+.req_periodos_actualizar <- function(nuevo, fresco, ahora = Sys.time()) {
+  p <- .req_config_de(fresco)$periodos
+  on <- length(nuevo[["req_aprobacion"]]) && isTRUE(nuevo[["req_aprobacion"]][[1]])
+  abierto <- nrow(p) > 0L && is.na(p$fin[nrow(p)])
+  if (on == abierto) return(nuevo)
+  ahora <- as.POSIXct(ahora, tz = "UTC")
+  if (on) p <- rbind(p, data.frame(inicio = ahora, fin = as.POSIXct(NA, tz = "UTC")))
+  else p$fin[nrow(p)] <- ahora
+  nuevo[["req_aprobacion_periodos"]] <- p
+  nuevo
 }
 
 # Strict: group_config as S3 holds it now (no file = off); stop() when it
@@ -105,14 +145,20 @@ REQ_CAMPOS_APROBADOS <- c("monto", "moneda", "proveedor", "empresa")
 }
 
 # Which requisitions need an approval. Pure, vectorized. Switch on and its
-# date unreadable: every one does (fail closed).
+# date unreadable: every one does (fail closed). T165 §3: only those created
+# inside a period it was on (what was born with no control is never blocked
+# afterwards; what was born under it and still waits asks again when it is
+# turned back on).
 .req_aprobacion_requerida <- function(reqs, cfg = NULL) {
   n <- NROW(reqs)
   if (!n) return(logical())
   cfg <- .req_config_de(cfg)
   if (!isTRUE(cfg$activo)) return(rep(FALSE, n))
   creado <- as.POSIXct(reqs$creado, tz = "UTC")
-  despues <- if (is.na(cfg$desde)) rep(TRUE, n) else !is.na(creado) & creado >= cfg$desde
+  p <- cfg$periodos
+  despues <- is.na(creado) & is.na(cfg$desde)        # no date at all: as before (fail closed)
+  for (k in seq_len(NROW(p)))
+    despues <- despues | (!is.na(creado) & creado >= p$inicio[k] & (is.na(p$fin[k]) | creado < p$fin[k]))
   ligada_en <- as.POSIXct(reqs$ligada_en, tz = "UTC")
   nacio_ligada <- !is.na(ligada_en) & !is.na(creado) & ligada_en <= creado
   despues & !nacio_ligada
@@ -975,6 +1021,45 @@ req_aprobacion_destinatarios <- function(usuarios, config, autor = NULL, aprobad
     out <- c(out, user[i])
   }
   unique(out)
+}
+
+# T165 §4: who may approve in client `cid`, for the settings' switch -- the
+# same rule as the approval notices (req_aprobacion_destinatarios). A named
+# character: username = shown name. NULL = could not read (never "nobody":
+# a failed read is not an empty table).
+req_aprobadores <- function(cid) {
+  lee <- tryCatch(list(u = .s3_leer_para_escribir(S3_KEYS$usuarios, cid),
+                       c = .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)), error = function(e) NULL)
+  if (is.null(lee) || (!is.null(lee$u) && !is.data.frame(lee$u))) return(NULL)
+  .req_aprobadores_de(lee$u, if (is.list(lee$c)) lee$c else NULL)
+}
+.req_aprobadores_de <- function(usuarios, config) {
+  ids <- req_aprobacion_destinatarios(usuarios, config, aprobadores = TRUE)
+  if (!length(ids)) return(stats::setNames(character(), character()))
+  user <- tolower(trimws(as.character(usuarios$username)))
+  nom  <- if ("display_name" %in% names(usuarios)) trimws(as.character(usuarios$display_name)) else rep(NA_character_, nrow(usuarios))
+  vis  <- vapply(ids, function(u) { x <- nom[match(u, user)]; if (is.na(x) || !nzchar(x)) u else x }, character(1))
+  stats::setNames(unname(vis), ids)
+}
+# What the switch may do with them: 0 approvers -> it cannot be turned ON
+# (everything would wait for nobody); one that is on already can always be
+# kept or turned off. NULL (unread) never blocks: it is what it was before.
+.req_aprobacion_bloqueada <- function(aprobadores, encendida_antes, encender) {
+  isTRUE(encender) && !isTRUE(encendida_antes) && !is.null(aprobadores) && !length(aprobadores)
+}
+
+# T165 §5: what waits for an approval right now (por aprobar or devuelta, not
+# in the trash), to confirm turning approvals off: list(n, montos = the sum
+# per currency, those with an amount). NULL = could not read (never "none").
+req_aprobacion_pendientes <- function(cid)
+  tryCatch(.req_aprobacion_pendientes_de(.req_leer("requisiciones", cid), .req_leer("aprobaciones", cid), .req_config(cid)),
+           error = function(e) NULL)
+.req_aprobacion_pendientes_de <- function(reqs, aprob, cfg) {
+  if (!NROW(reqs)) return(list(n = 0L, montos = numeric()))
+  et <- requisiciones_aprobacion_en(reqs, aprob, cfg)
+  p <- reqs[et %in% c("por_aprobar", "devuelta") & is.na(reqs$papelera_en), , drop = FALSE]
+  m <- p[!is.na(p$monto) & !is.na(p$moneda) & nzchar(p$moneda), , drop = FALSE]
+  list(n = nrow(p), montos = if (nrow(m)) vapply(split(m$monto, m$moneda), sum, numeric(1)) else numeric())
 }
 
 .req_corto <- function(x) if (is.na(x)) NA_character_ else if (nchar(x) > 140L) paste0(substr(x, 1L, 140L), "\u2026") else x
