@@ -132,7 +132,7 @@ facturas_datos <- function(df, tags_df, agenda_df = NULL, puede_convertir = FALS
   # the real amount elsewhere. Display only: ids, keys, the Agenda and every
   # action read Importe (tests/test_fix_aprox_pantallas_r.R guards it).
   v <- if (exists("fx_columna_ver", mode = "function"))
-    fx_columna_ver(out$Importe, df$aprox, df$importe_aprox)
+    fx_columna_ver(out$Importe, df[["aprox"]], df[["importe_aprox"]])
   else list(ver = out$Importe, aprox = rep("", nrow(out)), aprox_total = "")
   out$ImporteVer <- v$ver; out[["ImporteVer.aprox"]] <- v$aprox; out[["ImporteVer.aprox_total"]] <- v$aprox_total
   # Factory order: by unit (a group of company + date + counterpart inside
