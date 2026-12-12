@@ -41,6 +41,23 @@ save_forecasting_series_observations <- function(df, client_id = NULL) {
   invisible(NULL)
 }
 
+# T171 H3: the observations changed on S3's table as it is now -- a strict
+# re-read (a failed read stop()s, nothing written: it used to look empty and
+# a fetch saved only its new rows over the whole history), `cambio` applied to
+# it, written only if it changed. The key resolves as before (.s3_key()).
+modificar_forecasting_series_observations <- function(client_id, cambio) {
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())
+  en_escritura(function() {
+    raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_series_observations, client_id)
+    fresco <- if (is.null(raw) || !nrow(raw)) .schema_forecasting_series_observations()
+              else .normalize(raw, .schema_forecasting_series_observations)
+    nuevo <- cambio(fresco)
+    if (identical(nuevo, fresco)) return(invisible(fresco))
+    save_forecasting_series_observations(nuevo, client_id = client_id)
+    invisible(nuevo)
+  })
+}
+
 # ── metrics ───────────────────────────────────────────────────────────────────
 
 load_forecasting_metrics <- function(client_id = NULL) {
@@ -148,6 +165,30 @@ save_forecasting_methods <- function(df, evento = NULL) {
   if (is.null(evento)) .s3_write(.normalize(packed, .schema_forecasting_methods), S3_KEYS$forecasting_methods)
   else .s3_write(.normalize(packed, .schema_forecasting_methods), S3_KEYS$forecasting_methods, evento = evento)
   invisible(NULL)
+}
+
+# T171 H1: the deployment's methods table, changed safely, as the sources --
+# a strict re-read right before writing (a failed read stop()s, nothing
+# written), and an unchanged table neither written nor logged.
+modificar_forecasting_methods <- function(cambio, evento = NULL, revisar = FALSE) {
+  leer <- function() {
+    raw <- .s3_leer_para_escribir(S3_KEYS$forecasting_methods, NULL)
+    if (is.null(raw) || !nrow(raw)) .schema_forecasting_methods()
+    else .fcp_unpack_list_col(.normalize(raw, .schema_forecasting_methods), "params_schema")
+  }
+  # AWS1b: «revisar sin HEAD, operar solo si cambia», as the sources.
+  if (isTRUE(revisar)) {
+    previa <- get0("s3_revisar_sin_head", mode = "function", ifnotfound = function(leer, cambio) list(falta = TRUE))(leer, cambio)
+    if (!isTRUE(previa$falta)) return(invisible(previa$fresco))
+  }
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())
+  en_escritura(function() {
+  fresco <- leer()
+  nuevo <- cambio(fresco)
+  if (identical(nuevo, fresco)) return(invisible(fresco))
+  save_forecasting_methods(nuevo, evento = evento)
+  invisible(nuevo)
+  })
 }
 
 # ── indicators (static config — no sync) ─────────────────────────────────────

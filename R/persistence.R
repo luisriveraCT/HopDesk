@@ -1509,6 +1509,11 @@ modificar_policy_catalog <- function(cambio, client_id, permitir_reduccion = FAL
   invisible(escrito)
 }
 
+# T171 H4 · PARA BORRAR: no caller left; writes the copy it is given whole,
+# with no strict re-read. Use modificar_policy_moves(). Deleting it also
+# means its entry in T72_DEUDA_EVENTO and its mentions in
+# test_ajustes_permiso_b.R, test_policy_apply_no_data_loss.R and
+# test_sync_bus_coverage.R.
 save_policy_moves <- function(df, client_id = NULL) {
   .s3_write(df, S3_KEYS$policy_moves, client_id = client_id)
   if (exists(".cache_set", mode = "function")) .cache_set("policy_moves", df, client_id)
@@ -1528,6 +1533,9 @@ load_holiday_overrides <- function(client_id = NULL) {
   .normalize(.s3_read_with(S3_KEYS$holiday_overrides, client_id = client_id), .schema_holiday_overrides)
 }
 
+# T171 H4 · PARA BORRAR: no caller left (test_sync_bus_coverage.R checks it
+# stays so); writes the copy it is given whole, with no strict re-read.
+# Deleting it also means its T72_DEUDA_EVENTO entry and that test's mentions.
 save_holiday_overrides <- function(df, client_id = NULL) {
   norm <- .normalize(df, .schema_holiday_overrides)
   .s3_write(norm, S3_KEYS$holiday_overrides, client_id = client_id)
@@ -2561,14 +2569,38 @@ load_saldos_apertura_user <- function(username, client_id = NULL) {
   obj
 }
 
-save_saldos_apertura_user <- function(sa, username, client_id = NULL) {
+# estricto (T171 H2): from modificar_saldos_apertura_user() -- the error
+# reaches the caller as it came (a 412 is retried there) instead of FALSE.
+# The app saves only through modificar_saldos_apertura_user() now.
+save_saldos_apertura_user <- function(sa, username, client_id = NULL, estricto = FALSE) {
   if (!is.list(sa)) return(invisible(FALSE))
-  tryCatch({
+  invisible(tryCatch({
     .s3_write(sa, s3_key_saldos_apertura_user(username), client_id = client_id)
-    invisible(TRUE)
+    TRUE
   }, error = function(e) {
+    if (isTRUE(estricto)) stop(e)
     message("[AGENDA] saldos_apertura save failed for '", username, "': ", e$message)
-    invisible(FALSE)
+    FALSE
+  }))
+}
+
+# T171 H2: the user's opening balances changed on S3's list as it is now. The
+# list is written whole and the net only checks tables: a failed read used to
+# load as list(), and the next edit wrote that one cell over all of the user's
+# balances. Now `cambio(sa)` runs on a strict re-read; a failed read stop()s
+# and nothing is written. Gives the list written (or S3's, if unchanged).
+# The write is still save_saldos_apertura_user()'s one (its T72 debt; the
+# callers log the action with log_action()).
+modificar_saldos_apertura_user <- function(username, client_id, cambio) {
+  key <- s3_key_saldos_apertura_user(username)
+  en_escritura <- get0("s3_en_escritura", mode = "function", ifnotfound = function(f) f())
+  en_escritura(function() {
+    fresco <- .s3_leer_para_escribir(key, client_id)
+    if (!is.list(fresco)) fresco <- list()
+    nuevo <- cambio(fresco)
+    if (identical(nuevo, fresco)) return(invisible(fresco))
+    save_saldos_apertura_user(nuevo, username, client_id = client_id, estricto = TRUE)
+    invisible(nuevo)
   })
 }
 
@@ -2872,6 +2904,9 @@ load_conciliacion <- function(client_id = NULL) {
   .normalize(.s3_read_with(S3_KEYS$conciliacion, client_id = client_id), .schema_conciliacion)
 }
 
+# T171 H4 · PARA BORRAR: no caller left; writes the copy it is given whole,
+# with no strict re-read. Deleting it also means its T72_DEUDA_EVENTO entry
+# and its mention in test_confirmed_logic_stage_a.R.
 save_conciliacion <- function(df, client_id = NULL) {
   .s3_write(.normalize(df, .schema_conciliacion), S3_KEYS$conciliacion, client_id = client_id)
 }
