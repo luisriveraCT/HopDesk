@@ -1462,21 +1462,37 @@ requisiciones_carpeta_restaurar <- function(client_id, id, por, home = NULL) {
   invisible(TRUE)
 }
 
+# What consumes a folder's budget (T164, finance rule): every firm commitment
+# and every payment already made -- approved, open (no approval asked),
+# provisioned, payable, scheduled and paid. Paid ones keep consuming (paying
+# never frees budget); rejected and trashed ones never count. Those waiting
+# for approval (por_aprobar, devuelta) are not a commitment yet: they are
+# summed apart, en_aprobacion, and never subtracted.
+REQ_ETAPAS_PRESUPUESTO   <- c("aprobada", "sin_provision", "provisionada", "por_pagar", "en_agenda", "pagada")
+REQ_ETAPAS_EN_APROBACION <- c("por_aprobar", "devuelta")
+
 # Live folders, in tree order, with what each holds counting everything
-# under it: n_requisiciones (visible ones), comprometido (the shown amounts
-# in the folder's own currency -- never two currencies summed) and
-# n_otra_moneda (those with an amount in another currency: not summed, not
-# hidden either; the panel says so).
+# under it, whatever the screen filters: n_requisiciones (live, unpaid ones),
+# comprometido (REQ_ETAPAS_PRESUPUESTO) and en_aprobacion
+# (REQ_ETAPAS_EN_APROBACION), both the shown amounts in the folder's own
+# currency -- never two currencies summed -- and n_otra_moneda (those of
+# either kind with an amount in another currency: not summed, not hidden
+# either; the panel says so).
 requisiciones_carpetas_resumen <- function(carpetas, vista) {
   a <- requisiciones_carpetas_arbol(carpetas)
   cs <- a[!a$en_papelera, , drop = FALSE]
-  v <- vista[!(vista$etapa %in% c("pagada", "papelera")), , drop = FALSE]
-  cs$n_requisiciones <- integer(nrow(cs)); cs$comprometido <- numeric(nrow(cs)); cs$n_otra_moneda <- integer(nrow(cs))
-  for (i in seq_len(nrow(cs))) {
-    x <- v[v$carpeta_id %in% .req_carpeta_subarbol(cs, cs$id[i]), , drop = FALSE]
-    cs$n_requisiciones[i] <- nrow(x)
+  vivas <- !(vista$etapa %in% c("pagada", "papelera"))
+  cuenta <- vista$etapa %in% c(REQ_ETAPAS_PRESUPUESTO, REQ_ETAPAS_EN_APROBACION)
+  n <- nrow(cs)
+  cs$n_requisiciones <- integer(n); cs$comprometido <- numeric(n)
+  cs$en_aprobacion <- numeric(n); cs$n_otra_moneda <- integer(n)
+  for (i in seq_len(n)) {
+    en <- vista$carpeta_id %in% .req_carpeta_subarbol(cs, cs$id[i])
+    cs$n_requisiciones[i] <- sum(en & vivas)
+    x <- vista[en & cuenta, , drop = FALSE]
     misma <- x$moneda_mostrada %in% cs$moneda[i]
-    cs$comprometido[i] <- sum(x$monto_mostrado[misma], na.rm = TRUE)
+    cs$comprometido[i]  <- sum(x$monto_mostrado[misma & x$etapa %in% REQ_ETAPAS_PRESUPUESTO], na.rm = TRUE)
+    cs$en_aprobacion[i] <- sum(x$monto_mostrado[misma & x$etapa %in% REQ_ETAPAS_EN_APROBACION], na.rm = TRUE)
     # Only a folder with a budget has a currency of its own to compare with.
     con_presupuesto <- !is.na(cs$moneda[i]) && !is.na(cs$presupuesto[i]) && cs$presupuesto[i] > 0
     cs$n_otra_moneda[i] <- if (con_presupuesto) sum(!misma & !is.na(x$monto_mostrado)) else 0L
@@ -2067,6 +2083,7 @@ requisiciones_vista_en <- function(reqs, provs, conf, manual, carpetas, evid, co
 # one per view, never one per requisition.
 requisiciones_vista <- function(client_id, usuario = NULL, incluir_pagadas = TRUE) {
   cid <- .req_cid(client_id)
+  cfg <- .req_config(cid)
   v <- requisiciones_vista_en(
     reqs     = .req_leer("requisiciones", cid),
     provs    = leer_tabla_para_escribir(S3_KEYS$pasivos_provisions, cid, .schema_pasivos_provision),
@@ -2081,9 +2098,10 @@ requisiciones_vista <- function(client_id, usuario = NULL, incluir_pagadas = TRU
     empresas = .req_empresas(cid),
     agenda   = .req_agenda(cid, usuario),
     aprob    = .req_leer("aprobaciones", cid),   # T138
-    cfg      = .req_config(cid),
+    cfg      = cfg,
     etq      = .req_leer("etiquetas", cid))      # T138 F2
   if (!incluir_pagadas) v <- v[v$etapa != "pagada", , drop = FALSE]
+  attr(v, "aprobacion_activa") <- isTRUE(cfg$activo)   # T164: the budget band says which rule applies
   v
 }
 

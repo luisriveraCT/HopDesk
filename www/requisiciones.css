@@ -57,6 +57,24 @@
 .hdreq-barra-p > div { height: 100%; background: var(--hd-oro); }
 .hdreq-otra-moneda { padding: 1px 8px 3px 32px; font-size: .7rem; color: var(--hd-ambar-fg); }
 .hdreq-presupuesto .hdreq-otra-moneda { padding: 2px 0 0; }
+/* T164: the amount under the small bar, and the selected folder's budget band */
+.hdreq-presupuesto-monto { font-size: .7rem; color: var(--hd-gris); padding-top: 1px; overflow-wrap: anywhere; }
+.hdreq-presupuesto--excedido .hdreq-barra-p > div { background: var(--hd-peligro); }
+.hdreq-presupuesto--excedido .hdreq-presupuesto-monto { color: var(--hd-peligro-texto); }
+.hdreq-ppto { border: 1px solid var(--hd-linea); border-radius: 6px; padding: 6px 10px; margin: 0 0 6px; }
+.hdreq-ppto-titulo { font-size: .75rem; font-weight: 600; color: var(--hd-gris); margin-bottom: 2px; }
+.hdreq-ppto-cifras { display: flex; flex-wrap: wrap; gap: 2px 24px; align-items: baseline; }
+.hdreq-ppto-cifra { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; min-width: 0; }
+.hdreq-ppto-etq { font-size: .7rem; text-transform: uppercase; letter-spacing: .03em; color: var(--hd-gris); }
+.hdreq-ppto-monto { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hdreq-ppto-pct { font-size: .75rem; color: var(--hd-gris); }
+.hdreq-ppto-cifra--alerta .hdreq-ppto-monto, .hdreq-ppto-excedido { color: var(--hd-peligro-texto); }
+.hdreq-ppto-excedido { font-size: .75rem; font-weight: 600; }
+.hdreq-ppto-barra { height: 5px; background: var(--hd-linea); border-radius: 3px; overflow: hidden; margin: 4px 0 2px; }
+.hdreq-ppto-barra > div { height: 100%; background: var(--hd-oro); }
+.hdreq-ppto--excedido .hdreq-ppto-barra > div { background: var(--hd-peligro); }
+.hdreq-ppto-extras { font-size: .72rem; color: var(--hd-ambar-fg); }
+.hdreq-ppto-regla { font-size: .68rem; color: var(--hd-gris); }
 .hdreq-ocultas { padding: 0 6px 4px 18px; font-size: .7rem; color: var(--hd-gris); font-style: italic; }
 .hdreq-papelera-carpetas .hdreq-carpeta-fila { padding: 2px 4px; font-size: .8rem; color: var(--hd-gris); }
 .hdreq-restaurar { padding: 0 4px; font-size: .75rem; color: var(--hd-marino); }

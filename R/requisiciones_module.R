@@ -184,6 +184,42 @@ REQM_COMENTARIOS_VISIBLES <- 5L
 # T61: the company bubbles as company ids, for requisiciones_carpetas_visibles().
 # empresa_sel holds the active companies' short names (app.R). activas NULL =
 # no filter: no catalog yet, or no bubbles at all.
+# T164: the selected folder's budget in amounts -- Presupuesto, Comprometido
+# (with its %) and Disponible, a bar, what waits for approval and what is in
+# another currency (apart, never summed), and one line saying what counts.
+# `f`: one row of requisiciones_carpetas_resumen(). NULL without a budget.
+.reqm_franja_presupuesto <- function(f, aprobacion_activa = FALSE) {
+  if (is.null(f) || !NROW(f)) return(NULL)
+  p <- f$presupuesto[1]; mon <- f$moneda[1]
+  if (is.na(p) || p <= 0 || is.na(mon)) return(NULL)
+  m <- function(x) monto_moneda(x, mon, decimales = 0L)
+  com <- f$comprometido[1]; disp <- p - com; pct <- round(100 * com / p)
+  excedido <- disp < 0
+  cifra <- function(clave, valor, extra = NULL, clase = NULL)
+    htmltools::div(class = paste(c("hdreq-ppto-cifra", clase), collapse = " "),
+      htmltools::span(class = "hdreq-ppto-etq", tr(clave)),
+      htmltools::span(class = "hdreq-ppto-monto", valor), extra)
+  extras <- c(
+    if (isTRUE(f$en_aprobacion[1] > 0)) tr("requisiciones.presupuesto.en_aprobacion", monto = m(f$en_aprobacion[1])),
+    if (isTRUE(f$n_otra_moneda[1] > 0)) tr_n("requisiciones.presupuesto.otra_moneda_n", f$n_otra_moneda[1]))
+  titulo <- tr("requisiciones.presupuesto.titulo", carpeta = f$nombre[1])
+  htmltools::div(class = paste("hdreq-ppto", if (excedido) "hdreq-ppto--excedido"),
+    role = "group", `aria-label` = titulo,
+    htmltools::div(class = "hdreq-ppto-titulo", titulo),
+    htmltools::div(class = "hdreq-ppto-cifras",
+      cifra("requisiciones.presupuesto.presupuesto", m(p)),
+      cifra("requisiciones.presupuesto.comprometido", m(com),
+            htmltools::span(class = "hdreq-ppto-pct", tr("requisiciones.presupuesto.pct", pct = pct))),
+      cifra("requisiciones.presupuesto.disponible", m(disp),
+            if (excedido) htmltools::span(class = "hdreq-ppto-excedido",
+                                          tr("requisiciones.presupuesto.excedido", monto = m(-disp))),
+            clase = if (excedido) "hdreq-ppto-cifra--alerta")),
+    htmltools::div(class = "hdreq-ppto-barra", htmltools::div(style = paste0("width:", min(100, max(0, pct)), "%;"))),
+    if (length(extras)) htmltools::div(class = "hdreq-ppto-extras", paste(extras, collapse = " \u00b7 ")),
+    htmltools::div(class = "hdreq-ppto-regla",
+      tr(if (isTRUE(aprobacion_activa)) "requisiciones.presupuesto.regla" else "requisiciones.presupuesto.regla_sin_aprobacion")))
+}
+
 .reqm_burbujas <- function(empresas, empresa_sel) {
   if (!is.data.frame(empresas) || !nrow(empresas) || is.null(empresa_sel))
     return(list(activas = NULL, existentes = NULL))
@@ -208,7 +244,7 @@ requisicionesUI <- function(id) {
   ns <- shiny::NS(id)
   htmltools::tagList(
     htmltools::tags$head(
-      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=8"),
+      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=9"),
       htmltools::tags$script(src = "requisiciones_paste.js?v=2"),
       htmltools::tags$script(src = "requisiciones_carpetas.js?v=1")),
     htmltools::div(class = "hdreq",
@@ -222,6 +258,7 @@ requisicionesUI <- function(id) {
             bslib::input_switch(ns("ocultar_pagadas"), tr("requisiciones.ocultar_pagadas"), value = FALSE),
             shiny::uiOutput(ns("boton_papelera"), inline = TRUE))),
         shiny::uiOutput(ns("aviso_lectura")),
+        shiny::uiOutput(ns("presupuesto")),   # T164
         hd_table_ui(ns("t"), alto = "ventana")),
       # Hidden download link driven by the evidence buttons (attachment, stored type).
       htmltools::div(style = "display:none;", shiny::downloadLink(ns("descargar"), "")))
@@ -421,11 +458,25 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       if (is.null(c) || !activa_ok() || !puede_ver() || !ver_papelera()) return(NULL)
       tryCatch(requisiciones_carpetas(c, incluir_papelera = TRUE), error = function(e) NULL)
     })
+    # T164: what each folder holds counts its whole branch, whatever the
+    # screen filters (bubbles included): the budget is the folder's, not the view's.
+    resumen <- shiny::reactive({
+      cs <- carpetas_segura(); v <- vista_segura()
+      if (is.null(cs) || is.null(v)) return(NULL)
+      requisiciones_carpetas_resumen(cs, v)
+    })
+    output$presupuesto <- shiny::renderUI({
+      if (!puede_ver() || ver_papelera()) return(NULL)
+      sel <- carpeta_sel(); res <- resumen()
+      if (is.null(res) || sel %in% c("todas", "general") || !sel %in% res$id) return(NULL)
+      .reqm_franja_presupuesto(res[match(sel, res$id), , drop = FALSE],
+                               isTRUE(attr(vista_segura(), "aprobacion_activa")))
+    })
     output$carpetas <- shiny::renderUI({
       if (!puede_ver()) return(NULL)
-      cs <- carpetas_vis(); v <- vista_segura()
-      if (is.null(cs) || is.null(v)) return(NULL)
-      res <- requisiciones_carpetas_resumen(cs, v)
+      cs <- carpetas_vis(); v <- vista_segura(); res <- resumen()
+      if (is.null(cs) || is.null(v) || is.null(res)) return(NULL)
+      res <- res[res$id %in% cs$id, , drop = FALSE]
       vivas <- v[!(v$etapa %in% c("pagada", "papelera")), , drop = FALSE]
       ocultas <- ocultas_burbujas(vivas)
       n_ocultas <- sum(ocultas); vivas <- vivas[!ocultas, , drop = FALSE]
@@ -448,10 +499,11 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
           htmltools::div(class = "hdreq-otra-moneda", tr_n("requisiciones.carpeta.otra_moneda_n", res$n_otra_moneda[i]))
         if (is.na(p) || p <= 0) return(NULL)
         pct <- min(100, round(100 * res$comprometido[i] / p))
-        htmltools::div(class = "hdreq-presupuesto", title = tr("requisiciones.carpeta.presupuesto_de",
-            usado = monto_moneda(res$comprometido[i], res$moneda[i] %||% NA_character_, decimales = 0L, codigo = FALSE),
-            total = monto_moneda(p, res$moneda[i] %||% NA_character_, decimales = 0L)),   # "1,234 de 5,000 MXN" (T55c)
+        htmltools::div(class = paste("hdreq-presupuesto", if (res$comprometido[i] > p) "hdreq-presupuesto--excedido"),
           htmltools::div(class = "hdreq-barra-p", htmltools::div(style = paste0("width:", pct, "%;"))),
+          htmltools::div(class = "hdreq-presupuesto-monto", tr("requisiciones.carpeta.presupuesto_de",   # T164: visible, not only a title
+            usado = monto_moneda(res$comprometido[i], res$moneda[i] %||% NA_character_, decimales = 0L, codigo = FALSE),
+            total = monto_moneda(p, res$moneda[i] %||% NA_character_, decimales = 0L))),   # "1,234 de 5,000 MXN" (T55c)
           otra)
       }
       hijas <- function(p) which(if (is.na(p)) is.na(res$padre_ef) else res$padre_ef %in% p)
