@@ -7,7 +7,8 @@
 #      horizontal scroll, one vertical scroll (the table's). Also with the
 #      companies' full names in the data (Luis's capture: 8 rows, two
 #      scrolls and a horizontal one).
-#   2. The lupa and Vencidos lose no rows (before: 23 and 28 at 1772x866).
+#   2. The lupa and Vencidos lose no rows (before: 23 and 28 at 1772x866;
+#      Vencidos 25 since T154's bar, measured in T170).
 #   3. Ajustes -> Importar Excel, BanBajío's export (451 accounts): the
 #      review shows >= 12 rows with one vertical scroll and no horizontal
 #      one; back on the catalog, what stepped aside is back.
@@ -127,7 +128,14 @@ ok("Vencidos fixture started (400+ invoices)",
    arrancar('Sys.setenv(VEN_EXTRA = "400"); source("tests/helpers/vencidos_fixture_app.R")$value', 38974L))
 invisible(espera(function() isTRUE(ev(sprintf("!!HDT.estado('%s') && HDT.estado('%s').visibles.length > 0", V, V))), timeout_s = 60))
 m <- estable(V); contar(m, "Vencidos 1772x866")
-ok("Vencidos at 1772x866: no fewer rows than before T09 (28)", m$filas >= 28L && !isTRUE(m$horizontal))
+# 28 before T09; 25 since 209ce7b9 (T154), whose Facturas / Escalera bar
+# above the table is 55 px. Measured in T170 at 1772x866, this data: 28 at
+# 03690fa1 and 95dcab50 (just before T154), 25 at 209ce7b9, d093a11f and
+# 4e467b63; 28 at all of them with the bar hidden. Row height 21.6 px
+# everywhere; TEMA7 phase 1 (2b8b6897) changes nothing. The rows went to the
+# bar, the table itself lost none.
+ok("Vencidos at 1772x866: no fewer rows than with T154's bar above it (25; 28 before T154)",
+   m$filas >= 25L && !isTRUE(m$horizontal))
 for (v in VENTANAS) {
   ventana(v)
   invisible(ev("Shiny.setInputValue('btn_search', Math.random(), {priority: 'event'}); 0"))
