@@ -77,7 +77,10 @@ tryCatch({
      grepl("4 anticipados (2,890.00 MXN · 75.00 USD)", extra, fixed = TRUE) && !grepl("$", extra, fixed = TRUE))
   clima <- ev("(function(){ var c = document.querySelector('.tab-pane.active .pan-clima'); return c ? c.textContent : ''; })()")
   ok("Clima: '12 pagos' (the Agenda's 12 pending AP rows)", grepl("12 pagos", clima, fixed = TRUE))
-  cinta <- ev("(function(){ var c = document.querySelector('.tab-pane.active .pan-cinta'); return c ? c.textContent : ''; })()")
+  # The real Cinta, not Publicar's sample of it (.pan-cinta--vista: "Comunicado /
+  # Escribe un título"), which sits before it in the DOM and draws while hidden
+  # since c4f4bd46 (T91b) (T170).
+  cinta <- ev("(function(){ var c = document.querySelector('.tab-pane.active .pan-cinta:not(.pan-cinta--vista)'); return c ? c.textContent : ''; })()")
   # The Cinta repeats its track (the scrolling ribbon): only the first
   # "Programado para pagar <amount CODE>[, <amount CODE>]".
   m <- regmatches(cinta, regexpr("Programado para pagar [0-9][0-9,.]* [A-Z]{3}(, [0-9][0-9,.]* [A-Z]{3})?", cinta))
