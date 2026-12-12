@@ -1851,11 +1851,15 @@ empresasServer <- function(id, shared) {
                                nota_apagado),
           home        = tryCatch(shared$home_client_id(), error = function(e) NULL))
         # T138: the approvals' date is set once, on S3's current copy.
-        # T165 §3: and the period it opens or closes, on that same copy.
+        # T165 §3: and the period it opens or closes, on that same copy --
+        # only when this form has the approvals box: without it the switch
+        # stays as S3 holds it (the rebase), so there is nothing to record.
         ahora <- Sys.time()
-        guardado <- modificar_group_config(function(fresco)
-          .req_periodos_actualizar(.group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco, ahora), fresco, ahora),
-          client_id = shared$effective_client_id(), evento = evento)
+        con_casilla <- !is.null(input$req_aprobacion_input)
+        guardado <- modificar_group_config(function(fresco) {
+          nuevo <- .group_config_fecha_aprobacion(.group_config_rebase(cfg, base, fresco), fresco, ahora)
+          if (con_casilla) .req_periodos_actualizar(nuevo, fresco, ahora) else nuevo
+        }, client_id = shared$effective_client_id(), evento = evento)
         shared$group_config(guardado)   # what S3 holds now, other sessions' changes included
         showNotification(tr("tablas.empresas.aviso.grupo_guardado"),
                          type = "message", duration = 4)

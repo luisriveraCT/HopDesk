@@ -86,10 +86,29 @@ REQ_CAMPOS_APROBADOS <- c("monto", "moneda", "proveedor", "empresa")
 # The switch, from group_config as read (a list, or NULL when there is no
 # file). Anything that is not TRUE is off; a date that cannot be read is NA.
 # T165 §3: `periodos`, the spans it was on (inicio/fin UTC, fin NA = still
-# on), from req_aprobacion_periodos or, in a file without it, deduced.
+# on), from req_aprobacion_periodos or, in a file without it, deduced, no
+# migration: on with its date = one open period from it; on with no readable
+# date = open since always (fail closed); off with a date = [desde, desde],
+# empty (it was on, nothing known of when it went off: dev's case); never on
+# = none. Saved ones come sorted. All of it inside, no helper or constant of
+# its own: tests take .req_config_de alone (test_t95b2_req_pendientes).
 .req_config_de <- function(cfg) {
+  periodos_de <- function(p, activo, desde) {
+    na <- as.POSIXct(NA, tz = "UTC")
+    if (is.data.frame(p) && all(c("inicio", "fin") %in% names(p))) {
+      ini <- tryCatch(as.POSIXct(p$inicio, tz = "UTC"), error = function(e) NULL)
+      fin <- tryCatch(as.POSIXct(p$fin, tz = "UTC"), error = function(e) NULL)
+      if (!is.null(ini) && !is.null(fin) && length(ini) == length(fin)) {
+        o <- order(ini)[!is.na(ini[order(ini)])]
+        return(data.frame(inicio = ini[o], fin = fin[o]))
+      }
+    }
+    if (isTRUE(activo)) return(data.frame(inicio = if (is.na(desde)) as.POSIXct("1900-01-01", tz = "UTC") else desde, fin = na))
+    if (!is.na(desde)) return(data.frame(inicio = desde, fin = desde))
+    data.frame(inicio = as.POSIXct(character(), tz = "UTC"), fin = as.POSIXct(character(), tz = "UTC"))
+  }
   if (is.list(cfg) && !is.null(cfg[["activo"]]) && !is.null(cfg[["desde"]]) && is.null(cfg[["req_aprobacion"]])) {
-    if (is.null(cfg[["periodos"]])) cfg$periodos <- .req_periodos_leer(NULL, cfg$activo, cfg$desde)
+    if (is.null(cfg[["periodos"]])) cfg$periodos <- periodos_de(NULL, cfg$activo, cfg$desde)
     return(cfg)                                     # already resolved
   }
   # [[ ]], never $: `$` matches partially (req_aprobacion -> req_aprobacion_desde).
@@ -98,28 +117,7 @@ REQ_CAMPOS_APROBADOS <- c("monto", "moneda", "proveedor", "empresa")
   if (is.list(cfg) && length(cfg[["req_aprobacion_desde"]]))
     desde <- tryCatch(as.POSIXct(cfg[["req_aprobacion_desde"]][[1]], tz = "UTC"), error = function(e) desde)
   list(activo = activo, desde = desde,
-       periodos = .req_periodos_leer(if (is.list(cfg)) cfg[["req_aprobacion_periodos"]], activo, desde))
-}
-
-# T165 §3: the saved periods, sorted, or -- none saved (a file from before) or
-# unreadable -- deduced, no migration: on with its date = one open period
-# from it; on with no readable date = open since always (fail closed); off
-# with a date = [desde, desde], empty (it was on, nothing known of when it
-# went off: dev's case); never on = none.
-.REQ_SIEMPRE <- as.POSIXct("1900-01-01", tz = "UTC")
-.req_periodos_leer <- function(p, activo, desde) {
-  na <- as.POSIXct(NA, tz = "UTC")
-  if (is.data.frame(p) && all(c("inicio", "fin") %in% names(p))) {
-    ini <- tryCatch(as.POSIXct(p$inicio, tz = "UTC"), error = function(e) NULL)
-    fin <- tryCatch(as.POSIXct(p$fin, tz = "UTC"), error = function(e) NULL)
-    if (!is.null(ini) && !is.null(fin) && length(ini) == length(fin)) {
-      o <- order(ini)[!is.na(ini[order(ini)])]
-      return(data.frame(inicio = ini[o], fin = fin[o]))
-    }
-  }
-  if (isTRUE(activo)) return(data.frame(inicio = if (is.na(desde)) .REQ_SIEMPRE else desde, fin = na))
-  if (!is.na(desde)) return(data.frame(inicio = desde, fin = desde))
-  data.frame(inicio = as.POSIXct(character(), tz = "UTC"), fin = as.POSIXct(character(), tz = "UTC"))
+       periodos = periodos_de(if (is.list(cfg)) cfg[["req_aprobacion_periodos"]], activo, desde))
 }
 
 # T165 §3: what a group_config save writes as periods. `fresco` is S3's copy

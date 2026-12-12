@@ -25,7 +25,7 @@ ok <- function(label, r) {
 .tomar("R/persistence.R", c(".schema_group_config", ".group_config_completar", ".GROUP_CONFIG_UNIDADES",
                             ".group_config_rebase", "modificar_group_config", ".group_config_diferencia",
                             ".group_config_fecha_aprobacion", ".s3_leer_para_escribir"))
-.tomar("R/requisiciones_persistence.R", c(".req_config_de", ".req_periodos_leer", ".REQ_SIEMPRE"))   # T165 §3: with its periods
+.tomar("R/requisiciones_persistence.R", ".req_config_de")
 
 .mem <- new.env(); EVENTOS <- list()
 .s3_key <- function(key, client_id = NULL) paste0(client_id, "/", key)

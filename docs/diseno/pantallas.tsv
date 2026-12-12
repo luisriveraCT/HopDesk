@@ -122,6 +122,7 @@ tiers.usuarios	Usuarios	subpestana	tiers	R/tiers_module.R	nav:usuarios			usuario
 tiers.usuarios.eliminar	Eliminar cuenta	modal	tiers.usuarios	R/tiers_module.R	modal:tiersServer@usuarios_t$eliminar()				pendiente	
 emp	Empresas	pestana	grupo	app.R	nav:EMP			empresas	pendiente	
 emp.erp	Conexiones ERP de una empresa	modal	emp	R/empresas_module.R	modal:.abrir_erp				pendiente	
+emp.apagar_aprobacion	¿Apagar la aprobación de requisiciones?	modal	emp	R/empresas_module.R	modal:.emp_confirmar_apagado				pendiente	T165 §5: Guardar con la aprobación apagándose y requisiciones esperando
 flujo	Exportar Flujo de Caja	modal	boton.exportar	R/cashflow_export_module.R	modal:show_cashflow_export_modal				pendiente	
 flujo.en_progreso	Generación en progreso	modal	flujo	R/cashflow_export_module.R	modal:setup_cashflow_export_server				pendiente	
 flujo.excel	Flujo de Caja en Excel	excel	flujo	R/cashflow_export_module.R	descarga:btn_download_excel_ready				pendiente	
