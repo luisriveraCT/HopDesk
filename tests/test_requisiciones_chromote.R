@@ -6,6 +6,7 @@
 #   - Luis's screen, 1293 x 632 CSS px: the list, "+ Nueva requisición" and
 #     the detail fit with no horizontal page scroll (nor inside the table);
 #   - 390 px wide: still no horizontal page scroll;
+#   - the paid requisition stays listed and «Ocultar pagadas» hides it (CM35);
 #   - Compras never sees anything that converts to payment;
 #   - pasting Excel cells (text/plain only, the HTML ignored) shows the
 #     preview and the trim notice.
@@ -57,7 +58,16 @@ pantalla(1293L, 632L)
 invisible(b$Page$navigate("http://127.0.0.1:38991", wait_ = TRUE))
 
 # ── 1293 x 632 ───────────────────────────────────────────────────────────────
-ok("the list paints its 4 rows (paid and trashed ones out)", espera(function() length(visibles()) == 4L, 60))
+# CM35 (4a9dbf64, 2026-11-19): paid requisitions stay listed (Luis), with an
+# «Ocultar pagadas» switch that starts off; the trashed one is never listed.
+# This test is from before CM35 and counted 4 (T169 brought it up to date).
+ok("the list paints its 5 rows (the paid one stays, the trashed one out)", espera(function() length(visibles()) == 5L, 60))
+cinco <- visibles()
+pagadas <- function() ev("(function(){ var s = document.getElementById('req-ocultar_pagadas'); if (!s) return false; s.click(); return true; })()")
+ok("«Ocultar pagadas» on: 4 rows, the same ones minus the paid one",
+   isTRUE(pagadas()) && espera(function() length(visibles()) == 4L, 15) && all(visibles() %in% cinco))
+ok("«Ocultar pagadas» off again: the 5 rows are back",
+   isTRUE(pagadas()) && espera(function() setequal(visibles(), cinco), 15))
 Sys.sleep(0.5)
 foto("lista_1293.png")
 ok("1293 x 632: no horizontal page scroll", sin_scroll_h())

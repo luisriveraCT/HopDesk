@@ -7,7 +7,8 @@
 #     2  HopDesk staff (the test staff account read as principal in this
 #        process, ARR_FORZAR_NIVEL, so it may jump) jumps into that client:
 #        still Clásico; Ajustes › Grupo › Empresas offers Marca to staff
-#        (marked "HopDesk only"); Guardar with Marca turns the page Marca at
+#        (marked "HopDesk only" only if it is not offered to clients; it is
+#        since 9e586ced); Guardar with Marca turns the page Marca at
 #        once (the write itself is omitted by the harness); back home: Clásico.
 #   Run B (the client's group_config read with tema = "marca" in this process,
 #        ARR_FORZAR_TEMA: what a saved Marca looks like, nothing written)
@@ -32,6 +33,12 @@ SALIDA <- Sys.getenv("TEMA_SALIDA", file.path(tempdir(), "tema_cliente"))
 dir.create(SALIDA, showWarnings = FALSE, recursive = TRUE)
 LIMITE <- as.numeric(Sys.getenv("ARR_LIMITE", "300"))
 MARINO <- "#13213A"; AZUL <- "#0A58CA"   # Marca's and Clásico's primario (R/tema_registro.R)
+# Whether Marca is offered to clients, asked to the registry (never written
+# here): the selector's «solo HopDesk» badge marks only a theme that is NOT
+# offered (R/empresas_module.R). TEMA 6-6 final (9e586ced, 2026-12-02) offers
+# Marca to clients, so the badge is gone (T169 brought the check up to date).
+.reg_tema <- new.env(); sys.source("R/tema_registro.R", envir = .reg_tema)
+MARCA_OFRECIDA <- isTRUE(.reg_tema$HD_TEMAS$marca$ofrecer)
 
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
@@ -198,9 +205,11 @@ if (ok("2 staff signs in", entrar(bs, "prueba"))) {
     ok("2 nothing chosen yet: 'Automático' is selected",
        identical(ev(bs, "(function(){ var r = document.querySelector(\"#emp-tema_input input[type=radio]:checked\");
          return r ? r.value : null; })()"), ""))
-    ok("2 staff sees Marca in the selector, marked as HopDesk only",
-       isTRUE(ev(bs, "(function(){ var r = document.querySelector(\"#emp-tema_input input[value='marca']\");
-         return !!r && !!r.closest('label').parentElement.querySelector('.badge'); })()")))
+    insignia <- ev(bs, "(function(){ var r = document.querySelector(\"#emp-tema_input input[value='marca']\");
+         if (!r) return null; return !!r.closest('label').parentElement.querySelector('.badge'); })()")
+    ok(sprintf("2 staff sees Marca in the selector, %s", if (MARCA_OFRECIDA)
+         "with no «HopDesk only» badge (offered to clients)" else "marked as HopDesk only"),
+       is.logical(insignia) && length(insignia) == 1L && identical(insignia, !MARCA_OFRECIDA))
     captura(bs, "staff_empresas_selector")
     ok("2 Guardar with Marca: the staff page turns Marca at once (attribute and tokens)",
        guardar_tema(bs, "marca") && espera_tema(bs, "marca", "after Guardar, staff") &&
