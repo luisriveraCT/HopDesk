@@ -181,12 +181,13 @@
        only its own fixed texts in its red alert (never the message the app
        returns), so the server sends hd_login_aviso {tipo, segundos} and the
        text goes into that alert here: "espera" with a countdown to the
-       second (at 0 the alert goes), "bloqueada", "sin_verificar". The
+       second (at 0 the alert goes), "bloqueada", "sin_verificar",
+       "repetido" (T166: one user name in two folders). The
        message comes BEFORE shinymanager inserts the alert (same flush, in
        order), so it waits for it, up to 5 s. Without this file the generic
        text stays: the refusal itself never depends on it. */
     var AVISO = { espera: 'cuentas.entrar.espera', bloqueada: 'cuentas.entrar.bloqueada',
-                  sin_verificar: 'cuentas.entrar.sin_verificar' };
+                  sin_verificar: 'cuentas.entrar.sin_verificar', repetido: 'cuentas.entrar.repetido' };
     var aviso = { pendiente: null, reloj: null, buscar: null };
     var temporizador = win.setTimeout ? win : { setTimeout: setTimeout, clearTimeout: clearTimeout };
     function alerta() {
