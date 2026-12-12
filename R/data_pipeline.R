@@ -156,11 +156,25 @@ dedupe_invoices <- function(df) {
   with_doc <- df[has_doc, ] |>
     arrange(desc(!is.na(FechaVenc_Original)), desc(FechaVenc_Original)) |>
     group_by(Empresa, Moneda, Documento, FechaVenc_Original, `Fecha de contabilización`, Parte)
+  # PERF13: the rows of each invoice, groups in group_by()'s order. summarise()
+  # and slice_head() walked them one group at a time in R (one group per
+  # invoice: about 1 s of every opening in the lab); below, the same counts
+  # and the same first rows come out of the whole vectors at once.
+  # tests/test_perf13_vector.R keeps the dplyr version as its oracle.
+  filas <- dplyr::group_rows(with_doc)
+  n_fil <- lengths(filas)
+  orden <- as.integer(unlist(filas, use.names = FALSE))   # integer(0), not NULL, with no invoices
 
   if ("Saldo vencido" %in% names(df)) {
-    copias <- with_doc |>
-      summarise(n = n(), saldos = dplyr::n_distinct(.data[["Saldo vencido"]], na.rm = TRUE), .groups = "drop")
-    distintas <- sum(copias$n > 1L & copias$saldos > 1L)
+    # An invoice with two or more distinct balances, NA/NaN left out (what
+    # n_distinct(na.rm = TRUE) > 1 counted): some balance differs from its
+    # first one. Copies with different balances are necessarily more than one.
+    g <- rep.int(seq_along(filas), n_fil)
+    s <- with_doc[["Saldo vencido"]][orden]
+    hay <- !is.na(s)
+    g <- g[hay]; s <- s[hay]
+    varias <- base::unique(g[s != s[match(g, g)]])
+    distintas <- sum(n_fil[varias] > 1L)
     if (distintas > 0L) {
       tipo <- unique(stats::na.omit(as.character(df$Tipo)))
       message(sprintf("[DEDUPE] %s: %d invoice(s) arrived more than once with different balances; kept the first row",
@@ -168,7 +182,9 @@ dedupe_invoices <- function(df) {
     }
   }
 
-  out <- bind_rows(with_doc |> slice_head(n = 1) |> ungroup(), df[!has_doc, ])
+  # The first row of each invoice (after the arrange() above), in group order.
+  primeras <- orden[cumsum(n_fil) - n_fil + 1L][n_fil > 0L]
+  out <- bind_rows(dplyr::slice(dplyr::ungroup(with_doc), primeras), df[!has_doc, ])
   out[, setdiff(names(out), faltan), drop = FALSE]
 }
 
