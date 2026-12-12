@@ -73,10 +73,12 @@ ESPERADO_MARCA <- list(
   badge_bg = mc("primario"),
   alert_bg = mc("aviso-suave"), alert_color = mc("aviso-texto"),
   bs_primary = toupper(M[["primario"]]),
-  # TEMA 2b: the quiet button (an actionButton() without a class is btn-default)
-  def_bg = mc("superficie"), def_color = mc("texto"), def_border = mc("borde-fuerte"),
-  sec_bg = mc("superficie"), sec_color = mc("texto"), sec_border = mc("borde-fuerte"),
-  osec_color = mc("texto-2"), osec_border = mc("borde-fuerte"),
+  # TEMA 2b: the quiet button (an actionButton() without a class is btn-default).
+  # [CAMBIA TEMA7, 2b8b6897] its edge is borde-control (3:1 on every surface),
+  # no longer borde-fuerte (niebla, 1.80): R/tema_registro.R, TEMA7 bridge block.
+  def_bg = mc("superficie"), def_color = mc("texto"), def_border = mc("borde-control"),
+  sec_bg = mc("superficie"), sec_color = mc("texto"), sec_border = mc("borde-control"),
+  osec_color = mc("texto-2"), osec_border = mc("borde-control"),
   sec_hover_bg = mc("hover"), sec_hover_color = mc("texto"),
   osec_hover_bg = mc("hover"), osec_hover_color = mc("texto"),
   # TEMA 2b: the top bar

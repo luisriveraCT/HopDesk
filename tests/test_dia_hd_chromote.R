@@ -20,6 +20,7 @@ ok <- function(label, expr) {
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 source("tests/helpers/live_app_harness.R")
+source("tests/helpers/montos_esperados.R")   # T170: amounts as the app writes them since T55 (f7bba3ad), never "$"
 repo <- normalizePath(".", winslash = "/")
 PORT <- 38981L
 app <- NULL; b <- NULL
@@ -74,7 +75,7 @@ ok("P7: Resumen shows Empresa, Parte, Referencia, Importe, Etiqueta, Origen (Doc
    identical(titulos(R), c("Empresa", "Parte", "Referencia", "Importe", "Etiqueta", "Origen")))
 ok("D5: the counter leaves the paid one out (8 facturas)",
    identical(ev(sprintf("document.querySelector('#%s .hdt-contador').textContent", R)), "8 facturas"))
-ok("P10: the Agenda line stays below the tables ($11,000.00 of this day's companies)",
+ok("P10: the Agenda line stays below the tables (11,000.00 of this day's companies)",
    grepl("En Agenda (Pagos):$ 11,000.00", gsub("\\s+", "", ev("document.querySelector('.cart-total-staged').textContent")), fixed = TRUE) ||
      grepl("11,000.00", ev("document.querySelector('.cart-total-staged').textContent"), fixed = TRUE))
 
@@ -177,10 +178,10 @@ ok("P7: Detalle shows Documento, Venc. original and Movida too",
    identical(titulos(D), c("Empresa", "Parte", "Referencia", "Documento", "Venc. original", "Movida", "Importe", "Etiqueta", "Origen")))
 ok("O1: Movida as a pill (BODEGAS: Manual)", identical(ev(sprintf("%s.children[5].textContent", fila(D, id_de(D, "3010")))), "Manual"))
 ok("Detalle is flat: one row per invoice, no groups", !any(startsWith(unlist(estado(D)$lista), "grupo:")))
-ok("D2/confirmar siempre cierra: in Detalle, the paid ERP invoice (3006) shows $0.00 in Importe",
+ok("D2/confirmar siempre cierra: in Detalle, the paid ERP invoice (3006) shows 0.00 MXN in Importe",
    identical(ev(sprintf("(function(){ var ths = [].slice.call(document.querySelectorAll('#%s thead th'));
      var j = ths.findIndex(function (th) { return th.firstChild && th.firstChild.textContent === 'Importe'; });
-     var tr = %s; return tr ? tr.children[j].textContent : 'sin fila'; })()", D, fila(D, id_de(D, "3006")))), "$0.00"))
+     var tr = %s; return tr ? tr.children[j].textContent : 'sin fila'; })()", D, fila(D, id_de(D, "3006")))), monto_con_codigo(0)))   # [CAMBIA T55, f7bba3ad]
 k <- n_reg(); clic(barra(D, "agregar_todo"))
 ok("Dif2: 'Agregar todo' asks first, then sends every open invoice (never the paid one)",
    identical(conf_texto(D), "¿Agregar 8 facturas a la Agenda del día?"))

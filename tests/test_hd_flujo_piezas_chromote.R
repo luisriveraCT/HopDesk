@@ -18,6 +18,7 @@ ok <- function(label, expr) {
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 source("tests/helpers/live_app_harness.R")
+source("tests/helpers/montos_esperados.R")   # T170: amounts as the app writes them since T55 (f7bba3ad), never "$"
 repo <- normalizePath(".", winslash = "/")
 PORT <- 38989L
 app <- NULL; b <- NULL
@@ -66,10 +67,10 @@ ronda <- function(w, h) {
   pantalla(w, h)
   ok(paste(et, "the page loads with both tables"), abrir())
   # ── sumas_columnas ──
-  ok(paste(et, "S1: the Cobros group adds up EACH column, compact, empty at 0: $5.3M, $3K (2,500 rounds up)"),
-     identical(textos_grupo("a1")[3:4], c("$5.3M", "$3K")))
-  ok(paste(et, "S1b: Pagos the same: $5.0M and nothing for a 0; the Día 0 column doesn't sum"),
-     identical(textos_grupo("p1")[2:4], c("", "$5.0M", "")))
+  ok(paste(et, "S1: the Cobros group adds up EACH column, compact, empty at 0: 5.3M, 3K (2,500 rounds up)"),
+     identical(textos_grupo("a1")[3:4], c(monto_compacto(4495962 + 802000), monto_compacto(0 + 2500))))   # [CAMBIA T55, f7bba3ad]
+  ok(paste(et, "S1b: Pagos the same: 5.0M and nothing for a 0; the Día 0 column doesn't sum"),
+     identical(textos_grupo("p1")[2:4], c("", monto_compacto(5000000), "")))   # [CAMBIA T55, f7bba3ad]
   ok(paste(et, "S2: groups start closed: the counterparties hidden, the summary rows shown"),
      identical(unlist(ev(sprintf("HDT.estado('%s').lista.filter(function (x) { return x.indexOf('banda') !== 0 && x.indexOf('grupo') !== 0; })", T))),
                c("neto_mxn", "acum_mxn", "neto_usd", "acum_usd")))
@@ -93,7 +94,7 @@ ronda <- function(w, h) {
      isTRUE(ev(sprintf("%s.classList.contains('hdt-editable') && !%s.classList.contains('hdt-editable')", td("acum_mxn", 1), td("neto_mxn", 1)))))
   clic(td("acum_mxn", 1))
   ev("document.activeElement.select()"); b$Input$insertText(text = "1000+500"); tecla("Enter", "Enter", 13L)
-  ok(paste(et, "S7: 1000+500 and Enter: the cell reads $1,500.00 and the server has 1500, valid"),
+  ok(paste(et, "S7: 1000+500 and Enter: the cell reads 1,500.00 and the server has 1500, valid"),
      espera(function() { e <- eco(); identical(e$id, "acum_mxn") && isTRUE(as.numeric(e$valor) == 1500) }) &&
        grepl("1,500.00", ev(paste0(td("acum_mxn", 1), ".textContent")), fixed = TRUE) && isTRUE(eco()$valido))
   clic(td("acum_usd", 1))

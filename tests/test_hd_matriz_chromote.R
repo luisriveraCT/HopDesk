@@ -75,6 +75,18 @@ celda <- function(fila, titulo) ev(sprintf("(function(){ var t = HDT.fila('%s', 
   if (k < 0) return null; var td = t.children[k], cs = getComputedStyle(td);
   return {texto: td.textContent, clases: td.className, color: cs.color, fondo: cs.backgroundColor, pos: cs.position}; })()",
   M, fila, M, jsonlite::toJSON(titulo, auto_unbox = TRUE)))
+# [CAMBIA TEMA7, 2b8b6897] The background a cell would have without its tone
+# classes (hdt-tc-*), read with the transition off so the value is the end one.
+# Since TEMA7 the even rows carry the zebra (--hd-cebra), so "no tint" means
+# the tone leaves the row's background alone, not that it is transparent.
+fondo_sin_tono <- function(fila, titulo) ev(sprintf("(function(){ var t = HDT.fila('%s', '%s'); if (!t) return null;
+  var ths = document.querySelectorAll('#%s thead th'), k = -1;
+  for (var i = 0; i < ths.length; i++) if (ths[i].textContent === %s) { k = i; break; }
+  if (k < 0) return null; var td = t.children[k], antes = td.className, tr0 = td.style.transition;
+  td.style.transition = 'none'; td.className = antes.split(/\\s+/).filter(function (c) { return c.indexOf('hdt-tc-') !== 0; }).join(' ');
+  void td.offsetWidth; var f = getComputedStyle(td).backgroundColor;
+  td.className = antes; void td.offsetWidth; td.style.transition = tr0; return f; })()",
+  M, fila, M, jsonlite::toJSON(titulo, auto_unbox = TRUE)))
 var_css <- function(nombre) ev(sprintf("getComputedStyle(document.querySelector('#%s')).getPropertyValue('%s').trim()", M, nombre))
 raton <- function(p) b$Input$dispatchMouseEvent(type = "mouseMoved", x = p[[1]], y = p[[2]], button = "none", buttons = 0L)
 
@@ -152,7 +164,9 @@ ronda <- function(w, h) {
   ok(sprintf("%s M15: a positive amount is green (%s), a negative one red (%s)", et, pos$color, neg$color),
      grepl("hdt-tc-signo", pos$clases) && grepl("hdt-tc-exito", pos$clases) && pos$color == "rgb(21, 128, 74)" &&
        grepl("hdt-tc-peligro", neg$clases) && neg$color == "rgb(194, 43, 43)" && startsWith(neg$texto, "−"))
-  ok(sprintf("%s M16: the sign colours only the text (no tint: %s)", et, pos$fondo), identical(pos$fondo, "rgba(0, 0, 0, 0)"))
+  sin_tono <- fondo_sin_tono("r0001", "d001")   # [CAMBIA TEMA7, 2b8b6897]
+  ok(sprintf("%s M16: the sign colours only the text (background %s, the same as without its tone: %s)", et, pos$fondo, sin_tono),
+     !is.null(sin_tono) && identical(pos$fondo, sin_tono))
   est <- celda("r0001", "Estado"); est2 <- celda("r0005", "Estado")   # Estado: aviso, ..., "rojo" (not in the list)
   ok(sprintf("%s M17: a state tints the cell (aviso: %s on %s)", et, est$color, est$fondo),
      grepl("hdt-tc-estado", est$clases) && est$fondo == "rgb(255, 244, 220)" && est$color == "rgb(154, 86, 0)")
