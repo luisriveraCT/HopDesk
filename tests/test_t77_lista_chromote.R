@@ -1,6 +1,7 @@
 # =============================================================================
 # tests/test_t77_lista_chromote.R
-# T77 in the browser: Pasivos' Lista gains ONE column, "Costo por año"
+# T77 in the browser: Pasivos' Lista gains ONE column, "Costo por año" (since
+# T109 "Costo próximos 12 meses"; the test reads it from the dictionary)
 # (pasivos_costeo()), and the table still fits Luis's window, 1293x632, with
 # no horizontal scroll (and at 1772x866). Over the real Lista module on the
 # in-memory S3 (tests/helpers/pasivos_lista_fixture_app.R): "Renta bodega"
@@ -17,6 +18,10 @@ ok <- function(label, cond) {
 source("tests/helpers/live_app_harness.R")
 raiz <- normalizePath(".", winslash = "/")
 FOTOS <- Sys.getenv("T77_FOTOS", "")
+# The column's title as the dictionary has it: "Costo por año" until 27cd5f72
+# (T109) renamed it "Costo próximos 12 meses" (T170). Never written by hand.
+COSTO <- jsonlite::fromJSON(file.path(raiz, "www", "i18n", "es.json"))[["tablas.pasivos.costeo.columna"]]
+COSTO_JS <- jsonlite::toJSON(COSTO, auto_unbox = TRUE)   # a JS string literal
 app <- NULL; b <- NULL
 limpiar <- function() { try(if (!is.null(b)) b$close(), silent = TRUE); try(if (!is.null(app)) app$proc$kill(), silent = TRUE) }
 ev <- function(js) { r <- b$Runtime$evaluate(js, returnByValue = TRUE); r$result$value }
@@ -37,17 +42,20 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
     invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = FALSE))
     ok(sprintf("%s: the Lista is up", et), espera("document.querySelectorAll('#list-lista-hdt tbody tr').length >= 3", 90))
     cabs <- jsonlite::fromJSON(ev("JSON.stringify([].map.call(document.querySelectorAll('#list-lista-hdt thead th'), function(t){ return t.innerText.trim(); }))"))
-    ok(sprintf("%s: one new column, 'Costo por año', at the end", et), "Costo por año" %in% cabs && sum(cabs == "Costo por año") == 1L)
-    fila <- ev("(function(){ var t = document.querySelector('#list-lista-hdt'); var ths = [].map.call(t.querySelectorAll('thead th'), function(x){ return x.innerText.trim(); });
-      var j = ths.indexOf('Costo por año'); var r = [].filter.call(t.querySelectorAll('tbody tr'), function(tr){ return /Renta bodega/.test(tr.innerText); })[0];
-      return r && j >= 0 ? r.children[j].innerText.trim() : ''; })()")
+    ok(sprintf("%s: one new column, '%s', at the end", et, COSTO), COSTO %in% cabs && sum(cabs == COSTO) == 1L)
+    fila <- ev(sprintf("(function(){ var t = document.querySelector('#list-lista-hdt'); var ths = [].map.call(t.querySelectorAll('thead th'), function(x){ return x.innerText.trim(); });
+      var j = ths.indexOf(%s); var r = [].filter.call(t.querySelectorAll('tbody tr'), function(tr){ return /Renta bodega/.test(tr.innerText); })[0];
+      return r && j >= 0 ? r.children[j].innerText.trim() : ''; })()", COSTO_JS))
     ok(sprintf("%s: 'Renta bodega' (100 a month) costs 1,200.00 a year (%s)", et, fila), grepl("1,200.00", fila, fixed = TRUE))
     celda <- function(nombre) ev(sprintf("(function(){ var t = document.querySelector('#list-lista-hdt'); var ths = [].map.call(t.querySelectorAll('thead th'), function(x){ return x.innerText.trim(); });
-      var j = ths.indexOf('Costo por año'); var r = [].filter.call(t.querySelectorAll('tbody tr'), function(tr){ return tr.innerText.indexOf('%s') >= 0; })[0];
-      return r && j >= 0 ? r.children[j].innerText.trim() : 'NO'; })()", nombre))
+      var j = ths.indexOf(%s); var r = [].filter.call(t.querySelectorAll('tbody tr'), function(tr){ return tr.innerText.indexOf('%s') >= 0; })[0];
+      return r && j >= 0 ? r.children[j].innerText.trim() : 'NO'; })()", COSTO_JS, nombre))
     ok(sprintf("%s: a paused liability has no cost per year (empty)", et), identical(celda("Mantenimiento"), ""))
-    ok(sprintf("%s: one quoted in USD with no exchange rate: unknown, never 0.00 (%s)", et, celda("Licencias")),
-       !grepl("^0\\.00", celda("Licencias")))
+    # 'NO' = no such column or row: that is a failure, not "never 0.00" (it
+    # passed that way while the column was not found; T170).
+    lic <- celda("Licencias")
+    ok(sprintf("%s: one quoted in USD with no exchange rate: unknown, never 0.00 (%s)", et, lic),
+       !identical(lic, "NO") && !grepl("^0\\.00", lic))
     ok(sprintf("%s: the table fits: no horizontal scroll", et),
        isTRUE(ev("(function(){ var s = document.querySelector('#list-lista-hdt .hdt-scroll'); return s.scrollWidth <= s.clientWidth + 1; })()")) &&
          isTRUE(ev("document.documentElement.scrollWidth <= window.innerWidth + 1")))
