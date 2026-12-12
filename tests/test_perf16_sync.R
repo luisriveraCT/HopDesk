@@ -4,7 +4,9 @@
 #   L  the [SYNC] line: only from a poll that reloaded something (an empty
 #      poll writes nothing); per table "table:local>global:what", with what =
 #      cambio (new content: the reactive is written), igual (the same content,
-#      nothing invalidated: T108) or falla (the loader answered NULL); utc=
+#      nothing invalidated: T108) or falla (the loader answered NULL, or a
+#      read under it failed: nothing written, the version stays --
+#      tests/test_perf16_recarga_fallida.R); utc=
 #      first, s= and cid= last, as [TIEMPO]; the inline fallbacks when
 #      R/diagnostico_cliente.R is not loaded
 #   T  T163: the versions are each client's. Two clients in one process: a
@@ -294,8 +296,11 @@ reiniciar_b()
 otro_proceso("t_cambia", 3L); otro_proceso("t_igual", 2L); otro_proceso("t_falla", 1L)
 L <- sesion_b(function(session, sh) tic_b(session, 8), espera = 0, al_entrar = list())
 s <- sync_de(L)
+# PERF16 (5/5): t_falla (NULL) does not advance, so the next poll tries it
+# again (tests/test_perf16_recarga_fallida.R): any later line is only that.
 ok("B1b ...y sin base (como antes de (b)) el primer sondeo recarga las 3, con base=no",
-   length(s) == 1L && grepl(" recarga=3 ", s) && grepl(" base=no s=7 cid=acme$", s), paste(s, collapse = " | "))
+   length(s) >= 1L && grepl(" recarga=3 ", s[1]) && grepl(" base=no s=7 cid=acme$", s[1]) &&
+     all(grepl(" recarga=1 tablas=t_falla:0>1:falla base=no ", s[-1])), paste(s, collapse = " | "))
 
 # B2: a bump after the base: reloaded, with its line.
 reiniciar_b()

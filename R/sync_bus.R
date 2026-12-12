@@ -35,6 +35,12 @@
 # drops its client's entry (bump_sync_version()). Used by .sync_sondeo().
 .sync_leido <- new.env(parent = emptyenv())
 
+# PERF16 (5/5): when this process last FAILED to reload a table for a client
+# ("<cid>|<table>" -> time). The table stays pending, and no session of that
+# client in this process tries it again until the window (ventana_s) has
+# passed. A reload that comes out drops its entry. Used by .sync_sondeo().
+.sync_fallo <- new.env(parent = emptyenv())
+
 .sync_olvidar_cache <- function(name, client_id = NULL) {
   ck <- .SYNC_CACHE_KEYS[name]
   if (is.na(ck) || !exists(".app_data_cache", envir = .GlobalEnv)) return(invisible(FALSE))
@@ -381,46 +387,74 @@ bump_sync_version <- function(name, client_id = NULL) {
 
   recargas <- character()
   # ── Per-key reload ──────────────────────────────────────────────────────
-  for (name in names(.SYNC_REGISTRY)) {
+  # PERF16 (5/5): a reload whose read did not come out is "falla" -- nothing
+  # is written and local_ver stays, so the table is tried again. It used to
+  # advance anyway, and most loaders turn a failed read into an EMPTY table,
+  # which the reload then wrote into the session as the table's new content
+  # (a failed read is never an empty table). Failed: the loader answered NULL
+  # (as before), or a read under it failed (s3_fallos_marca(),
+  # R/persistence.R: a 404 S3 confirmed does not count). Brakes, since a failed
+  # read holds the session ~1 s (three tries) and an unreadable key would hold
+  # every poll: at most ONE failed reload per poll (the rest wait for the
+  # next); a table that failed for this client in this process less than
+  # ventana_s ago is not tried (it stays pending); and tables that failed go
+  # after the others, so they never hold them back.
+  fallo <- get0(".sync_fallo", envir = .GlobalEnv, inherits = FALSE)
+  marca <- get0("s3_fallos_marca", mode = "function")
+  hace_fallo <- function(nm) {
+    t <- if (is.environment(fallo)) fallo[[paste0(cid, "|", nm)]]
+    if (is.null(t)) Inf else as.numeric(difftime(ahora, t, units = "secs"))
+  }
+  # One loader call: its value and whether it failed.
+  cargar <- function(f) {
+    m0  <- if (is.function(marca)) marca() else 0L
+    val <- tryCatch(f(), error = function(e) NULL)
+    list(valor = val, falla = is.null(val) || (is.function(marca) && marca() > m0))
+  }
+  pendientes <- Filter(function(nm) (v[[nm]] %||% 0L) != (local[[nm]] %||% 0L), names(.SYNC_REGISTRY))
+  pendientes <- pendientes[order(is.finite(vapply(pendientes, hace_fallo, numeric(1))))]
+  for (name in pendientes) {
+    hf <- hace_fallo(name)
+    if (hf >= 0 && hf < ventana_s) next
     entry      <- .SYNC_REGISTRY[[name]]
     global_ver <- v[[name]] %||% 0L
     local_ver  <- local[[name]] %||% 0L
-    if (global_ver == local_ver) next
 
     # Every copy the process or the session keeps goes first: this reload reads S3.
     .sync_olvidar_copias(name, cargar_cid)
 
     # When in a jump context, pass the jumped-to client so the reload fetches
     # data from the correct prefix (not the env-var CLIENT_ID prefix).
-    new_value <- tryCatch(
+    r <- cargar(function()
       if (!is.null(cargar_cid))
         entry$loader(client_id = cargar_cid)
       else
-        entry$loader(),
-      error = function(e) NULL
-    )
+        entry$loader())
     # If global loader returned NULL and a per-session loader is registered,
     # try it with the shared reactive list (has access to current_user() etc.)
-    if (is.null(new_value) && is.function(entry$per_session_loader)) {
-      new_value <- tryCatch(entry$per_session_loader(shared), error = function(e) NULL)
+    if (is.null(r$valor) && is.function(entry$per_session_loader))
+      r <- cargar(function() entry$per_session_loader(shared))
+
+    llave_fallo <- paste0(cid, "|", name)
+    if (r$falla) {
+      if (is.environment(fallo)) assign(llave_fallo, ahora, envir = fallo)
+      recargas <- c(recargas, sprintf("%s:%s>%s:falla", name, format(local_ver), format(global_ver)))
+      break
     }
+    if (is.environment(fallo) && exists(llave_fallo, envir = fallo, inherits = FALSE))
+      rm(list = llave_fallo, envir = fallo)
 
     # T108: the reload invalidates only when the content changed. A save
     # leaves the saving session holding what it wrote, as a load returns
     # it; its own bump used to reload that same table in another row
     # order, which recomputed the whole app a second time. Another
     # session's bump brings different content, so it always lands.
-    que <- "falla"
-    if (!is.null(new_value)) {
-      que <- "igual"
-      rv <- shared[[name]]
-      if (is.function(rv)) {
-        actual <- tryCatch(shiny::isolate(rv()), error = function(e) NULL)
-        if (!.sync_mismo_contenido(actual, new_value)) { rv(new_value); que <- "cambio" }
-      }
+    que <- "igual"
+    rv <- shared[[name]]
+    if (is.function(rv)) {
+      actual <- tryCatch(shiny::isolate(rv()), error = function(e) NULL)
+      if (!.sync_mismo_contenido(actual, r$valor)) { rv(r$valor); que <- "cambio" }
     }
-    # Always advance local_ver even on load failure to avoid hammering S3
-    # every tick when a key is persistently unreadable.
     local[[name]] <- global_ver
     recargas <- c(recargas, sprintf("%s:%s>%s:%s", name, format(local_ver), format(global_ver), que))
   }
