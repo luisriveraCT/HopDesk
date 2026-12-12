@@ -93,10 +93,12 @@ ronda <- function(w, h) {
                c("Fecha", "Antes", "Nuevo (sugerido)", "Decisión", "Otro monto")))
   ok(paste(et, "K3: Antes and Nuevo are 'fecha · monto' (P1 150 -> 120; P2 100 -> 120, two dates)"), {
     a1 <- celda(P[["P1"]], 1); n1 <- celda(P[["P1"]], 2); a2 <- celda(P[["P2"]], 1); n2 <- celda(P[["P2"]], 2)
-    grepl(" · \\$150\\.00$", a1) && grepl(" · \\$120\\.00$", n1) && grepl(" · \\$100\\.00$", a2) &&
-      grepl(" · \\$120\\.00$", n2) && !identical(sub(" · .*", "", a2), sub(" · .*", "", n2))
+    # [CAMBIA T55] (f7bba3ad, TANDA41): the amount with its currency, as
+    # .pec_fecha_monto() writes it ("150.00 MXN"); it was "$150.00".
+    grepl(" · 150\\.00 MXN$", a1) && grepl(" · 120\\.00 MXN$", n1) && grepl(" · 100\\.00 MXN$", a2) &&
+      grepl(" · 120\\.00 MXN$", n2) && !identical(sub(" · .*", "", a2), sub(" · .*", "", n2))
   })
-  ok(paste(et, "K4: Nuevo's bubble is the suggested value"), grepl("\\$120\\.00$", ev(paste0(boton(P[["P1"]], "Nuevo"), ".title"))))
+  ok(paste(et, "K4: Nuevo's bubble is the suggested value"), grepl("120\\.00 MXN$", ev(paste0(boton(P[["P1"]], "Nuevo"), ".title"))))   # [CAMBIA T55]
   ok(paste(et, "K5: the table fits the panel: no sideways scroll"),
      isTRUE(ev(sprintf("(function(){ var t = document.getElementById('%s'); var s = t.querySelector('.hdt-scroll') || t; return s.scrollWidth <= s.clientWidth + 1; })()", C))))
 

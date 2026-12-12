@@ -6,6 +6,8 @@
 # fixture is tests/helpers/abono_fixture_app.R (the real modal and server
 # over tests/helpers/abono_datos_prueba.R; no S3). [CAMBIA] marks what
 # reportes/T25_diseno.md changes on purpose; each one says how it was.
+# [CAMBIA T55] (f7bba3ad, TANDA41): amounts carry no "$"; in this table the
+# Moneda band says the currency, and the over-balance warning writes it.
 # Sizes: Luis's window (1293 x 632) and 1772 x 866; screenshots to
 # AB_CAPTURAS if set.
 #
@@ -133,20 +135,20 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
   ok(paste(et, "[CAMBIA C1] B2 every amount can be typed in from the start and shows the balance (before: disabled until ticked)"), {
     abrir(); abrir_grupos()
     all(vapply(c("F-101", "F-103", "F-201"), function(d) grepl("hdt-editable", clases(d)), logical(1))) &&
-      identical(texto_imp("F-103"), "$250.00") && identical(texto_imp("F-102"), "$2,500.50")
+      identical(texto_imp("F-103"), "250.00") && identical(texto_imp("F-102"), "2,500.50")   # [CAMBIA T55] was "$250.00"
   })
   ok(paste(et, "[CAMBIA C1] B3 typing an amount ticks its row; unticking keeps what was typed"), {
     abrir(); abrir_grupos(); escribe_en("F-201", "500")
-    a <- identical(seleccion(), "F-201") && grepl("hdt-editada", clases("F-201")) && identical(texto_imp("F-201"), "$500.00")
+    a <- identical(seleccion(), "F-201") && grepl("hdt-editada", clases("F-201")) && identical(texto_imp("F-201"), "500.00")   # [CAMBIA T55]
     clic(casilla("F-201"))
-    a && !length(seleccion()) && identical(texto_imp("F-201"), "$500.00")
+    a && !length(seleccion()) && identical(texto_imp("F-201"), "500.00")
   })
-  ok(paste(et, "B4 an amount over the balance: danger tone and 'Mayor al saldo ($250.00)'; it isn't sent"), {
+  ok(paste(et, "B4 an amount over the balance: danger tone and 'Mayor al saldo (250.00 MXN)'; it isn't sent"), {
     abrir(); abrir_grupos(); escribe_en("F-103", "300")
     p <- centro(td_importe("F-103")); raton("mouseMoved", c(p[[1]] - 3, p[[2]])); raton("mouseMoved", p)
     espera(function() !is.null(ev("(function(){ var t = document.querySelector('.hdt-tip'); return t && !t.hidden ? t.textContent : null; })()")), 3)
     tip <- ev("(function(){ var t = document.querySelector('.hdt-tip'); return t && !t.hidden ? t.textContent : null; })()")
-    grepl("hdt-ed-mal", clases("F-103")) && grepl("Mayor al saldo ($250.00)", tip %||% "", fixed = TRUE)
+    grepl("hdt-ed-mal", clases("F-103")) && grepl("Mayor al saldo (250.00 MXN)", tip %||% "", fixed = TRUE)   # [CAMBIA T55] was ($250.00)
   })
   ok(paste(et, "B5 the group's box ticks its 3 invoices; one off leaves it indeterminate"), {
     abrir(); abrir_grupos()

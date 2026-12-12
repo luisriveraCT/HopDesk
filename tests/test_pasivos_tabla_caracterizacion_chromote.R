@@ -145,7 +145,7 @@ ronda <- function(w, h) {
      espera_eco("pasivos_convert_request", "p1e", n) && espera(function() isTRUE(ev("!document.querySelector('.modal.show')"))))
   clic(sprintf("document.getElementById('%s')", "pt-extend_right"))
   ok(paste(et, "B14: 60 días → shows the provision at today + 54 (C6)"),
-     espera(function() startsWith(ev(paste0(td("lib1", 54), ".textContent")) %||% "", "$950.00")))   # then its ⚡
+     espera(function() startsWith(ev(paste0(td("lib1", 54), ".textContent")) %||% "", "950.00")))   # then its ⚡; [CAMBIA T55] (f7bba3ad) was "$950.00"
   if (nzchar(CAPTURAS)) { dir.create(CAPTURAS, showWarnings = FALSE, recursive = TRUE)
     b$screenshot(file.path(CAPTURAS, sprintf("pasivos_tabla_motor_%dx%d.png", w, h)), show = FALSE) }
 }

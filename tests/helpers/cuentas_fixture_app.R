@@ -37,6 +37,12 @@ for (e in parse("R/tiers_module.R", keep.source = FALSE))
 suppressMessages(source("R/email_service.R"))
 source("R/usuarios_cuentas.R")
 source("R/auth_reset.R")
+# T133 (cb318aad, TANDA83): reset_solicitar() fingerprints the e-mail with an
+# HMAC (correo_huella()) under a subkey of HOPDESK_SECRETS_KEY; without one it
+# logs "sin_secreto" and mails nothing. A test key of this process only, never
+# a real one, as tests/test_t31_reset.R does (T170).
+suppressMessages(source("R/secrets_encryption.R"))
+Sys.setenv(HOPDESK_SECRETS_KEY = openssl::base64_encode(openssl::rand_bytes(32)))
 source("R/tema_registro.R")   # .invite_page_shell() takes its theme from hd_bs_theme() (TEMA)
 
 DIR <- Sys.getenv("CUENTAS_DIR"); stopifnot(nzchar(DIR))

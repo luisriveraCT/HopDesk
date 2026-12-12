@@ -108,6 +108,12 @@ ok("B: llegó un solo correo (simulado), a ana, con el usuario casi oculto",
      grepl("a…a|a…", paste(readLines(mails[1], warn = FALSE), collapse = "\n")))
 
 # ── C. ?reset= ───────────────────────────────────────────────────────────────
+# Without B's one mail there is no link: C counts as failed and D still runs
+# (it used to stop here on readLines(NA)).
+if (length(mails) != 1L) {
+  ok(sprintf("C: no se puede probar: B dejó %d correos de olvido, no 1", length(mails)), FALSE)
+  tk <- "\u2205sin-token\u2205"
+} else {
 cuerpo <- paste(readLines(mails[1], warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 enlace <- regmatches(cuerpo, regexpr(paste0(BASE, "/\\?reset=[0-9a-f]{64}"), cuerpo))
 tk <- sub(".*=", "", enlace)
@@ -129,6 +135,7 @@ ok("C: el mismo enlace ya no sirve", { ir(paste0("?reset=", tk))
 ok("C: un token forjado se ve igual y no se repite", { ir("?reset=%3Cscript%3Ewindow.__x%3D3%3C%2Fscript%3E")
   grepl(es[["cuentas.reset.enlace_invalido"]], tarjeta(), fixed = TRUE) && !isTRUE(ev("window.__x === 3")) &&
     !grepl("window.__x=3", html(), fixed = TRUE) })
+}
 ok("D: el log de la prueba no trae el token, la contraseña ni el correo",
    { l <- paste(readLines(file.path(DIR, "log.txt"), warn = FALSE), collapse = "\n")
      nzchar(l) && !grepl(tk, l, fixed = TRUE) && !grepl("Nueva#2026x", l, fixed = TRUE) && !grepl("ana@x.mx", l, fixed = TRUE) })

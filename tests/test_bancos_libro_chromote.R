@@ -160,9 +160,11 @@ ok("C2: the table drops them at once, and nothing stays marked",
 # ══ D · ✎ ════════════════════════════════════════════════════════════════════
 sin_modal()   # C's confirmation is still fading out
 clic(sprintf("HDT.fila('%s','MOV-0030').querySelector('button[data-accion=editar]')", T))
-ok("D1: ✎ opens the manual entry's form, filled in (4500)",
+# [CAMBIA T66] (3debceb1, TANDA51): Abono is hd_numero_input, which shows
+# "4,500.00"; the amount is read as the field reads it, hdNumero.valor().
+ok("D1: ✎ opens the manual entry's form, filled in (Abono 4500)",
    poll_until(function() nzchar(modal()), timeout_s = 10) &&
-     isTRUE(ev("(function(){ var m = document.querySelector('.modal.show'); return !!m && Array.from(m.querySelectorAll('input')).some(function(i){ return /4500/.test(i.value); }); })()")))
+     isTRUE(ev("(function(){ var e = document.querySelector('.modal.show #bnc-man_abono'); return !!e && !!window.hdNumero && hdNumero.valor(e) === 4500; })()")))
 ok("D2: ...and marked nothing", !length(sel()))
 cerrar_modal()
 
