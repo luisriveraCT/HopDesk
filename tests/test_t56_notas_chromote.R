@@ -109,6 +109,11 @@ JS_BARRAS <- "(function(){
 mostrar <- function(valor) ev(sprintf("(function(){ var a = document.querySelector(\"nav.navbar a[data-value='%1$s']\") ||
   document.querySelector(\".nav-link[data-value='%1$s']\"); if (!a) return false;
   if (window.jQuery) jQuery(a).tab('show'); a.click(); return true; })()", valor))
+# Opens a tab or pill and waits until it is the active one: a link that is
+# there but whose tab the app moves away from (T117) must not be checked as
+# if it had opened (T170).
+abrir <- function(valor) isTRUE(mostrar(valor)) &&
+  espera(sprintf("!!document.querySelector(\"a[data-value='%s'].active\")", valor), s = 15)
 foto <- function(nombre) if (nzchar(FOTOS)) { dir.create(FOTOS, showWarnings = FALSE, recursive = TRUE)
   writeBin(jsonlite::base64_dec(b$Page$captureScreenshot(format = "png")$data), file.path(FOTOS, paste0(nombre, ".png"))) }
 
@@ -179,19 +184,32 @@ tryCatch(for (quien in c("staff", "cliente")) {
   poll_until(function() isTRUE(tryCatch(ev("(function(){ var u = document.getElementById('navbar_user_badge');
     return !!u && u.textContent.trim().length > 0; })()"), error = function(e) FALSE)), timeout_s = 300, interval_s = 2)
   Sys.sleep(5)
-  tabs <- unique(jsonlite::fromJSON(ev("JSON.stringify([].map.call(document.querySelectorAll('nav.navbar a[data-value]'),
-    function(a){ return a.getAttribute('data-value'); }))")))
+  # Only the entries this session may see. The menu hides the others with an
+  # inline display:none once the tier is applied (menu_js_pintar(),
+  # R/tier_registry.R; html.hd-nivel-aplicado). Staff at home see Usuarios
+  # and Empresas only, and the app moves any other tab back to Usuarios
+  # (c0a78a3d, T117, after this test): staff "visited" every client tab and
+  # each check ran on Usuarios -- its CAL one failed (T170, the screenshots).
+  poll_until(function() isTRUE(tryCatch(ev("document.documentElement.classList.contains('hd-nivel-aplicado')"),
+                                        error = function(e) FALSE)), timeout_s = 60)
+  tabs <- unique(jsonlite::fromJSON(ev("JSON.stringify([].filter.call(document.querySelectorAll('nav.navbar a[data-value]'),
+    function(a){ return a.style.display !== 'none'; }).map(function(a){ return a.getAttribute('data-value'); }))")))
   tabs <- setdiff(tabs, "GRUPO")            # a menu, not a tab: its items (TIERS, EMP) are in the list
   cat(sprintf("\n-- %s: %s --\n", quien, paste(tabs, collapse = " ")))
-  ok(sprintf("%s: the Calendar is among the tabs", quien), "CAL" %in% tabs)
+  if (quien == "staff")
+    ok("staff at home: Usuarios and Empresas, no client tab (T117)", all(c("TIERS", "EMP") %in% tabs) && !"CAL" %in% tabs)
+  else ok(sprintf("%s: the Calendar is among the tabs", quien), "CAL" %in% tabs)
   for (tb in tabs) {
-    if (!isTRUE(mostrar(tb))) { ok(sprintf("%s · %s: its link opens", quien, tb), FALSE); next }
+    if (!abrir(tb)) { ok(sprintf("%s · %s: its link opens", quien, tb), FALSE); next }
     revisar(quien, tb)
     if (tb %in% c("TIERS", "EMP")) {
       pills <- if (tb == "TIERS") unique(jsonlite::fromJSON(ev("JSON.stringify([].map.call(
         document.querySelectorAll('.tab-pane.active .nav-pills .nav-link[data-value]'), function(a){ return a.getAttribute('data-value'); }))"))) else ""
       for (pl in pills) {
-        if (nzchar(pl)) { mostrar(pl); revisar(quien, paste0(tb, "/", pl)) }
+        if (nzchar(pl)) {
+          if (!abrir(pl)) { ok(sprintf("%s · %s/%s: its pill opens", quien, tb, pl), FALSE); next }
+          revisar(quien, paste0(tb, "/", pl))
+        }
         Sys.sleep(1); ev(JS_AL_INICIO)
         s <- jsonlite::fromJSON(ev(JS_BARRAS))
         lugar <- sprintf("%s · %s%s", quien, tb, if (nzchar(pl)) paste0("/", pl) else "")
@@ -201,10 +219,11 @@ tryCatch(for (quien in c("staff", "cliente")) {
       }
     }
   }
-  calendario(quien)
-  otra <- setdiff(tabs, "CAL")[1]
-  mostrar(otra)
-  ok(sprintf("%s · back on %s: the floating button is there again", quien, otra), espera(FLOTA))
+  if ("CAL" %in% tabs) {   # (staff at home has no Calendar: T117)
+    calendario(quien)
+    otra <- setdiff(tabs, "CAL")[1]
+    ok(sprintf("%s · back on %s: the floating button is there again", quien, otra), abrir(otra) && espera(FLOTA))
+  }
   # Log out, so the next user's session starts at the login screen.
   ev("(function(){ var x = document.getElementById('btn_logout'); if (x) x.click(); return !!x; })()")
   poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('auth-user_id')"), error = function(e) FALSE)), timeout_s = 60)
