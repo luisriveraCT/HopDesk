@@ -68,6 +68,15 @@
 # UX complaint. Not confirmed to exist in this codebase's actual save_*()
 # functions during this stage's scope; flagged as worth knowing, not fixed
 # speculatively.
+#
+# ── T170 (2026-12-12): what changed since. T163 (PERF16) made the versions
+# per client (.sync_versiones[[cid]]): a bump moves only its own client's
+# number, so another client's session does not even reload. The reload moved
+# into .sync_sondeo(), where the client id reaches the loader through
+# `if (!is.null(cargar_cid))` -- Part 2's deliberate break now targets that
+# line (it used to be `if (in_jump_context)`). And each trial reads the app's
+# [SYNC] lines: a :falla (a reload that could not read) fails the test, so a
+# reload that fails can no longer pass for isolation.
 # =============================================================================
 cat("=== test_sync_bus_isolation_chromote ===\n\n")
 
@@ -108,37 +117,42 @@ build_isolation_app <- function(sync_bus_path, deployment_client_id) {
   sprintf('
 library(shiny)
 
-.FAKE_STORE <- new.env()
-S3_KEYS <- list(shared_val = "shared_val.rds", sync_versions = "sync_versions.rds")
-.s3_missing_cache <- new.env()
-.s3_preload_cache <- new.env()
-`%%||%%` <- function(x, y) if (is.null(x)) y else x
-.client_id <- function() Sys.getenv("CLIENT_ID")
-.s3_key <- function(key, client_id = NULL) {
-  prefix <- if (!is.null(client_id) && nzchar(client_id)) tolower(client_id) else tolower(.client_id())
-  paste0(prefix, "/", key)
-}
-.s3_read <- function(key, client_id = NULL) {
-  k <- .s3_key(key, client_id = client_id)
-  if (exists(k, envir = .FAKE_STORE, inherits = FALSE)) get(k, envir = .FAKE_STORE) else NULL
-}
-.s3_write <- function(value, key, client_id = NULL) {
-  assign(.s3_key(key, client_id = client_id), value, envir = .FAKE_STORE)
-  invisible(TRUE)
-}
-Sys.setenv(CLIENT_ID = "%s")
+# T170 (2026-12-12): the fakes, the sync_bus file and the loader live in
+# .GlobalEnv, where the real app has them (R/global.R sources R/ there).
+# Shiny evaluates a one-file app in an environment of its own; since PERF-MEM,
+# register_synced() re-encloses each loader in topenv() -- .GlobalEnv -- so a
+# loader defined in the app own environment lost the fakes and every reload
+# failed: B kept the value it was born with (the first client) and this test
+# saw a false leak, from 6e337bd8 on. The fakes and the sync_bus file stay in
+# ONE environment (docs/saas_rebuild/STAGE_9_ATTEMPT_LOG.md).
+evalq({
+  .FAKE_STORE <- new.env()
+  S3_KEYS <- list(shared_val = "shared_val.rds", sync_versions = "sync_versions.rds")
+  .s3_missing_cache <- new.env()
+  .s3_preload_cache <- new.env()
+  `%%||%%` <- function(x, y) if (is.null(x)) y else x
+  .client_id <- function() Sys.getenv("CLIENT_ID")
+  .s3_key <- function(key, client_id = NULL) {
+    prefix <- if (!is.null(client_id) && nzchar(client_id)) tolower(client_id) else tolower(.client_id())
+    paste0(prefix, "/", key)
+  }
+  .s3_read <- function(key, client_id = NULL) {
+    k <- .s3_key(key, client_id = client_id)
+    if (exists(k, envir = .FAKE_STORE, inherits = FALSE)) get(k, envir = .FAKE_STORE) else NULL
+  }
+  .s3_write <- function(value, key, client_id = NULL) {
+    assign(.s3_key(key, client_id = client_id), value, envir = .FAKE_STORE)
+    invisible(TRUE)
+  }
+  Sys.setenv(CLIENT_ID = "%s")
+  source("%s", local = globalenv())
+  load_shared_val <- function(client_id = NULL) .s3_read(S3_KEYS$shared_val, client_id = client_id)
+  save_shared_val <- function(value, client_id = NULL) .s3_write(value, S3_KEYS$shared_val, client_id = client_id)
+  register_synced("shared_val", S3_KEYS$shared_val, load_shared_val)
 
-# local = TRUE: keep sync_bus functions in this app-private environment, the
-# same place the fakes above live (see docs/saas_rebuild/STAGE_9_ATTEMPT_LOG.md
-# for why local = FALSE breaks this).
-source("%s", local = TRUE)
-
-load_shared_val <- function(client_id = NULL) .s3_read(S3_KEYS$shared_val, client_id = client_id)
-save_shared_val <- function(value, client_id = NULL) .s3_write(value, S3_KEYS$shared_val, client_id = client_id)
-register_synced("shared_val", S3_KEYS$shared_val, load_shared_val)
-
-save_shared_val(list(client = "networks", value = "networks-original"), client_id = "networks")
-save_shared_val(list(client = "acme",     value = "acme-original"),     client_id = "acme")
+  save_shared_val(list(client = "networks", value = "networks-original"), client_id = "networks")
+  save_shared_val(list(client = "acme",     value = "acme-original"),     client_id = "acme")
+}, globalenv())
 
 ui <- fluidPage(
   selectInput("as_client", "acts as:", choices = c("networks", "acme"), selected = "networks"),
@@ -166,7 +180,10 @@ server <- function(input, output, session) {
     cid <- effective_client_id()
     new_val <- list(client = cid, value = paste0(cid, "-updated-", as.character(as.numeric(Sys.time())*1000)))
     save_shared_val(new_val, client_id = cid)
-    bump_sync_version("shared_val")  # bare, no client_id -- the codebase real dominant convention
+    # T170: the bump names its client, as the app does (T163 made the versions
+    # per client; tests/test_sync_bump_cid.R keeps every app call naming one).
+    # A bare bump goes to the deployment client (CLIENT_ID), not the writer.
+    bump_sync_version("shared_val", client_id = cid)
   }, ignoreInit = TRUE)
 
   setup_sync_bus(session, shared, poll_ms = 1500, active_client_rv = effective_client_id)
@@ -232,10 +249,21 @@ run_isolation_trial <- function(app_code, port) {
     res$leak_detected <- identical(b_client_field, "networks") ||
                          grepl("^networks-updated-", b_value_field)
   }, error = function(e) message("trial error: ", conditionMessage(e)))
+  # T170: the app's [SYNC] lines (one per poll that reloaded something).
+  res$sync <- if (is.null(app)) character() else tryCatch(
+    grep("[SYNC]", c(readLines(app$proc$get_output_file(), warn = FALSE),
+                     readLines(app$proc$get_error_file(), warn = FALSE)), fixed = TRUE, value = TRUE),
+    error = function(e) character())
   try(if (!is.null(sA)) sA$close(), silent = TRUE)
   try(if (!is.null(sB)) sB$close(), silent = TRUE)
   stop_bg_app(app)
   res
+}
+# T170: a reload that could not read is a failure, never a pass for isolation.
+sin_falla <- function(r, parte) {
+  f <- grep(":falla", r$sync, fixed = TRUE, value = TRUE)
+  if (length(f)) cat(paste0("      | ", sub("^.*(\\[SYNC\\])", "\\1", f), collapse = "\n"), "\n")
+  ok(sprintf("%s: no reload failed (no [SYNC] line with :falla in the app's log)", parte), length(f) == 0L)
 }
 
 REAL_SYNC_BUS <- "R/sync_bus.R"
@@ -257,6 +285,9 @@ ok("Part 1: client A's own write is correctly visible in ITS OWN session (regres
 ok(sprintf("Part 1 (Finding b -- UX): client B's rerender_count did NOT increase after 3 unrelated writes from client A (baseline=%s, after=%s) -- no unnecessary cross-client re-render, thanks to shiny::reactiveVal()'s own identical-value skip",
           r1$baseline_B, r1$after_B),
    !is.na(r1$baseline_B) && !is.na(r1$after_B) && r1$baseline_B == r1$after_B)
+sin_falla(r1, "Part 1")
+ok("Part 1: the bus reloaded, by its own log: a [SYNC] line with shared_val:<n>><m>:cambio (the check above reads a live log)",
+   any(grepl("shared_val:[0-9]+>[0-9]+:cambio", r1$sync)))
 
 # =============================================================================
 # Part 2: prove the harness has teeth -- temporarily (this run only, nothing
@@ -272,11 +303,13 @@ ok(sprintf("Part 1 (Finding b -- UX): client B's rerender_count did NOT increase
 # =============================================================================
 broken_sync_bus <- tempfile(fileext = ".R")
 real_lines <- readLines(REAL_SYNC_BUS, warn = FALSE)
-# Replace the in_jump_context-gated reload call with an unconditional,
+# Replace the client-id-gated reload call with an unconditional,
 # zero-argument call -- deletes exactly the fix this stage's reading of the
-# code identified as the correctness-relevant branch.
+# code identified as the correctness-relevant branch. T170: since PERF16 the
+# reload lives in .sync_sondeo() and the branch is `if (!is.null(cargar_cid))`
+# (it was `if (in_jump_context)`); the check below fails if it moves again.
 broken_lines <- gsub(
-  "if \\(in_jump_context\\)\\s*$", "if (FALSE)  # BROKEN FOR TEST: client_id threading disabled",
+  "if \\(!is\\.null\\(cargar_cid\\)\\)\\s*$", "if (FALSE)  # BROKEN FOR TEST: client_id threading disabled",
   real_lines
 )
 writeLines(broken_lines, broken_sync_bus)
@@ -297,6 +330,7 @@ ok("Part 2 (teeth proof): against the deliberately-broken code, the SAME harness
 r3 <- run_isolation_trial(app_real, 38982L)
 ok("Part 3: re-running against the REAL, unmodified sync_bus.R passes again (no leak) -- confirms Part 2's failure was specific to the deliberately-broken variant, not a flaky harness",
    isFALSE(r3$leak_detected))
+sin_falla(r3, "Part 3")
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed,", .skip, "skipped ===\n")
 if (.fail > 0) stop("Tests FAILED.")
