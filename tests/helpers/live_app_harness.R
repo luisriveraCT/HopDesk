@@ -44,12 +44,35 @@
 # > 10 s, so every probe gave up before the answer and the app "never became
 # reachable" although it was up. A refused connection (not listening yet)
 # still fails at once; only a slow answer is waited for.
+#
+# T173: no real key reaches the app. Before launching, this process is checked
+# (hd_sin_llaves_reales(): hashes of the real env files' values against this
+# process's values) and its children get an empty R_ENVIRON_USER, so the app's
+# R never reads a user .Renviron (from PowerShell that was Documents/.Renviron,
+# production's AWS key and bucket). The app's process checks itself again
+# before it starts.
+# Next to this file (a test may source the harness of another checkout,
+# ARR_RAIZ), else under the working directory.
+.HD_GUARDIA_LLAVES <- local({
+  propio <- NULL
+  for (i in rev(seq_len(sys.nframe()))) if (!is.null(propio <- sys.frame(i)$ofile)) break
+  cands <- c(if (is.character(propio)) file.path(dirname(propio), "sin_llaves_reales.R"),
+             "tests/helpers/sin_llaves_reales.R")
+  cands <- cands[file.exists(cands)]
+  if (!length(cands)) stop("[T173] live_app_harness.R needs tests/helpers/sin_llaves_reales.R next to it")
+  normalizePath(cands[1], winslash = "/")
+})
+source(.HD_GUARDIA_LLAVES)
 start_bg_app <- function(app_code, port, timeout_s = 20, www = file.path(getwd(), "www"), peticion_s = 30) {
+  hd_sin_llaves_reales(donde = "start_bg_app")
+  hd_hijos_sin_renviron_usuario()
   tmp <- tempfile(fileext = ".R")
   writeLines(app_code, tmp)
 
   proc <- callr::r_bg(
-    function(app_file, port, www) {
+    function(app_file, port, www, guardia) {
+      source(guardia, local = TRUE)
+      hd_sin_llaves_reales(donde = "proceso de la app")
       app <- shiny::shinyAppFile(app_file)
       if (!is.null(www) && dir.exists(www)) {
         del_repo <- shiny:::staticHandler(www)
@@ -61,7 +84,8 @@ start_bg_app <- function(app_code, port, timeout_s = 20, www = file.path(getwd()
       }
       shiny::runApp(app, port = port, host = "127.0.0.1", launch.browser = FALSE)
     },
-    args = list(app_file = tmp, port = port, www = if (is.null(www)) NULL else normalizePath(www, mustWork = FALSE)),
+    args = list(app_file = tmp, port = port, www = if (is.null(www)) NULL else normalizePath(www, mustWork = FALSE),
+                guardia = .HD_GUARDIA_LLAVES),
     stdout = tempfile(), stderr = tempfile()
   )
 

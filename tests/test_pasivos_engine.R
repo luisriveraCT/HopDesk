@@ -830,7 +830,7 @@ if (length(itrue_violations) == 0L) {
 cat("── Regression: Stage 0 tests ────────────────────────────────────────────\n")
 rscript_bin <- file.path(R.home("bin"), "Rscript")
 out <- tryCatch(
-  system2(rscript_bin, args = "tests/test_pasivos_stage0.R",
+  system2(rscript_bin, args = c("--vanilla", "tests/test_pasivos_stage0.R"),   # T173: no user .Renviron
           stdout = TRUE, stderr = TRUE),
   error = function(e) { attr(structure(character(0), status = 1L), "status"); character(0) }
 )

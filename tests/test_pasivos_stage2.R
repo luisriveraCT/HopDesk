@@ -497,14 +497,14 @@ cat("\n=== Group 7: Hygiene ===\n")
 # 7.3 Stage 0 regression (subprocess)
 cat("  [INFO] Running Stage 0 regression via subprocess...\n")
 rscript_bin <- file.path(R.home("bin"), "Rscript")
-out0 <- system2(rscript_bin, args = "tests/test_pasivos_stage0.R",
+out0 <- system2(rscript_bin, args = c("--vanilla", "tests/test_pasivos_stage0.R"),   # T173: no user .Renviron
                 stdout = TRUE, stderr = TRUE)
 exit0 <- attr(out0, "status") %||% 0L
 .chk_true("7.3 Stage 0 tests still pass", isTRUE(exit0 == 0L))
 
 # 7.4 Stage 1 regression (subprocess)
 cat("  [INFO] Running Stage 1 regression via subprocess...\n")
-out1 <- system2(rscript_bin, args = "tests/test_pasivos_engine.R",
+out1 <- system2(rscript_bin, args = c("--vanilla", "tests/test_pasivos_engine.R"),   # T173: no user .Renviron
                 stdout = TRUE, stderr = TRUE)
 exit1 <- attr(out1, "status") %||% 0L
 .chk_true("7.4 Stage 1 tests still pass", isTRUE(exit1 == 0L))

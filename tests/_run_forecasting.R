@@ -25,7 +25,7 @@ cat("====================================================\n\n")
 for (mod in .modules) {
   cat(sprintf("── %s\n", basename(mod)))
   out <- tryCatch(
-    system2(rscript_bin, args = mod, stdout = TRUE, stderr = TRUE),
+    system2(rscript_bin, args = c("--vanilla", mod), stdout = TRUE, stderr = TRUE),   # T173: no user .Renviron
     error = function(e) { structure(character(0), status = 1L) }
   )
   exit_ok <- is.null(attr(out, "status")) || attr(out, "status") == 0L
