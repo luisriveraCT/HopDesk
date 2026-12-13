@@ -35,9 +35,12 @@ rs <- file.path(R.home("bin"), "Rscript")
 correr <- function(codigo, como) {
   f <- tempfile(fileext = ".R"); on.exit(unlink(f))   # (inside a function: runs at its end)
   writeLines(codigo, f)
-  args <- if (como == "archivo") c("--vanilla", shQuote(f))
-          else c("--vanilla", "-e", shQuote("source(commandArgs(TRUE)[1])"), shQuote(f))
-  out <- suppressWarnings(system2(rs, args, stdout = TRUE, stderr = FALSE))
+  args <- if (como == "archivo") shQuote(f)
+          else c("-e", shQuote("source(commandArgs(TRUE)[1])"), shQuote(f))
+  # --vanilla written in the system2() call itself: T173's guardian
+  # (test_t173_llaves_reales_guardian, 8847c4ea) reads the call's text, and
+  # without it the child could read the user .Renviron (prod keys).
+  out <- suppressWarnings(system2(rs, c("--vanilla", args), stdout = TRUE, stderr = FALSE))
   grep("^(arranca|usa|limpia)$", out, value = TRUE)
 }
 con_on_exit <- c('cat("arranca\\n")', 'on.exit(cat("limpia\\n"), add = TRUE)', 'cat("usa\\n")')
