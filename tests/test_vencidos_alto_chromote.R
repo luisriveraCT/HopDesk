@@ -84,7 +84,11 @@ for (alto in c(900L, 1080L)) {
               alto, m$scroll, m$abajo, alto, paste(round(w), collapse = " ")))
   ok(sprintf("1400x%d: shown, it fills down to the window's bottom less the margin (56 px)", alto),
      abs(m$abajo - (alto - 56)) <= 2)
-  ok(sprintf("1400x%d: far above the 8-row minimum it stayed at (212 px)", alto), m$scroll > alto - 260)
+  # Room above and below the rows: 206 px before 209ce7b9, 261 px with T154's
+  # Facturas / Escalera bar (55 px) -- measured in T170 at 1400x900 and
+  # 1400x1080 (694 -> 639 and 874 -> 819 px of rows). The same 54 px margin
+  # over it as before (260 = 206 + 54).
+  ok(sprintf("1400x%d: far above the 8-row minimum it stayed at (212 px)", alto), m$scroll > alto - 315)
   ok(sprintf("1400x%d: the columns have their own widths, not one equal share each", alto),
      max(w) - min(w) > 50)
 }
