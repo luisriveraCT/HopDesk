@@ -374,7 +374,8 @@ auth_credenciales_carpeta <- function(client_id, ahora = Sys.time()) {
     return(marcar(e$tabla, TRUE, "cache"))
   }
   t0 <- proc.time()[["elapsed"]]
-  r  <- .cred_leer(paste0(cid, "/", S3_KEYS$usuarios %||% "usuarios.rds"))
+  # get0(): a fixture may load auth.R alone, without global.R's S3_KEYS.
+  r  <- .cred_leer(paste0(cid, "/", get0("S3_KEYS", ifnotfound = list())$usuarios %||% "usuarios.rds"))
   message(sprintf("[AUTH] folder read in %.3f s (T166b)", .auth_ms(t0) / 1000))
   if (!isTRUE(r$ok)) return(marcar(.cred_vacia(), FALSE, "read"))
   tabla <- .cred_carpeta_preparar(cid, r$df)
