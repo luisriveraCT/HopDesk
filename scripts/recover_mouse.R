@@ -74,4 +74,8 @@ if (length(mouse_rows)) {
 nombre_libre_para_hd_admin("mouse")
 
 s3_write_as("hd-admin", S3_KEYS$usuarios, raw)
+# T166b: every live account is in the index (the shared sign-in is routed
+# by it), with the account code the row has. A failed write stops here:
+# run the script again.
+register_username("mouse", "hd-admin", as.character(raw$account_code[which(tolower(raw$username) == "mouse")[1]]))
 message("\n[RECOVER] Done. Mouse account is active in hd-admin/usuarios.rds.")

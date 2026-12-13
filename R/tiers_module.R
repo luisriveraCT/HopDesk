@@ -669,12 +669,13 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
       if (!isTRUE(permitido())) return(NULL)
       refresh()
       filas <- .bloqueadas_filas(read_emergency_lock())   # a failed read is the table's notice, never "no locks"
-      # T162: plus the sign-in waits of real accounts (usuarios.rds, as the
-      # sign-in reads them -- never username_index, T103c). Strict too.
+      # T162: plus the sign-in waits of real accounts, as the sign-in finds
+      # them (T166b: hd-admin's accounts and the index's active names, the
+      # index being the sign-in's router; never every client folder). Strict too.
       esperas <- get0("login_esperas_vigentes", mode = "function")
       if (is.null(esperas)) return(filas)
       zona <- tryCatch(zona_navegador(), error = function(e) "UTC")
-      rbind(filas, .bloqueadas_esperas(esperas(auth_get_credentials()$user), zona))
+      rbind(filas, .bloqueadas_esperas(esperas(auth_nombres_entrada()), zona))
     })
     t <- hd_table_server("tabla", tabla = "cuentas_bloqueadas", datos = datos,
       columnas = list(col_texto("usuario", "niveles.tablas.bloqueadas.usuario"),
@@ -1744,23 +1745,19 @@ tiersServer <- function(id, shared) {
                       home = tryCatch(shared$home_client_id(), error = function(e) NULL),
                       descripcion = paste0("Cuenta '", target_user, "' eliminada (tier: ", target_tier, ")"),
                       target_id = target_user, metadata = list(tier = target_tier))
-      saved <- tryCatch({ auth_save_usuarios(all_u, client_id = current_client_id(),
-                                             base = all_usuarios_rv(), evento = ev_baja); TRUE },
+      # T166b: the save itself gives the name back in the index (same call).
+      saved <- tryCatch(auth_save_usuarios(all_u, client_id = current_client_id(),
+                                           base = all_usuarios_rv(), evento = ev_baja),
                         error = function(e) { message("[TIERS] delete save failed: ", e$message); FALSE })
-      if (!saved) {
+      if (isFALSE(saved)) {
         showNotification(tr("niveles.usuarios.aviso.cambio_no_guardado"),
                          type = "error", duration = 6)
         pending_del_user(NULL)
         return()
       }
-      tryCatch(
-        unregister_username(target_user),
-        error = function(e) {
-          message("[TIERS] username_index unregister failed: ", e$message)
-          # T74: the account is deactivated, but its username stays taken.
-          showNotification(tr("comun.error_guardar"), type = "warning", duration = NULL)
-        }
-      )
+      # T74: the account is deleted, but its username stays taken.
+      if (length(attr(saved, "indice_pendiente")))
+        showNotification(tr("comun.error_guardar"), type = "warning", duration = NULL)
       tryCatch(
         update_client_user_count(current_client_id()),
         error = function(e) message("[TIERS] user count update failed: ", e$message)

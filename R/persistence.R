@@ -1048,11 +1048,16 @@ register_username <- function(username, home_folder, account_code) {
 
 #' Soft-deactivate a username. Never hard-deletes — preserves the audit trail.
 #' On S3's current index (CM18); FALSE when the name is not in it.
-unregister_username <- function(username) {
+#' T166b: `username` may hold several names (one write for all), and
+#' home_folder, when given, frees only the rows of that folder: a deleted
+#' account of client A never frees a row held by another folder.
+unregister_username <- function(username, home_folder = NULL) {
   username <- tolower(trimws(username))
+  casa <- if (is.null(home_folder)) NULL else tolower(trimws(home_folder))
   estaba <- FALSE
   modificar_hd_admin("username_index.rds", .schema_username_index, function(idx) {
-    matches <- tolower(idx$username) == username
+    matches <- tolower(idx$username) %in% username
+    if (!is.null(casa)) matches <- matches & tolower(trimws(as.character(idx$home_folder))) %in% casa
     estaba <<- any(matches)
     idx$active[matches] <- FALSE
     idx

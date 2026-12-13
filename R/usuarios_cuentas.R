@@ -211,7 +211,7 @@ guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character
   tryCatch(auth_save_usuarios(.hd_admin_agregar(usuarios, fila), client_id = client_id, base = usuarios,
                               evento = evento),
            error = function(e) {
-             tryCatch(unregister_username(u), error = function(e2)
+             tryCatch(unregister_username(u, home_folder = client_id), error = function(e2)   # T166b: only this folder's row
                message("[UINDEX] could not give back '", u, "': ", conditionMessage(e2)))
              stop(e)
            })
@@ -224,8 +224,14 @@ guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character
 # "completa" FALSE, .load_or_init_credentials()), is not "nothing more to
 # add": it stop()s with class usuario_no_comprobado and nothing is reserved.
 # A table with no "completa" attribute (a test's stand-in) counts as complete.
+# T166b (§2.7): on the shared deployment the net is hd-admin's accounts only
+# (the caller adds the client's own table); the index is the authority and,
+# since the 2026-12-13 backfill, holds every live account. Never a read of
+# every client folder.
 .usuarios_en_credenciales <- function() {
-  creds <- tryCatch(auth_get_credentials(), error = function(e) e)
+  leer  <- if (isTRUE(tryCatch(auth_compartido(), error = function(e) FALSE)))
+             function() auth_credenciales_carpeta("hd-admin") else auth_get_credentials
+  creds <- tryCatch(leer(), error = function(e) e)
   if (!is.data.frame(creds) || identical(attr(creds, "completa"), FALSE)) {
     message("[UINDEX] the loaded logins are incomplete; the user name is not reserved (T166)")
     stop(.usuario_no_comprobado())

@@ -64,5 +64,8 @@ nombre_libre_para_hd_admin("bunny")
 
 updated <- if (is.null(existing) || !nrow(existing)) bunny else dplyr::bind_rows(existing, bunny)
 s3_write_as("hd-admin", S3_KEYS$usuarios, updated)
+# T166b: every live account is in the index (the shared sign-in is routed
+# by it). A failed write stops here: run the script again.
+register_username("bunny", "hd-admin", "U0002")
 
 message("[OK] bunny (Ana Fernanda Nemer, hopdesk) added to hd-admin/usuarios.rds")

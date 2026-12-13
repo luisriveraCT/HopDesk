@@ -1397,7 +1397,8 @@ server <- function(input, output, session) {
   # ── T133: sessions opened before the account's last password change ──────
   # The login moment (login_at, put in the token by auth_check_credentials())
   # against the account's password_changed_at, from the credentials cache
-  # (auth_get_credentials(): one S3 read a minute per process at most, never
+  # (auth_credenciales_de(): hd-admin's and the session's own folder, each
+  # cached 60 s -- T166b; one S3 read a minute per folder at most, never
   # one per session). Checked when the session starts (a refresh, a new tab
   # or a copied link come in with an old token), when the accounts change
   # (shared$usuarios_db, T83) and every 5 minutes (another process, or a
@@ -1420,7 +1421,7 @@ server <- function(input, output, session) {
       info <- current_user_info()
       if (is.null(info) || identical(info$user, "unknown")) return()
       login_at <- isolate(tryCatch(res_auth$login_at, error = function(e) NULL))
-      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_get_credentials())) return()
+      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))) return()   # T166b: its folder only
       sesion_vieja_cerrada(TRUE)
       message("[SECURITY] Session closed: password changed after this login (", info$user, ")")
       log_action(user = info$user, module = "auth", action = "sesion_cerrada_contrasena",
