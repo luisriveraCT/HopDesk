@@ -16,9 +16,10 @@
 # this worktree:
 #   cd C:/Users/luisr/Antiguedad_App
 #   ARR_RAIZ=C:/Users/luisr/Antiguedad_App_t69 Rscript <raiz>/tests/test_t69_compras_chromote.R
-# Credentials: HOPDESK_TEST_CLIENTE_USER / _PASS, read line by line from the
-# first .Renviron.local that has them (ARR_CREDENCIALES, or this checkout's);
-# never printed.
+# Credentials: HOPDESK_TEST_CLIENTE_USER / _PASS from the environment the
+# runners filter (entorno_pruebas.R, T173); if it has none, read line by line
+# from a .Renviron.local (ARR_CREDENCIALES, or this checkout's), for a manual
+# run; none at all: OMITIDA (status 2). Never printed.
 # =============================================================================
 cat("=== test_t69_compras_chromote ===\n\n")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
@@ -31,10 +32,12 @@ leer_cred <- function(archivo, nombre) {
   if (!length(l)) "" else sub('^"(.*)"$', "\\1", sub(paste0("^", nombre, "="), "", l[1]))
 }
 cred_archivo <- Sys.getenv("ARR_CREDENCIALES", ".Renviron.local")
-usr  <- leer_cred(cred_archivo, "HOPDESK_TEST_CLIENTE_USER")
-pass <- leer_cred(cred_archivo, "HOPDESK_TEST_CLIENTE_PASS")
+# T173: the environment first (the barrido runs from a worktree with no
+# .Renviron.local, so reading only the file always skipped this test there).
+usr  <- Sys.getenv("HOPDESK_TEST_CLIENTE_USER"); if (!nzchar(usr))  usr  <- leer_cred(cred_archivo, "HOPDESK_TEST_CLIENTE_USER")
+pass <- Sys.getenv("HOPDESK_TEST_CLIENTE_PASS"); if (!nzchar(pass)) pass <- leer_cred(cred_archivo, "HOPDESK_TEST_CLIENTE_PASS")
 if (!nzchar(usr) || !nzchar(pass)) {
-  cat("SKIP: no client test credentials in", cred_archivo, "-- this test did NOT pass.\n"); quit(status = 2L)
+  cat("SKIP: no client test credentials in the environment nor in", cred_archivo, "-- this test did NOT pass.\n"); quit(status = 2L)
 }
 
 .pass <- 0L; .fail <- 0L
