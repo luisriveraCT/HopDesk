@@ -654,11 +654,8 @@ auth_load_usuarios <- function(client_id = NULL) {
                    # T31: job title, and when the password last changed (a session
                    # older than that is closed). NA for accounts that predate them;
                    # nothing is rewritten in S3 to add them.
-                   puesto = NA_character_, password_changed_at = NA_character_,
-                   # T166b: TRUE on a row a limit change deleted (its name stays
-                   # reserved, see usuarios_cambios_nombre). FALSE for older
-                   # tables, filled here on read; nothing is rewritten in S3.
-                   desactivada_por_limite = FALSE)
+                   puesto = NA_character_, password_changed_at = NA_character_)
+  # (T166b: desactivada_por_limite is completed at the end, after the backfills.)
   for (col in names(defaults))
     if (!col %in% names(raw)) raw[[col]] <- defaults[[col]]
 
@@ -732,6 +729,13 @@ auth_load_usuarios <- function(client_id = NULL) {
   # alongside .load_or_init_credentials()'s own read sites (the login path).
   raw <- .migrate_legacy_passwords(raw, cid)
 
+  # T166b: desactivada_por_limite is TRUE on a row a limit change deleted
+  # (its name stays reserved, see usuarios_cambios_nombre). A table older
+  # than the column, or a row saved before it existed (the rebase leaves NA
+  # on S3's older rows once a newer row brings it), reads FALSE. Only what is
+  # returned: S3 is not rewritten for it.
+  raw$desactivada_por_limite <- if ("desactivada_por_limite" %in% names(raw))
+    raw$desactivada_por_limite %in% TRUE else rep(FALSE, nrow(raw))
   raw
 }
 
