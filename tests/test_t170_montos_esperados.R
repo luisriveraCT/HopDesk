@@ -31,6 +31,9 @@ ok("tiene_cifra(): finds the figure where it starts (a total, a cell, after the 
 ok("tiene_cifra(): never the tail of a bigger figure, as the old \"$\" anchored it",
    !tiene_cifra("1,450.00", "450.00") && !tiene_cifra("10.00", "0.00") && !tiene_cifra("P-10.00", "0.00") &&
      !tiene_cifra("3,000.00", "0.00"))
+ok("tiene_cifra(): not right after a \"$\" (T55 took it away; it must not come back unseen)",
+   !tiene_cifra("$1,000.50", "1,000.50") && !tiene_cifra("x | $14,002.00 | 4 | y", "14,002.00 | 4") &&
+     !tiene_cifra("Total $450.00 MXN", "450.00"))
 ok("tiene_cifra(): a figure followed by the next cell (\" | 4\")", tiene_cifra("x | 14,002.00 | 4 | y", "14,002.00 | 4"))
 ok("tiene_cifra(): nothing to read is FALSE", !tiene_cifra(NULL, "1") && !tiene_cifra(character(0), "1"))
 ok("js_celdas(): reads the row's cells joined by \" | \"",

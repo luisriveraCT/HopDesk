@@ -31,11 +31,13 @@ monto_con_codigo <- function(x, moneda = "MXN") {
 
 # Whether `texto` shows the figure `cifra` starting there, not as the tail of
 # a bigger one: "450.00" is in "Total 450.00 MXN", not in "1,450.00". The old
-# "$450.00" anchored it the same way.
+# "$450.00" anchored it the same way. Nor right after a "$": T55 took the sign
+# away, and a "$" back in front ("$450.00") must fail, not pass (the M_T55R
+# mutant of the T170 confirmation survived in sincro and interco before).
 tiene_cifra <- function(texto, cifra) {
   if (is.null(texto) || !length(texto)) return(FALSE)
   patron <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", cifra)
-  isTRUE(grepl(paste0("(?<![0-9.,])", patron), paste(texto, collapse = " "), perl = TRUE))
+  isTRUE(grepl(paste0("(?<![0-9.,$])", patron), paste(texto, collapse = " "), perl = TRUE))
 }
 
 # JS that reads a row's cells joined by " | " (`fila_js` is the row, e.g.
