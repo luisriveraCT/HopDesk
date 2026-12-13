@@ -74,6 +74,11 @@ library(shinymanager)
 library(shinyjs)
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
+# T166b: the shared deployment, as in prod, set here: the .Renviron of the
+# runner must not decide which sign-in path this test takes. tier_registry.R is
+# real (a client folder drops staff tiers when it is read).
+Sys.setenv(CLIENT_ID = "hd-admin")
+sys.source(file.path("__REPO__", "R", "tier_registry.R"), envir = globalenv())
 sys.source(file.path("__REPO__", "R", "auth.R"), envir = globalenv())
 
 # Stubs: only where the accounts come from and what auth.R calls around them.
@@ -104,13 +109,24 @@ CUENTAS <- data.frame(
   stringsAsFactors = FALSE
 )
 .load_or_init_credentials <- function() .normalize_credentials(CUENTAS, "networks")
+# T166b: the shared sign-in reads hd-admin, the user-name index, the client
+# registry and the name folder, all through .cred_leer(): served here, no S3.
+.cred_leer <- function(key) {
+  df <- switch(key,
+    "hd-admin/username_index.rds" = data.frame(username = CUENTAS$username, home_folder = "networks",
+                                               active = TRUE, stringsAsFactors = FALSE),
+    "hd-admin/client_registry.rds" = data.frame(client_id = "networks", status = "active", stringsAsFactors = FALSE),
+    "networks/usuarios.rds" = CUENTAS,
+    NULL)   # hd-admin/usuarios.rds and the rest: no file (no staff accounts here)
+  list(ok = TRUE, df = df)
+}
 
 USUARIOS_DB <- reactiveVal(0)   # the T83 signal, one per process as in app.R
 ahora_iso <- function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 guardar_cambio <- function(usuario) {   # what a good save does (auth_save_usuarios)
   cambio_en <- ahora_iso()
   CUENTAS$password_changed_at[tolower(CUENTAS$username) == tolower(usuario)] <<- cambio_en
-  auth_invalidate_credentials()
+  auth_invalidate_credentials("networks")   # T166b: per folder, as auth_save_usuarios() does
   USUARIOS_DB(isolate(USUARIOS_DB()) + 1)
   cambio_en
 }
