@@ -111,21 +111,35 @@ ok("the catalog loads on the engine with the 4 active providers",
 
 # ── P1/P6/P7 · columns and badges ───────────────────────────────────────────
 titulos <- unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", CAT)))
-ok("P1/T09b: columns Nombre / Alias / Banco / No. Cuenta / Moneda / Empresas / Activo hasta / Vigencia / Estado (RFC hidden)",
-   identical(titulos, c("Nombre", "Alias", "Banco", "No. Cuenta", "Moneda", "Empresas", "Activo hasta", "Vigencia", "Estado")))
+ok("P1/T09b/T174: columns Nombre / Alias / Banco / No. Cuenta / Moneda / Empresas / Vigencia / Estado (RFC and Activo hasta hidden)",
+   identical(titulos, c("Nombre", "Alias", "Banco", "No. Cuenta", "Moneda", "Empresas", "Vigencia", "Estado")))
 # T09b: RFC and Vigencia are optional columns; RFC starts hidden (no sideways
 # scroll at Luis's 1293x632), Vigencia in sight (it carries "Expirado").
+# T174: Activo hasta is optional and hidden too (T142 F1's Estado made the
+# catalog 10 px too wide again); Vigencia keeps the red "Expirado".
+menu_cajas <- function() ev("[].map.call(document.querySelectorAll('.hdt-menu .hdt-menu-op input[data-campo]'), function (c) { return c.dataset.campo + ':' + (c.checked ? 1 : 0); }).join(' ')")
 clic(sprintf("document.querySelector('#%s .hdt-columnas')", CAT))
-ok("T09b/T142: Columnas offers Tipo de cuenta (off), RFC (off) and Vigencia (on)",
-   espera(function() identical(ev("[].map.call(document.querySelectorAll('.hdt-menu .hdt-menu-op input[data-campo]'), function (c) { return c.dataset.campo + ':' + (c.checked ? 1 : 0); }).join(' ')"),
-                               "tipo_cuenta:0 rfc:0 vigencia:1")))
+ok("T09b/T142/T174: Columnas offers Tipo de cuenta (off), RFC (off), Activo hasta (off) and Vigencia (on)",
+   espera(function() identical(menu_cajas(), "tipo_cuenta:0 rfc:0 activo_hasta:0 vigencia:1")))
 invisible(ev("document.body.click(); 0"))
 ok("P6/T142: Estado is the payment state: Listo para pagar (green) or Incompleto (neutral)",
    identical(insignia("p-acme"), "hdt-tono-exito Listo para pagar") && identical(insignia("p-papl"), "hdt-tono-neutro Incompleto"))
-ok("P7: only the expired date gets the red Expirado badge, next to its date; the rest say Indefinido",
+ok("P7: only the expired vendor gets the red Expirado badge (Vigencia, in sight); the rest none",
    identical(insignia("p-soft"), c("hdt-tono-rojo Expirado", "hdt-tono-exito Listo para pagar")) &&
-   identical(celda("p-soft", "Activo hasta"), "2020-01-01") && identical(celda("p-acme", "Activo hasta"), "Indefinido") &&
    identical(celda("p-acme", "Vigencia"), ""))
+# The dates, with Activo hasta turned on in Columnas; then off again, as it was.
+activo_hasta <- function() {
+  clic(sprintf("document.querySelector('#%s .hdt-columnas')", CAT))
+  espera(function() isTRUE(ev("!!document.querySelector('.hdt-menu input[data-campo=\"activo_hasta\"]')")))
+  invisible(ev("document.querySelector('.hdt-menu input[data-campo=\"activo_hasta\"]').click(); 0")); Sys.sleep(0.5)
+  invisible(ev("document.body.click(); 0")); Sys.sleep(0.5)
+}
+activo_hasta()
+ok("P7/T174: with Activo hasta turned on, the expired one's date and Indefinido for the rest",
+   espera(function() identical(celda("p-soft", "Activo hasta"), "2020-01-01") && identical(celda("p-acme", "Activo hasta"), "Indefinido")))
+activo_hasta()
+ok("T174: turned off again, Activo hasta is out of the table",
+   espera(function() !"Activo hasta" %in% unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", CAT)))))
 
 # ── P3/P19 · search and filters (the table's own now) ──────────────────────
 BUSCAR <- sprintf("document.querySelector('#%s .hdt-buscar')", CAT)
