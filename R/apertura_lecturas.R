@@ -14,7 +14,8 @@
 #       "[LOAD] no leídas (T171): <full keys>";
 #   P3  one retry 10 s later. A table that reads then goes into the session
 #       and loses its mark ("ya se leyó"); one that fails again stays marked
-#       and the notice asks for a reload. No more tries: never S3 in a loop;
+#       and the notice asks for a reload. No more tries: never S3 in a loop.
+#       A client jump before the retry cancels it (apertura_salto());
 #   P4  .s3_write() refuses a write of a marked key made OUTSIDE a write
 #       operation -- a save of the session's whole copy, which may be the
 #       empty table -- with class s3_no_leida (apertura_escritura_permitida(),
@@ -108,12 +109,36 @@ apertura_fin_fase2 <- function(session, programar = function(f, s) later::later(
   if (!length(tablas)) return(invisible(character()))
   message(sprintf("[LOAD] no leídas (T171): %s", paste(.apertura_llaves(session), collapse = ", ")))
   .apertura_avisar(session, tr("comun.carga.aviso.no_leidas", tablas = .apertura_nombres(tablas)))
+  saltos <- .apertura_saltos(session)
   programar(function() {
     cerrada <- tryCatch(isTRUE(session$isClosed()), error = function(e) FALSE)
-    if (!cerrada) tryCatch(apertura_reintentar(session),
-                           error = function(e) message("[LOAD] T171 retry failed: ", conditionMessage(e)))
+    if (cerrada) return(invisible())
+    if (!identical(.apertura_saltos(session), saltos)) {
+      message("[LOAD] T171 retry skipped: the session switched client since Phase 2")
+      return(invisible())
+    }
+    tryCatch(apertura_reintentar(session),
+             error = function(e) message("[LOAD] T171 retry failed: ", conditionMessage(e)))
   }, .APERTURA_REINTENTO_S)
   invisible(tablas)
+}
+
+# A client jump (app.R, Stage 4.4) puts another client's tables in the
+# session. Phase 2's loads close over the HOME client, so a retry Phase 2
+# programmed would put a home table into the session under the client jumped
+# to, and lift its mark (the CM38 mix-up). The jump observer calls
+# apertura_salto() first; a retry programmed before a jump does nothing. The
+# marks stay, on the safe side: back home, the gate still refuses the whole
+# copy until the page is reloaded.
+apertura_salto <- function(session) {
+  ud <- tryCatch(session$userData, error = function(e) NULL)
+  if (is.environment(ud)) ud$hd_saltos <- .apertura_saltos(session) + 1L
+  invisible(NULL)
+}
+.apertura_saltos <- function(session) {
+  ud <- tryCatch(session$userData, error = function(e) NULL)
+  n <- if (is.environment(ud)) ud$hd_saltos else NULL
+  if (is.null(n)) 0L else n
 }
 
 # P3 -- the one retry. Each marked table not tried yet is loaded again under

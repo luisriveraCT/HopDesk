@@ -3075,6 +3075,9 @@ server <- function(input, output, session) {
 
     # CM38: this jump starts with nothing marked as not read.
     ctx_no_cargadas(character())
+    # T171: a retry Phase 2 programmed reads the HOME client; after a jump it
+    # would put a home table under this client. It is cancelled here.
+    apertura_salto(session)
 
     # This observer only runs on a jump, so a failed read here is always a
     # read for the NEW client. It never keeps the previous client's value

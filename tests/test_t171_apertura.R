@@ -113,6 +113,32 @@ cerrada$close(); .mem_falla <- character(); AVISOS <- list()
 ok("B5a la sesion que luego se cierra tambien tenia su reintento programado", length(prog) == 1L)
 if (length(prog)) q(prog[[1]]$f())
 ok("B5 una sesion que ya se cerro no se reintenta", !apertura_leida(cerrada, "notes") && !length(AVISOS))
+# B6: a client jump (or a forced exit, which is a jump home) between the end of
+# Phase 2 and the retry cancels it. Phase 2's loads close over the HOME client:
+# the retry would put that table into the session under the client jumped to
+# and lift its mark (the CM38 mix-up).
+reiniciar()
+.mem[[NOTAS]] <- notas("n1")
+puestas_b <- list(); poner_b <- function(v) puestas_b[[length(puestas_b) + 1L]] <<- v
+s <- nueva_sesion(); prog <- list(); .mem_falla <- NOTAS
+q(apertura_cargar(s, "notes", cargar_notas, poner_b))
+q(apertura_fin_fase2(s, programar = programar))
+.mem_falla <- character(); puestas_b <- list(); AVISOS <- list()
+q(apertura_salto(s))
+if (length(prog)) q(prog[[1]]$f())
+ok("B6 un salto de cliente antes del reintento lo cancela: no pone nada, la marca se queda y no avisa",
+   length(prog) == 1L && !length(puestas_b) && !apertura_leida(s, "notes") && !length(AVISOS))
+# B7: the same without the jump: the programmed retry does run (B6 is not
+# passing because the retry never does anything).
+s <- nueva_sesion(); prog <- list(); .mem_falla <- NOTAS
+q(apertura_cargar(s, "notes", cargar_notas, poner_b))
+q(apertura_fin_fase2(s, programar = programar))
+.mem_falla <- character(); puestas_b <- list(); AVISOS <- list()
+if (length(prog)) q(prog[[1]]$f())
+ok("B7 sin salto, el reintento programado si corre: pone la tabla y quita la marca",
+   length(prog) == 1L && length(puestas_b) == 1L && nrow(puestas_b[[1]]) == 1L && apertura_leida(s, "notes"))
+ok("B8 apertura_salto() sin sesion (un job) no falla",
+   is.null(tryCatch(apertura_salto(NULL), error = function(e) "error")))
 
 cat("\n== C. El candado de escritura (P4) ==\n")
 reiniciar()
@@ -237,6 +263,21 @@ i_red  <- grep(".s3_red_revisar(", cuerpo, fixed = TRUE)
 i_cola <- grep(".queue_stage_entry(", cuerpo, fixed = TRUE)
 ok("E8 .s3_write() pregunta al candado antes de la red y de la cola sin conexion",
    length(i_gate) == 1L && length(i_red) >= 1L && length(i_cola) >= 1L && i_gate < min(i_red) && i_gate < min(i_cola))
+# The client-jump observer (Stage 4.4) cancels the retry before it loads anything.
+salto <- buscar(ex_app, "observeEvent", "Switching to client context")
+cuerpo_salto <- if (is.null(salto)) character() else deparse(salto[[3]], width.cutoff = 500L)
+i_salto <- grep("apertura_salto(session)", cuerpo_salto, fixed = TRUE)
+i_ctx   <- grep("^\\s*\\.ctx_load\\(", cuerpo_salto)
+ok("E9 el observador del salto llama a apertura_salto(session) una vez, antes de su primera carga",
+   !is.null(salto) && length(i_salto) == 1L && length(i_ctx) >= 1L && i_salto < min(i_ctx))
+# The forced exits (access revoked, grace over: R/tiers_module.R) set
+# shared$jump_client_id(NULL), a jump home: the same reactiveVal that observer
+# watches, with ignoreNULL = FALSE, so they go through apertura_salto() too.
+tiers_txt <- readLines("R/tiers_module.R", warn = FALSE, encoding = "UTF-8")
+ok("E10 las salidas forzadas (revocado, gracia terminada) son un salto a casa por el mismo observador",
+   !is.null(salto) && identical(deparse(salto[[2]]), "jump_client_id()") && identical(salto$ignoreNULL, FALSE) &&
+   any(grepl("^\\s*jump_client_id\\s*=\\s*jump_client_id,", app_txt)) &&
+   sum(grepl("shared$jump_client_id(NULL)", tiers_txt, fixed = TRUE)) >= 2L)
 
 s3_memoria_restaurar()
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
