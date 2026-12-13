@@ -22,9 +22,17 @@
 # (www/hd_diagnostico.js, section T) and written as ONE line per session:
 #   [TIEMPO] utc=2026-12-10T15:08:16.797Z entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s
 #     quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic
-#     proceso_nuevo=si proceso=12s motivo=quitar oculta=no s=6 cid=networks [cierre=si]
+#     proceso_nuevo=si proceso=12s motivo=quitar oculta=no oculta_s=0.0s vuelta=- soltada=cuadros
+#     s=6 cid=acme [cierre=si]
 # oculta=si: the tab was in the background at some point (document.visibilityState);
-# Chrome slows its timers there, so those numbers are inflated.
+# Chrome slows its timers there, so before PERF18 those numbers were inflated.
+# PERF18 (the browser marks from events too, so a hidden tab no longer
+# inflates datos/quieta): oculta_s = seconds hidden while the page opened;
+# vuelta = seconds from the person's return to the tab to data on screen
+# ("-" never hidden, "nunca" hidden and not back within the browser's
+# 5 minutes); soltada = how the loading overlay went (cuadros | directa |
+# tope | error). A browser with the code before PERF18 sends none of the
+# three: oculta_s=- vuelta=- soltada=- (tablas/scripts/vel_prod.R: medida=v1).
 # utc= (PERF14): when R wrote the line, UTC with milliseconds (.diag_utc()).
 # Seconds from the click on "Entrar" (desde=clic) or, without the sign-in
 # marks, from the app page's start (desde=pagina). "nunca" = it never came
@@ -193,7 +201,8 @@ diag_linea_version <- function(archivo = "VERSION", escribir = message) {
 DIAG_TIEMPO_CAMPOS <- c("entrada", "escribir", "recarga", "app", "datos", "quieta")
 DIAG_TIEMPO_MAX_S  <- 3600      # a number outside [0, 3600] s is "-"
 DIAG_TIEMPO_MAX_KB <- 1e6
-DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser sends 2-3)
+DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser sends 2-4)
+DIAG_TIEMPO_SOLTADA <- c("cuadros", "directa", "tope", "error")   # PERF18: overlay_init.js's _hldSoltar()
 
 # One number from the browser, bounded: a finite number in [0, max], or NULL.
 .diag_num <- function(x, max) {
@@ -210,9 +219,12 @@ DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser se
   motivo <- ev$motivo
   if (!is.character(motivo) || length(motivo) != 1L || !motivo %in% c("quitar", "tope", "error")) motivo <- NULL
   oculta <- ev$oculta
+  soltada <- ev$soltada
+  if (!is.character(soltada) || length(soltada) != 1L || !soltada %in% DIAG_TIEMPO_SOLTADA) soltada <- NULL
   v <- list(fase = fase, desde = desde, motivo = motivo,
-            oculta = if (is.logical(oculta) && length(oculta) == 1L && !is.na(oculta)) oculta else NULL)
-  for (k in c(DIAG_TIEMPO_CAMPOS, "total")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_S)
+            oculta = if (is.logical(oculta) && length(oculta) == 1L && !is.na(oculta)) oculta else NULL,
+            soltada = soltada)
+  for (k in c(DIAG_TIEMPO_CAMPOS, "total", "oculta_s", "vuelta")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_S)
   for (k in c("kb_datos", "kb_quieta")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_KB)
   v
 }
@@ -223,11 +235,16 @@ DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser se
   s <- function(k) if (is.null(v[[k]])) "-" else sprintf("%.1fs", v[[k]])
   nunca <- function(k) if (is.null(v[[k]])) "nunca" else sprintf("%.1fs", v[[k]])
   kb <- function(k) if (is.null(v[[k]])) "-" else sprintf("%d", as.integer(round(v[[k]])))
-  sprintf("[TIEMPO] utc=%s entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s%s%s",
+  # PERF18: no oculta_s = a browser with the code before it (nothing to say
+  # about the return); hidden and no vuelta = not back in time
+  vuelta <- if (!is.null(v$vuelta)) sprintf("%.1fs", v$vuelta) else
+    if (!is.null(v$oculta_s) && isTRUE(v$oculta)) "nunca" else "-"
+  sprintf("[TIEMPO] utc=%s entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s oculta_s=%s vuelta=%s soltada=%s%s%s",
           .diag_utc(), s("entrada"), s("escribir"), s("recarga"), s("app"), nunca("datos"), nunca("quieta"),
           kb("kb_datos"), kb("kb_quieta"), s("total"), v$desde,
           if (isTRUE(cuenta$proceso_nuevo)) "si" else "no", as.integer(round(cuenta$proceso_s)),
           if (is.null(v$motivo)) "-" else v$motivo, if (is.null(v$oculta)) "-" else if (v$oculta) "si" else "no",
+          s("oculta_s"), vuelta, if (is.null(v$soltada)) "-" else v$soltada,
           .diag_sfx(sesion_n, cliente), if (cierre) " cierre=si" else "")
 }
 
@@ -239,7 +256,11 @@ DIAG_TIEMPO_EVENTOS <- 10L      # timing events read per session (the browser se
   # PERF9: only the app page sends times, so only a real opening enters the
   # register (the sign-in page never does); it leaves it with the final event.
   tryCatch(.diag_apertura_iniciar(cuenta), error = function(e) NULL)
-  if (identical(v$fase, "final")) tryCatch(.diag_apertura_cerrar(cuenta$apertura), error = function(e) NULL)
+  # ... with the final event, or with the data ready: PERF18, a hidden tab
+  # sends a progress with datos and quieta and keeps its final for the
+  # person's return -- the opening itself is over.
+  if (identical(v$fase, "final") || (!is.null(v$datos) && !is.null(v$quieta)))
+    tryCatch(.diag_apertura_cerrar(cuenta$apertura), error = function(e) NULL)
   if (is.na(cuenta$proceso_nuevo)) {   # the first real app session of this process
     if (is.null(.diag_proceso$primera)) .diag_proceso$primera <- cuenta
     cuenta$proceso_nuevo <- identical(.diag_proceso$primera, cuenta)
@@ -334,8 +355,10 @@ DIAG_LATIDO_UMBRAL_S <- 0.05    # a later lateness below this is the timer's jit
 }
 
 # ── The register of openings ──
-# An opening: from a session's first timing event to its final one (or its
-# close, or DIAG_APERTURA_MAX_S). Kept as numbers only: start, end, the
+# An opening: from a session's first timing event to its final one, or to
+# the progress that brings datos and quieta (PERF18: a hidden tab keeps its
+# final for the person's return), or to its close, or DIAG_APERTURA_MAX_S.
+# Kept as numbers only: start, end, the
 # heartbeat's count at both ends, the others opening at the start and at most.
 .diag_abiertas <- function() {
   A <- .diag_proceso$aperturas

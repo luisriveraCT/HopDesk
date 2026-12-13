@@ -103,8 +103,12 @@
   if (!_esApp) window.hldMarca.borrar();
 
   /* Never stuck: lets the page go whatever happens to the rest of this file.
-     Safe to call more than once. */
-  window._hldSoltar = function(motivo) {
+     Safe to call more than once.
+     PERF18 -- como: how the cover went, kept once in H.salida.soltada for
+     hd_diagnostico.js ([TIEMPO] soltada=): 'cuadros' (after two frames, the
+     tab showing), 'directa' (the tab hidden: no frame would come), 'tope'
+     (the 120 s cap) or 'error'. Without it: from the motivo. */
+  window._hldSoltar = function(motivo, como) {
     try { document.documentElement.classList.remove('hld-entrando'); } catch (e) {}
     window.hldMarca.borrar();
     var H = window._hld;
@@ -114,6 +118,10 @@
       if (H.msgT)    { clearInterval(H.msgT);    H.msgT    = null; }
       if (H.creepT)  { clearInterval(H.creepT);  H.creepT  = null; }
       if (H.salida && !H.salida.motivo) { H.salida.motivo = motivo; H.salida.quitadaAt = Date.now(); }
+      if (H.salida && !H.salida.soltada) {
+        H.salida.soltada = como || (motivo === 'tope_carga' ? 'tope' : motivo === 'error' ? 'error' : 'directa');
+        H.salida.soltadaAt = Date.now();
+      }
       H.done = true;
     }
     var ov = document.getElementById('hopdesk-loading');
@@ -121,6 +129,9 @@
       ov.classList.add('hld-fadeout');
       setTimeout(function() { ov.style.display = 'none'; }, 950);
     }
+    /* PERF18: hd_diagnostico.js marks the moment from this event, not from
+       its own clock (Chrome slows a hidden tab's clocks down to 1 per minute) */
+    try { document.dispatchEvent(new Event('hld:soltada')); } catch (e) {}
   };
 
   if (_esApp) {
@@ -172,10 +183,13 @@
        replace R/tema_registro.R's). */
     $(document).on('shiny:message', function(e) {
       var c = e.message && e.message.custom;
-      if (c && c.hdTema) H.salida.temaAt = Date.now();
+      if (c && c.hdTema) { H.salida.temaAt = Date.now(); _revisarLuego(50); }   /* PERF18: the theme may be the last thing missing */
     });
     $(document).on('shiny:busy', function() { H.salida.busy = true; });
-    $(document).on('shiny:idle', function() { H.salida.busy = false; H.salida.idleAt = Date.now(); });
+    $(document).on('shiny:idle', function() {
+      H.salida.busy = false; H.salida.idleAt = Date.now();
+      _revisarLuego(window.hldSalida.SILENCIO + 50);   /* PERF18: the silence may be enough by then */
+    });
 
     /* 1b -- Texts: the dictionary (cuentas.carga.*). The sign-in page carries
        only these keys (i18n_head_parcial() in app.R), without www/i18n.js:
@@ -347,32 +361,56 @@
       }
       return false;
     }
+    /* PERF18: a hidden tab draws no frame, so the two requestAnimationFrame
+       waited until the person came back -- or until the 120 s cap (prod,
+       2026-12-11, s=7: the data were in at ~32 s, the cover went at ~122 s).
+       Hidden, the cover goes at once (nobody sees the fade); showing, after
+       two frames as before. */
     function _quitar(motivo) {
       if (H.salidaT) { clearInterval(H.salidaT); H.salidaT = null; }
       if (H.ov.classList.contains('hld-fadeout')) return;
       H.salida.motivo = motivo;
       H.salida.quitadaAt = Date.now();
+      if (document.visibilityState === 'hidden') { window._hldSoltar(motivo, 'directa'); return; }
+      H.salida.esperaCuadros = true;
       requestAnimationFrame(function() {
         requestAnimationFrame(function() {
-          window._hldSoltar(motivo);
+          window._hldSoltar(motivo, 'cuadros');
         });
       });
     }
+    /* One look at the way out. The watcher runs it every 250 ms; PERF18:
+       Shiny's events run it too, because Chrome slows a hidden tab's
+       watcher to once a second, then once a minute -- a timer set from an
+       event is not slowed that far. */
+    function _revisarSalida() {
+      if (!H.salidaT || H.salida.motivo) return;   /* not watching, or already decided */
+      try {
+        H.salida.pestanaLista = _pestanaLista();
+        H.salida.menuListo = window.hldSalida.menuListo(
+          document.querySelectorAll('.navbar a[data-value]'), function(e) { return getComputedStyle(e); });
+        var v = window.hldSalida.decidir(H.salida, Date.now());
+        if (v !== 'esperar') _quitar(v);
+      } catch (e) {
+        window._hldError = String((e && e.stack) || e); if (window.console) console.error('[overlay] ', e);
+        window._hldSoltar('error');
+      }
+    }
+    function _revisarLuego(ms) { setTimeout(_revisarSalida, ms); }
     function _vigilarSalida() {
       if (H.salidaT) return;
-      H.salidaT = setInterval(function() {
-        try {
-          H.salida.pestanaLista = _pestanaLista();
-          H.salida.menuListo = window.hldSalida.menuListo(
-            document.querySelectorAll('.navbar a[data-value]'), function(e) { return getComputedStyle(e); });
-          var v = window.hldSalida.decidir(H.salida, Date.now());
-          if (v !== 'esperar') _quitar(v);
-        } catch (e) {
-          window._hldError = String((e && e.stack) || e); if (window.console) console.error('[overlay] ', e);
-          window._hldSoltar('error');
-        }
-      }, 250);
+      H.salidaT = setInterval(_revisarSalida, 250);
     }
+    /* PERF18: the app page's tab hidden with the two frames pending: they
+       never come while hidden -- the cover goes now. Shown again: one look at
+       once, without waiting for the slowed-down watcher. */
+    if (_esApp) document.addEventListener('visibilitychange', function() {
+      try {
+        if (document.visibilityState === 'hidden') {
+          if (H.salida.esperaCuadros && !H.salida.soltada) window._hldSoltar(H.salida.motivo, 'directa');
+        } else _revisarSalida();
+      } catch (e) {}
+    });
 
     /* 5c -- The app page: the cover is already up (section 0c); show the
        overlay from where the sign-in page left the bar (8 % without a mark:
@@ -447,6 +485,7 @@
         H.done = true;
         if (!H.salida.pct100At) H.salida.pct100At = Date.now();
         _vigilarSalida();
+        _revisarLuego(window.hldSalida.SILENCIO + 50);   /* PERF18: from this message, not only the watcher */
         if (H.msgT)   clearInterval(H.msgT);
         if (H.creepT) clearInterval(H.creepT);
         if (_bar()) _bar().style.width = '100%';
