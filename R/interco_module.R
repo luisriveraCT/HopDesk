@@ -6,6 +6,37 @@
 # Registry: shared$interco_v2()  →  which CardCodes are IC per empresa/ledger.
 # =============================================================================
 
+# ── PERF13: which rows carry one of their company's IC codes ────────────────
+# The rule .filter_ic() (below) applies, one row per element of ini / codigos:
+# a row is IC when its company's initials (ini) are not NA nor "", and its
+# code -- NA taken as "" (R/global.R's %||%), trimmed, upper case -- is one of
+# ic_codes[[ini]][[slot]] (slot "ar" / "ap"). It was an mapply() per row,
+# about 2 s of every opening in the lab (VEL_esperas); now the code column is
+# normalized once and each company's rows are matched with one %in%: the
+# loop runs over the distinct initials, not over the rows. The result is the
+# mapply's, names included (its USE.NAMES rule), so identical() holds:
+# tests/test_perf13_vector.R keeps the mapply as its oracle.
+ic_es_codigo_ic <- function(ini, codigos, ic_codes, slot) {
+  n <- length(ini)
+  if (n == 0L) return(mapply(function(i, c) FALSE, ini, codigos))   # what the mapply gives for no rows
+  cod <- base::trimws(codigos)
+  cod[is.na(codigos)] <- ""
+  cod <- base::toupper(cod)
+  valido <- !is.na(ini) & base::nzchar(ini)
+  keep <- logical(n)
+  for (u in base::unique(ini[valido])) {
+    fila <- which(valido & ini == u)
+    keep[fila] <- cod[fila] %in% (ic_codes[[u]][[slot]] %||% character())
+  }
+  # mapply's names: those of ini, or ini itself when it is an unnamed character
+  # vector; then simplify2array(), as mapply does.
+  nombres <- names(ini)
+  if (is.null(nombres) && is.character(ini)) nombres <- ini
+  r <- as.list(keep)
+  if (!is.null(nombres)) names(r) <- nombres
+  simplify2array(r, higher = FALSE)
+}
+
 intercoUI <- function(id) {
   ns <- NS(id)
   div(
@@ -150,10 +181,7 @@ intercoServer <- function(id, shared) {
         }, logical(1)))
 
         if (has_any_codes) {
-          keep <- mapply(function(ini, code) {
-            if (is.na(ini) || !nzchar(ini %||% "")) return(FALSE)
-            toupper(trimws(code %||% "")) %in% (ic_codes[[ini]][[slot]] %||% character())
-          }, df$.ini, df[[code_col]])
+          keep <- ic_es_codigo_ic(df$.ini, df[[code_col]], ic_codes, slot)   # PERF13: was an mapply per row
         } else if ("Parte" %in% names(df)) {
           # Fallback: name-based detection when no CardCodes are configured.
           # Matches Parte column against COMPANY_MAP display names.
