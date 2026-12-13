@@ -70,8 +70,14 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
     ok(sprintf("%s: expanded (the ▶▶ button): Capital and Interés", et),
        espera("(function(){ var t = document.querySelector('#pt-deuda-servicio-hdt'); return !!t && /Capital/.test(t.innerText) && /Inter/.test(t.innerText); })()", 60))
     foto(paste0("deuda_servicio_", et))
+    # [CAMBIA T115] (3963fb94, TANDA69): nota_tasa was rewritten and no longer
+    # says "efectiva anual (EAR)". The footer is compared with the dictionary's
+    # text, which must still say which rate was captured.
+    nota <- jsonlite::fromJSON("www/i18n/es.json")[["tablas.pasivos.deuda.nota_tasa"]]
     ok(sprintf("%s: the footer says which rate was captured", et),
-       isTRUE(ev("/efectiva anual \\(EAR\\)/.test(document.querySelector('.pasivos-deuda').innerText)")))
+       isTRUE(grepl("capturada", nota, fixed = TRUE)) &&
+         isTRUE(ev(sprintf("document.querySelector('.pasivos-deuda').innerText.indexOf(%s) >= 0",
+                           jsonlite::toJSON(nota, auto_unbox = TRUE)))))
     ok(sprintf("%s: nothing scrolls sideways (page, table, service)", et),
        sin_scroll("#pt-deuda-tabla-hdt") && sin_scroll("#pt-deuda-servicio-hdt") &&
          isTRUE(ev("document.documentElement.scrollWidth <= window.innerWidth + 1")))

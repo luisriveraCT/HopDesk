@@ -77,16 +77,19 @@ ok("the preview paints this week's grid",
 invisible(ev("window.__alertas = 0; window.alert = function(){ window.__alertas++; }; 0"))
 
 # ── D · Día 0 ───────────────────────────────────────────────────────────────
+# [CAMBIA T55] (f7bba3ad, TANDA41): the compact amount has no "$" and a
+# negative takes the true minus sign, U+2212 ("3K", "\u2212750"); it was
+# "$3K" and "-$750". The band says the currency.
 dia0("1500*2-300")
 ok("D: 1500*2-300 is applied (2,700, shown compact; the full amount in its bubble)",
-   poll_until(function() identical(texto_celda(), "$3K"), timeout_s = 10) && grepl("2,700.00", valor_celda(), fixed = TRUE))
+   poll_until(function() identical(texto_celda(), "3K"), timeout_s = 10) && grepl("2,700.00", valor_celda(), fixed = TRUE))
 clic(celda); Sys.sleep(0.3)
-ok("D: reopening starts from the stored value (it read '$3K' and marked an error)",
+ok("D: reopening starts from the stored value (it read the compact text and marked an error)",
    editor() && identical(as.numeric(ev("document.activeElement.value")), 2700))
 b$Input$dispatchKeyEvent(type = "rawKeyDown", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
 b$Input$dispatchKeyEvent(type = "keyUp", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L); Sys.sleep(0.4)
 dia0("-(500 + 250)")
-ok("D: a negative keeps its sign", poll_until(function() identical(texto_celda(), "-$750"), timeout_s = 10))
+ok("D: a negative keeps its sign", poll_until(function() identical(texto_celda(), "\u2212750"), timeout_s = 10))
 clic(celda); Sys.sleep(0.3)
 ok("D: and reopens as -750 (stripping the minus made it 750)", identical(as.numeric(ev("document.activeElement.value")), -750))
 invisible(ev("document.activeElement.select(); 0")); b$Input$insertText(text = "alert(1)"); Sys.sleep(0.2)
@@ -96,7 +99,7 @@ ok("D: alert(1) is refused -- nothing runs, the cell turns red and says how",
    ev("window.__alertas") == 0 && grepl("hdt-ed-mal", ev(sprintf("%s.className", celda))))
 b$Input$dispatchKeyEvent(type = "rawKeyDown", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
 b$Input$dispatchKeyEvent(type = "keyUp", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L); Sys.sleep(0.4)
-ok("D: and the stored value doesn't change", identical(texto_celda(), "-$750"))
+ok("D: and the stored value doesn't change", identical(texto_celda(), "\u2212750"))
 # The evaluator itself (\$ and commas, refusals, precedence) is the engine's: test_hd_flujo_piezas_chromote (S7, S8).
 
 # ── H · day letters in the headers (seen in passing 7) ──────────────────────

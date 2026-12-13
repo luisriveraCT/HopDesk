@@ -16,7 +16,11 @@ local({
   muerto <- "http://127.0.0.1:9"
   Sys.setenv(http_proxy = muerto, https_proxy = muerto, HTTP_PROXY = muerto, HTTPS_PROXY = muerto,
              no_proxy = "127.0.0.1,localhost", NO_PROXY = "127.0.0.1,localhost")
-  Sys.unsetenv(c("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "RESEND_API_KEY"))
+  # HOPDESK_SECRETS_KEY too: the Chrome runner loads the main checkout's
+  # .Renviron, so this process would inherit the real key; it gets a test
+  # one below, after R/secrets_encryption.R (T170).
+  Sys.unsetenv(c("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "RESEND_API_KEY",
+                 "HOPDESK_SECRETS_KEY"))
 })
 suppressPackageStartupMessages(library(shiny))
 source("tests/helpers/s3_memoria.R")
@@ -37,6 +41,12 @@ for (e in parse("R/tiers_module.R", keep.source = FALSE))
 suppressMessages(source("R/email_service.R"))
 source("R/usuarios_cuentas.R")
 source("R/auth_reset.R")
+# T133 (cb318aad, TANDA83): reset_solicitar() fingerprints the e-mail with an
+# HMAC (correo_huella()) under a subkey of HOPDESK_SECRETS_KEY; without one it
+# logs "sin_secreto" and mails nothing. A test key of this process only, never
+# a real one, as tests/test_t31_reset.R does (T170).
+suppressMessages(source("R/secrets_encryption.R"))
+Sys.setenv(HOPDESK_SECRETS_KEY = openssl::base64_encode(openssl::rand_bytes(32)))
 source("R/tema_registro.R")   # .invite_page_shell() takes its theme from hd_bs_theme() (TEMA)
 
 DIR <- Sys.getenv("CUENTAS_DIR"); stopifnot(nzchar(DIR))

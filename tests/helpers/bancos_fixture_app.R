@@ -41,7 +41,10 @@ cargar("R/ui_components.R", c("HD_NUMERO_FORMATOS", ".hd_numero_decimales", "hd_
 cargar("R/data_pipeline.R", c("etiquetas_por_factura", ".etiquetas_doc_unica", ".politica_doc", ".politica_doc_unica"))
 if (file.exists(file.path(raiz, "R/zona.R"))) sys.source(file.path(raiz, "R/zona.R"), envir = globalenv())
 cargar("R/settings/settings_helpers.R", c(".schema_ctas_bancos", "load_ctas_bancos", ".schema_ctas_cuentas", "load_ctas_cuentas"))
-for (f in c("R/i18n.R", "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R",
+# R/tema_registro.R: the account cards paint with tema_de_sesion() (TEMA 4,
+# T136 (4)); without it output$dashboard_cards stops with "could not find
+# function" (T170).
+for (f in c("R/tema_registro.R", "R/i18n.R", "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R",
             "R/bancos_parser.R", "R/empresas_identidad.R", "R/bancos_detect.R", "R/bancos_importadores.R", "R/bancos_persistence.R", "R/bancos_formatos.R",
             "R/bancos_module.R"))
   sys.source(file.path(raiz, f), envir = globalenv())
