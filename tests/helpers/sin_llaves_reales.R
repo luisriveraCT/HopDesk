@@ -14,9 +14,12 @@
 #   A value is REAL when it comes from a real env file (the main checkout's
 #   .Renviron, Documents/.Renviron, HD_ENTORNO_REAL) and
 #     - its name is not on the allow list below, or
-#     - its name is on the list but a dev file (the main checkout's
-#       .Renviron.local, HD_ENTORNO_DEV) gives that name another value:
-#       production's bucket and AWS key are real under their own names.
+#     - its name is one dev must provide (HD_ENTORNO_DE_DEV: bucket, AWS key,
+#       app URL, Resend key) and the value is not a dev file's (the main
+#       checkout's .Renviron.local, HD_ENTORNO_DEV): production's bucket and
+#       AWS key are real under their own names, with or without a dev file.
+#   The other allowed names (CLIENT_ID, TZ, the region, RESEND_FROM_*, the
+#   test users) are never real: they are not secrets.
 #   Values shorter than 8 characters ("true", "false") are not compared.
 #   No real file on this machine (CI): nothing to compare, it passes.
 #
@@ -36,6 +39,8 @@ HD_ENTORNO_PERMITIDAS <- c(
   "S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION",
   "HOPDESK_TEST_USER", "HOPDESK_TEST_PASS", "HOPDESK_TEST_CLIENTE_USER", "HOPDESK_TEST_CLIENTE_PASS",
   "RESEND_API_KEY", "CLIENT_ID", "TZ", "HOPDESK_APP_URL", "RESEND_FROM_EMAIL", "RESEND_FROM_NAME")
+# Allowed only with dev's value: production's value under these names is real.
+HD_ENTORNO_DE_DEV <- c("S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "HOPDESK_APP_URL", "RESEND_API_KEY")
 
 # Every NAME=value line of an env file, with its line number. Values stay in
 # this function's result only; nothing is printed.
@@ -72,10 +77,7 @@ hd_sin_llaves_reales <- function(reales = NULL, dev = NULL, entorno = Sys.getenv
   if (!length(reales)) return(invisible(list(archivos = 0L, huellas = 0L)))
   r <- do.call(rbind, lapply(reales, .hd_lee_entorno))
   d <- if (length(dev)) do.call(rbind, lapply(dev, .hd_lee_entorno)) else r[0, ]
-  dev_v <- d$valor[!duplicated(d$nombre, fromLast = TRUE)]
-  names(dev_v) <- d$nombre[!duplicated(d$nombre, fromLast = TRUE)]
-  es_real <- !r$nombre %in% HD_ENTORNO_PERMITIDAS |
-    (r$nombre %in% names(dev_v) & r$valor != dev_v[r$nombre])
+  es_real <- !r$nombre %in% HD_ENTORNO_PERMITIDAS | r$nombre %in% HD_ENTORNO_DE_DEV
   r <- r[es_real & nchar(r$valor) >= 8L & !r$valor %in% d$valor, , drop = FALSE]
   huella <- function(x) vapply(x, function(s) as.character(openssl::sha256(enc2utf8(s))), "", USE.NAMES = FALSE)
   h_real <- huella(r$valor)

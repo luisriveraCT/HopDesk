@@ -57,7 +57,6 @@ if (!identical(raiz, normalizePath(".", winslash = "/"))) {
 # of this process (the Excel worker, callr) reads a user .Renviron.
 .arr_llaves$hd_sin_llaves_reales(donde = "arranque_app.R")
 .arr_llaves$hd_hijos_sin_renviron_usuario()
-rm(.arr_llaves)
 setwd(raiz)
 Sys.setenv(LOCALAPPDATA = normalizePath(file.path(tempdir(), "arranque_lock"), winslash = "\\", mustWork = FALSE))
 dir.create(Sys.getenv("LOCALAPPDATA"), showWarnings = FALSE, recursive = TRUE)
@@ -384,5 +383,11 @@ app <- source(file.path(raiz, "app.R"))$value   # app.R expects the global env (
 cubeta <- tryCatch(.s3_bucket(), error = function(e) Sys.getenv("S3_BUCKET"))
 if (!identical(cubeta, "antiguedad-rds-dev"))
   stop("[ARRANQUE] the app is not on the dev bucket (", cubeta, "): refusing to start")
+# T173: app.R just ran R/global.R, which reads the .Renviron files of the
+# app's folder (a .Renviron copied there -- production's, whole -- would load
+# the real master key, SAP and every token AFTER the check above). Checked
+# again now, before any session starts.
+.arr_llaves$hd_sin_llaves_reales(donde = "arranque_app.R, después de global.R")
+rm(.arr_llaves)
 message(sprintf("[ARRANQUE] app.R from %s, bucket %s, modo %s", raiz, cubeta, modo))
 app

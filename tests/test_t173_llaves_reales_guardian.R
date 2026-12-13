@@ -5,7 +5,8 @@
 #      values made here; the machine's own files are never read in A):
 #      1. a real HOPDESK_SECRETS_KEY stops it; the message names the variable
 #         and the line, never the value;
-#      2. production's AWS key under its own, allowed, name stops it;
+#      2. production's AWS key under its own, allowed, name stops it, with
+#         or without a dev file;
 #      3. the dev AWS key and bucket, and an allowed name dev does not set,
 #         pass;
 #      4. a real value copied under another name stops it (hashes, not names);
@@ -21,6 +22,9 @@
 #      system2(Rscript) under tests/ passes --vanilla.
 #   C. Children: a callr child reads a user .Renviron and it overrides what it
 #      inherited (the control), and not after hd_hijos_sin_renviron_usuario().
+#   E. arranque_app.R checks again after app.R (R/global.R reads the
+#      .Renviron of the app's folder): an invented real key there stops it,
+#      a harmless one does not.
 #   D. From PowerShell (no HOME, so R's ~ is not this shell's), a test that
 #      starts an app with start_bg_app() gets the dev bucket in the app:
 #      1. with an invented home whose .Renviron names another bucket;
@@ -68,6 +72,9 @@ ok("2. la AWS_ACCESS_KEY_ID de prod, con su nombre permitido, la detiene",
    startsWith(error_de(revisa(c(AWS_ACCESS_KEY_ID = V$aws_prod))), "[T173]"))
 ok("2. el bucket de prod, con su nombre permitido, la detiene",
    startsWith(error_de(revisa(c(S3_BUCKET = "bucket-prod-falso-t173"))), "[T173]"))
+ok("2. sin archivo de dev, la AWS_ACCESS_KEY_ID de prod la detiene igual; CLIENT_ID pasa",
+   startsWith(error_de(hd_sin_llaves_reales(reales = real, dev = character(), entorno = c(AWS_ACCESS_KEY_ID = V$aws_prod))), "[T173]") &&
+     identical(error_de(hd_sin_llaves_reales(reales = real, dev = character(), entorno = c(CLIENT_ID = "cliente-falso-t173"))), ""))
 ok("3. el AWS y el bucket de dev, y CLIENT_ID (permitido, dev no lo pone), pasan",
    identical(error_de(revisa(c(AWS_ACCESS_KEY_ID = V$aws_dev, S3_BUCKET = "bucket-dev-falso-t173",
                                CLIENT_ID = "cliente-falso-t173"))), ""))
@@ -122,6 +129,9 @@ ok("arranque_app.R revisa después de leerlos y antes de setwd(raiz)",
    length(l_chk) >= 1L && length(l_set) == 1L && any(l_chk > l_env & l_chk < l_set))
 ok("arranque_app.R deja a sus hijos sin .Renviron de usuario (antes de setwd)",
    length(l_usr) >= 1L && any(l_usr < l_set))
+l_app <- grep('source(file.path(raiz, "app.R"))', arr, fixed = TRUE)
+ok("arranque_app.R revisa otra vez después de app.R (que corre global.R y su readRenviron)",
+   length(l_app) == 1L && any(l_chk > l_app))
 local({
   e <- new.env()
   owd <- setwd(RAIZ); on.exit(setwd(owd))
@@ -177,6 +187,35 @@ local({
      file.exists(Sys.getenv("R_ENVIRON_USER")) && file.size(Sys.getenv("R_ENVIRON_USER")) == 0)
 })
 Sys.unsetenv(c("S3_BUCKET", "R_ENVIRON_USER"))
+
+# ── E. arranque_app.R, after global.R ────────────────────────────────────────
+# A .Renviron in the app's folder is read by global.R after the first check
+# (t15_desde_commit.sh used to copy production's there). Here a stand-in
+# app.R reads it the same way; the folder's .Renviron holds an invented key
+# that HD_ENTORNO_REAL marks as real. In a child: arranque_app.R patches
+# aws.s3 in its process.
+cat("\n-- E. arranque_app.R revisa también después de global.R --\n")
+raiz_e <- file.path(tempdir(), "t173_e"); dir.create(raiz_e, showWarnings = FALSE)
+llave_e <- openssl::base64_encode(openssl::rand_bytes(32))
+real_e <- file.path(tempdir(), "t173_e_real.Renviron"); writeLines(paste0("HOPDESK_SECRETS_KEY=", llave_e), real_e)
+writeLines(c('if (file.exists(".Renviron")) readRenviron(".Renviron")   # as R/global.R does',
+             '.s3_bucket <- function() "antiguedad-rds-dev"',
+             'shiny::shinyApp(shiny::fluidPage(), function(input, output, session) NULL)'), file.path(raiz_e, "app.R"))
+arranca_e <- function(renviron) {
+  writeLines(renviron, file.path(raiz_e, ".Renviron"))
+  callr::r(function(raiz, arr, real) {
+    setwd(raiz)
+    Sys.setenv(HD_ENTORNO_REAL = real, S3_BUCKET = "antiguedad-rds-dev")
+    Sys.unsetenv(c("ARR_RAIZ", "HD_ENTORNO_DEV"))
+    tryCatch({ source(arr); "ARRANCO" }, error = function(e) conditionMessage(e))
+  }, args = list(raiz = raiz_e, arr = normalizePath("tests/helpers/arranque_app.R", winslash = "/"), real = real_e))
+}
+e_ok <- arranca_e("OTRA_VARIABLE=valor-inofensivo-t173")
+ok("E. control: con un .Renviron inofensivo en la carpeta, arranca", identical(e_ok, "ARRANCO"))
+if (!identical(e_ok, "ARRANCO")) cat("   (", substr(e_ok, 1, 200), ")\n")
+e_mal <- arranca_e(paste0("HOPDESK_SECRETS_KEY=", llave_e))
+ok("E. con la llave real en el .Renviron de la carpeta, se detiene después de global.R",
+   startsWith(e_mal, "[T173]") && grepl("después de global.R", e_mal, fixed = TRUE) && !grepl(llave_e, e_mal, fixed = TRUE))
 
 # ── D. A test started from PowerShell ────────────────────────────────────────
 cat("\n-- D. Desde PowerShell --\n")
