@@ -92,7 +92,7 @@ verify_password <- function(plain, hash) {
       fresh$password_hash[fresh_legacy] <- vapply(fresh$password_hash[fresh_legacy], hash_password, character(1))
       tryCatch({
         aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket(), headers = get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key))   # AWS1: a 412 is a failed backfill; the next login retries
-        auth_invalidate_credentials()
+        auth_invalidate_credentials(cid)
         message(sprintf("[AUTH] Migrated %d legacy plaintext password(s) -> scrypt hash for %s",
                         sum(fresh_legacy), cid))
       }, error = function(e) {
@@ -260,6 +260,9 @@ verify_password <- function(plain, hash) {
 # S3 read; on the shared hd-admin deployment it's one read per active client
 # folder (.load_or_init_credentials() loops over the registry) — still a good
 # trade given what it fixes.
+# T166b: on the shared deployment this full table is only the fallback for a
+# sign-in with no copy of the index (auth_entrada()); the sign-in, T133 and
+# the user-name net read one folder at a time (auth_credenciales_carpeta()).
 .auth_credentials    <- NULL
 .auth_credentials_at <- NULL
 .AUTH_CREDENTIALS_TTL <- 60   # seconds
@@ -284,10 +287,277 @@ auth_get_credentials <- function() {
   .auth_credentials
 }
 
-# Call after a successful save to force reload on next login attempt
-auth_invalidate_credentials <- function() {
+# Call after a successful save to force reload on next login attempt.
+# T166b: with client_id, only that folder's cached credentials go (plus the
+# full table, which holds every folder); without it, every folder. Saving
+# client A's accounts never drops client B's copy.
+auth_invalidate_credentials <- function(client_id = NULL) {
   .auth_credentials    <<- NULL
   .auth_credentials_at <<- NULL
+  carpetas <- get0(".auth_carpetas", ifnotfound = NULL)   # a fixture may take this function alone
+  if (is.environment(carpetas)) {
+    quitar <- if (is.null(client_id)) ls(carpetas, all.names = TRUE)
+              else intersect(tolower(trimws(as.character(client_id))), ls(carpetas, all.names = TRUE))
+    if (length(quitar)) rm(list = quitar, envir = carpetas)
+  }
+  invisible(NULL)
+}
+
+# ── T166b: the sign-in routed by the index (shared hd-admin deployment) ─────
+# The full load above reads every active client's usuarios.rds in series:
+# 2 + N reads per refresh, 25-75 s with R blocked for N = 1,000
+# (tareas/T166b_paso0.md §1). On the shared deployment the sign-in now reads
+# hd-admin's accounts, the index (hd-admin/username_index.rds), the registry
+# and ONLY the folder of the name typed, each cached on its own:
+#   - a folder's credentials: 60 s (as before), let go after 10 min unused;
+#   - the index and the registry: 60 s. A read that fails keeps the copy
+#     there was (rule 16: never "empty") and is tried again at most every
+#     10 s; with no copy at all, the sign-in falls back to the full load.
+# Only a read that worked is cached (T171). A single-client deployment
+# (CLIENT_ID other than hd-admin) keeps the full load: 2 reads.
+.AUTH_HD_ADMIN        <- "hd-admin"
+.AUTH_INDICE_KEY      <- "hd-admin/username_index.rds"
+.AUTH_REGISTRO_KEY    <- "hd-admin/client_registry.rds"
+.AUTH_CARPETA_SUELTA  <- 600   # s without a request before a folder's copy is let go
+.AUTH_REF_REINTENTO   <- 10    # s between reads of an index/registry that failed
+.auth_carpetas <- new.env(parent = emptyenv())   # folder -> list(tabla, at, usado)
+.auth_ref      <- new.env(parent = emptyenv())   # "indice" / "registro" -> list(df, at, intento)
+.auth_soltado_at <- NULL
+
+auth_compartido <- function() identical(tolower(trimws(Sys.getenv("CLIENT_ID"))), .AUTH_HD_ADMIN)
+
+# The credential columns .normalize_credentials() gives, with no rows.
+.cred_vacia <- function() data.frame(
+  user = character(), password = character(), is_hashed_password = logical(), admin = logical(),
+  name = character(), tier = character(), account_code = character(), group_ids = character(),
+  client_id = character(), allowed_clients = character(), password_changed_at = character(),
+  stringsAsFactors = FALSE)
+
+.auth_ms <- function(t0) 1000 * (proc.time()[["elapsed"]] - t0)
+
+# One folder's accounts as the sign-in takes them (the rules of the full
+# load): hd-admin's whole table; a client's without staff tiers. Deleted
+# rows dropped, legacy passwords migrated. NULL or 0 rows: an empty table.
+.cred_carpeta_preparar <- function(cid, raw) {
+  if (is.null(raw) || !is.data.frame(raw) || !nrow(raw)) return(.cred_vacia())
+  raw <- .migrate_legacy_passwords(raw, cid)
+  if (cid != .AUTH_HD_ADMIN) raw <- raw[!raw$tier %in% niveles_staff(), , drop = FALSE]
+  if (!nrow(raw)) return(.cred_vacia())
+  .normalize_credentials(raw, cid) %||% .cred_vacia()
+}
+
+# The folders nobody asked for in 10 min are let go (looked at once a minute).
+.auth_carpetas_soltar <- function(ahora) {
+  if (!is.null(.auth_soltado_at) && as.numeric(difftime(ahora, .auth_soltado_at, units = "secs")) < 60) return(invisible())
+  .auth_soltado_at <<- ahora
+  for (cid in ls(.auth_carpetas, all.names = TRUE)) {
+    e <- get(cid, envir = .auth_carpetas)
+    if (as.numeric(difftime(ahora, e$usado, units = "secs")) > .AUTH_CARPETA_SUELTA) rm(list = cid, envir = .auth_carpetas)
+  }
+  invisible()
+}
+
+# One folder's credentials, cached 60 s. Always a table: attr "completa"
+# FALSE (0 rows, nothing cached) when the read failed; attr "origen"
+# "cache" or "read". Never a stale copy: a password changed or an account
+# deleted must not sign in from an old table (the sign-in then goes on with
+# no rows of that folder, auth_entrada()).
+auth_credenciales_carpeta <- function(client_id, ahora = Sys.time()) {
+  cid <- tolower(trimws(as.character(client_id)))
+  marcar <- function(t, completa, origen) { attr(t, "completa") <- completa; attr(t, "origen") <- origen; t }
+  if (length(cid) != 1L || is.na(cid) || !nzchar(cid)) return(marcar(.cred_vacia(), FALSE, "read"))
+  .auth_carpetas_soltar(ahora)
+  e <- get0(cid, envir = .auth_carpetas, inherits = FALSE)
+  if (!is.null(e) && as.numeric(difftime(ahora, e$at, units = "secs")) <= .AUTH_CREDENTIALS_TTL) {
+    e$usado <- ahora
+    assign(cid, e, envir = .auth_carpetas)
+    return(marcar(e$tabla, TRUE, "cache"))
+  }
+  t0 <- proc.time()[["elapsed"]]
+  # get0(): a fixture may load auth.R alone, without global.R's S3_KEYS.
+  r  <- .cred_leer(paste0(cid, "/", get0("S3_KEYS", ifnotfound = list())$usuarios %||% "usuarios.rds"))
+  message(sprintf("[AUTH] folder read in %.3f s (T166b)", .auth_ms(t0) / 1000))
+  if (!isTRUE(r$ok)) return(marcar(.cred_vacia(), FALSE, "read"))
+  tabla <- .cred_carpeta_preparar(cid, r$df)
+  assign(cid, list(tabla = tabla, at = ahora, usado = ahora), envir = .auth_carpetas)
+  marcar(tabla, TRUE, "read")
+}
+
+# The index's ACTIVE rows: u (user name) and casa (home folder), trimmed and
+# lower-case. A table without those columns is read as empty.
+.auth_indice_preparar <- function(df) {
+  vacia <- data.frame(u = character(), casa = character(), stringsAsFactors = FALSE)
+  if (!is.data.frame(df) || !nrow(df) || !all(c("username", "home_folder", "active") %in% names(df))) return(vacia)
+  act <- df$active %in% TRUE
+  data.frame(u = tolower(trimws(as.character(df$username[act]))),
+             casa = tolower(trimws(as.character(df$home_folder[act]))), stringsAsFactors = FALSE)
+}
+
+# The registry's active client folders (sorted), hd-admin left out.
+.auth_registro_preparar <- function(df) {
+  if (!is.data.frame(df) || !nrow(df) || !all(c("client_id", "status") %in% names(df))) return(character())
+  cid <- tolower(trimws(as.character(df$client_id[df$status %in% "active"])))
+  sort(unique(cid[!is.na(cid) & nzchar(cid) & cid != .AUTH_HD_ADMIN]))
+}
+
+.auth_ref_guardar <- function(nombre, df, ahora) assign(nombre, list(df = df, at = ahora, intento = NULL), envir = .auth_ref)
+
+# The index ("indice") or the registry ("registro"), cached 60 s.
+# list(df, estado): estado "cache" (the copy, fresh), "read" (read now),
+# "stale" (the read failed: the copy there was) or "none" (failed, and no
+# copy: df NULL). A confirmed 404 reads as an empty table.
+.auth_ref_leer <- function(nombre, key, preparar, ahora = Sys.time()) {
+  e <- get0(nombre, envir = .auth_ref, inherits = FALSE)
+  edad <- if (is.null(e$at)) Inf else as.numeric(difftime(ahora, e$at, units = "secs"))
+  if (!is.null(e$df) && edad <= .AUTH_CREDENTIALS_TTL) return(list(df = e$df, estado = "cache"))
+  viejo <- function() {
+    if (is.null(e$df)) return(list(df = NULL, estado = "none"))
+    message(sprintf("[AUTH] %s: kept the copy from %.0f s ago (T166b)", nombre, edad))
+    list(df = e$df, estado = "stale")
+  }
+  if (!is.null(e$intento) && as.numeric(difftime(ahora, e$intento, units = "secs")) < .AUTH_REF_REINTENTO)
+    return(viejo())
+  t0 <- proc.time()[["elapsed"]]
+  r  <- .cred_leer(key)
+  message(sprintf("[AUTH] %s read in %.3f s (T166b)", nombre, .auth_ms(t0) / 1000))
+  if (isTRUE(r$ok)) {
+    df <- preparar(r$df)
+    .auth_ref_guardar(nombre, df, ahora)
+    return(list(df = df, estado = "read"))
+  }
+  e$intento <- ahora
+  assign(nombre, e, envir = .auth_ref)
+  viejo()
+}
+.auth_indice   <- function(ahora = Sys.time()) .auth_ref_leer("indice", .AUTH_INDICE_KEY, .auth_indice_preparar, ahora)
+.auth_registro <- function(ahora = Sys.time()) .auth_ref_leer("registro", .AUTH_REGISTRO_KEY, .auth_registro_preparar, ahora)
+
+# After this process writes the index (an account added or removed), its
+# next sign-in reads it again: a new account signs in at once.
+auth_invalidar_indice <- function() {
+  ref <- get0(".auth_ref", ifnotfound = NULL)
+  if (is.environment(ref) && exists("indice", envir = ref, inherits = FALSE)) rm(list = "indice", envir = ref)
+  invisible(NULL)
+}
+
+# At process start (R/global.R): hd-admin's accounts, the index and the
+# registry, in parallel where forking exists. Only a read that worked is
+# kept (T171). The folder is prepared here, not in the forked worker: a
+# password migration writes, and must invalidate this process's cache.
+auth_precargar_entrada <- function() {
+  if (!auth_compartido()) return(invisible(FALSE))
+  claves <- c(.AUTH_INDICE_KEY, .AUTH_REGISTRO_KEY, paste0(.AUTH_HD_ADMIN, "/usuarios.rds"))
+  leer <- function(k) tryCatch(.cred_leer(k), error = function(e) list(ok = FALSE, df = NULL))
+  t0 <- proc.time()[["elapsed"]]
+  r  <- if (.Platform$OS.type != "windows") parallel::mclapply(as.list(claves), leer, mc.cores = 3L)
+        else lapply(as.list(claves), leer)
+  bien  <- function(x) is.list(x) && isTRUE(x$ok)
+  ahora <- Sys.time()
+  if (bien(r[[1]])) .auth_ref_guardar("indice", .auth_indice_preparar(r[[1]]$df), ahora)
+  if (bien(r[[2]])) .auth_ref_guardar("registro", .auth_registro_preparar(r[[2]]$df), ahora)
+  if (bien(r[[3]]))
+    assign(.AUTH_HD_ADMIN, list(tabla = .cred_carpeta_preparar(.AUTH_HD_ADMIN, r[[3]]$df), at = ahora, usado = ahora),
+           envir = .auth_carpetas)
+  message(sprintf("[AUTH] sign-in preload: %d of 3 read in %.3f s (T166b)",
+                  sum(vapply(r, bien, logical(1))), .auth_ms(t0) / 1000))
+  invisible(TRUE)
+}
+
+# The folder an unknown name reads, so its time matches a real one's (T162,
+# §2.4): an active client chosen by a hash of the name typed. Always the
+# same folder for the same name; NULL with no active client. The hash is the
+# sign-in counter's keyed one (login_huella(), HMAC with the deployment's
+# secret) when it is loaded: the repo is public, and with a plain hash anyone
+# could tell which folder a made-up name warms. Without it (a test by
+# pieces), md5.
+.auth_carpeta_relleno <- function(u, activos) {
+  if (!length(activos)) return(NULL)
+  huella <- get0("login_huella", mode = "function", ifnotfound = NULL)
+  h <- if (is.null(huella)) as.character(openssl::md5(enc2utf8(u)))
+       else sub("^local:", "", suppressMessages(huella(u)))
+  activos[(strtoi(substr(h, 1L, 7L), 16L) %% length(activos)) + 1L]
+}
+
+# The rows the sign-in checks for the name `u`. list(filas, estado,
+# relleno, indice, carpeta):
+#   estado "ok": filas are the name's rows (none: not an account here);
+#          "sin_verificar": refuse with "could not verify", not counted;
+#   relleno: a table with a real hash, for the equal-time scrypt;
+#   indice / carpeta: what the sign-in's log line says.
+# Nothing in the answer or its time may tell whether the name exists
+# (Coordinador, 2026-12-13):
+#   - "could not verify" depends ONLY on reads every name makes, before any
+#     lookup by name: hd-admin's accounts (no copy) or the registry (no
+#     copy). Then every name gets it, staff, client or made-up, after the
+#     same reads;
+#   - every name looks up exactly one client folder (its own, or the filler
+#     one); when that read fails the name goes on with no rows of it -- the
+#     usual "wrong user or password", counted, with the filler scrypt --,
+#     exactly as a made-up name whose filler folder failed. The log line
+#     says "folder failed". (Before T166b a folder that failed was left out
+#     of the full load: the same answer.)
+auth_entrada <- function(u, ahora = Sys.time()) {
+  u <- tolower(trimws(as.character(u)))
+  if (!auth_compartido()) {
+    creds <- auth_get_credentials()
+    return(list(filas = creds[!is.na(creds$user) & creds$user == u, , drop = FALSE], estado = "ok",
+                relleno = creds, indice = "-", carpeta = "full"))
+  }
+  staff <- auth_credenciales_carpeta(.AUTH_HD_ADMIN, ahora)
+  idx   <- .auth_indice(ahora)
+  reg   <- .auth_registro(ahora)
+  if (identical(attr(staff, "completa"), FALSE) || is.null(reg$df))   # §5.3, §5.5: for every name alike
+    return(list(filas = .cred_vacia(), estado = "sin_verificar", relleno = staff, indice = idx$estado, carpeta = "-"))
+  if (is.null(idx$df) || !nrow(idx$df)) {   # §5.2: no copy of the index (or an empty one): today's full load
+    message("[AUTH] index unreadable and no copy: full load (T166b)")
+    creds <- auth_get_credentials()
+    return(list(filas = creds[!is.na(creds$user) & creds$user == u, , drop = FALSE], estado = "ok",
+                relleno = creds, indice = idx$estado, carpeta = "full"))
+  }
+  leer <- function(cid) {   # one client folder: its rows of u, and what the log says
+    cc <- auth_credenciales_carpeta(cid, ahora)
+    if (identical(attr(cc, "completa"), FALSE)) return(list(filas = NULL, origen = "failed"))
+    list(filas = cc[!is.na(cc$user) & cc$user == u, , drop = FALSE], origen = attr(cc, "origen"))
+  }
+  # hd-admin's accounts sign in against hd-admin's table, index or not (§5.3);
+  # a suspended or archived client's accounts never sign in.
+  filas   <- staff[!is.na(staff$user) & staff$user == u, , drop = FALSE]
+  propias <- intersect(setdiff(unique(idx$df$casa[idx$df$u == u]), .AUTH_HD_ADMIN), reg$df)
+  carpeta <- NULL
+  for (casa in propias) {
+    r <- leer(casa)
+    filas   <- rbind(filas, r$filas)
+    carpeta <- r$origen
+  }
+  if (is.null(carpeta)) {   # §2.4: no folder of its own looked up -> the filler folder, rows ignored
+    relleno <- .auth_carpeta_relleno(u, reg$df)
+    carpeta <- if (is.null(relleno)) "none" else leer(relleno)$origen
+  }
+  list(filas = filas, estado = "ok", relleno = staff, indice = idx$estado, carpeta = carpeta)
+}
+
+# T133 (T166b): the credentials a session's check needs -- hd-admin's
+# accounts (always cached) and its own folder's. Elsewhere, the
+# deployment's table as before.
+auth_credenciales_de <- function(client_id) {
+  if (!auth_compartido()) return(auth_get_credentials())
+  staff <- auth_credenciales_carpeta(.AUTH_HD_ADMIN)
+  cid   <- tolower(trimws(as.character(client_id %||% "")))
+  if (length(cid) != 1L || is.na(cid) || !nzchar(cid) || cid == .AUTH_HD_ADMIN) return(staff)
+  propia <- auth_credenciales_carpeta(cid)
+  out <- rbind(staff, propia)
+  attr(out, "completa") <- !identical(attr(staff, "completa"), FALSE) && !identical(attr(propia, "completa"), FALSE)
+  out
+}
+
+# Every user name that can sign in here, for the sign-in waits in Bloqueadas
+# (tiers_module.R). Shared deployment: hd-admin's accounts and the index's
+# active names (cached); with no copy of the index, the full load.
+auth_nombres_entrada <- function() {
+  if (!auth_compartido()) return(as.character(auth_get_credentials()$user))
+  idx <- .auth_indice()
+  if (is.null(idx$df) || !nrow(idx$df)) return(as.character(auth_get_credentials()$user))
+  unique(c(as.character(auth_credenciales_carpeta(.AUTH_HD_ADMIN)$user), idx$df$u))
 }
 
 # T166 (C): the emergency scripts (scripts/add_bunny.R, scripts/recover_mouse.R)
@@ -371,6 +641,7 @@ auth_load_usuarios <- function(client_id = NULL) {
       last_login               = character(),
       deleted                  = logical(),
       deleted_at               = character(),
+      desactivada_por_limite   = logical(),     # T166b: deleted by a limit change, name kept
       stringsAsFactors = FALSE
     ))
   }
@@ -385,6 +656,7 @@ auth_load_usuarios <- function(client_id = NULL) {
                    # older than that is closed). NA for accounts that predate them;
                    # nothing is rewritten in S3 to add them.
                    puesto = NA_character_, password_changed_at = NA_character_)
+  # (T166b: desactivada_por_limite is completed at the end, after the backfills.)
   for (col in names(defaults))
     if (!col %in% names(raw)) raw[[col]] <- defaults[[col]]
 
@@ -421,7 +693,7 @@ auth_load_usuarios <- function(client_id = NULL) {
         }
         tryCatch({
           aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket(), headers = get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key))   # AWS1: a 412 is a failed backfill; the next login retries
-          auth_invalidate_credentials()
+          auth_invalidate_credentials(cid)
         }, error = function(e) message("[AUTH] account_code backfill save failed: ", e$message))
       }
       raw <- fresh
@@ -444,7 +716,7 @@ auth_load_usuarios <- function(client_id = NULL) {
         fresh$client_id[needs_cid_fresh] <- cid
         tryCatch({
           aws.s3::s3saveRDS(fresh, object = key, bucket = .s3_bucket(), headers = get0("s3_condicion_cabeceras", mode = "function", ifnotfound = function(k) list())(key))   # AWS1: a 412 is a failed backfill; the next login retries
-          auth_invalidate_credentials()
+          auth_invalidate_credentials(cid)
         }, error = function(e) message("[AUTH] client_id backfill save failed: ", e$message))
         message(sprintf("[AUTH] client_id backfilled for %d user(s) → %s", sum(needs_cid_fresh), cid))
       }
@@ -458,6 +730,13 @@ auth_load_usuarios <- function(client_id = NULL) {
   # alongside .load_or_init_credentials()'s own read sites (the login path).
   raw <- .migrate_legacy_passwords(raw, cid)
 
+  # T166b: desactivada_por_limite is TRUE on a row a limit change deleted
+  # (its name stays reserved, see usuarios_cambios_nombre). A table older
+  # than the column, or a row saved before it existed (the rebase leaves NA
+  # on S3's older rows once a newer row brings it), reads FALSE. Only what is
+  # returned: S3 is not rewritten for it.
+  raw$desactivada_por_limite <- if ("desactivada_por_limite" %in% names(raw))
+    raw$desactivada_por_limite %in% TRUE else rep(FALSE, nrow(raw))
   raw
 }
 
@@ -475,6 +754,70 @@ usuarios_vivos_nivel <- function(df, tier) {
 usuarios_niveles_perdidos <- function(antes, despues) {
   Filter(function(t) usuarios_vivos_nivel(antes, t) > 0L && usuarios_vivos_nivel(despues, t) == 0L,
          niveles_unico_vivo())
+}
+
+# T166b (§4): what a save does to the user names, `antes` (S3 now; NULL for
+# a first table) against `despues`. A name is live while its row is not
+# deleted: a deactivated account keeps its name. A name is reserved while its
+# row is live, or deleted by a limit change (desactivada_por_limite: the
+# screen promises those accounts keep their data, and the limit's rollback
+# brings them back); only Usuarios' delete, or a row that disappears, frees
+# it. altas: live after and not before (an account brought back included: it
+# must still be reserved for this folder); bajas: reserved before and not
+# after; renombradas: ids present in both whose user name differs.
+usuarios_cambios_nombre <- function(antes, despues) {
+  marca <- function(d, col) if (col %in% names(d)) d[[col]] %in% TRUE else rep(FALSE, nrow(d))
+  nombres <- function(d, conserva) {
+    if (!is.data.frame(d) || !nrow(d) || !"username" %in% names(d)) return(character())
+    fila <- !marca(d, "deleted") | (conserva & marca(d, "desactivada_por_limite"))
+    u <- tolower(trimws(as.character(d$username[fila])))
+    unique(u[!is.na(u) & nzchar(u)])
+  }
+  vivos      <- function(d) nombres(d, FALSE)
+  reservados <- function(d) nombres(d, TRUE)
+  ren <- character()
+  tiene <- function(d) is.data.frame(d) && nrow(d) && all(c("id", "username") %in% names(d))
+  if (tiene(antes) && tiene(despues)) {
+    ids <- as.character(despues$id)
+    m   <- match(ids, as.character(antes$id))
+    nu  <- tolower(trimws(as.character(despues$username)))
+    au  <- tolower(trimws(as.character(antes$username)))[m]
+    otro <- !is.na(ids) & !is.na(m) & !is.na(nu) & !is.na(au) & nu != au
+    ren <- unique(ids[otro])
+  }
+  list(altas = setdiff(vivos(despues), vivos(antes)),
+       bajas = setdiff(reservados(antes), reservados(despues)), renombradas = ren)
+}
+
+# T166b: no save loses the limit mark. A row sent without it (a table built
+# before the column existed, or a caller that never read it: NA) keeps S3's
+# TRUE while the row stays deleted; FALSE is only written on purpose
+# (Usuarios' delete). Rows match by user name, as the rebase does.
+usuarios_conservar_limite <- function(df, actual) {
+  col <- "desactivada_por_limite"
+  if (!is.data.frame(df) || !nrow(df) || !is.data.frame(actual) || !nrow(actual) ||
+      !col %in% names(actual) || !"username" %in% names(df)) return(df)
+  if (!col %in% names(df)) df[[col]] <- NA
+  m <- match(tolower(trimws(as.character(df$username))), tolower(trimws(as.character(actual$username))))
+  borrada <- if ("deleted" %in% names(df)) df$deleted %in% TRUE else rep(FALSE, nrow(df))
+  hereda <- is.na(df[[col]]) & !is.na(m) & actual[[col]][m] %in% TRUE & borrada
+  df[[col]][hereda] <- TRUE
+  df
+}
+
+# Every name in `altas` must be ACTIVE in the index with this folder as its
+# home: reserved (reservar_usuario()) before the save, so a new account can
+# always sign in (the sign-in is routed by the index). The index is read
+# strictly: a failed read stop()s as well. The error names no account.
+usuarios_altas_en_indice <- function(altas, cid) {
+  idx  <- .read_username_index()
+  u    <- tolower(trimws(as.character(idx$username)))
+  casa <- tolower(trimws(as.character(idx$home_folder)))
+  falta <- !altas %in% u[idx$active %in% TRUE & casa %in% cid]
+  if (any(falta))
+    stop(sprintf("[UINDEX] refusing to save users for %s: %d new account(s) not reserved in the index for this folder (T166b)",
+                 cid, sum(falta)), call. = FALSE)
+  invisible(TRUE)
 }
 
 # Save usuarios data.frame to S3 and invalidate the login cache.
@@ -517,6 +860,7 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
     actual <- .usuarios_leer_estricto(key)
     if (is.data.frame(base) && is.data.frame(actual) && nrow(actual))
       df <- rebase_por_id(df, base, actual, "username")
+    df <- usuarios_conservar_limite(df, actual)
     # Every path (demote, deactivate, delete, limit change, a stale table
     # from another session) ends here, so the "last live account of a
     # unico_vivo tier" lock lives here too, against S3 as it is now.
@@ -534,6 +878,13 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
                      cid, quedan, length(activas)), call. = FALSE)
     }
   }
+  # T166b (§4): the index follows the accounts in this same call. A name
+  # that changes is refused; a new live name must already be reserved for
+  # this folder (strict read; a failed read stops too: nothing written).
+  nombres <- usuarios_cambios_nombre(actual, df)
+  if (length(nombres$renombradas))
+    stop(sprintf("[UINDEX] refusing to save users for %s: an account's user name changed (T166b)", cid), call. = FALSE)
+  if (length(nombres$altas)) usuarios_altas_en_indice(nombres$altas, cid)
   cab <- if (isTRUE(alta_inicial)) list(`If-None-Match` = "*") else cabecera(key)
   subio <- tryCatch({
     utils::capture.output(aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cab), type = "output")
@@ -551,9 +902,26 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
     tryCatch(.t72_entrada("usuarios.rds", key, df, if (is.data.frame(actual)) nrow(actual) else NA_integer_,
                           evento = evento),
              error = function(e) message("[T72] write not logged: ", conditionMessage(e)))
-  auth_invalidate_credentials()
+  # T166b (§4): a name no longer reserved in this folder (Usuarios' delete,
+  # or its row gone; never a limit change's) is given back in the index right
+  # after the save (only its row for this folder). If that write
+  # fails the account stays deleted and the name stays taken, as before T166b:
+  # attr "indice_pendiente" says so (the screen's T74 warning), and the daily
+  # reconciliation reports it.
+  pendiente <- character()
+  if (length(nombres$bajas))
+    pendiente <- tryCatch({ unregister_username(nombres$bajas, home_folder = cid); character() },
+                          error = function(e) {
+                            message("[UINDEX] names not given back after the save (", cid, "): ", conditionMessage(e))
+                            nombres$bajas
+                          })
+  auth_invalidate_credentials(cid)
+  if ((length(nombres$altas) || length(nombres$bajas)) && exists("auth_invalidar_indice", mode = "function"))
+    auth_invalidar_indice()   # a cache: outside the app (a job, a test by pieces) there is none
   if (exists("avisar_senal", mode = "function")) avisar_senal("usuarios_db", cid)   # T83: open Usuarios tabs re-read
-  invisible(TRUE)
+  res <- TRUE
+  if (length(pendiente)) attr(res, "indice_pendiente") <- pendiente
+  invisible(res)
 }
 
 # ── T83: signals for lists that are not sync-bus tables ─────────────────────
@@ -657,15 +1025,34 @@ auth_check_credentials <- function() {
       pieza("login_aviso", function(...) NULL)("espera", espera)
       return(list(result = FALSE, user_info = NULL))
     }
-    creds <- auth_get_credentials()
     u     <- tolower(trimws(user))
+    # T166b: on the shared deployment only this name's folder is read, routed
+    # by the index (auth_entrada()); elsewhere the deployment's table. Via
+    # pieza(): a fixture that takes this function alone gets the full table
+    # as before. "Could not verify" (hd-admin's accounts or the registry
+    # unreadable, for every name alike) is not counted, as the lock list
+    # (CM14). The log line names no user.
+    t_ruta <- proc.time()[["elapsed"]]
+    ruta  <- pieza("auth_entrada", function(u) {
+      cr <- auth_get_credentials()
+      list(filas = cr[!is.na(cr$user) & cr$user == u, , drop = FALSE], estado = "ok", relleno = cr,
+           indice = "-", carpeta = "full")
+    })(u)
+    message(sprintf("[AUTH] sign-in: index %s, folder %s, %.0f ms (T166b)", ruta$indice %||% "-",
+                    ruta$carpeta %||% "-", 1000 * (proc.time()[["elapsed"]] - t_ruta)))
+    if (identical(ruta$estado, "sin_verificar")) {
+      message("[AUTH] sign-in refused: hd-admin's accounts or the registry could not be read (T166b)")
+      pieza("login_aviso", function(...) NULL)("sin_verificar")
+      return(list(result = FALSE, user_info = list(user = user, message = tr("niveles.hdadmin.login_sin_verificar"))))
+    }
+    creds <- ruta$relleno   # a table with a real hash, for the filler scrypt
     # T166 (B): shinymanager gets only this name's row. With two or more (one
     # name in two folders) nobody signs in on it. A password that matches no
     # row is an ordinary failure: counted (T162) and the usual answer, so
     # nobody learns the name is repeated. One that matches is refused with
     # its own notice, hd-admin is told, and it is NOT counted as a failure.
     # The log names no user (T162: the typed text is never logged).
-    filas <- creds[!is.na(creds$user) & creds$user == u, , drop = FALSE]
+    filas <- ruta$filas
     if (nrow(filas) > 1L) {
       if (!.auth_alguna_coincide(filas, password)) {
         s <- tryCatch(pieza("login_registrar_fallo", function(u, a) 0)(user, ahora), error = function(e) 0)
@@ -744,7 +1131,8 @@ sesion_vieja <- function(login_at, changed_at) {
 }
 
 # The decision for one session: its account's row in the credentials cache
-# (`creds`, auth_get_credentials(): user and client_id, the account's own
+# (`creds`, auth_credenciales_de(client_id) since T166b: hd-admin's accounts
+# and the session's own folder; user and client_id, the account's own
 # folder -- staff by their home), and sesion_vieja() on it. No row, two rows
 # or no times: FALSE.
 sesion_debe_cerrarse <- function(usuario, client_id, login_at, creds) {

@@ -56,10 +56,19 @@ env <- new.env()
 for (e in parse("R/auth.R"))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_save_usuarios", ".usuarios_leer_estricto", ".usuarios_existe",
-                                  "usuarios_vivos_nivel", "usuarios_niveles_perdidos"))
+                                  "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
+                                  # T166b: the save's index rule (alta reserved, baja given back, no rename)
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice",
+                                  "usuarios_conservar_limite"))
     eval(e, env)
 env$.s3_bucket <- function() "fake-bucket"
-env$auth_invalidate_credentials <- function() invisible(NULL)
+env$auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder
+# T166b: a new account is reserved in hd-admin's index before its save
+# (reservar_usuario(), as the app's invitation does): "nd", nuevo's first dev.
+# The index is not this test's subject; bajas are recorded, not written.
+env$.read_username_index <- function() data.frame(username = "nd", home_folder = "nuevo", account_code = "U0009",
+                                                  created_at = "", active = TRUE, stringsAsFactors = FALSE)
+env$unregister_username <- function(username, home_folder = NULL) invisible(TRUE)
 
 DEV <- nivel_ti()
 OTRO <- niveles_invitables()[1]

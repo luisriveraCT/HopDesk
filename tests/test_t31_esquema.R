@@ -28,7 +28,7 @@ for (e in parse(F_AUTH, keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_load_usuarios", ".usuarios_leer_estricto", ".usuarios_existe"))
     eval(e, globalenv())
-auth_invalidate_credentials <- function() invisible(NULL)
+auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder
 .migrate_legacy_passwords <- function(raw, cid) raw
 
 # ── 1. Old table: NA columns, no write ──────────────────────────────────────

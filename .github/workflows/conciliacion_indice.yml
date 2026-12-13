@@ -1,0 +1,71 @@
+# T166b: the daily check of the user-name index (scripts/conciliacion_indice_job.R).
+# The shared sign-in is routed by hd-admin/username_index.rds; this job counts
+# live accounts missing from it (and index rows with no account) and leaves an
+# aviso to hd-admin's staff when it finds any. Reads the registry, the index and
+# every active client's usuarios.rds; writes only hd-admin/avisos/avisos.rds.
+# THE LOG IS PUBLIC: the script prints only "evento=<count>" lines.
+name: Conciliación del índice de usuarios
+
+on:
+  schedule:
+    # Once a day, 06:37 in Mexico City (12:37 UTC). GitHub may run it late;
+    # for a daily check that is fine.
+    - cron: "37 12 * * *"
+  workflow_dispatch:
+    inputs:
+      fecha:
+        description: "Opcional, AAAA-MM-DD: el día con que corre (por defecto, hoy en México)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: conciliacion-indice
+  cancel-in-progress: false
+
+jobs:
+  conciliacion:
+    runs-on: ubuntu-latest
+    environment: produccion
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.5.2'
+          use-public-rspm: true
+
+      - name: Install R packages
+        uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::dplyr
+            any::tibble
+            any::jsonlite
+            any::aws.s3
+            any::httr
+            any::uuid
+            any::digest
+            any::openssl
+
+      - name: AWS role (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::496973234684:role/hopdesk-avisos-github
+          role-session-name: hopdesk-conciliacion-indice
+          aws-region: us-east-1
+
+      - name: Run the job
+        env:
+          CONC_FECHA: ${{ inputs.fecha }}
+          S3_BUCKET: antiguedad-rds-prod
+          AWS_REGION: us-east-1
+          AWS_DEFAULT_REGION: us-east-1
+        run: Rscript --vanilla scripts/conciliacion_indice_job.R

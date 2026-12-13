@@ -24,9 +24,12 @@ source("R/tier_registry.R")
 for (e in parse("R/auth.R"))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_save_usuarios", ".usuarios_leer_estricto", ".usuarios_existe",
-                                  "usuarios_vivos_nivel", "usuarios_niveles_perdidos"))
+                                  "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
+                                  # T166b: the save's index rule (alta reserved, baja given back, no rename)
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice",
+                                  "usuarios_conservar_limite"))
     eval(e, globalenv())
-auth_invalidate_credentials <- function() invisible(NULL)
+auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder
 
 k <- "acme/usuarios.rds"
 u <- function(name, tier = "admin", activo = TRUE)
@@ -94,6 +97,9 @@ ok("rollback: beto active again, caro (B's) kept",
 # 5. Without base the old behaviour stays (callers that pass none)
 s3_memoria_reset()
 assign(k, tabla(u("dev1", dev), u("ana"), u("caro")), envir = .mem)
+# T166b: beto is new to S3 here, an alta: reserved in the index first, as the app does.
+assign("hd-admin/username_index.rds", data.frame(username = c("ana", "beto", "caro", "dev1"), home_folder = "acme",
+       account_code = "", created_at = "", active = TRUE, stringsAsFactors = FALSE), envir = .mem)
 auth_save_usuarios(tabla(u("dev1", dev), u("ana"), u("beto")), client_id = "acme")
 ok("without base: the table is written as given", identical(sort(s3()$username), c("ana", "beto", "dev1")))
 

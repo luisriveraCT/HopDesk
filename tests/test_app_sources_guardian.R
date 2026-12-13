@@ -10,7 +10,10 @@
 #   2. the list stays honest: each exception exists, is not loaded by the app,
 #      and no file the app loads calls one of its functions;
 #   3. R/pasivos_engine.R is loaded (the T109 case), and the guardian sees it
-#      missing when its line is taken out (counter-proof in memory).
+#      missing when its line is taken out (counter-proof in memory);
+#   4. the file that defines auth_invalidar_indice() (R/auth.R) is loaded, so
+#      the exists() in auth_save_usuarios never hides a missing source() in
+#      prod (T166b), with the same counter-proof.
 # Run from project root:  Rscript --vanilla tests/test_app_sources_guardian.R
 # =============================================================================
 cat("=== test_app_sources_guardian ===\n\n")
@@ -89,6 +92,20 @@ sin_motor <- function(f) { l <- codigo(f); if (identical(f, "app.R")) l[!grepl('
 app_sin <- cargados(leer = sin_motor)
 ok("counter-proof: without its line, the guardian finds it missing",
    "pasivos_engine.R" %in% setdiff(todos, c(basename(app_sin[startsWith(app_sin, "R/")]), names(EXCEPCIONES))))
+
+cat("== 4. The T166b case ==\n")
+# auth_save_usuarios calls auth_invalidar_indice() under exists(): a cache, so
+# a fixture without it may skip it. In the app that exists() must never hide a
+# missing source(): the file that defines it is always loaded from app.R.
+def_indice <- Filter(function(f) any(grepl("^auth_invalidar_indice\\s*<-\\s*function", readLines(f, warn = FALSE, encoding = "UTF-8"))),
+                     list.files("R", "[.]R$", full.names = TRUE))
+ok("auth_invalidar_indice is defined in exactly one R/*.R file", length(def_indice) == 1L, def_indice)
+ok(sprintf("its file (%s) is loaded from app.R and is not an exception", paste(def_indice, collapse = ", ")),
+   length(def_indice) == 1L && basename(def_indice) %in% en_app && !(basename(def_indice) %in% names(EXCEPCIONES)))
+sin_auth <- function(f) { l <- codigo(f); l[!grepl(paste0('source("', def_indice[1], '")'), l, fixed = TRUE)] }
+app_sin_auth <- cargados(leer = sin_auth)
+ok("counter-proof: without its source() line, the guardian finds it missing",
+   length(def_indice) == 1L && basename(def_indice) %in% setdiff(todos, c(basename(app_sin_auth[startsWith(app_sin_auth, "R/")]), names(EXCEPCIONES))))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

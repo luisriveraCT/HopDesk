@@ -746,6 +746,11 @@ if (!exists(".s3_preload_done", envir = globalenv())) {
 
     message(sprintf("[LOAD] %d S3 objects fetched in %.1fs",
                     length(keys), (proc.time() - t0)[["elapsed"]]))
+
+    # T166b: the sign-in's index, registry and hd-admin accounts (shared
+    # deployment only; only reads that worked are kept). R/auth.R.
+    tryCatch(auth_precargar_entrada(),
+             error = function(e) message("[AUTH] sign-in preload skipped: ", conditionMessage(e)))
   })
 }
 

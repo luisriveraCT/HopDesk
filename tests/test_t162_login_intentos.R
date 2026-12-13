@@ -246,6 +246,11 @@ for (e in parse("R/tiers_module.R", keep.source = FALSE))
   if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) &&
       as.character(e[[2]]) %in% c(".bloqueadas_filas", ".bloqueadas_esperas", "tiers_bloqueadas_ui", "tiers_bloqueadas_server"))
     eval(e, envir = globalenv())
+# T166b: the panel takes the names the sign-in knows from auth_nombres_entrada()
+# (the real one: outside the shared deployment it is auth_get_credentials()$user).
+for (e in parse(Sys.getenv("T162_AUTH", "R/auth.R"), keep.source = FALSE))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% c("auth_nombres_entrada", "auth_compartido", ".AUTH_HD_ADMIN"))
+    eval(e, envir = globalenv())
 registro <- character(0)
 log_action <- function(user, module, action, ...) registro <<- c(registro, action)
 showNotification <- function(ui, ...) { registro <<- c(registro, paste("aviso:", ui)); invisible("id") }

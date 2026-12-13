@@ -26,7 +26,7 @@ source("tests/helpers/server_usuarios_archivos.R")
 cargar_server_usuarios()
 IS_ADMIN_DEPLOYMENT <- TRUE
 auth_get_credentials <- function() data.frame(user = character(), stringsAsFactors = FALSE)
-auth_invalidate_credentials <- function() invisible(NULL)
+auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder
 .migrate_legacy_passwords <- function(raw, cid) raw
 update_client_user_count <- function(...) invisible(NULL)
 notify_user_limit <- function(...) invisible(NULL)
