@@ -265,6 +265,19 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
     # forecasting_completar_fuentes(), and test_t116_f3_yahoo section 6 falls
     # if that event is ever removed.
     "modificar_forecasting_sources",
+    # T171 P5: three more fresh-read-then-write wrappers, same shape.
+    # modificar_forecasting_methods() (R/forecasting_persistence.R): the
+    # deployment's methods table; its one caller is the seed in
+    # R/forecasting_metric_registry.R, which passes evento_sistema
+    # sembrar_catalogo. modificar_forecasting_series_observations(): the
+    # observations; its one caller is fcs_fetch_and_store(), whose UI call
+    # sites log one summary row per click (see fcs_fetch_and_store's note
+    # below). modificar_saldos_apertura_user() (R/persistence.R): a user's
+    # opening balances; its two callers, the Agenda handlers in
+    # R/pagar_hoy_module.R, log editar_saldo_apertura / cargar_saldos_bancos
+    # after the save works.
+    "modificar_forecasting_methods", "modificar_forecasting_series_observations",
+    "modificar_saldos_apertura_user",
     # save_pagar_hoy_with_retry() (found 2026-08-05, R/persistence.R) is a
     # generic retry wrapper around save_pagar_hoy() -- same shape as
     # .sync_staged above: called from multiple contexts (the AP and AR
@@ -297,7 +310,8 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
     #   and forecasting_module.R's sub_save/global_sub_save handlers
     #   (action="editar_suscripcion"/"crear_suscripcion_global").
     #   save_forecasting_series_observations is called from
-    #   fcs_fetch_and_store (logged at ITS OWN call sites below).
+    #   modificar_forecasting_series_observations (T171 P5), whose one caller
+    #   is fcs_fetch_and_store (logged at ITS OWN call sites).
     #   save_forecasting_manual_curves has no live call site yet (manual-curve
     #   editor UI is "Etapa 6.2" -- not built); log at that call site when it
     #   ships, not inside this generic writer.
@@ -308,7 +322,9 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
     # emit one row per metric instead of one summary row per click. Both its
     # UI call sites (btn_refresh, btn_refresh_all) already log a single
     # summary entry (action="refrescar_metrica"/"refrescar_todas_metricas").
-    "fcs_fetch_and_store",
+    # It left this list in T171 P5: it now writes through
+    # modificar_forecasting_series_observations() (above), and this textual
+    # scan matches save_*( only, so it no longer sees it as a writer.
     # modificar_forecasting_subscriptions() (T26, forecasting_persistence.R)
     # and modificar_pasivos_estimates() (T26, pasivos_persistence.R): the
     # fresh-read-then-write wrappers around save_forecasting_subscriptions()

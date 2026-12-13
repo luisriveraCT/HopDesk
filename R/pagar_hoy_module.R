@@ -1402,17 +1402,23 @@ pagarHoyServer <- function(id, shared) {
         new_val     <- rev_bal$valor
         current_val <- saldos_apertura()[[emp]][[cur]] %||% 0
         if (isTRUE(abs(new_val - current_val) < 0.001)) return()
-        sa <- saldos_apertura()
-        sa[[emp]][[cur]] <- new_val
-        # Saved first (rule 17): save_saldos_apertura_user() gives FALSE when
-        # S3 refuses. Then the session keeps what S3 has, the field goes back
-        # to it (observer 2 sees it equal and writes nothing), the user is
-        # told, and no "actualizado" is logged.
-        guardado <- isTRUE(tryCatch(
-          save_saldos_apertura_user(sa, shared$current_user(),
-                                    client_id = shared$effective_client_id()),
-          error = function(e) FALSE))
-        if (!guardado) {
+        # T171 H2: the cell is changed on S3's list as it is now (a strict
+        # re-read), never on the session's copy: a copy loaded from a failed
+        # read is list(), and saving it whole erased the user's other balances.
+        # Saved first (rule 17): a failed read or write saves nothing. Then the
+        # session keeps what it had, the field goes back to it (observer 2
+        # sees it equal and writes nothing), the user is told, and no
+        # "actualizado" is logged.
+        sa <- tryCatch(
+          modificar_saldos_apertura_user(shared$current_user(), shared$effective_client_id(), function(sa) {
+            sa[[emp]][[cur]] <- new_val
+            sa
+          }),
+          error = function(e) {
+            message("[AGENDA] saldos_apertura not saved (T171): ", conditionMessage(e))
+            NULL
+          })
+        if (is.null(sa)) {
           showNotification(tr("comun.error_guardar"), type = "error")
           hd_numero_update(session, paste0("bal_", emp), value = current_val)
           return()
@@ -3671,28 +3677,34 @@ pagarHoyServer <- function(id, shared) {
         }
       }
 
-      # Write into saldos_apertura
-      sa        <- saldos_apertura()
-      n_updated <- 0L
+      # Write into saldos_apertura. The cells to set are listed first, outside
+      # cambio() (AWS1 may run it again on a 412: it must give the same list).
+      poner <- list()
       # The currencies that came out of the accounts (any catalog code, not
       # only the old short list: a COP account stays COP), alphabetical.
       monedas_saldos <- sort(unique(sub("^.*_", "", names(saldos_por_cuenta))))
       for (emp in all_companies_rv()) {
         for (mon in monedas_saldos) {
           key <- paste0(emp, "_", mon)
-          if (!is.null(saldos_por_cuenta[[key]])) {
-            sa[[emp]][[mon]] <- saldos_por_cuenta[[key]]
-            n_updated <- n_updated + 1L
-          }
+          if (!is.null(saldos_por_cuenta[[key]]))
+            poner[[length(poner) + 1L]] <- list(emp = emp, mon = mon, valor = saldos_por_cuenta[[key]])
         }
       }
-      # Saved first (rule 17): a FALSE or an error from the save leaves the
-      # session and the fields as they are, says so, and says nothing was
-      # loaded (no "cargados", no log).
-      guardado <- isTRUE(tryCatch(
-        save_saldos_apertura_user(sa, shared$current_user(), client_id = shared$effective_client_id()),
-        error = function(e) FALSE))
-      if (!guardado) {
+      n_updated <- length(poner)
+      # T171 H2: set on S3's list as it is now (a strict re-read), never on the
+      # session's copy -- one loaded from a failed read is list(). Saved first
+      # (rule 17): a failed read or write leaves the session and the fields as
+      # they are, says so, and says nothing was loaded (no "cargados", no log).
+      sa <- tryCatch(
+        modificar_saldos_apertura_user(shared$current_user(), shared$effective_client_id(), function(sa) {
+          for (p in poner) sa[[p$emp]][[p$mon]] <- p$valor
+          sa
+        }),
+        error = function(e) {
+          message("[AGENDA] saldos_apertura not saved (T171): ", conditionMessage(e))
+          NULL
+        })
+      if (is.null(sa)) {
         showNotification(tr("comun.error_guardar"), type = "error")
         return()
       }

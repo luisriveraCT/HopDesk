@@ -726,8 +726,8 @@ if (!exists(".s3_preload_done", envir = globalenv())) {
             type = "output"
           )
         )
-        out
-      }, error = function(e) NULL)
+        list(ok = TRUE, valor = out)
+      }, error = function(e) list(ok = FALSE))
     }
 
     raw <- if (.Platform$OS.type != "windows") {
@@ -736,7 +736,13 @@ if (!exists(".s3_preload_done", envir = globalenv())) {
       lapply(as.list(keys), reader)
     }
 
-    for (i in seq_along(keys)) assign(keys[[i]], raw[[i]], envir = .s3_preload_cache)
+    # T171: only a read that worked is cached, as in Phase 2 (A2, PERF2). A
+    # failed one stays out, so a later read goes to S3 with its retries; this
+    # used to cache NULL here for the whole life of the process. (A forked
+    # worker that died comes back as a try-error string or NULL: not cached.)
+    for (i in seq_along(keys))
+      if (is.list(raw[[i]]) && isTRUE(raw[[i]]$ok))
+        assign(keys[[i]], raw[[i]]$valor, envir = .s3_preload_cache)
 
     message(sprintf("[LOAD] %d S3 objects fetched in %.1fs",
                     length(keys), (proc.time() - t0)[["elapsed"]]))

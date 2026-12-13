@@ -167,14 +167,17 @@ fcs_fetch_and_store <- function(metric_id,
 
   if (!nrow(new_rows)) return(invisible(0L))
 
-  existing <- load_forecasting_series_observations(client_id = client_id)
-
   # Dedup key: metric_id + fecha + source_id (keep latest fetched_at)
   dedup_key <- function(df) paste(df$metric_id, df$fecha, df$source_id, sep = "\x01")
   new_keys  <- dedup_key(new_rows)
-  existing  <- existing[!dedup_key(existing) %in% new_keys, , drop = FALSE]
 
-  updated <- dplyr::bind_rows(existing, new_rows)
-  save_forecasting_series_observations(updated, client_id = client_id)
+  # T171 H3: appended on S3's table as it is now, through a strict re-read: a
+  # failed read stop()s and nothing is written (it used to read as empty and
+  # the fetch saved only its new rows over the whole history). The error
+  # reaches the caller, which tells the user (T74).
+  modificar_forecasting_series_observations(client_id, function(existing) {
+    existing <- existing[!dedup_key(existing) %in% new_keys, , drop = FALSE]
+    dplyr::bind_rows(existing, new_rows)
+  })
   invisible(nrow(new_rows))
 }

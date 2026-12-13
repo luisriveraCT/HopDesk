@@ -326,11 +326,30 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
   limpio <- TRUE
   fallo <- function(texto) function(e) { message(texto); limpio <<- FALSE; character() }
 
+  # T171 H1: the catalog is seeded only on a table S3 really has empty (or
+  # does not have). load_forecasting_metrics() turns a failed read into an
+  # empty table, and this used to write the seed over the client's catalog --
+  # at the first sign-in after every restart, when connections are cold; the
+  # net let it through (the seed has about as many rows). An empty read now
+  # goes to modificar_forecasting_metrics(): a strict re-read, the seed only
+  # on 0 rows, a table with rows left alone. A failed read writes nothing, is
+  # logged, skips this client's seeding below and leaves .fcs_sembrado
+  # unmarked, so the next session tries again.
   metrics_db <- load_forecasting_metrics(client_id = client_id)
   if (!nrow(metrics_db)) {
-    message("[forecasting] seeding metrics catalog")
-    save_forecasting_metrics(.seed_forecasting_metrics(), client_id = client_id, evento = ev("métricas iniciales"))
-    metrics_db <- load_forecasting_metrics(client_id = client_id)
+    semilla_m <- .seed_forecasting_metrics()
+    metrics_db <- tryCatch(
+      modificar_forecasting_metrics(revisar = TRUE, client_id, evento = ev("métricas iniciales"), function(m) {
+        if (nrow(m)) return(m)
+        message("[forecasting] seeding metrics catalog")
+        semilla_m
+      }),
+      error = function(e) {
+        message("[forecasting] T171: no se pudo leer el catálogo de métricas de ", client_id %||% "?",
+                "; no se siembra: ", conditionMessage(e))
+        limpio <<- FALSE
+        NULL
+      })
   }
 
   despliegue <- !identical(.fcs_sembrado[[".despliegue"]], TRUE)
@@ -360,12 +379,22 @@ forecasting_seed_if_empty <- function(client_id = NULL) {
       r$f
     }), error = fallo("[forecasting] no se pudo completar el catálogo de fuentes"))
 
+    # T171 H1: the methods as the metrics -- an empty read is checked with a
+    # strict re-read before seeding; a failed one writes nothing.
     methods_db <- load_forecasting_methods()
     if (!nrow(methods_db)) {
-      message("[forecasting] seeding methods catalog")
-      save_forecasting_methods(.seed_forecasting_methods(), evento = ev("métodos iniciales"))
+      semilla_met <- .seed_forecasting_methods()
+      tryCatch(modificar_forecasting_methods(revisar = TRUE, evento = ev("métodos iniciales"), function(m) {
+        if (nrow(m)) return(m)
+        message("[forecasting] seeding methods catalog")
+        semilla_met
+      }), error = fallo("[forecasting] T171: no se pudo leer el catálogo de métodos; no se siembra"))
     }
   }
+
+  # T171 H1: this client's catalog could not be read -- nothing else is
+  # seeded for it now (.fcs_sembrado stays unmarked: the next session retries).
+  if (is.null(metrics_db)) return(invisible(NULL))
 
   # Seeded only on a table read as really empty (T26): a failed read stop()s
   # here -- it used to look empty and the defaults were written over the

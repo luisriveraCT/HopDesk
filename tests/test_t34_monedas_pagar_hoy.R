@@ -186,11 +186,18 @@ escribir_hoy <- function(sa, spc, emps) {
     if (!is.null(spc[[key]])) sa[[emp]][[mon]] <- spc[[key]] }
   sa
 }
+# T171 P5: the loop lists the cells to set (poner) and the save's cambio()
+# sets them on S3's list as it is now -- both are the module's own code.
+cambio_expr <- buscar(mod, function(e) is.call(e) && identical(e[[1]], as.name("modificar_saldos_apertura_user")) &&
+                        "poner" %in% all.names(e))
+ok("3271: the loaded balances are saved once, through modificar_saldos_apertura_user() with the listed cells",
+   length(cambio_expr) == 1L)
 escribir_ahora <- function(sa, spc, emps) {
-  env <- new.env(parent = globalenv()); env$sa <- sa; env$saldos_por_cuenta <- spc; env$n_updated <- 0L
+  env <- new.env(parent = globalenv()); env$saldos_por_cuenta <- spc; env$poner <- list()
   eval(ms_expr, env)
   for (emp in emps) { env$emp <- emp; eval(bucle[[1]], env) }
-  env$sa
+  cambio <- eval(cambio_expr[[1]][[4]], env)
+  cambio(sa)
 }
 EMPS <- c("Networks Cross", "Networks Trucking")
 SA0 <- list(`Networks Cross` = list(MXN = 1), `Networks Trucking` = list(USD = 5))
