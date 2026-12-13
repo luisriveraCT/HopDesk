@@ -59,11 +59,18 @@ for (e in parse("R/auth.R"))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_load_usuarios", "auth_save_usuarios",
                                   ".usuarios_leer_estricto", ".usuarios_existe",
-                                  "usuarios_vivos_nivel", "usuarios_niveles_perdidos"))
+                                  "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
+                                  # T166b: the save's index rule (alta reserved, baja given back, no rename)
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice"))
     eval(e, env)
 env$`%||%` <- `%||%`
 env$.s3_bucket <- function() "fake-bucket"
-env$auth_invalidate_credentials <- function() invisible(NULL)
+env$auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder
+# T166b: a deleted account's name is given back in hd-admin's index in the same
+# call; the index is not this test's subject (test_t166b_indice_misma_operacion.R),
+# so the stand-in records the call and writes nothing (writes stays the table's).
+bajas_indice <- character()
+env$unregister_username <- function(username, home_folder = NULL) { bajas_indice <<- c(bajas_indice, username); invisible(TRUE) }
 env$.migrate_legacy_passwords <- function(raw, cid) raw   # password hashing is not under test
 
 usuarios <- data.frame(

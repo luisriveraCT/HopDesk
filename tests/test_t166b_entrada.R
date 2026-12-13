@@ -99,8 +99,8 @@ chk <- auth_check_credentials()
 registro_log <- character()
 entrar <- function(u, p = "clave-1!") {
   registro_log <<- character()
-  withCallingHandlers(chk(u, p), message = function(m) {
-    registro_log <<- c(registro_log, conditionMessage(m)); invokeRestart("muffleMessage") })
+  invisible(withCallingHandlers(chk(u, p), message = function(m) {
+    registro_log <<- c(registro_log, conditionMessage(m)); invokeRestart("muffleMessage") }))
 }
 carpetas_leidas <- function() sub("/usuarios\\.rds$", "", grep("/usuarios\\.rds$", lecturas, value = TRUE))
 callado <- function(expr) suppressMessages(expr)
@@ -243,10 +243,10 @@ callado(auth_save_usuarios(usuarios_alfa, client_id = "alfa", base = callado(aut
 ok("C2 guardar las cuentas de alfa invalida alfa y deja beta",
    !exists("alfa", envir = .auth_carpetas, inherits = FALSE) && exists("beta", envir = .auth_carpetas, inherits = FALSE))
 lecturas <- character()
-callado(auth_credenciales_carpeta("beta", Sys.time() + 61))
+invisible(callado(auth_credenciales_carpeta("beta", Sys.time() + 61)))
 ok("C3 pasados 60 s la carpeta se vuelve a leer", identical(lecturas, "beta/usuarios.rds"))
 .auth_soltado_at <- NULL
-callado(auth_credenciales_carpeta("hd-admin", Sys.time() + 11 * 60))
+invisible(callado(auth_credenciales_carpeta("hd-admin", Sys.time() + 13 * 60)))   # beta was last asked at +61 s
 ok("C4 una carpeta sin pedirse en 10 min se suelta", !exists("beta", envir = .auth_carpetas, inherits = FALSE))
 
 plantar(); entrar("ana")
@@ -277,7 +277,7 @@ ok("S3 sesion_debe_cerrarse con la carpeta de la sesión: cierra la que entró a
 app <- readLines("app.R", warn = FALSE, encoding = "UTF-8")
 ok("S4 app.R: la revisión T133 usa auth_credenciales_de(info$client_id), no la tabla completa",
    any(grepl("sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))", app, fixed = TRUE)) &&
-     !any(grepl("sesion_debe_cerrarse(.*auth_get_credentials", app)))
+     !any(grepl("sesion_debe_cerrarse\\(.*auth_get_credentials", app)))
 
 # ── N. The user-name net and Bloqueadas ──────────────────────────────────────
 plantar(); lecturas <- character()
@@ -324,7 +324,7 @@ ok("G5 la red de nombres y Bloqueadas: 0 lecturas de carpetas de clientes", !len
 # ── L. The log ───────────────────────────────────────────────────────────────
 plantar()
 entrar("ana")
-linea <- grep("^\\[AUTH\\] sign-in: index ", registro_log, value = TRUE)
+linea <- sub("\n$", "", grep("^\\[AUTH\\] sign-in: index ", registro_log, value = TRUE))
 ok("L1 una línea por entrada: índice, carpeta y milisegundos",
    length(linea) == 1L && grepl("^\\[AUTH\\] sign-in: index read, folder read, [0-9]+ ms \\(T166b\\)$", linea))
 entrar("ana"); linea <- grep("^\\[AUTH\\] sign-in: index ", registro_log, value = TRUE)

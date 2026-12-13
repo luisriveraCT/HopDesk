@@ -881,7 +881,8 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
                             nombres$bajas
                           })
   auth_invalidate_credentials(cid)
-  if (length(nombres$altas) || length(nombres$bajas)) auth_invalidar_indice()
+  if ((length(nombres$altas) || length(nombres$bajas)) && exists("auth_invalidar_indice", mode = "function"))
+    auth_invalidar_indice()   # a cache: outside the app (a job, a test by pieces) there is none
   if (exists("avisar_senal", mode = "function")) avisar_senal("usuarios_db", cid)   # T83: open Usuarios tabs re-read
   res <- TRUE
   if (length(pendiente)) attr(res, "indice_pendiente") <- pendiente
