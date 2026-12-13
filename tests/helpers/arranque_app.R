@@ -28,18 +28,35 @@
 # checkout's environment.
 # =============================================================================
 raiz <- normalizePath(Sys.getenv("ARR_RAIZ", "."), winslash = "/")
+# T173: no real key reaches the real app (tests/helpers/sin_llaves_reales.R).
+# The helper sits next to this file (or under the working directory).
+.arr_llaves <- new.env()
+local({
+  propio <- NULL
+  for (i in rev(seq_len(sys.nframe()))) if (!is.null(propio <- sys.frame(i)$ofile)) break
+  cands <- c(if (is.character(propio)) file.path(dirname(propio), "sin_llaves_reales.R"),
+             "tests/helpers/sin_llaves_reales.R")
+  cands <- cands[file.exists(cands)]
+  if (!length(cands)) stop("[T173] arranque_app.R needs tests/helpers/sin_llaves_reales.R next to it")
+  sys.source(cands[1], envir = .arr_llaves)
+})
 # Another checkout has no .Renviron files (git ignores them): take this one's,
 # already resolved to dev, instead of copying secrets there. global.R then
-# finds no .Renviron.local and leaves the environment as is.
+# finds no .Renviron.local and leaves the environment as is. T173: only the
+# allow list of those files stays (this .Renviron is production's, whole), and
+# HOPDESK_SECRETS_KEY is a test key.
 if (!identical(raiz, normalizePath(".", winslash = "/"))) {
   # A folder with its own .Renviron (the deploy folder) would have global.R
   # load production's environment over this one: run a worktree of its
   # commit instead (git worktree add --detach <dir> <commit>).
   if (file.exists(file.path(raiz, ".Renviron")))
     stop("[ARRANQUE] ", raiz, " has its own .Renviron (production?): run a worktree of its commit instead")
-  if (file.exists(".Renviron")) readRenviron(".Renviron")
-  if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+  .arr_llaves$hd_entorno_permitido(c(".Renviron", ".Renviron.local"))
 }
+# T173: checked after the files above are read, by hashes only; and no child
+# of this process (the Excel worker, callr) reads a user .Renviron.
+.arr_llaves$hd_sin_llaves_reales(donde = "arranque_app.R")
+.arr_llaves$hd_hijos_sin_renviron_usuario()
 setwd(raiz)
 Sys.setenv(LOCALAPPDATA = normalizePath(file.path(tempdir(), "arranque_lock"), winslash = "\\", mustWork = FALSE))
 dir.create(Sys.getenv("LOCALAPPDATA"), showWarnings = FALSE, recursive = TRUE)
@@ -366,5 +383,11 @@ app <- source(file.path(raiz, "app.R"))$value   # app.R expects the global env (
 cubeta <- tryCatch(.s3_bucket(), error = function(e) Sys.getenv("S3_BUCKET"))
 if (!identical(cubeta, "antiguedad-rds-dev"))
   stop("[ARRANQUE] the app is not on the dev bucket (", cubeta, "): refusing to start")
+# T173: app.R just ran R/global.R, which reads the .Renviron files of the
+# app's folder (a .Renviron copied there -- production's, whole -- would load
+# the real master key, SAP and every token AFTER the check above). Checked
+# again now, before any session starts.
+.arr_llaves$hd_sin_llaves_reales(donde = "arranque_app.R, después de global.R")
+rm(.arr_llaves)
 message(sprintf("[ARRANQUE] app.R from %s, bucket %s, modo %s", raiz, cubeta, modo))
 app
