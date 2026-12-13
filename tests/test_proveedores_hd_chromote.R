@@ -117,11 +117,13 @@ ok("P1/T09b/T174: columns Nombre / Alias / Banco / No. Cuenta / Moneda / Empresa
 # scroll at Luis's 1293x632), Vigencia in sight (it carries "Expirado").
 # T174: Activo hasta is optional and hidden too (T142 F1's Estado made the
 # catalog 10 px too wide again); Vigencia keeps the red "Expirado".
+# The engine closes its menus on a mousedown outside them (hdtable.js), not on a click (T174).
+CERRAR_MENU <- "document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 0"
 menu_cajas <- function() ev("[].map.call(document.querySelectorAll('.hdt-menu .hdt-menu-op input[data-campo]'), function (c) { return c.dataset.campo + ':' + (c.checked ? 1 : 0); }).join(' ')")
 clic(sprintf("document.querySelector('#%s .hdt-columnas')", CAT))
 ok("T09b/T142/T174: Columnas offers Tipo de cuenta (off), RFC (off), Activo hasta (off) and Vigencia (on)",
    espera(function() identical(menu_cajas(), "tipo_cuenta:0 rfc:0 activo_hasta:0 vigencia:1")))
-invisible(ev("document.body.click(); 0"))
+invisible(ev(CERRAR_MENU))
 ok("P6/T142: Estado is the payment state: Listo para pagar (green) or Incompleto (neutral)",
    identical(insignia("p-acme"), "hdt-tono-exito Listo para pagar") && identical(insignia("p-papl"), "hdt-tono-neutro Incompleto"))
 ok("P7: only the expired vendor gets the red Expirado badge (Vigencia, in sight); the rest none",
@@ -132,7 +134,7 @@ activo_hasta <- function() {
   clic(sprintf("document.querySelector('#%s .hdt-columnas')", CAT))
   espera(function() isTRUE(ev("!!document.querySelector('.hdt-menu input[data-campo=\"activo_hasta\"]')")))
   invisible(ev("document.querySelector('.hdt-menu input[data-campo=\"activo_hasta\"]').click(); 0")); Sys.sleep(0.5)
-  invisible(ev("document.body.click(); 0")); Sys.sleep(0.5)
+  invisible(ev(CERRAR_MENU)); Sys.sleep(0.5)
 }
 activo_hasta()
 ok("P7/T174: with Activo hasta turned on, the expired one's date and Indefinido for the rest",

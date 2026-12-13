@@ -62,11 +62,14 @@ tryCatch({
       if (!is.null(m) && identical(m, m0)) return(m); m0 <- m }
     m0 }
   contar <- function(m, que) cat(sprintf("  %s: table %d px in %d px; titles: %s\n", que, m$ancho, m$cabe, paste(unlist(m$titulos), collapse = " | ")))
+  # The engine closes its menus on a mousedown outside them (hdtable.js), not on a click.
+  CERRAR_MENU <- "document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 0"
   columna <- function() {   # Activo hasta's box in Columnas, clicked; the menu closed again
+    invisible(ev(CERRAR_MENU))
     invisible(ev(sprintf("document.querySelector('#%s .hdt-columnas').click(); 0", C)))
     espera(function() isTRUE(ev("!!document.querySelector('.hdt-menu input[data-campo=\"activo_hasta\"]')")), timeout_s = 5)
     invisible(ev("document.querySelector('.hdt-menu input[data-campo=\"activo_hasta\"]').click(); 0")); Sys.sleep(0.5)
-    invisible(ev("document.body.click(); 0")); Sys.sleep(0.8)
+    invisible(ev(CERRAR_MENU)); Sys.sleep(0.8)
   }
 
   m <- estable(); contar(m, "as it opens")
