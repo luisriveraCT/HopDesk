@@ -12,7 +12,8 @@
 #   3  reads: 5 GET on the first call of a complete client (3f4632d5: 7);
 #      0 GET and 0 writes on the second call of the same client; another
 #      client: only its own 3
-#   4  the mark goes when .sync_versions of its metrics or subscriptions move
+#   4  the mark goes when its client's versions (sync_version) of its metrics or
+#      subscriptions move -- and NOT when another client's move (T163)
 #   5  a run with an error leaves no mark (the next one tries again)
 #   6  time as a ratio in the same run (a fixed delay per GET): the second
 #      session >= 3x faster than 3f4632d5's. Counter-test: this file on
@@ -30,6 +31,11 @@ source("tests/helpers/s3_memoria.R")
 for (f in c("R/forecasting_schemas.R", "R/forecasting_persistence.R", "R/forecasting_metric_registry.R",
             "R/forecasting_sources.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
+# T163: the seed asks the bus for its client's versions (sync_version()); only
+# the readers -- without bump_sync_version() the saves here bump nothing, as before.
+local({ bus <- new.env(parent = globalenv()); suppressMessages(sys.source("R/sync_bus.R", envir = bus))
+  for (fn in c(".sync_cid", ".sync_versiones_de", ".sync_versiones_poner", "sync_version"))
+    assign(fn, get(fn, envir = bus), envir = globalenv()) })
 q <- function(expr) suppressWarnings(suppressMessages(expr))
 CID <- "cli-perf7"; OTRO <- "cli-perf7-b"
 if (!requireNamespace("uuid", quietly = TRUE)) { cat(" (sin el paquete uuid: no se puede sembrar)\n"); quit(status = 1L) }
@@ -147,16 +153,22 @@ ok("3 first call of a complete client: 5 GET (the base: 7), nothing written",
 ok("3 second call, same client and process: 0 GET, 0 writes", n2$gets == 0L && n2$escrituras == 0L)
 ok("3 another client: only its own 3 GET (the deployment's sources and methods already checked)", n3$gets == 3L)
 
-cat("\n== 4. la marca se va con .sync_versions ==\n")
-viejas <- .GlobalEnv$.sync_versions
+cat("\n== 4. la marca se va con las versiones de SU cliente (sync_version) ==\n")
+subir <- function(cid, k) {   # what the bus poll does when S3's stamp of that client moved
+  v <- .sync_versiones_de(.sync_cid(cid)); v[[k]] <- sync_version(k, cid) + 1L
+  .sync_versiones_poner(.sync_cid(cid), v)
+}
 for (k in c("forecasting_subscriptions_db", "forecasting_metrics_db")) {
-  .GlobalEnv$.sync_versions <- utils::modifyList(viejas %||% list(), stats::setNames(list((viejas[[k]] %||% 0L) + 1L), k))
+  subir(CID, k)
   n4 <- contar(q(forecasting_seed_if_empty(client_id = CID)))
   n5 <- contar(q(forecasting_seed_if_empty(client_id = CID)))
   ok(sprintf("4 %s moved: the next call checks again (%d GET), the one after does not (%d)", k, n4$gets, n5$gets),
      n4$gets == 3L && n5$gets == 0L)
-  viejas <- .GlobalEnv$.sync_versions
 }
+# T163: before, one list for the whole process -- another client's bump took this one's mark too.
+subir(OTRO, "forecasting_metrics_db")
+n4b <- contar(q(forecasting_seed_if_empty(client_id = CID)))
+ok(sprintf("4 another client's version moved: this client's mark stays (%d GET)", n4b$gets), n4b$gets == 0L)
 
 cat("\n== 5. una corrida con error no deja marca ==\n")
 s3_memoria_reset(); olvidar(); completo()

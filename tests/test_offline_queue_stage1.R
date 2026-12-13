@@ -59,6 +59,10 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
 # ── Extract the real sync_bus registry pieces (offline_queue depends on them) ─
 assign(".SYNC_REGISTRY", list(), envir = globalenv())
 .extract_fn("R/sync_bus.R", "register_synced")
+# T163: the staging asks sync_version() for THIS client's version (per-client store).
+.extract_fn("R/global.R", "S3_KEYS")
+for (fn in c(".sync_cid", ".sync_versiones_de", ".sync_versiones_poner", "sync_version"))
+  .extract_fn("R/sync_bus.R", fn)
 
 # ── Extract the real .s3_write() + its dependencies for the integration part ──
 .extract_fn("R/persistence.R", ".client_id")
@@ -73,7 +77,7 @@ Sys.setenv(S3_BUCKET = "mock-bucket")
 source("tests/helpers/s3_red_harness.R")   # CM09: the write net .s3_write() now calls
 assign(".s3_missing_cache", new.env(parent = emptyenv()), envir = globalenv())
 assign(".s3_preload_cache", new.env(parent = emptyenv()), envir = globalenv())
-assign(".sync_versions", list(), envir = globalenv())
+assign(".sync_versiones", list(), envir = globalenv())
 
 # ── Point the queue at a throwaway directory for the whole run ──────────────
 .TEST_QUEUE_ROOT <- file.path(tempdir(), paste0("hopdesk_queue_test_", as.integer(Sys.time())))
@@ -427,10 +431,12 @@ Sys.setenv(CLIENT_ID = "iclient", S3_BUCKET = "mock-bucket")
      nrow(.queue_read_manifest("iclient")) == 1L)
 }
 
-# I4: expected_sync_version is captured from whatever .sync_versions holds
-# at staging time.
+# I4: expected_sync_version is captured from the version this process holds
+# for THIS client at staging time (T163: per client -- another client's
+# larger number for the same table is not this entry's).
 {
-  .GlobalEnv$.sync_versions[["moves_db"]] <- 7L
+  .GlobalEnv$.sync_versiones$iclient_v7$moves_db <- 7L
+  .GlobalEnv$.sync_versiones$otro_cliente$moves_db <- 99L
   fake_save <- function(...) stop("simulated outage")
   fake_put  <- function(...) stop("simulated outage (fallback)")
   tryCatch(

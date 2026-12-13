@@ -43,8 +43,8 @@ cat("── Agenda de Hoy Persistence ──────────────
   safe_load_pagar_hoy(username = user, client_id = cid)
 }
 .reset <- function(sync_on = FALSE) {
-  if (!is.list(.GlobalEnv$.sync_versions)) .GlobalEnv$.sync_versions <- list()
-  .GlobalEnv$.sync_versions[["pagar_hoy_db"]] <- 0L
+  if (!is.list(.GlobalEnv$.sync_versiones)) .GlobalEnv$.sync_versiones <- list()
+  .GlobalEnv$.sync_versiones$networks$pagar_hoy_db <- 0L   # T163: per client
   register_synced("pagar_hoy_db", S3_KEYS$pagar_hoy_sync,
                   loader = function(client_id = NULL) NULL,
                   per_session_loader = .per_session_loader_app)
@@ -137,7 +137,7 @@ save_pagar_hoy(ph, username = "luis", client_id = "networks")
      "sync OFF → pagar_hoy_user_luis.rds written")
 .chk(exists("networks/pagar_hoy_sync.rds", envir = .mock_s3_store), FALSE,
      "sync OFF → pagar_hoy_sync.rds NOT written")
-.chk((.GlobalEnv$.sync_versions[["pagar_hoy_db"]] %||% 0L) >= 1L, TRUE,
+.chk(sync_version("pagar_hoy_db", "networks") >= 1L, TRUE,
      "per-user save → sync version bumped")
 
 ph2 <- .make_ph_row(id = "ph-002", doc = "FAC-2026-002")

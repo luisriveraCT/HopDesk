@@ -273,7 +273,7 @@ cat("\n-- Part R5: .s3_write()'s own tempfile is still cleaned up when staging s
   .extract_fn("R/persistence.R", ".s3_write")
   assign(".s3_missing_cache", new.env(parent = emptyenv()), envir = globalenv())
   assign(".s3_preload_cache", new.env(parent = emptyenv()), envir = globalenv())
-  assign(".sync_versions", list(), envir = globalenv())
+  assign(".sync_versiones", list(), envir = globalenv())
   Sys.setenv(CLIENT_ID = "r5client", S3_BUCKET = "mock-bucket")
 
   orig_save <- aws.s3::s3saveRDS

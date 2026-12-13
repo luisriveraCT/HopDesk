@@ -170,7 +170,9 @@
   result <- .s3_read_raw_with_retry(full_key, bucket)
   if (!isTRUE(result$ok)) {
     if (isTRUE(result$no_existe)) .s3_missing_cache_set(full_key)   # T88-3: S3 already said 404
-    else .s3_missing_si_no_existe(full_key, bucket)
+    else if (!isTRUE(.s3_missing_si_no_existe(full_key, bucket)) &&
+             is.function(get0("s3_fallo_anotar", mode = "function")))   # absent in a fixture by pieces
+      s3_fallo_anotar(full_key)   # PERF16 (5/5): not "does not exist" -- a read that failed
     return(NULL)
   }
   .s3_filas_registrar(full_key, result$value)
@@ -216,9 +218,49 @@ s3_objeto_existe <- function(full_key, bucket, cabeza = aws.s3::object_exists) {
   NA
 }
 .s3_existe_full <- function(full_key, bucket = .s3_bucket()) s3_objeto_existe(full_key, bucket)
+# Answers (invisibly) whether S3 confirmed the key does not exist.
 .s3_missing_si_no_existe <- function(full_key, bucket = .s3_bucket()) {
-  if (identical(.s3_existe_full(full_key, bucket), FALSE)) .s3_missing_cache_set(full_key)
-  invisible(NULL)
+  no_existe <- identical(.s3_existe_full(full_key, bucket), FALSE)
+  if (no_existe) .s3_missing_cache_set(full_key)
+  invisible(no_existe)
+}
+
+# ── PERF16 (5/5): the reads that did not come out ────────────────────────────
+# .s3_read_with() and .s3_read() answer NULL both for a key S3 confirms does
+# not exist and for a read that failed three times (a timeout, a 403, an
+# object that would not read) -- and most loaders turn either one into an
+# empty table. A caller that must tell them apart (the sync bus's reload; the
+# opening's phase 2, T171) takes a mark before a SYNCHRONOUS call and asks
+# after it:
+#   m <- s3_fallos_marca(); x <- load_algo(client_id = cid)
+#   if (s3_fallos_marca() > m) ...   # a read under it failed: x is not the table
+#   s3_fallos_desde(m)               # which keys (attribute "n": how many failures)
+# Counted: a failed read S3 did not confirm absent -- a 403 counts unless S3
+# also answered 404. Not counted: a confirmed 404, a key cached as missing,
+# the read-ahead's "falta". Process-wide and never reset: a mark is only
+# compared with a later one, around a call that does not yield to Shiny (no
+# promises, no later::), so no other session's read falls in between.
+# One expression with a plain name on the left: the fixtures that load this
+# file by pieces walk its top-level `name <- ...` and read e[[2]] as a name.
+.s3_fallos <- local({
+  e <- new.env(parent = emptyenv())
+  e$n <- 0L
+  e$ultimos <- list()   # the last .S3_FALLOS_ANILLO: list(n, llave, t)
+  e
+})
+.S3_FALLOS_ANILLO <- 200L
+s3_fallo_anotar <- function(full_key) {
+  n <- .s3_fallos$n + 1L
+  u <- c(.s3_fallos$ultimos, list(list(n = n, llave = full_key, t = Sys.time())))
+  if (length(u) > .S3_FALLOS_ANILLO) u <- u[seq.int(length(u) - .S3_FALLOS_ANILLO + 1L, length(u))]
+  .s3_fallos$ultimos <- u
+  .s3_fallos$n <- n
+  invisible(n)
+}
+s3_fallos_marca <- function() .s3_fallos$n
+s3_fallos_desde <- function(marca) {
+  u <- Filter(function(f) f$n > marca, .s3_fallos$ultimos)
+  structure(unique(vapply(u, function(f) f$llave, character(1))), n = .s3_fallos$n - marca)
 }
 
 # ── Row counts last seen per key, for the write net in .s3_write() ───────────
@@ -1087,7 +1129,9 @@ unregister_username <- function(username, home_folder = NULL) {
   result <- .s3_read_raw_with_retry(full_key, bucket)
   if (!isTRUE(result$ok)) {
     if (isTRUE(result$no_existe)) .s3_missing_cache_set(full_key)   # T88-3: S3 already said 404
-    else .s3_missing_si_no_existe(full_key, bucket)
+    else if (!isTRUE(.s3_missing_si_no_existe(full_key, bucket)) &&
+             is.function(get0("s3_fallo_anotar", mode = "function")))   # absent in a fixture by pieces
+      s3_fallo_anotar(full_key)   # PERF16 (5/5): not "does not exist" -- a read that failed
     return(NULL)
   }
   .s3_filas_registrar(full_key, result$value)

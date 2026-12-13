@@ -71,7 +71,7 @@ empresas <- function(iniciales = "NG", antes = NA_character_)
   tibble::tibble(id = "e1", initials = iniciales, nombre_corto = "Nuevo Grupo", iniciales_anteriores = antes)
 sembrar <- function() {
   s3_memoria_reset()
-  .SYNC_REGISTRY <<- list(); .GlobalEnv$.sync_versions <- list()
+  .SYNC_REGISTRY <<- list(); .GlobalEnv$.sync_versiones <- list()
   register_synced("pasivos_provisions_db",  S3_KEYS$pasivos_provisions,  function(client_id = NULL) load_pasivos_provisions(client_id = client_id %||% CID))
   register_synced("pasivos_liabilities_db", S3_KEYS$pasivos_liabilities, function(client_id = NULL) load_pasivos_liabilities(client_id = client_id %||% CID))
   quieto(escribir_orig(empresas(), S3_KEYS$empresas, client_id = CID))
@@ -95,7 +95,7 @@ guardar <- function(lid, monto) {
   }, {})
   res
 }
-ver <- function() unlist(.GlobalEnv$.sync_versions[c("pasivos_liabilities_db", "pasivos_provisions_db")])
+ver <- function() vapply(c("pasivos_liabilities_db", "pasivos_provisions_db"), sync_version, integer(1), client_id = CID)   # T163: per client; absent = 0
 
 # ── R ─────────────────────────────────────────────────────────────────────────
 sembrar()

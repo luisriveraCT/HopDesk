@@ -46,12 +46,17 @@ bump_sync_version <- function(table_name, client_id) {
   v <- get(VK, envir = .mem); v[[table_name]] <- (v[[table_name]] %||% 0L) + 1L
   assign(VK, v, envir = .mem); TRUE
 }
+# T163: the bus reader the queue asks at staging time (R/sync_bus.R is not loaded here).
+sync_version <- function(name, client_id = NULL, si_no = 0L) {
+  v <- .GlobalEnv$.sync_versiones[[client_id]][[name]]
+  if (is.null(v)) si_no else as.integer(v)
+}
 
 options(hopdesk.queue_dir = file.path(tempdir(), paste0("cola_sesion_", Sys.getpid())))
 MK <- "acme/invoice_moves.rds"
 tabla <- function(ids) data.frame(id = as.character(ids), v = paste0("v", ids), stringsAsFactors = FALSE)
 encolar <- function(df, sesion, version = 5L, permitir = FALSE) {
-  .GlobalEnv$.sync_versions <- list(moves_db = version)
+  .GlobalEnv$.sync_versiones <- list(acme = list(moves_db = version))   # T163: per client
   tf <- tempfile(fileext = ".rds"); saveRDS(df, tf)
   r <- .queue_stage_entry(tf, MK, "invoice_moves.rds", "acme",
                           acting_user = "t", permitir_reduccion = permitir, session_id = sesion)

@@ -299,8 +299,10 @@
 
     if (!file.exists(payload_path)) return(FALSE)
 
+    # T163: the version this process knows for THIS client (R/sync_bus.R);
+    # NA when it knows none, as before.
     expected_sync_version <- tryCatch(
-      as.integer(.GlobalEnv$.sync_versions[[table_name]] %||% NA_integer_),
+      sync_version(table_name, client_id = slug, si_no = NA_integer_),
       error = function(e) NA_integer_
     )
 
@@ -537,10 +539,10 @@
 
   # Conflict check happens BEFORE the upload, not after: read the CURRENT
   # version fresh from S3, scoped to this entry's own client_id -- never the
-  # process-global in-memory .sync_versions counter, which is shared across
-  # every client this one process happens to serve and would compare
-  # against whichever client's bump happened to run most recently, not
-  # necessarily this one. Doing this BEFORE uploading is what makes the
+  # in-memory versions (R/sync_bus.R): they are only what THIS process has
+  # merged (and, before T163, they were one list shared across every client
+  # this process served, compared against whichever client's bump ran most
+  # recently). Doing this BEFORE uploading is what makes the
   # pre-overwrite backup below possible at all -- checking only after the
   # upload would mean reading back this replay's OWN just-written content,
   # not the victim's.

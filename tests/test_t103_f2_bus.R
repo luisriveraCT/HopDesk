@@ -33,14 +33,14 @@ q <- function(expr) invisible(suppressWarnings(suppressMessages(expr)))
 CID   <- "demo"
 SELLO <- paste0(CID, "/sync_versions.rds")
 sello <- function() .mem[[SELLO]]
-proceso <- function(versiones) assign(".sync_versions", versiones, envir = .GlobalEnv)   # "another R process"
+proceso <- function(versiones) assign(".sync_versiones", stats::setNames(list(versiones), CID), envir = .GlobalEnv)   # "another R process" (T163: its versions of CID)
 for (n in c("tabla_a", "tabla_b")) register_synced(n, paste0(n, ".rds"), function(client_id = NULL) NULL)
 
 cat("== 1. El sello se une antes de subir ==\n")
 s3_memoria_reset()
 proceso(list(tabla_a = 0L, tabla_b = 0L))
 for (i in 1:3) q(bump_sync_version("tabla_a", client_id = CID))
-memoria_a <- .GlobalEnv$.sync_versions
+memoria_a <- .GlobalEnv$.sync_versiones[[CID]]
 ok("1.1 el proceso A sube tabla_a a 3", identical(sello()$tabla_a, 3L))
 proceso(list())                                  # B: a fresh process (a script, a job)
 q(bump_sync_version("tabla_b", client_id = CID))
@@ -51,12 +51,12 @@ ok("1.3 A no regresa tabla_b a 0 aunque su memoria diga 0", identical(sello()$ta
 proceso(list())                                  # C: fresh again
 q(bump_sync_version("tabla_a", client_id = CID))
 ok("1.4 desde un proceso nuevo la versión sigue subiendo (5), no vuelve a 1", identical(sello()$tabla_a, 5L))
-ok("1.5 y la memoria del proceso queda unida con S3", identical(.GlobalEnv$.sync_versions$tabla_b, 1L))
+ok("1.5 y la memoria del proceso queda unida con S3", identical(sync_version("tabla_b", CID), 1L))
 antes <- sello(); .mem_falla <- SELLO
 r <- q(bump_sync_version("tabla_b", client_id = CID))
 ok("1.6 sello ilegible (T72): devuelve FALSE y no sube nada", identical(r, FALSE) && identical(sello(), antes))
 ok("1.7 ...pero el aviso queda en la memoria del proceso (sus sesiones lo ven)",
-   identical(.GlobalEnv$.sync_versions$tabla_b, 2L))
+   identical(sync_version("tabla_b", CID), 2L))
 .mem_falla <- character()
 s3_memoria_reset(); proceso(list())
 ok("1.8 sin sello todavía (404) se crea normalmente", isTRUE(q(bump_sync_version("tabla_a", client_id = CID))) &&
