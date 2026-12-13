@@ -58,7 +58,8 @@ for (e in parse("R/auth.R"))
       as.character(e[[2]]) %in% c("auth_save_usuarios", ".usuarios_leer_estricto", ".usuarios_existe",
                                   "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
                                   # T166b: the save's index rule (alta reserved, baja given back, no rename)
-                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice"))
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice",
+                                  "usuarios_conservar_limite"))
     eval(e, env)
 env$.s3_bucket <- function() "fake-bucket"
 env$auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder

@@ -9,6 +9,9 @@
 #        registry) held; if step B fails and step A is rolled back, no
 #        "desactivada" row, one cambio_limite_revertido row, and the users
 #        table is back as it was; the step A write leaves a staff /parte.
+#      - T166b: the delete frees the name in the index; the limit change
+#        marks its accounts desactivada_por_limite and frees no name, so its
+#        rollback passes the alta rule and the index stays as it was.
 #   B  the forced password change (app.R): its event, as written there,
 #      gives one cambio_contrasena_obligatorio row in the account's client.
 #   C  reset_aplicar (?reset=): one reset_contrasena_cambiada row, in the
@@ -137,6 +140,9 @@ ok("A eliminar: one eliminar_usuario row, its words and metadata of always, in a
    length(d) == 1L && identical(d[[1]]$description, "Cuenta 'beto' eliminada (tier: admin)") &&
      identical(d[[1]]$metadata$tier, "admin") && identical(d[[1]]$client_id, "acme") &&
      isTRUE(s3()$deleted[s3()$username == "beto"]))
+indice_de <- function(quien) { i <- get(K_I, envir = .mem); isTRUE(i$active[i$username == quien]) }
+ok("A eliminar (T166b): the delete frees beto's name in the index; the others keep theirs",
+   !indice_de("beto") && indice_de("carla") && !isTRUE(s3()$desactivada_por_limite[s3()$username == "beto"]))
 reiniciar(); .mem_falla_escritura <- KEY; avisos <- character(0)
 correr_tiers(function(env) with(env, eliminar("beto", 1)))
 .mem_falla_escritura <- character()
@@ -159,6 +165,10 @@ ok("A limit: the per-user rows come after step B (after the step A /parte), the 
                                           "user_deactivated_by_limit_reduction", "cambio_limite_usuarios",
                                           "cambio_limite_usuarios")))
 ok("A limit: no cambio_limite_revertido", !length(filas("cambio_limite_revertido")))
+ok("A limit (T166b): carla and beto are marked desactivada_por_limite and keep their names in the index",
+   all(s3()$desactivada_por_limite[s3()$username %in% c("carla", "beto")] %in% TRUE) &&
+     !any(s3()$desactivada_por_limite[s3()$username %in% c("dev1", "ana")] %in% TRUE) &&
+     indice_de("carla") && indice_de("beto"))
 
 # step B fails: step A rolled back
 reiniciar(); .mem_falla_escritura <- K_REG; avisos <- character(0)
@@ -167,6 +177,8 @@ correr_tiers(function(env) with(env, limite(2, c("U0001", "U0002"), 1)))
 rv <- filas("cambio_limite_revertido")
 ok("A limit, step B fails: the users are back as they were (step A rolled back)",
    identical(s3()$activo, TABLA$activo) && identical(s3()$deleted, TABLA$deleted))
+ok("A limit, step B fails (T166b): the index is exactly as it was (the limit freed no name)",
+   identical(get(K_I, envir = .mem)$active, rep(TRUE, 4L)) && identical(get(K_I, envir = .mem)$username, c("dev1", "ana", "carla", "beto")))
 ok("A limit, step B fails: NO desactivada row (none was left deactivated)",
    !length(filas("user_deactivated_by_limit_reduction")))
 ok("A limit, step B fails: one cambio_limite_revertido row, in acme, the user sees error_revertido",

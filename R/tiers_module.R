@@ -1738,6 +1738,10 @@ tiersServer <- function(id, shared) {
         all_u[row_idx, "deleted"]    <- TRUE
         all_u[row_idx, "deleted_at"] <- as.character(Sys.time())
         all_u[row_idx, "activo"]     <- FALSE
+        # T166b: a person's delete frees the name, even of an account a limit
+        # change had deleted before.
+        if (!"desactivada_por_limite" %in% names(all_u)) all_u$desactivada_por_limite <- FALSE
+        all_u[row_idx, "desactivada_por_limite"] <- FALSE
       }
       # T72-H: its log row (the log_action that came after, same words and
       # metadata) rides with the save.
@@ -2857,6 +2861,11 @@ tiersServer <- function(id, shared) {
           usuarios_new$deleted[to_deact_idx]    <- TRUE
           usuarios_new$deleted_at[to_deact_idx] <- now_str
           usuarios_new$activo[to_deact_idx]     <- FALSE
+          # T166b: deleted by the limit, not by a person: the name stays
+          # reserved (the screen promises no data is lost, and the rollback
+          # below brings the accounts back).
+          if (!"desactivada_por_limite" %in% names(usuarios_new)) usuarios_new$desactivada_por_limite <- FALSE
+          usuarios_new$desactivada_por_limite[to_deact_idx] <- TRUE
           deact_names <- paste0(
             usuarios_new$display_name[to_deact_idx] %||%
             usuarios_new$username[to_deact_idx],

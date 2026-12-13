@@ -99,6 +99,22 @@ ok("K10 el índice ilegible detiene la revisión (no hay contra qué comparar)",
    inherits(tryCatch(suppressMessages(conc_revisar()), error = function(e) e), "error"))
 plantar(); .mem_falla <- "hd-admin/client_registry.rds"
 ok("K11 el registro ilegible también", inherits(tryCatch(suppressMessages(conc_revisar()), error = function(e) e), "error"))
+.mem_falla <- character()
+
+# A limit change keeps the name of the accounts it deletes (T166b,
+# desactivada_por_limite): their active row is not «sin cuenta». A plain
+# deletion (Usuarios) frees the name, so an active row left for it is.
+plantar()
+alfa <- get("alfa/usuarios.rds", envir = .mem); alfa$desactivada_por_limite <- FALSE
+lim <- cuentas("limitada", "alfa", borrado = TRUE, activo = FALSE); lim$desactivada_por_limite <- TRUE
+poner("alfa/usuarios.rds", rbind(alfa, lim))
+poner("hd-admin/username_index.rds", rbind(get("hd-admin/username_index.rds", envir = .mem),
+                                           indice(c("limitada", "borrada"), c("alfa", "alfa"))))
+r <- conc_revisar()
+ok("K12 una cuenta borrada por el límite con su fila activa: ni sin_cuenta ni fuera, y no cuenta como viva",
+   !"limitada" %in% r$sin_cuenta$usuario && !"limitada" %in% r$fuera$usuario && r$vivas == 4L)
+ok("K13 una cuenta borrada a secas con su fila activa: sin_cuenta (su nombre se debió liberar)",
+   identical(r$sin_cuenta$usuario, "borrada") && identical(r$sin_cuenta$carpeta, "alfa"))
 
 # ── A. The aviso ─────────────────────────────────────────────────────────────
 plantar()

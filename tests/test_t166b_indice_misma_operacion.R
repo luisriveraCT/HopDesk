@@ -13,6 +13,13 @@
 #   R  a name change (same id, another username) is refused;
 #   D  a deactivated account, or an edit, leaves the index alone (an edit
 #      does not even read it);
+#   L  a limit change deletes the accounts over the limit but keeps their
+#      names (desactivada_por_limite); its rollback passes the alta rule
+#      without writing the index; Usuarios' delete of such an account frees
+#      it; bringing back one whose name was freed is refused;
+#   V  the new column: an old table without it reads FALSE with no write to
+#      S3; read, save, read keeps it; a save from a table without it, or with
+#      NA on the row, does not lose S3's TRUE;
 #   W  the direct writers of usuarios.rds in the app (password migration, the
 #      account_code and client_id backfills, a new client's folder) keep
 #      exactly the same names;
@@ -177,8 +184,70 @@ ok("W3 la carpeta de un cliente nuevo nace sin nombres (su usuarios.rds, vacío)
   is.data.frame(d) && !nrow(d)
 })
 
+# ── L. A limit change keeps the name (desactivada_por_limite) ────────────────
+# Lowering a client's user limit deletes the accounts over it, but the screen
+# promises they keep their data and the limit's rollback brings them back:
+# their names stay reserved. Only Usuarios' delete, or a row gone, frees one.
+por_limite <- function(u, quien) {
+  u$deleted[u$username == quien] <- TRUE; u$activo[u$username == quien] <- FALSE
+  u$desactivada_por_limite[u$username == quien] <- TRUE; u
+}
+plantar(); idx0 <- leer("hd-admin/username_index.rds")
+u0 <- callado(auth_load_usuarios("alfa")); u1 <- por_limite(u0, "eva")
+res <- callado(auth_save_usuarios(u1, client_id = "alfa", base = u0))
+ok("L1 bajar el límite borra la cuenta pero NO libera su nombre (el índice no cambia)",
+   isTRUE(res) && isTRUE(leer("alfa/usuarios.rds")$deleted[leer("alfa/usuarios.rds")$username == "eva"]) &&
+     identical(leer("hd-admin/username_index.rds"), idx0))
+n0 <- .mem_escrituras
+res <- tryCatch(callado(auth_save_usuarios(u0, client_id = "alfa", base = u1)), error = function(e) e)
+ok("L2 la reversión del límite devuelve la cuenta: pasa la regla de altas, sin escribir el índice",
+   isTRUE(res) && !isTRUE(leer("alfa/usuarios.rds")$deleted[leer("alfa/usuarios.rds")$username == "eva"]) &&
+     identical(leer("hd-admin/username_index.rds"), idx0) && .mem_escrituras == n0 + 1L)
+plantar(); u0 <- callado(auth_load_usuarios("alfa")); u1 <- por_limite(u0, "eva")
+callado(auth_save_usuarios(u1, client_id = "alfa", base = u0))
+u2 <- callado(auth_load_usuarios("alfa")); u2$desactivada_por_limite[u2$username == "eva"] <- FALSE
+callado(auth_save_usuarios(u2, client_id = "alfa", base = callado(auth_load_usuarios("alfa"))))
+ok("L3 el borrado de Usuarios sobre una cuenta borrada por límite SÍ libera el nombre", !activa_en("eva", "alfa"))
+plantar(); u0 <- callado(auth_load_usuarios("alfa")); u1 <- por_limite(u0, "eva")
+callado(auth_save_usuarios(u1, client_id = "alfa", base = u0))
+idx <- leer("hd-admin/username_index.rds"); idx$active[idx$username == "eva"] <- FALSE
+poner("hd-admin/username_index.rds", idx); n0 <- .mem_escrituras
+ok("L4 desborrar una cuenta cuyo nombre ya no está reservado se rechaza (la regla de altas)",
+   falla(auth_save_usuarios(u0, client_id = "alfa", base = u1)) && .mem_escrituras == n0)
+
+# ── V. The new column, read and saved (round trip) ───────────────────────────
+plantar(); n0 <- .mem_escrituras
+u <- callado(auth_load_usuarios("alfa"))
+ok("V1 una tabla vieja SIN la columna se lee con desactivada_por_limite = FALSE en cada fila...",
+   "desactivada_por_limite" %in% names(u) && identical(u$desactivada_por_limite, c(FALSE, FALSE)))
+ok("V1b ...sin reescribir S3", .mem_escrituras == n0 && !"desactivada_por_limite" %in% names(leer("alfa/usuarios.rds")))
+callado(auth_save_usuarios(por_limite(u, "eva"), client_id = "alfa", base = u))
+v <- callado(auth_load_usuarios("alfa"))
+ok("V2 ida y vuelta (leer, guardar, leer): eva TRUE, ana FALSE",
+   identical(v$desactivada_por_limite[match(c("ana", "eva"), v$username)], c(FALSE, TRUE)))
+crudo <- leer("alfa/usuarios.rds"); crudo$desactivada_por_limite <- NULL; crudo$display_name[crudo$username == "ana"] <- "Ana B."
+idx0 <- leer("hd-admin/username_index.rds")
+callado(auth_save_usuarios(crudo, client_id = "alfa"))
+v <- callado(auth_load_usuarios("alfa"))
+ok("V3 un guardado con una tabla SIN la columna no pierde la marca de eva, ni libera su nombre",
+   isTRUE(v$desactivada_por_limite[v$username == "eva"]) && identical(v$display_name[v$username == "ana"], "Ana B.") &&
+     identical(leer("hd-admin/username_index.rds"), idx0))
+b <- callado(auth_load_usuarios("alfa")); s <- b
+s$desactivada_por_limite[s$username == "eva"] <- NA; s$display_name[s$username == "eva"] <- "Eva C."
+callado(auth_save_usuarios(s, client_id = "alfa", base = b))
+v <- callado(auth_load_usuarios("alfa"))
+ok("V4 una fila de eva cambiada por quien no conoce la marca (NA) la conserva",
+   isTRUE(v$desactivada_por_limite[v$username == "eva"]) && identical(v$display_name[v$username == "eva"], "Eva C.") &&
+     activa_en("eva", "alfa"))
+ok("V5 la carpeta nueva y la tabla vacía traen la columna",
+   "desactivada_por_limite" %in% names(.schema_usuarios_init()) &&
+     { s3_memoria_reset(); "desactivada_por_limite" %in% names(callado(auth_load_usuarios("nadie"))) })
+
 # ── P. Callers ───────────────────────────────────────────────────────────────
 tm <- readLines("R/tiers_module.R", warn = FALSE, encoding = "UTF-8")
+ok("P5 bajar el límite marca desactivada_por_limite = TRUE; el borrado de Usuarios la pone FALSE",
+   any(grepl("usuarios_new$desactivada_por_limite[to_deact_idx] <- TRUE", tm, fixed = TRUE)) &&
+     any(grepl('all_u[row_idx, "desactivada_por_limite"] <- FALSE', tm, fixed = TRUE)))
 ok("P1 Usuarios ▸ baja ya no llama a unregister_username() aparte",
    !any(grepl("unregister_username(target_user)", tm, fixed = TRUE)))
 i_attr <- grep('if (length(attr(saved, "indice_pendiente")))', tm, fixed = TRUE)

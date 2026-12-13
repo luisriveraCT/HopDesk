@@ -3818,6 +3818,7 @@ active_abonos_summary <- function(db) {
     last_login               = character(),
     deleted                  = logical(),
     deleted_at               = character(),
+    desactivada_por_limite   = logical(),     # T166b: deleted by a limit change, name kept
     stringsAsFactors = FALSE
   )
 }

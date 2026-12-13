@@ -35,7 +35,8 @@ for (e in parse("R/auth.R", keep.source = FALSE))
                                   ".usuarios_existe", "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
                                   "hash_password", "verify_password",
                                   # T166b: the save's index rule (alta reserved, baja given back, no rename)
-                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice"))
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice",
+                                  "usuarios_conservar_limite"))
     eval(e, globalenv())
 for (e in parse("R/tiers_module.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".next_account_code"))

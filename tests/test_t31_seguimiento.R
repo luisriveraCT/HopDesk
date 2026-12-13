@@ -32,7 +32,8 @@ for (e in parse("R/auth.R", keep.source = FALSE))
                                   ".usuarios_existe", "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
                                   "hash_password", "verify_password",
                                   # T166b: the save's index rule (alta reserved, baja given back, no rename)
-                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice"))
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice",
+                                  "usuarios_conservar_limite"))
     eval(e, globalenv())
 source("R/usuarios_cuentas.R")
 auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder

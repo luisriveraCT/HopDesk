@@ -18,9 +18,11 @@
 # staff tiers; a deleted row is not live, a deactivated one still is), and
 # counts:
 #   fuera       live accounts with no active index row for their folder;
-#   sin_cuenta  active index rows whose folder (read whole) has no such live
-#               account. A row of a folder that is not active is not counted:
-#               a suspended client's names stay taken on purpose.
+#   sin_cuenta  active index rows whose folder (read whole) has no account
+#               keeping that name: live, or deleted by a limit change
+#               (desactivada_por_limite, whose name stays reserved on
+#               purpose). A row of a folder that is not active is not
+#               counted: a suspended client's names stay taken on purpose.
 # Anything found, or any folder that could not be read, leaves ONE aviso to
 # hd-admin's staff (clave indice_incompleto|<fecha>, repetir = FALSE), with
 # the names and folders. A read that failed is "incompleto", never "0
@@ -67,10 +69,14 @@ conc_cargar <- function() {
 .CONC_HD_ADMIN <- "hd-admin"
 .conc_norm <- function(x) tolower(trimws(as.character(x)))
 
-# The live accounts of one folder as the sign-in takes them.
-conc_vivas <- function(cid, df) {
+# The live accounts of one folder as the sign-in takes them. With
+# conserva = TRUE, the accounts whose name stays reserved: the live ones plus
+# those a limit change deleted (desactivada_por_limite, T166b), whose index
+# row is kept on purpose.
+conc_vivas <- function(cid, df, conserva = FALSE) {
   if (!is.data.frame(df) || !nrow(df) || !"username" %in% names(df)) return(character())
-  borrado <- if ("deleted" %in% names(df)) df$deleted %in% TRUE else rep(FALSE, nrow(df))
+  marca   <- function(col) if (col %in% names(df)) df[[col]] %in% TRUE else rep(FALSE, nrow(df))
+  borrado <- marca("deleted") & !(conserva & marca("desactivada_por_limite"))
   staff   <- if (cid != .CONC_HD_ADMIN && "tier" %in% names(df)) df$tier %in% niveles_staff() else rep(FALSE, nrow(df))
   u <- .conc_norm(df$username[!borrado & !staff])
   unique(u[!is.na(u) & nzchar(u)])
@@ -87,21 +93,25 @@ conc_revisar <- function() {
   clientes <- sort(unique(clientes[!is.na(clientes) & nzchar(clientes) & clientes != .CONC_HD_ADMIN]))
   carpetas <- c(.CONC_HD_ADMIN, clientes)
 
-  vivas <- list(); fallidas <- character()
+  vivas <- list(); reservadas <- list(); fallidas <- character()
   for (cid in carpetas) {
     df <- tryCatch(.s3_leer_para_escribir(S3_KEYS$usuarios, cid), error = function(e) e)
     if (inherits(df, "error")) { fallidas <- c(fallidas, cid); next }
-    vivas[[cid]] <- conc_vivas(cid, df)
+    vivas[[cid]]      <- conc_vivas(cid, df)
+    reservadas[[cid]] <- conc_vivas(cid, df, conserva = TRUE)
   }
   par <- function(u, c) data.frame(usuario = as.character(u), carpeta = as.character(c), stringsAsFactors = FALSE)
-  cuentas <- do.call(rbind, c(list(par(character(), character())),
-                              lapply(names(vivas), function(cid) par(vivas[[cid]], rep(cid, length(vivas[[cid]]))))))
+  juntar <- function(l) do.call(rbind, c(list(par(character(), character())),
+                                         lapply(names(l), function(cid) par(l[[cid]], rep(cid, length(l[[cid]]))))))
+  cuentas <- juntar(vivas); con_reserva <- juntar(reservadas)
   act <- idx$active %in% TRUE
   activas <- par(.conc_norm(idx$username[act]), .conc_norm(idx$home_folder[act]))
   llave <- function(d) paste(d$usuario, d$carpeta, sep = "\r")
+  # fuera: a live account the sign-in cannot route. sin_cuenta: an active
+  # row with no account keeping that name (live or deleted by a limit change).
   fuera      <- cuentas[!llave(cuentas) %in% llave(activas), , drop = FALSE]
   revisables <- activas$carpeta %in% names(vivas)   # folders active AND read whole
-  sin_cuenta <- activas[revisables & !llave(activas) %in% llave(cuentas), , drop = FALSE]
+  sin_cuenta <- activas[revisables & !llave(activas) %in% llave(con_reserva), , drop = FALSE]
   list(fuera = fuera, sin_cuenta = sin_cuenta, fallidas = fallidas,
        carpetas = length(carpetas), vivas = nrow(cuentas), activas = nrow(activas))
 }

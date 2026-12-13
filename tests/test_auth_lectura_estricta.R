@@ -61,7 +61,8 @@ for (e in parse("R/auth.R"))
                                   ".usuarios_leer_estricto", ".usuarios_existe",
                                   "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
                                   # T166b: the save's index rule (alta reserved, baja given back, no rename)
-                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice"))
+                                  "usuarios_cambios_nombre", "usuarios_altas_en_indice",
+                                  "usuarios_conservar_limite"))
     eval(e, env)
 env$`%||%` <- `%||%`
 env$.s3_bucket <- function() "fake-bucket"

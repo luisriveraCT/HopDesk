@@ -29,7 +29,8 @@ for (e in parse("R/auth.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_load_usuarios", "auth_save_usuarios", ".usuarios_leer_estricto",
                                   ".usuarios_existe", "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
-                                  "hash_password", "verify_password"))
+                                  "hash_password", "verify_password", "usuarios_cambios_nombre",
+                                  "usuarios_altas_en_indice", "usuarios_conservar_limite"))
     eval(e, globalenv())
 for (e in parse("R/tiers_module.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".next_account_code"))
@@ -41,7 +42,7 @@ source("R/tema_registro.R")   # .invite_page_shell() takes its theme from hd_bs_
 
 DIR <- Sys.getenv("CUENTAS_DIR"); stopifnot(nzchar(DIR))
 dir.create(file.path(DIR, "correos"), showWarnings = FALSE, recursive = TRUE)
-auth_invalidate_credentials <- function() invisible(NULL)
+auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   # T166b: the app passes the folder
 .migrate_legacy_passwords <- function(raw, cid) raw
 auth_get_credentials <- function() data.frame(user = character(), stringsAsFactors = FALSE)
 update_client_user_count <- function(...) invisible(NULL)

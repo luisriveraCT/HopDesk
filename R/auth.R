@@ -640,6 +640,7 @@ auth_load_usuarios <- function(client_id = NULL) {
       last_login               = character(),
       deleted                  = logical(),
       deleted_at               = character(),
+      desactivada_por_limite   = logical(),     # T166b: deleted by a limit change, name kept
       stringsAsFactors = FALSE
     ))
   }
@@ -653,7 +654,11 @@ auth_load_usuarios <- function(client_id = NULL) {
                    # T31: job title, and when the password last changed (a session
                    # older than that is closed). NA for accounts that predate them;
                    # nothing is rewritten in S3 to add them.
-                   puesto = NA_character_, password_changed_at = NA_character_)
+                   puesto = NA_character_, password_changed_at = NA_character_,
+                   # T166b: TRUE on a row a limit change deleted (its name stays
+                   # reserved, see usuarios_cambios_nombre). FALSE for older
+                   # tables, filled here on read; nothing is rewritten in S3.
+                   desactivada_por_limite = FALSE)
   for (col in names(defaults))
     if (!col %in% names(raw)) raw[[col]] <- defaults[[col]]
 
@@ -748,16 +753,23 @@ usuarios_niveles_perdidos <- function(antes, despues) {
 
 # T166b (§4): what a save does to the user names, `antes` (S3 now; NULL for
 # a first table) against `despues`. A name is live while its row is not
-# deleted: a deactivated account keeps its name. altas: live after and not
-# before; bajas: live before and not after; renombradas: ids present in
-# both whose user name differs.
+# deleted: a deactivated account keeps its name. A name is reserved while its
+# row is live, or deleted by a limit change (desactivada_por_limite: the
+# screen promises those accounts keep their data, and the limit's rollback
+# brings them back); only Usuarios' delete, or a row that disappears, frees
+# it. altas: live after and not before (an account brought back included: it
+# must still be reserved for this folder); bajas: reserved before and not
+# after; renombradas: ids present in both whose user name differs.
 usuarios_cambios_nombre <- function(antes, despues) {
-  vivos <- function(d) {
+  marca <- function(d, col) if (col %in% names(d)) d[[col]] %in% TRUE else rep(FALSE, nrow(d))
+  nombres <- function(d, conserva) {
     if (!is.data.frame(d) || !nrow(d) || !"username" %in% names(d)) return(character())
-    borrado <- if ("deleted" %in% names(d)) d$deleted %in% TRUE else rep(FALSE, nrow(d))
-    u <- tolower(trimws(as.character(d$username[!borrado])))
+    fila <- !marca(d, "deleted") | (conserva & marca(d, "desactivada_por_limite"))
+    u <- tolower(trimws(as.character(d$username[fila])))
     unique(u[!is.na(u) & nzchar(u)])
   }
+  vivos      <- function(d) nombres(d, FALSE)
+  reservados <- function(d) nombres(d, TRUE)
   ren <- character()
   tiene <- function(d) is.data.frame(d) && nrow(d) && all(c("id", "username") %in% names(d))
   if (tiene(antes) && tiene(despues)) {
@@ -768,8 +780,24 @@ usuarios_cambios_nombre <- function(antes, despues) {
     otro <- !is.na(ids) & !is.na(m) & !is.na(nu) & !is.na(au) & nu != au
     ren <- unique(ids[otro])
   }
-  a <- vivos(antes); d <- vivos(despues)
-  list(altas = setdiff(d, a), bajas = setdiff(a, d), renombradas = ren)
+  list(altas = setdiff(vivos(despues), vivos(antes)),
+       bajas = setdiff(reservados(antes), reservados(despues)), renombradas = ren)
+}
+
+# T166b: no save loses the limit mark. A row sent without it (a table built
+# before the column existed, or a caller that never read it: NA) keeps S3's
+# TRUE while the row stays deleted; FALSE is only written on purpose
+# (Usuarios' delete). Rows match by user name, as the rebase does.
+usuarios_conservar_limite <- function(df, actual) {
+  col <- "desactivada_por_limite"
+  if (!is.data.frame(df) || !nrow(df) || !is.data.frame(actual) || !nrow(actual) ||
+      !col %in% names(actual) || !"username" %in% names(df)) return(df)
+  if (!col %in% names(df)) df[[col]] <- NA
+  m <- match(tolower(trimws(as.character(df$username))), tolower(trimws(as.character(actual$username))))
+  borrada <- if ("deleted" %in% names(df)) df$deleted %in% TRUE else rep(FALSE, nrow(df))
+  hereda <- is.na(df[[col]]) & !is.na(m) & actual[[col]][m] %in% TRUE & borrada
+  df[[col]][hereda] <- TRUE
+  df
 }
 
 # Every name in `altas` must be ACTIVE in the index with this folder as its
@@ -827,6 +855,7 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
     actual <- .usuarios_leer_estricto(key)
     if (is.data.frame(base) && is.data.frame(actual) && nrow(actual))
       df <- rebase_por_id(df, base, actual, "username")
+    df <- usuarios_conservar_limite(df, actual)
     # Every path (demote, deactivate, delete, limit change, a stale table
     # from another session) ends here, so the "last live account of a
     # unico_vivo tier" lock lives here too, against S3 as it is now.
@@ -868,8 +897,9 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
     tryCatch(.t72_entrada("usuarios.rds", key, df, if (is.data.frame(actual)) nrow(actual) else NA_integer_,
                           evento = evento),
              error = function(e) message("[T72] write not logged: ", conditionMessage(e)))
-  # T166b (§4): a name no longer live in this folder is given back in the
-  # index right after the save (only its row for this folder). If that write
+  # T166b (§4): a name no longer reserved in this folder (Usuarios' delete,
+  # or its row gone; never a limit change's) is given back in the index right
+  # after the save (only its row for this folder). If that write
   # fails the account stays deleted and the name stays taken, as before T166b:
   # attr "indice_pendiente" says so (the screen's T74 warning), and the daily
   # reconciliation reports it.
