@@ -10,8 +10,11 @@
 #   T  equal time (T162): an unknown name reads one client folder too (a hash
 #      of the name picks it) and runs the filler scrypt on a real staff hash;
 #   F  rule 16: an unreadable index uses the copy there was, and with no copy
-#      the full load (never a refusal); an unreadable folder of the name, or
-#      a registry with no copy, is "could not verify", not counted;
+#      the full load (never a refusal); hd-admin's accounts or the registry
+#      with no copy is "could not verify", not counted, for EVERY name alike;
+#      the name's own folder that fails is the usual answer, exactly as a
+#      made-up name's (the Coordinador's case: nothing in the answer or in
+#      what its time is made of tells whether the name exists);
 #   C  the per-folder cache: 60 s, invalidated per folder, let go after
 #      10 min unused; the index invalidated after an alta;
 #   S  T133 reads hd-admin and the session's own folder only;
@@ -182,32 +185,51 @@ plantar(); poner("hd-admin/username_index.rds", indice("x", "alfa")[0, ])
 r <- entrar("ana")
 ok("F4 un índice sin filas activas cuenta como sin copia: carga completa", isTRUE(r$result) && any(grepl("full load", registro_log)))
 
-plantar(); .mem_falla <- "alfa/usuarios.rds"
-r <- entrar("ana")
-ok("F5 la carpeta de ese nombre no se lee: «no se pudo verificar», sin contar el fallo",
-   isFALSE(r$result) && identical(r$user_info$message, "niveles.hdadmin.login_sin_verificar") &&
-     "sin_verificar" %in% avisos_pagina && fallos == 0L)
+# Nothing in the answer or its time tells whether the name exists
+# (Coordinador, 2026-12-13): what one attempt shows -- the answer, whether it
+# counted, the page's notice -- and what its time is made of: the reads (all,
+# and of client folders) and the filler scrypt. Each from a cold cache.
+intento_visto <- function(u, p = "clave-1!", falla) {
+  plantar(); .mem_falla <<- falla
+  relleno_con <<- NULL
+  r <- entrar(u, p)
+  list(result = r$result, mensaje = r$user_info$message %||% "", contado = fallos, avisos = avisos_pagina,
+       lecturas = length(lecturas), de_clientes = length(setdiff(carpetas_leidas(), "hd-admin")),
+       scrypt = !is.null(relleno_con))
+}
+inventado <- Find(function(n) identical(.auth_carpeta_relleno(n, c("alfa", "beta")), "alfa"), sprintf("nadie%02d", 1:60))
+real  <- intento_visto("ana", falla = "alfa/usuarios.rds")
+log_real <- registro_log
+falso <- intento_visto(inventado, "otra-clave", falla = "alfa/usuarios.rds")
+ok("F5 la carpeta de un nombre real no se lee: la respuesta de siempre, contada, con el scrypt de relleno",
+   isFALSE(real$result) && !nzchar(real$mensaje) && real$contado == 1L && isTRUE(real$scrypt))
+ok("F5b ...idéntica, en todo lo que se ve y en las lecturas, a la de un nombre inventado cuya carpeta de relleno falla",
+   identical(real, falso))
+ok("F5c ...y el registro lo dice: folder failed", any(grepl("folder failed", log_real, fixed = TRUE)))
 .mem_falla <- character(); lecturas <- character()
 r <- entrar("ana")
 ok("F6 ...una lectura fallida no se guarda: el siguiente intento lee y entra", isTRUE(r$result) && "alfa/usuarios.rds" %in% lecturas)
 
-plantar(); .mem_falla <- "hd-admin/client_registry.rds"
-r <- entrar("ana")
-ok("F7 registro ilegible sin copia: los clientes «no se pudo verificar»",
-   isFALSE(r$result) && identical(r$user_info$message, "niveles.hdadmin.login_sin_verificar") && fallos == 0L)
-r <- entrar("mouse")
-ok("F8 ...y el staff sigue entrando", isTRUE(r$result))
+vistos <- function(falla) lapply(list(cliente = c("ana", "clave-1!"), staff = c("mouse", "clave-1!"),
+                                      inventado = c("nadie", "otra-clave")),
+                                 function(x) intento_visto(x[1], x[2], falla = falla))
+v <- vistos("hd-admin/client_registry.rds")
+ok("F7 registro ilegible sin copia: «no se pudo verificar» para todos (cliente, staff e inventado), sin contar",
+   all(vapply(v, function(x) isFALSE(x$result) && identical(x$mensaje, "niveles.hdadmin.login_sin_verificar") &&
+                               x$contado == 0L && "sin_verificar" %in% x$avisos, logical(1))))
+ok("F8 ...idéntico para los tres, con las mismas lecturas y ninguna carpeta de cliente",
+   identical(v$cliente, v$staff) && identical(v$cliente, v$inventado) && v$cliente$de_clientes == 0L)
 plantar(); entrar("ana")
 .auth_ref$registro$at <- Sys.time() - 120; .mem_falla <- "hd-admin/client_registry.rds"
 r <- entrar("beto")
 ok("F9 registro ilegible con copia vieja: se usa la copia", isTRUE(r$result))
 
-plantar(); .mem_falla <- "hd-admin/usuarios.rds"
-r <- entrar("ana")
-ok("F10 hd-admin ilegible: un cliente entra igual (lo enruta el índice)", isTRUE(r$result))
-r <- entrar("mouse")
-ok("F11 ...el staff recibe «no se pudo verificar», sin contar", isFALSE(r$result) &&
-     identical(r$user_info$message, "niveles.hdadmin.login_sin_verificar") && fallos == 0L)
+v <- vistos("hd-admin/usuarios.rds")
+ok("F10 hd-admin ilegible: «no se pudo verificar» para todos, sin contar",
+   all(vapply(v, function(x) isFALSE(x$result) && identical(x$mensaje, "niveles.hdadmin.login_sin_verificar") &&
+                               x$contado == 0L, logical(1))))
+ok("F11 ...idéntico para los tres, sin leer carpetas de clientes",
+   identical(v$cliente, v$staff) && identical(v$cliente, v$inventado) && v$cliente$de_clientes == 0L)
 
 # ── C. The per-folder cache ──────────────────────────────────────────────────
 plantar(); entrar("ana"); entrar("beto")

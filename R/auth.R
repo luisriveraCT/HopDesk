@@ -360,8 +360,8 @@ auth_compartido <- function() identical(tolower(trimws(Sys.getenv("CLIENT_ID")))
 # One folder's credentials, cached 60 s. Always a table: attr "completa"
 # FALSE (0 rows, nothing cached) when the read failed; attr "origen"
 # "cache" or "read". Never a stale copy: a password changed or an account
-# deleted must not sign in from an old table (§5.4: the caller refuses with
-# "could not verify").
+# deleted must not sign in from an old table (the sign-in then goes on with
+# no rows of that folder, auth_entrada()).
 auth_credenciales_carpeta <- function(client_id, ahora = Sys.time()) {
   cid <- tolower(trimws(as.character(client_id)))
   marcar <- function(t, completa, origen) { attr(t, "completa") <- completa; attr(t, "origen") <- origen; t }
@@ -464,22 +464,37 @@ auth_precargar_entrada <- function() {
 
 # The folder an unknown name reads, so its time matches a real one's (T162,
 # §2.4): an active client chosen by a hash of the name typed. Always the
-# same folder for the same name; NULL with no active client.
+# same folder for the same name; NULL with no active client. The hash is the
+# sign-in counter's keyed one (login_huella(), HMAC with the deployment's
+# secret) when it is loaded: the repo is public, and with a plain hash anyone
+# could tell which folder a made-up name warms. Without it (a test by
+# pieces), md5.
 .auth_carpeta_relleno <- function(u, activos) {
   if (!length(activos)) return(NULL)
-  h <- strtoi(substr(as.character(openssl::md5(enc2utf8(u))), 1L, 7L), 16L)
-  activos[(h %% length(activos)) + 1L]
+  huella <- get0("login_huella", mode = "function", ifnotfound = NULL)
+  h <- if (is.null(huella)) as.character(openssl::md5(enc2utf8(u)))
+       else sub("^local:", "", suppressMessages(huella(u)))
+  activos[(strtoi(substr(h, 1L, 7L), 16L) %% length(activos)) + 1L]
 }
 
 # The rows the sign-in checks for the name `u`. list(filas, estado,
 # relleno, indice, carpeta):
 #   estado "ok": filas are the name's rows (none: not an account here);
-#          "sin_verificar": a folder the name belongs to (or the registry,
-#          with no copy) could not be read -- refuse with "could not
-#          verify", never "wrong password" (§5.4, §5.5);
+#          "sin_verificar": refuse with "could not verify", not counted;
 #   relleno: a table with a real hash, for the equal-time scrypt;
 #   indice / carpeta: what the sign-in's log line says.
-# Every name looks up exactly one client folder: its own, or the filler one.
+# Nothing in the answer or its time may tell whether the name exists
+# (Coordinador, 2026-12-13):
+#   - "could not verify" depends ONLY on reads every name makes, before any
+#     lookup by name: hd-admin's accounts (no copy) or the registry (no
+#     copy). Then every name gets it, staff, client or made-up, after the
+#     same reads;
+#   - every name looks up exactly one client folder (its own, or the filler
+#     one); when that read fails the name goes on with no rows of it -- the
+#     usual "wrong user or password", counted, with the filler scrypt --,
+#     exactly as a made-up name whose filler folder failed. The log line
+#     says "folder failed". (Before T166b a folder that failed was left out
+#     of the full load: the same answer.)
 auth_entrada <- function(u, ahora = Sys.time()) {
   u <- tolower(trimws(as.character(u)))
   if (!auth_compartido()) {
@@ -489,34 +504,33 @@ auth_entrada <- function(u, ahora = Sys.time()) {
   }
   staff <- auth_credenciales_carpeta(.AUTH_HD_ADMIN, ahora)
   idx   <- .auth_indice(ahora)
+  reg   <- .auth_registro(ahora)
+  if (identical(attr(staff, "completa"), FALSE) || is.null(reg$df))   # §5.3, §5.5: for every name alike
+    return(list(filas = .cred_vacia(), estado = "sin_verificar", relleno = staff, indice = idx$estado, carpeta = "-"))
   if (is.null(idx$df) || !nrow(idx$df)) {   # §5.2: no copy of the index (or an empty one): today's full load
     message("[AUTH] index unreadable and no copy: full load (T166b)")
     creds <- auth_get_credentials()
     return(list(filas = creds[!is.na(creds$user) & creds$user == u, , drop = FALSE], estado = "ok",
                 relleno = creds, indice = idx$estado, carpeta = "full"))
   }
-  sin_verificar <- function(carpeta = "failed")
-    list(filas = .cred_vacia(), estado = "sin_verificar", relleno = staff, indice = idx$estado, carpeta = carpeta)
-  casas    <- unique(idx$df$casa[idx$df$u == u])
-  clientes <- setdiff(casas, .AUTH_HD_ADMIN)
-  staff_ok <- !identical(attr(staff, "completa"), FALSE)
-  # hd-admin's accounts sign in against hd-admin's table, index or not (§5.3).
-  if (!staff_ok && (.AUTH_HD_ADMIN %in% casas || !length(clientes))) return(sin_verificar())
-  filas <- staff[!is.na(staff$user) & staff$user == u, , drop = FALSE]
-  reg   <- if (length(clientes)) .auth_registro(ahora) else NULL
-  if (length(clientes) && is.null(reg$df)) return(sin_verificar())   # §5.5: no copy of the registry
-  carpeta <- NULL
-  for (casa in intersect(clientes, reg$df)) {   # a suspended or archived client's accounts never sign in
-    cc <- auth_credenciales_carpeta(casa, ahora)
-    if (identical(attr(cc, "completa"), FALSE)) return(sin_verificar())
-    filas   <- rbind(filas, cc[!is.na(cc$user) & cc$user == u, , drop = FALSE])
-    carpeta <- attr(cc, "origen")
+  leer <- function(cid) {   # one client folder: its rows of u, and what the log says
+    cc <- auth_credenciales_carpeta(cid, ahora)
+    if (identical(attr(cc, "completa"), FALSE)) return(list(filas = NULL, origen = "failed"))
+    list(filas = cc[!is.na(cc$user) & cc$user == u, , drop = FALSE], origen = attr(cc, "origen"))
   }
-  if (is.null(carpeta)) {   # §2.4: no folder of its own looked up -> the filler folder, result ignored
-    activos <- (if (is.null(reg)) .auth_registro(ahora) else reg)$df
-    if (!length(activos)) activos <- sort(setdiff(unique(idx$df$casa), .AUTH_HD_ADMIN))
-    relleno <- .auth_carpeta_relleno(u, activos)
-    carpeta <- if (is.null(relleno)) "none" else attr(auth_credenciales_carpeta(relleno, ahora), "origen")
+  # hd-admin's accounts sign in against hd-admin's table, index or not (§5.3);
+  # a suspended or archived client's accounts never sign in.
+  filas   <- staff[!is.na(staff$user) & staff$user == u, , drop = FALSE]
+  propias <- intersect(setdiff(unique(idx$df$casa[idx$df$u == u]), .AUTH_HD_ADMIN), reg$df)
+  carpeta <- NULL
+  for (casa in propias) {
+    r <- leer(casa)
+    filas   <- rbind(filas, r$filas)
+    carpeta <- r$origen
+  }
+  if (is.null(carpeta)) {   # §2.4: no folder of its own looked up -> the filler folder, rows ignored
+    relleno <- .auth_carpeta_relleno(u, reg$df)
+    carpeta <- if (is.null(relleno)) "none" else leer(relleno)$origen
   }
   list(filas = filas, estado = "ok", relleno = staff, indice = idx$estado, carpeta = carpeta)
 }
@@ -979,8 +993,9 @@ auth_check_credentials <- function() {
     # T166b: on the shared deployment only this name's folder is read, routed
     # by the index (auth_entrada()); elsewhere the deployment's table. Via
     # pieza(): a fixture that takes this function alone gets the full table
-    # as before. A folder of this name that cannot be read is "could not
-    # verify", not counted (as the lock list, CM14). The log line names no user.
+    # as before. "Could not verify" (hd-admin's accounts or the registry
+    # unreadable, for every name alike) is not counted, as the lock list
+    # (CM14). The log line names no user.
     t_ruta <- proc.time()[["elapsed"]]
     ruta  <- pieza("auth_entrada", function(u) {
       cr <- auth_get_credentials()
@@ -990,7 +1005,7 @@ auth_check_credentials <- function() {
     message(sprintf("[AUTH] sign-in: index %s, folder %s, %.0f ms (T166b)", ruta$indice %||% "-",
                     ruta$carpeta %||% "-", 1000 * (proc.time()[["elapsed"]] - t_ruta)))
     if (identical(ruta$estado, "sin_verificar")) {
-      message("[AUTH] sign-in refused: the account's folder could not be read (T166b)")
+      message("[AUTH] sign-in refused: hd-admin's accounts or the registry could not be read (T166b)")
       pieza("login_aviso", function(...) NULL)("sin_verificar")
       return(list(result = FALSE, user_info = list(user = user, message = tr("niveles.hdadmin.login_sin_verificar"))))
     }
