@@ -20,6 +20,7 @@ ok <- function(label, expr) {
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 source("tests/helpers/live_app_harness.R")
+source("tests/helpers/montos_esperados.R")   # T170: amounts as the app writes them since T55 (f7bba3ad), never "$"
 repo <- normalizePath(".", winslash = "/")
 PORT <- 39001L
 app <- NULL; b <- NULL
@@ -38,7 +39,15 @@ if (is.null(app)) { cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n
 b <- new_chromote_session()
 invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
 base <- sprintf("http://127.0.0.1:%d", PORT)
+# T170: right after a fixture restart the target table can still be empty. An
+# id looked up then was NULL, sprintf() turned the JS into character(0), and
+# Chrome refused it (CDP -32602, "string value expected"), which ended the
+# whole run (seen in the TANDA93 sweep's base run and at 9d798e8e). Now ev()
+# only ever sends one string; anything else is an error a check turns into a
+# readable FAIL.
 ev <- function(js) {
+  if (!is.character(js) || length(js) != 1L || is.na(js))
+    stop("ev(): no JS to run (", length(js), " values): its target is not there yet")
   r <- b$Runtime$evaluate(js, returnByValue = TRUE)
   if (!is.null(r$exceptionDetails)) stop("JS: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
   r$result$value
@@ -48,10 +57,20 @@ centro <- function(js_el) ev(sprintf("(function(){ var e = %s; e.scrollIntoView(
 raton <- function(tipo, p, botones = 0L, n = 1L)
   b$Input$dispatchMouseEvent(type = tipo, x = p[[1]], y = p[[2]], button = if (tipo == "mouseMoved") "none" else "left",
                              buttons = botones, clickCount = n)
-clic <- function(js_el) {
-  p <- centro(js_el)
+# T170: a click on something that is not there is a FAIL with its reason and
+# returns FALSE; the run goes on. contar = FALSE only for the R case below.
+clic <- function(js_el, contar = TRUE) {
+  p <- tryCatch(centro(js_el), error = function(e) e)
+  if (inherits(p, "error") || length(p) != 2L) {
+    if (contar) {
+      cat(" FAIL: click on something that is not there:", if (inherits(p, "error")) conditionMessage(p) else "no position", "\n")
+      .fail <<- .fail + 1L
+    }
+    return(invisible(FALSE))
+  }
   raton("mouseMoved", p); raton("mousePressed", p, 1L); raton("mouseReleased", p)
   Sys.sleep(0.6)
+  invisible(TRUE)
 }
 doble <- function(js_el) {
   p <- centro(js_el)
@@ -73,6 +92,7 @@ fila <- function(t, id, sel = "") sprintf("HDT.fila('%s', '%s')%s", t, id, sel)
 boton <- function(t, id, accion) fila(t, id, sprintf(".querySelector('td.hdt-acc button[data-accion=%s]')", accion))
 titulos <- function(t) unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", t)))
 texto_fila <- function(t, id) ev(sprintf("%s.textContent", fila(t, id)))
+celdas_fila <- function(t, id) ev(js_celdas(fila(t, id)))   # T170: the cells apart, " | " between them
 registro <- function() strsplit(ev("document.getElementById('registro').textContent") %||% "", "\n")[[1]]
 aviso <- function() ev("Array.from(document.querySelectorAll('.shiny-notification')).map(function(n){ return n.textContent; }).join(' / ')")
 detalle_abierto <- function() ev("(document.getElementById('ic-ic_detail')||{}).textContent || ''")
@@ -94,7 +114,7 @@ ok("S: columns Empresa / Tipo / Contraparte / Moneda / Total / Facturas",
    identical(titulos(S), c("Empresa", "Tipo", "Contraparte", "Moneda", "Total", "Facturas")))
 ok("S4/S5: Tipo is a badge; Total is money; Facturas a number",
    grepl("CxP — Pago", texto_fila(S, PAR_NCS)) && grepl("CxC — Cobro", texto_fila(S, PAR_NTS)) &&
-   grepl("$15,002.50", texto_fila(S, PAR_NCS), fixed = TRUE) && grepl("5", texto_fila(S, PAR_NCS)))
+   tiene_cifra(celdas_fila(S, PAR_NCS), monto_celda(15002.5)) && grepl("5", texto_fila(S, PAR_NCS)))   # [CAMBIA T55, f7bba3ad]
 ok("S: the counter counts balances (pairs), not invoices",
    identical(trimws(ev(sprintf("document.querySelector('#%s .hdt-contador').textContent", S))), "2 saldos"))
 clic(fila(S, PAR_NCS, ".children[2]")); Sys.sleep(0.6)
@@ -113,14 +133,21 @@ clic("document.getElementById('otra_sesion_confirma')"); Sys.sleep(1.5)
 ok("S7: another session confirms P-1 -- the table repaints and keeps its search",
    identical(estado(S)$busqueda, busqueda_antes) && identical(vis(S), PAR_NTS))
 escribir(sprintf("document.querySelector('#%s .hdt-buscar')", S), "")
-ok("S7: and the NCS pair no longer counts P-1 (4 invoices, $14,002.00)",
-   grepl("$14,002.004", texto_fila(S, PAR_NCS), fixed = TRUE))
+ok("S7: and the NCS pair no longer counts P-1 (4 invoices, 14,002.00)",
+   tiene_cifra(celdas_fila(S, PAR_NCS), paste0(monto_celda(14002), " | 4")))   # [CAMBIA T55, f7bba3ad]
 
 # ── D · the pair's invoices (line items A) ──────────────────────────────────
 D <- "ic-detalle_t-hdt"
 agenda <- function() { w <- grep("^escribe pagar_hoy", registro(), value = TRUE); if (length(w)) sub("^escribe \\S+ \\d+ ", "", w[length(w)]) else "" }
 doc_de <- function(id) sub("^[^|]*\\|[^|]*\\|[^|]*\\|([^|]*)\\|.*$", "\\1", id)
-id_doc <- function(doc) { v <- vis(D); v[doc_de(v) == doc][1] }
+# T170: waits for the invoice to be in the table (after a restart its data can
+# still be on the way); NA when it never comes, never NULL.
+id_en <- function(t, doc, espera_s = 15) {
+  id <- NA_character_
+  poll_until(function() { v <- tryCatch(vis(t), error = function(e) NULL); x <- v[doc_de(v) == doc]; if (length(x)) id <<- x[1]; !is.na(id) }, timeout_s = espera_s)
+  id
+}
+id_doc <- function(doc, espera_s = 15) id_en(D, doc, espera_s)
 ok("D: fixture restarted", arrancar() && abrir() && listo(S))
 clic(boton(S, PAR_NCS, "detalle"))
 ok("D: the NCS→NTS pair's detail is on the engine, its 5 invoices by due date",
@@ -130,14 +157,14 @@ ok("D: columns Documento / Factura / Contabilización / Vencimiento / Saldo / Mo
 ok("P2: how overdue, as a badge by the old colour cuts (40 → +30, 30 and 20 → 1–30, 0 → al día)",
    grepl("Más de 30 días", texto_fila(D, id_doc("P-1"))) && grepl("1–30 días", texto_fila(D, id_doc("P-2"))) &&
    grepl("1–30 días", texto_fila(D, id_doc("P-3"))) && grepl("Al día", texto_fila(D, id_doc("P-5"))))
-ok("D: Saldo is money ($3,000.50 for P-3)", grepl("$3,000.50", texto_fila(D, id_doc("P-3")), fixed = TRUE))
+ok("D: Saldo is money (3,000.50 for P-3)", tiene_cifra(celdas_fila(D, id_doc("P-3")), monto_celda(3000.5)))   # [CAMBIA T55, f7bba3ad]
 
 # Seen in passing 4: the row's ＋ sends THAT invoice even after another
-# session confirmed one above it. Confirmed ERP invoices stay, locked at $0
+# session confirmed one above it. Confirmed ERP invoices stay, locked at 0
 # (Luis, 2026-11-04): P-1 keeps its place as "Pagada", with no ＋.
 clic("document.getElementById('otra_sesion_confirma')"); Sys.sleep(1.5)
-ok("VP4: another session confirms P-1 -- it stays, locked at $0 as Pagada, with no ＋",
-   identical(doc_de(vis(D)), paste0("P-", 1:5)) && grepl("$0.00", texto_fila(D, id_doc("P-1")), fixed = TRUE) &&
+ok("VP4: another session confirms P-1 -- it stays, locked at 0 as Pagada, with no ＋",
+   identical(doc_de(vis(D)), paste0("P-", 1:5)) && tiene_cifra(celdas_fila(D, id_doc("P-1")), monto_celda(0)) &&   # [CAMBIA T55, f7bba3ad]
    grepl("Pagada", texto_fila(D, id_doc("P-1"))) && !isTRUE(ev(sprintf("!!%s", boton(D, id_doc("P-1"), "agregar")))))
 clic(boton(D, id_doc("P-3"), "agregar")); Sys.sleep(1.2)
 ok("VP4: the ＋ of P-3 sends P-3 to the Agenda, not another invoice",
@@ -177,7 +204,7 @@ ok("F: it was tried (and retried), and the failure is logged with the invoice",
 # P-1's folio, so the send pays P-1 (the debtor's own AP invoice, 0ea8e37);
 # A-2 has no AP and stays in the plan.
 M <- "ic-icmap-arista_t-hdt"
-id_m <- function(doc) { v <- vis(M); v[doc_de(v) == doc][1] }
+id_m <- function(doc, espera_s = 15) id_en(M, doc, espera_s)   # T170: waits, as id_doc()
 abrir_arista <- function() {
   clic("document.getElementById('ic-view_map_btn')"); Sys.sleep(2)
   ev("Shiny.setInputValue('ic-icmap-net_click', {nodes: [], edges: [1], nonce: Math.random()}, {priority: 'event'}); 0")
@@ -199,8 +226,8 @@ ok("M: the edge's invoices are on the engine, by invoice id, by due date (A-1, A
    abrir_arista() && identical(doc_de(vis(M)), c("A-1", "A-2")))
 ok("M: columns Documento / Factura / Contabilización / Vencimiento / Saldo / Moneda / Vencida / Días",
    identical(titulos(M), c("Documento", "Factura", "Contabilización", "Vencimiento", "Saldo", "Moneda", "Vencida", "Días")))
-ok("M: Saldo is money and Días a badge by the same cuts ($2,500.00 for A-1, 1–30 días)",
-   grepl("$2,500.00", texto_fila(M, id_m("A-1")), fixed = TRUE) && grepl("1–30 días", texto_fila(M, id_m("A-1"))))
+ok("M: Saldo is money and Días a badge by the same cuts (2,500.00 for A-1, 1–30 días)",
+   tiene_cifra(celdas_fila(M, id_m("A-1")), monto_celda(2500)) && grepl("1–30 días", texto_fila(M, id_m("A-1"))))   # [CAMBIA T55, f7bba3ad]
 ok("M: with the permission, Agregar al plan is there; Enviar waits for a plan",
    existe("ic-icmap-add_to_plan") && !envio_visible())
 
@@ -214,12 +241,12 @@ ok("M: Enviar pays the debtor's AP invoice found by folio (P-1), as 0ea8e37 does
    any(grepl(sprintf("^fechas pagar_hoy[^ ]* P-1=%s$", format(Sys.Date() - 40)), registro())))
 
 # Two sessions: the user marks A-2; another session collects A-1, which the
-# edge keeps locked at $0 (an ERP invoice is never removed from a view). The
+# edge keeps locked at 0 (an ERP invoice is never removed from a view). The
 # mark stays on A-2 (by id) and Agregar al plan takes A-2.
 marcar("A-2")
 clic("document.getElementById('otra_sesion_cobra')"); Sys.sleep(1.5)
-ok("M (two sessions): another session collects A-1 -- it stays at $0 as Pagada, and A-2 stays marked",
-   identical(doc_de(vis(M)), c("A-1", "A-2")) && grepl("$0.00", texto_fila(M, id_m("A-1")), fixed = TRUE) &&
+ok("M (two sessions): another session collects A-1 -- it stays at 0 as Pagada, and A-2 stays marked",
+   identical(doc_de(vis(M)), c("A-1", "A-2")) && tiene_cifra(celdas_fila(M, id_m("A-1")), monto_celda(0)) &&   # [CAMBIA T55, f7bba3ad]
    grepl("Pagada", texto_fila(M, id_m("A-1"))) && identical(unlist(estado(M)$seleccion), id_m("A-2")))
 clic("document.getElementById('ic-icmap-add_to_plan')"); Sys.sleep(1)
 ok("M (two sessions): Agregar al plan takes A-2, the invoice the user marked",
@@ -257,6 +284,18 @@ ev("Shiny.setInputValue('ic-icmap-send_to_agenda', 1, {priority: 'event'}); 0");
 ok("P: and its server asks for the permission, says no, and nothing reaches the Agenda",
    sum(grepl("^permiso can_register_payments no$", registro())) == negados + 1L &&
    !any(grepl("^escribe pagar_hoy", registro())))
+
+# ── R · T170: right after a restart, a target that is not there yet ─────────
+# The run used to end here with CDP -32602. Now the click is a FAIL with its
+# reason (not counted in this case, which expects it) and the run goes on.
+ok("R: fixture restarted, the detail table not open yet", arrancar() && abrir())
+ok("R: ev() refuses an empty JS without asking Chrome, and the session answers after it",
+   inherits(tryCatch(ev(character(0)), error = function(e) e), "error") && isTRUE(ev("1 + 1 === 2")))
+ok("R: the id of an invoice that is not there is NA after its wait, never NULL",
+   identical(id_doc("P-2", espera_s = 2), NA_character_))
+ok("R: a click on its button returns FALSE instead of ending the run, and the session is still alive",
+   identical(clic(boton(D, id_doc("P-2", espera_s = 2), "agregar"), contar = FALSE), FALSE) &&
+     isTRUE(ev("Shiny.shinyapp.isConnected()")))
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 quit(status = if (.fail) 1L else 0L)

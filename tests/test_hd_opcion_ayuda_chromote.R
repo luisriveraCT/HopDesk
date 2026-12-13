@@ -18,6 +18,7 @@ ok <- function(label, expr) {
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 source("tests/helpers/live_app_harness.R")
+source("tests/helpers/montos_esperados.R")   # T170: amounts as the app writes them since T55 (f7bba3ad), never "$"
 repo <- normalizePath(".", winslash = "/")
 PORT <- 38983L
 app <- NULL; b <- NULL
@@ -73,7 +74,7 @@ ronda <- function(w, h) {
                list("Nuevo", "Mantener", "Otro")) &&
        identical(elegida("p1"), "Mantener") && identical(elegida("p3"), "Nuevo") &&
        ev(sprintf("HDT.fila('%s', 'p1').getBoundingClientRect().height", C)) < 32)
-  ok(paste(et, "O2: Nuevo's bubble is the suggested amount"), identical(ev(paste0(boton("p1", "Nuevo"), ".title")), "$150.00"))
+  ok(paste(et, "O2: Nuevo's bubble is the suggested amount"), identical(ev(paste0(boton("p1", "Nuevo"), ".title")), monto_celda(150)))   # [CAMBIA T55, f7bba3ad]
   clic(boton("p1", "Nuevo"))
   ok(paste(et, "O3: a click chooses Nuevo, and the server has it"),
      identical(elegida("p1"), "Nuevo") && espera(function() identical(opcion_eco("p1"), "aplicar")))

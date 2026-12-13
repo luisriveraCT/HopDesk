@@ -22,6 +22,7 @@ ok <- function(label, expr) {
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 source("tests/helpers/live_app_harness.R")
+source("tests/helpers/montos_esperados.R")   # T170: amounts as the app writes them since T55 (f7bba3ad), never "$"
 repo <- normalizePath(".", winslash = "/")
 PORT <- 38998L
 app <- NULL; b <- NULL
@@ -88,7 +89,7 @@ ok("P2: all 65 pending items, not the first 50, by the item's id",
 ok("P2: the counter says it (65 registros)", grepl("65 registros", texto_tabla()))
 ok("T: columns Empresa / Parte / Importe / Mon. (from the dictionary)",
    identical(titulos(), c("Empresa", "Parte", "Importe", "Mon.")))
-ok("T: Importe is money with its currency's format", grepl("$1,000.50", ev(sprintf("HDT.fila('%s','ana-01').textContent", T)), fixed = TRUE))
+ok("T: Importe is money with its currency's format", tiene_cifra(ev(js_celdas(sprintf("HDT.fila('%s','ana-01')", T))), monto_celda(1000.5)))   # [CAMBIA T55, f7bba3ad]
 elegir("beto")
 ok("T: choosing another account shows its 3 items", poll_until(function() identical(vis(), c("beto-01", "beto-02", "beto-03")), timeout_s = 10))
 elegir("caro")

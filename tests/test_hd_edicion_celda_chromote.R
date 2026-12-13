@@ -21,6 +21,7 @@ ok <- function(label, expr) {
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 source("tests/helpers/live_app_harness.R")
+source("tests/helpers/montos_esperados.R")   # T170: amounts as the app writes them since T55 (f7bba3ad), never "$"
 repo <- normalizePath(".", winslash = "/")
 PORT <- 38977L
 CAPTURAS <- Sys.getenv("EC_CAPTURAS", "")
@@ -95,6 +96,9 @@ eco_ed <- function(campo = "ediciones") {
 }
 esperar_eco <- function(f, s = 8) poll_until(function() isTRUE(tryCatch(f(eco_ed()), error = function(e) FALSE)), timeout_s = s)
 pie <- function() ev(sprintf("document.querySelector('#%s .hdt-pie').textContent", A))
+# T170: each footer amount alone (.hdt-pie-monto, " | " between them), so a
+# figure is never read as the tail of the text before it.
+pie_montos <- function() ev(sprintf("Array.from(document.querySelectorAll('#%s .hdt-pie-monto')).map(function (s) { return s.textContent; }).join(' | ')", A))
 fila_grupo <- function(primera) sprintf("document.querySelector('#%s tr.hdt-grupo[data-primera=\"%s\"]')", A, primera)
 suma_grupo <- function(primera) ev(sprintf("(function(){ var tr = %s; return tr.children[tr.children.length - 1].textContent; })()", fila_grupo(primera)))
 banda <- function(m) ev(sprintf("(function(){ var b = Array.from(document.querySelectorAll('#%s tr.hdt-banda')).filter(function(tr){ return tr.textContent.indexOf('%s') === 0; })[0]; return b ? b.querySelector('.hdt-banda-suma').textContent : null; })()", A, m))
@@ -122,33 +126,33 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
   escribir("450"); tecla("Enter")
   ok("E3: Enter keeps it and goes down to the next row's cell (c)",
      identical(estado()$editando, "c") && isTRUE(ediciones_js()$b$valor == 450))
-  ok("E3: the cell shows $450.00 in bold with its dot; typing marked the row (P1)",
-     grepl("hdt-editada", clases("b")) && identical(texto_celda("b"), "$450.00") &&
+  ok("E3: the cell shows 450.00 in bold with its dot; typing marked the row (P1)",
+     grepl("hdt-editada", clases("b")) && identical(texto_celda("b"), monto_celda(450)) &&   # [CAMBIA T55, f7bba3ad]
        identical(unlist(estado()$seleccion), "b"))
   ok("E3: the server got it: t$ediciones() = b 450, valid; t$seleccion() = b",
      esperar_eco(function(e) identical(e$id, "b") && e$valor == 450 && isTRUE(e$valido)) &&
        identical(unlist(eco()$seleccion), "b"))
 
   escribir("1"); tecla("Escape")
-  ok("E4: Esc leaves the cell as it was (c: $250.00, not edited, not marked)",
-     is.null(estado()$editando) && identical(texto_celda("c"), "$250.00") && !grepl("hdt-editada", clases("c")) &&
+  ok("E4: Esc leaves the cell as it was (c: 250.00, not edited, not marked)",
+     is.null(estado()$editando) && identical(texto_celda("c"), monto_celda(250)) && !grepl("hdt-editada", clases("c")) &&   # [CAMBIA T55, f7bba3ad]
        identical(unlist(estado()$seleccion), "b"))
 
-  ok("E5: the footer adds what was typed ($450.00, not the $500.00 balance)", grepl("$450.00", pie(), fixed = TRUE) &&
-       !grepl("$500.00", pie(), fixed = TRUE))
+  ok("E5: the footer adds what was typed (450.00, not the 500.00 balance)", tiene_cifra(pie_montos(), monto_celda(450)) &&   # [CAMBIA T55, f7bba3ad]
+       !tiene_cifra(pie_montos(), monto_celda(500)))   # [CAMBIA T55, f7bba3ad]
   ok("E5: the group's subtotal (NTS ACEROS: 1000 + 450 + 250) and the MXN band (2,620.00) too",
-     identical(suma_grupo("a"), "$1,700.00") && grepl("$2,620.00", banda("MXN"), fixed = TRUE))
+     identical(suma_grupo("a"), monto_celda(1700)) && tiene_cifra(banda("MXN"), monto_celda(2620)))   # [CAMBIA T55, f7bba3ad]
 
   clic(celda("a")); escribir("1500"); tecla("Enter"); tecla("Escape")
   ok("E6: over its maximum (Saldo 1,000): the cell in the danger tone, invalid here and on the server",
      grepl("hdt-ed-mal", clases("a")) && isFALSE(ediciones_js()$a$valido) &&
        esperar_eco(function(e) identical(e$id, c("a", "b")) && identical(e$valido, c(FALSE, TRUE))))
-  ok("E6: an invalid amount doesn't add up: footer a + b = $450.00, group 450 + 250 = $700.00",
-     grepl("$450.00", pie(), fixed = TRUE) && identical(suma_grupo("a"), "$700.00"))
+  ok("E6: an invalid amount doesn't add up: footer a + b = 450.00, group 450 + 250 = 700.00",
+     tiene_cifra(pie_montos(), monto_celda(450)) && identical(suma_grupo("a"), monto_celda(700)))   # [CAMBIA T55, f7bba3ad]
   p <- centro(td_importe("a")); raton("mouseMoved", c(p[[1]] - 3, p[[2]])); raton("mouseMoved", p)
   poll_until(function() !is.null(tip_texto()), timeout_s = 3)
-  ok("E6: the bubble says why: 'Mayor que el máximo ($1,000.00)'",
-     grepl("Mayor que el máximo ($1,000.00)", tip_texto() %||% "", fixed = TRUE))
+  ok("E6: the bubble says why: 'Mayor que el máximo (1,000.00 MXN)'",
+     grepl(texto_es("tablas.edicion.mayor", max = monto_con_codigo(1000)), tip_texto() %||% "", fixed = TRUE))   # [CAMBIA T55, f7bba3ad]
   captura(sprintf("T14_fuera_de_rango_%dx%d.png", tam[1], tam[2]))
 
   clic(celda("d")); escribir("700"); tecla("Tab")
@@ -163,11 +167,11 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
      identical(estado()$editando, "e") && grepl("hdt-ed-mal", clases("e")) && is.null(ediciones_js()$e) &&
        grepl("Escribe un importe", tip_texto() %||% "", fixed = TRUE))
   tecla("Escape")
-  ok("E8: Esc after it: e as it was", is.null(estado()$editando) && identical(texto_celda("e"), "$120.00"))
+  ok("E8: Esc after it: e as it was", is.null(estado()$editando) && identical(texto_celda("e"), monto_celda(120)))   # [CAMBIA T55, f7bba3ad]
 
   clic(celda("d")); escribir(""); tecla("Enter"); tecla("Escape")
-  ok("E9: empty + Enter goes back to the data's value (d $800.00, no edit); its mark stays",
-     is.null(ediciones_js()$d) && identical(texto_celda("d"), "$800.00") && "d" %in% unlist(estado()$seleccion))
+  ok("E9: empty + Enter goes back to the data's value (d 800.00, no edit); its mark stays",
+     is.null(ediciones_js()$d) && identical(texto_celda("d"), monto_celda(800)) && "d" %in% unlist(estado()$seleccion))   # [CAMBIA T55, f7bba3ad]
   clic(celda("f")); escribir("75.50"); tecla("Enter"); tecla("Escape")
   ok("E9: typing the data's own value is no edit", is.null(ediciones_js()$f))
 
@@ -179,7 +183,7 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
   ev(sprintf("var i=%s; i.value=''; i.dispatchEvent(new Event('input'))", buscar)); Sys.sleep(0.3)
   th <- sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.textContent.indexOf('Importe') === 0; })[0]", A)
   clic(th); clic(th); clic(th)
-  ok("E10: after sorting and back, too (b still $450.00)", identical(texto_celda("b"), "$450.00") &&
+  ok("E10: after sorting and back, too (b still 450.00)", identical(texto_celda("b"), monto_celda(450)) &&   # [CAMBIA T55, f7bba3ad]
        identical(sort(names(ediciones_js())), c("a", "b")))
 
   # Another session changes the data: b's Saldo drops to 300 (450 now over
@@ -206,7 +210,7 @@ for (tam in list(c(1293L, 632L), c(1772L, 866L))) {
 
   clic("document.getElementById('limpiar')")
   ok("E13: t$limpiar_ediciones(): every cell back to the data, here and on the server",
-     poll_until(function() !length(ediciones_js()), timeout_s = 6) && identical(texto_celda("a"), "$1,000.00") &&
+     poll_until(function() !length(ediciones_js()), timeout_s = 6) && identical(texto_celda("a"), monto_celda(1000)) &&   # [CAMBIA T55, f7bba3ad]
        esperar_eco(function(e) !nrow(e)))
 
   # In a modal: Esc while typing must not close it.
@@ -234,8 +238,8 @@ tecla("Escape")
 ev(sprintf("document.querySelector('#%s .hdt-scroll').scrollTop = 1e6", A)); Sys.sleep(0.6)
 ok("W1: scrolled away, the row isn't painted", isTRUE(ev(sprintf("!HDT.fila('%s','x0001') || !HDT.fila('%s','x0001').parentNode", A, A))))
 ev(sprintf("document.querySelector('#%s .hdt-scroll').scrollTop = 0", A)); Sys.sleep(0.6)
-ok("W1: back, the amount typed is still there ($55.00, bold) and on the server",
-   identical(texto_celda("x0001"), "$55.00") && grepl("hdt-editada", clases("x0001")) &&
+ok("W1: back, the amount typed is still there (55.00, bold) and on the server",
+   identical(texto_celda("x0001"), monto_celda(55)) && grepl("hdt-editada", clases("x0001")) &&   # [CAMBIA T55, f7bba3ad]
      esperar_eco(function(e) identical(e$id, "x0001") && e$valor == 55))
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
