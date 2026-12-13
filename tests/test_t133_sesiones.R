@@ -131,8 +131,10 @@ ok("E5 el token sigue con sha256 (32 bytes al azar, sin llave)",
 cat("== F. el cableado en app.R y tiers_module.R ==\n")
 app <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 blq <- regmatches(app, regexpr("T133: sessions opened before[\\s\\S]*?\\n  \\}\\)\\n", app, perl = TRUE))
-ok("F1 el observer usa sesion_debe_cerrarse con el caché y sale por el camino de «Salir»",
-   length(blq) == 1L && grepl("sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_get_credentials())", blq, fixed = TRUE) &&
+# T166b: the cache is the session's folder (hd-admin's and its own), never the full table.
+ok("F1 el observer usa sesion_debe_cerrarse con el caché de su carpeta y sale por el camino de «Salir»",
+   length(blq) == 1L && grepl("sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))", blq, fixed = TRUE) &&
+     !grepl("auth_get_credentials()", blq, fixed = TRUE) &&
      grepl("'.shinymanager_logout'", blq, fixed = TRUE))
 ok("F2 bandera manual (nunca once/req), en tryCatch, con la señal T83 y el respaldo de 5 min",
    length(blq) == 1L && grepl("sesion_vieja_cerrada", blq) && !grepl("once *= *TRUE|req\\(", blq) &&

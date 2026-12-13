@@ -115,9 +115,12 @@ SITIOS <- list(
        revisar = function(codigo, texto) {
          grepl("enviada <- append_hd_notification(", texto, fixed = TRUE) &&
            grepl("if (!isTRUE(enviada)) {", texto, fixed = TRUE) }),
-  list(id = "L", archivo = "R/tiers_module.R", que = "deactivate: username index",
-       revisar = function(codigo, texto) { hs <- .manejadores(codigo, "unregister_username")
-         length(hs) >= 1L && all(vapply(hs, .avisa, logical(1))) })
+  # T166b: the delete's save gives the name back itself; when that write
+  # fails its result says so (attr indice_pendiente) and the screen warns.
+  list(id = "L", archivo = "R/tiers_module.R", que = "delete: username index (the save's indice_pendiente)",
+       revisar = function(codigo, texto)
+         grepl('if (length(attr(saved, "indice_pendiente"))) showNotification(tr("comun.error_guardar"), type = "warning", duration = NULL)',
+               texto, fixed = TRUE))
 )
 
 # Same file text, flattened by deparse so the substring checks don't depend
