@@ -108,7 +108,10 @@ cerrada <- nueva_sesion(); prog <- list(); AVISOS <- list()
 q(apertura_cargar(cerrada, "notes", cargar_notas, function(v) NULL))
 q(apertura_fin_fase2(cerrada, programar = programar))
 cerrada$close(); .mem_falla <- character(); AVISOS <- list()
-q(prog[[1]]$f())
+# Without a programmed retry B5 would pass without testing anything, and prog[[1]] would
+# crash the whole file: B5a checks the retry exists and the call is guarded.
+ok("B5a la sesion que luego se cierra tambien tenia su reintento programado", length(prog) == 1L)
+if (length(prog)) q(prog[[1]]$f())
 ok("B5 una sesion que ya se cerro no se reintenta", !apertura_leida(cerrada, "notes") && !length(AVISOS))
 
 cat("\n== C. El candado de escritura (P4) ==\n")
