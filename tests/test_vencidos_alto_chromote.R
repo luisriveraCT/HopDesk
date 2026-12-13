@@ -36,15 +36,19 @@ local({
 
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
-PORT <- 38971L
+# A free port, and the cleanup in tryCatch(finally =), never in a top-level
+# on.exit(): `Rscript file.R` never runs that one, and source() -- how
+# barrido_chromote.sh runs every Chrome test (T169) -- runs it at once, which
+# killed this app before Chrome reached it (T170; tests/test_t170_limpieza_chrome.R).
+PORT <- httpuv::randomPort()
 app <- tryCatch(start_bg_app(sprintf('Sys.setenv(VEN_OTRA = "1", VEN_EXTRA = "2600"); setwd("%s"); source("tests/helpers/vencidos_fixture_app.R")$value',
                                      repo), PORT, timeout_s = 90),
                 error = function(e) { message(conditionMessage(e)); NULL })
 b <- NULL
-on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
 ok("fixture app started (opens on another tab, 2,600 more invoices)", !is.null(app))
 if (is.null(app)) { cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n"); quit(status = 1L) }
 
+tryCatch({   # (the body keeps its indentation: the change is only the cleanup)
 b <- new_chromote_session()
 base <- sprintf("http://127.0.0.1:%d", PORT)
 ev <- function(js) {
@@ -80,7 +84,11 @@ for (alto in c(900L, 1080L)) {
               alto, m$scroll, m$abajo, alto, paste(round(w), collapse = " ")))
   ok(sprintf("1400x%d: shown, it fills down to the window's bottom less the margin (56 px)", alto),
      abs(m$abajo - (alto - 56)) <= 2)
-  ok(sprintf("1400x%d: far above the 8-row minimum it stayed at (212 px)", alto), m$scroll > alto - 260)
+  # Room above and below the rows: 206 px before 209ce7b9, 261 px with T154's
+  # Facturas / Escalera bar (55 px) -- measured in T170 at 1400x900 and
+  # 1400x1080 (694 -> 639 and 874 -> 819 px of rows). The same 54 px margin
+  # over it as before (260 = 206 + 54).
+  ok(sprintf("1400x%d: far above the 8-row minimum it stayed at (212 px)", alto), m$scroll > alto - 315)
   ok(sprintf("1400x%d: the columns have their own widths, not one equal share each", alto),
      max(w) - min(w) > 50)
 }
@@ -149,6 +157,7 @@ ok("lupa: the modal ends inside the window", l$abajo <= l$ventana)
 # The hd_modal()'s margin (1.5vh since T09), read from the dialog.
 ok("lupa: and the table takes the rest of it (window's bottom less the modal margin, +-2 px)",
    abs(l$abajo - (l$ventana - l$margen)) <= 2)
+}, finally = { try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) })
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

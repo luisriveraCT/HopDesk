@@ -25,15 +25,19 @@ ok <- function(label, expr) {
 
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
-PORT <- 38974L
+# A free port, and the cleanup in tryCatch(finally =), never in a top-level
+# on.exit(): `Rscript file.R` never runs that one, and source() -- how
+# barrido_chromote.sh runs every Chrome test (T169) -- runs it at once, which
+# killed this app before Chrome reached it (T170; tests/test_t170_limpieza_chrome.R).
+PORT <- httpuv::randomPort()
 app <- tryCatch(start_bg_app(sprintf('setwd("%s"); source("tests/helpers/vencidos_fixture_app.R")$value', repo),
                              PORT, timeout_s = 90),
                 error = function(e) { message(conditionMessage(e)); NULL })
 b <- NULL
-on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
 ok("fixture app started", !is.null(app))
 if (is.null(app)) { cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n"); quit(status = 1L) }
 
+tryCatch({   # (the body keeps its indentation: the change is only the cleanup)
 b <- new_chromote_session()
 invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
 ev <- function(js) {
@@ -135,6 +139,7 @@ CAPTURAS <- Sys.getenv("T154_CAPTURAS", file.path(tempdir(), "t154_capturas"))  
 dir.create(CAPTURAS, showWarnings = FALSE, recursive = TRUE)
 elegir("ven-vista", "escalera"); Sys.sleep(1)
 invisible(b$screenshot(file.path(CAPTURAS, "escalera_1293.png"), cliprect = c(0, 0, 1293, 632)))
+}, finally = { try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) })
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

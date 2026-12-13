@@ -6,7 +6,11 @@
 # (T09: the table window and the Excel review in one scroll).
 # =============================================================================
 base_app <- source("tests/helpers/proveedores_fixture_app.R")$value   # globals: activos0, inactivos0, registro...
-for (f in c("R/settings/settings_hub.R", "R/settings/settings_bp.R")) sys.source(f, envir = globalenv())
+# show_settings_modal() calls mercado_boton_hub() (R/settings/settings_mercado.R)
+# since 0c223c46 (T116 F2); f46a1f4f loaded it in the non-Chrome fixtures only,
+# and without it the modal never opened here (T170).
+for (f in c("R/mercado.R", "R/settings/settings_mercado.R", "R/settings/settings_hub.R", "R/settings/settings_bp.R"))
+  sys.source(f, envir = globalenv())
 
 ui <- bslib::page_fluid(
   theme = bslib::bs_theme(version = 5, bootswatch = "flatly", primary = "#0A58CA"),
