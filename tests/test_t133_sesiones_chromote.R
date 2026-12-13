@@ -78,8 +78,9 @@ library(shinyjs)
 # runner must not decide which sign-in path this test takes. tier_registry.R is
 # real (a client folder drops staff tiers when it is read).
 Sys.setenv(CLIENT_ID = "hd-admin")
-sys.source(file.path("__REPO__", "R", "tier_registry.R"), envir = globalenv())
-sys.source(file.path("__REPO__", "R", "auth.R"), envir = globalenv())
+REPO <- "__REPO__"   # once: pegar() pastes each mark exactly once
+sys.source(file.path(REPO, "R", "tier_registry.R"), envir = globalenv())
+sys.source(file.path(REPO, "R", "auth.R"), envir = globalenv())
 
 # Stubs: only where the accounts come from and what auth.R calls around them.
 # In globalenv, where auth.R lives: shinyAppFile() evaluates this file in its
