@@ -72,7 +72,7 @@ for (a in archivos) {
 ok("todos los archivos de tests/ se pueden leer",
    { if (length(sin_parsear)) message("  sin parsear: ", paste(sin_parsear, collapse = ", ")); !length(sin_parsear) })
 ok(sprintf("el detector encuentra quién carga global.R completo (%d archivos)", length(cargan)),
-   all(c("test_autocarga_shiny.R", "test_pasivos_fecha_requerida.R", "test_pronosticos_una_version.R",
+   all(c("test_arranque_como_shinyapps.R", "test_pasivos_fecha_requerida.R", "test_pronosticos_una_version.R",
          "helpers/tiers_fixture_app.R", "helpers/arranque_app.R") %in% cargan))
 faltan <- setdiff(cargan, c(con_helper, names(LISTA_BLANCA), "helpers/aislar_global.R"))
 ok("toda prueba que carga global.R completo usa tests/helpers/aislar_global.R",
