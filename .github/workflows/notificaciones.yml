@@ -96,3 +96,18 @@ jobs:
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
           RESEND_FROM_NAME: ${{ secrets.RESEND_FROM_NAME }}
         run: Rscript --vanilla scripts/notificaciones_job.R
+
+      # T176: the daily check of the user-name index (T166b) rides here, so AWS
+      # starts it. Only from 06:00 to 06:59 in Mexico City; its aviso has one
+      # clave per day, so the runs of that hour leave one. It cannot fail the
+      # notifications. tests/test_t166b_conciliacion.R guards this step.
+      - name: Index check (06:00-06:59 Mexico)
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          S3_BUCKET: antiguedad-rds-prod
+          AWS_REGION: us-east-1
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          [ "$(TZ=America/Mexico_City date +%H)" = "06" ] || exit 0
+          Rscript --vanilla scripts/conciliacion_indice_job.R

@@ -1,7 +1,7 @@
 # =============================================================================
 # tests/test_t166b_conciliacion.R
 # T166b (tareas/T166b_paso0.md §3, daily by the Coordinador's adjustment of
-# 2026-12-13): scripts/conciliacion_indice_job.R and its workflow.
+# 2026-12-13): scripts/conciliacion_indice_job.R and the step that runs it.
 #   K  the check: a live account with no active index row for its folder
 #      ("fuera"), an active index row whose folder has no such live account
 #      ("sin_cuenta"); a deleted account is not live, a deactivated one is;
@@ -14,8 +14,11 @@
 #   L  THE LOG IS PUBLIC: only "evento=<integer>" lines from CONC_EVENTOS, no
 #      name of a user or a client; run as Rscript with no S3 it prints only
 #      "job_no_arranco=1";
-#   W  the workflow: daily cron and workflow_dispatch, environment produccion,
-#      the avisos role by OIDC, the prod bucket, no secret.
+#   W  where it runs (T176): the last step of notificaciones.yml, which AWS
+#      starts every 15 minutes; no workflow of its own. Only from 06:00 to
+#      06:59 in Mexico City; continue-on-error and its own timeout, so it
+#      cannot fail the notifications; the prod bucket, the avisos role, no
+#      secret, and every package the script loads.
 #
 # S3 is tests/helpers/s3_memoria.R. Run from project root:
 #   Rscript --vanilla tests/test_t166b_conciliacion.R
@@ -161,24 +164,40 @@ for (k in names(viejo)) if (is.na(viejo[[k]])) Sys.unsetenv(k) else do.call(Sys.
 ok(sprintf("L5 como Rscript sin S3: solo job_no_arranco=1 y estado 1 (%s)", paste(salida, collapse = " | ")),
    identical(as.character(salida), "job_no_arranco=1") && identical(attr(salida, "status"), 1L))
 
-# ── W. The workflow ──────────────────────────────────────────────────────────
-wf_txt <- readLines(".github/workflows/conciliacion_indice.yml", warn = FALSE, encoding = "UTF-8")
-wf <- yaml::read_yaml(".github/workflows/conciliacion_indice.yml")
-disparo <- wf[["on"]] %||% wf[[which(names(wf) %in% c("TRUE", "on"))[1]]]
-ok("W1 corre a diario (un cron con día, mes y día de la semana en *) y a mano",
-   length(disparo$schedule) == 1L && grepl("^[0-9]+ [0-9]+ \\* \\* \\*$", disparo$schedule[[1]]$cron) &&
-     "workflow_dispatch" %in% names(disparo))
-job <- wf$jobs[[1]]
-pasos <- vapply(job$steps, function(s) s$name %||% "", "")
-rol <- job$steps[[which(pasos == "AWS role (OIDC)")]]
-corre <- job$steps[[which(pasos == "Run the job")]]
-ok("W2 environment produccion, OIDC (id-token: write, contents: read) y el rol de avisos",
-   identical(job$environment, "produccion") && identical(wf$permissions$`id-token`, "write") &&
-     identical(wf$permissions$contents, "read") && grepl(":role/hopdesk-avisos-github$", rol$with$`role-to-assume`))
-ok("W3 el bucket de prod, y el paso solo corre el script",
-   identical(corre$env$S3_BUCKET, "antiguedad-rds-prod") &&
-     identical(trimws(corre$run), "Rscript --vanilla scripts/conciliacion_indice_job.R"))
-ok("W4 ningún secreto en el flujo (solo lee y escribe el aviso)", !any(grepl("secrets\\.", wf_txt)))
+# ── W. Where it runs: the last step of notificaciones.yml (T176) ────────────
+# GitHub's daily cron of the old conciliacion_indice.yml came late or not at
+# all; AWS starts notificaciones.yml every 15 minutes (infra/avisos_disparo/).
+wf <- yaml::read_yaml(".github/workflows/notificaciones.yml")
+pasos <- wf$jobs$notificaciones$steps
+runs <- vapply(pasos, function(s) s$run %||% "", "")
+i_conc <- grep("scripts/conciliacion_indice_job.R", runs, fixed = TRUE)
+i_notif <- grep("scripts/notificaciones_job.R", runs, fixed = TRUE)
+conc <- if (length(i_conc) == 1L) pasos[[i_conc]] else list()
+ok("W1 sin workflow propio: es el último paso de notificaciones.yml, después de las notificaciones",
+   !file.exists(".github/workflows/conciliacion_indice.yml") && length(i_conc) == 1L &&
+     length(i_notif) == 1L && i_conc == length(pasos) && i_conc > i_notif)
+ok("W2 no puede tumbar las notificaciones: continue-on-error y su propio tiempo, menor que el del job",
+   isTRUE(conc[["continue-on-error"]]) && is.numeric(conc[["timeout-minutes"]]) &&
+     conc[["timeout-minutes"]] < wf$jobs$notificaciones[["timeout-minutes"]])
+# The step is two lines: the hour gate (exit 0 outside the window) and the script.
+lineas <- trimws(strsplit(conc$run %||% "", "\n", fixed = TRUE)[[1]]); lineas <- lineas[nzchar(lineas)]
+puerta <- regmatches(lineas[1], regexec('^\\[ "\\$\\(TZ=([A-Za-z_/]+) date \\+%H\\)" = "([0-9]{2})" \\] \\|\\| exit 0$', lineas[1]))[[1]]
+en_ventana <- function(utc) length(puerta) == 3L &&
+  identical(suppressWarnings(format(as.POSIXct(utc, tz = "UTC"), tz = puerta[2], "%H")), puerta[3])
+ok("W3 solo de 06:00 a 06:59 en México (12:00 a 12:59 UTC, sin horario de verano); fuera, sale con 0 sin correr",
+   length(lineas) == 2L && identical(lineas[2], "Rscript --vanilla scripts/conciliacion_indice_job.R") &&
+     identical(puerta[2], "America/Mexico_City") &&
+     en_ventana("2026-12-14 12:00:00") && en_ventana("2026-12-14 12:59:59") && en_ventana("2026-07-14 12:30:00") &&
+     !en_ventana("2026-12-14 11:59:59") && !en_ventana("2026-12-14 13:00:00") && !en_ventana("2026-12-14 06:30:00"))
+ok("W4 el bucket de prod por env, ningún secreto en el paso y el único rol OIDC es el de avisos",
+   identical(conc$env$S3_BUCKET, "antiguedad-rds-prod") && !any(grepl("secrets\\.", unlist(conc$env %||% list()))) &&
+     { aws <- Filter(function(s) grepl("configure-aws-credentials", s$uses %||% ""), pasos)
+       length(aws) == 1L && grepl(":role/hopdesk-avisos-github$", aws[[1]]$with$`role-to-assume`) })
+# continue-on-error would hide a step that always fails for a missing package.
+paq <- Filter(function(s) grepl("setup-r-dependencies", s$uses %||% ""), pasos)[[1]]$with$packages
+ok("W5 el job instala cada paquete que carga el script",
+   all(paste0("any::", c("dplyr", "tibble", "jsonlite", "aws.s3", "httr", "uuid", "digest", "openssl")) %in%
+         trimws(strsplit(paq, "\n", fixed = TRUE)[[1]])))
 
 s3_memoria_restaurar()
 cat(sprintf("\nT166b conciliación: %d PASS / %d FAIL\n", .pass, .fail))

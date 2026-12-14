@@ -14,7 +14,8 @@
 #     command line (they must arrive through env);
 #   - shares the weekly email's concurrency (it must not hold it up) or runs
 #     outside the produccion environment;
-#   - runs anything but scripts/notificaciones_job.R.
+#   - runs anything but scripts/notificaciones_job.R and, as its last step,
+#     the daily index check (T176, guarded by tests/test_t166b_conciliacion.R).
 # Run from project root:  Rscript tests/test_t138_notif_workflow.R
 # =============================================================================
 cat("=== test_t138_notif_workflow ===\n\n")
@@ -31,7 +32,7 @@ codigo <- txt[!grepl("^\\s*#", txt)]
 wf <- yaml::read_yaml(F_WF)
 on <- wf[["on"]] %||% wf[["TRUE"]]
 pasos <- wf$jobs$notificaciones$steps
-env_job <- pasos[[length(pasos)]]$env
+env_job <- Filter(function(s) identical(s$run, "Rscript --vanilla scripts/notificaciones_job.R"), pasos)[[1]]$env
 CRON <- "7,22,37,52 * * * *"
 
 ok("se arranca por su cron de respaldo o a mano; sin push ni pull_request",
@@ -64,7 +65,9 @@ ok("ningún input ni secreto pegado en una línea de comando (llegan por env)", 
 ok("los secretos solo en el env del paso del job", {
   con <- Filter(function(s) any(grepl("secrets\\.", unlist(s$env %||% list()))) || any(grepl("secrets\\.", unlist(s$with %||% list()))), pasos)
   length(con) == 1L && identical(con[[1]]$run, "Rscript --vanilla scripts/notificaciones_job.R") })
-ok("lo único que corre es scripts/notificaciones_job.R", identical(runs, "Rscript --vanilla scripts/notificaciones_job.R"))
+ok("corre scripts/notificaciones_job.R y, al final, la revisión diaria del índice (T176)",
+   identical(runs[1], "Rscript --vanilla scripts/notificaciones_job.R") && length(runs) == 2L &&
+     endsWith(trimws(runs[2]), "\nRscript --vanilla scripts/conciliacion_indice_job.R"))
 ok("el bucket es el de producción y llega por env", identical(env_job$S3_BUCKET, "antiguedad-rds-prod"))
 ok("los paquetes son los del workflow semanal (el job carga los mismos archivos)", {
   av <- yaml::read_yaml(".github/workflows/avisos.yml")
