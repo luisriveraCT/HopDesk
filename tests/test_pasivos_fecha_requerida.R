@@ -16,7 +16,8 @@ suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble)
 source("tests/helpers/s3_memoria.R")
 source("tests/helpers/aislar_global.R")   # own instance lock, no network: before global.R loads
 Sys.unsetenv("HOPDESK_PRODUCTION")
-suppressWarnings(suppressMessages(shiny::loadSupport(".", renv = globalenv(), globalrenv = NULL)))
+source("tests/helpers/cargar_r.R")   # PERF6: all of R/, as loadSupport() did before R/_disable_autoload.R
+suppressWarnings(suppressMessages(cargar_r(".", renv = globalenv())))
 stopifnot("global.R se cargó con red hacia AWS" = aislar_global_sin_red())
 assign(".i18n_dir", file.path(getwd(), "www", "i18n"), envir = globalenv())
 

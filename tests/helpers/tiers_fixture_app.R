@@ -2,7 +2,7 @@
 # tests/helpers/tiers_fixture_app.R
 # The Usuarios / Administración tab (R/tiers_module.R) as one viewer sees it,
 # over S3 in memory -- never dev nor prod (T28, paso 0b). All of R/ is loaded
-# the way shiny does it (shiny::loadSupport), after aws.s3 is replaced by the
+# as shiny::loadSupport() did (tests/helpers/cargar_r.R, PERF6), after aws.s3 is replaced by the
 # in-memory store of tests/helpers/s3_memoria.R, so every read and write of
 # the module goes through the real persistence code into memory.
 #
@@ -57,7 +57,8 @@ local({
   vacia <- tempfile("t28_sin_renviron_"); dir.create(vacia)
   owd <- setwd(vacia); on.exit(setwd(owd))
   Sys.unsetenv("HOPDESK_PRODUCTION")
-  shiny::loadSupport(raiz, renv = globalenv(), globalrenv = NULL)
+  source(file.path(raiz, "tests/helpers/cargar_r.R"), local = TRUE)   # PERF6: as loadSupport() did
+  cargar_r(raiz, renv = globalenv())
 })
 stopifnot("global.R se cargó con red hacia AWS" = aislar_global_sin_red())
 .sin_llaves()
