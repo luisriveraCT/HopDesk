@@ -1080,8 +1080,10 @@ pasivos_vista_amortizacion <- function(draft, completa = FALSE, provs = NULL, li
   # an empty one (T120 review): with policies involved the save would drop
   # them and regenerate the dates without them. Nothing is saved; the
   # liability keeps the policies it has, and the person is told.
-  sin_catalogo <- !is.data.frame(cat_db) ||
-    isTRUE(tryCatch(shared$tabla_no_leida("policy_catalog"), error = function(e) FALSE))
+  # (Read into a variable first: the pasivos hygiene rule,
+  # pasivos_isTRUE_columna, flags any `$` inside isTRUE(...).)
+  cat_no_leido <- tryCatch(shared$tabla_no_leida("policy_catalog"), error = function(e) FALSE)
+  sin_catalogo <- !is.data.frame(cat_db) || isTRUE(cat_no_leido)
   if (sin_catalogo) {
     if (!length(ids) && !length(antes)) return(TRUE)
     tryCatch(shiny::showNotification(tr("tablas.pasivos.politicas.sin_catalogo"), type = "error", duration = 10),
