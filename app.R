@@ -107,6 +107,7 @@ source("R/pasivos_deuda.R")
 source("R/pasivos_table_module.R")
 source("R/cashflow_preview_module.R")
 source("R/diagnostico_cliente.R")   # VEL-CLIC: the browser's clicks and JS errors, one line each in the log
+source("R/perfil_apertura.R")   # PERF19a: [PERFIL], where R spends an opening (off: HOPDESK_PERFIL_APERTURA=0)
 source("R/tema_registro.R")   # TEMA: hd_bs_theme(), tema_head() (used by ui below)
 # bancos_parser.R / bancos_persistence.R / bancos_module.R sourced in global.R
 
@@ -1239,7 +1240,7 @@ server <- function(input, output, session) {
   diagnostico_cliente_server(input, session, sesion_n = .sn, cliente = function() {
     info <- shiny::isolate(current_user_info())
     if (is.null(info) || identical(info$user, "unknown")) NULL else info$client_id
-  })
+  }, perfilar = !.es_puerta)   # PERF19a: the profile is the app session's, never the sign-in page's
 
   # PERF14: the gate stops here. shinymanager's own server (the login form,
   # the token, the inactivity timeout), the logout and keep-alive observers

@@ -93,7 +93,8 @@
 diagnostico_cliente_server <- function(input, session, sesion_n = NA, cliente = function() NULL,
                                        tope_clics = 150L, tope_errores = 30L,
                                        escribir = function(linea) message(linea),
-                                       ahora_ms = function() as.numeric(Sys.time()) * 1000) {
+                                       ahora_ms = function() as.numeric(Sys.time()) * 1000,
+                                       perfilar = FALSE) {
   # Counted in THIS session's environment: two sessions never share it.
   cuenta <- new.env(parent = emptyenv())
   cuenta$clic <- 0L; cuenta$error <- 0L
@@ -110,12 +111,23 @@ diagnostico_cliente_server <- function(input, session, sesion_n = NA, cliente = 
   # timing event), and its one [SALIDAS] line.
   cuenta$apertura <- NULL; cuenta$salidas_escrito <- FALSE; cuenta$salidas_n <- 0L
   tryCatch(.diag_proceso$vivas <- .diag_proceso$vivas + 1L, error = function(e) NULL)
+  # PERF19a: app.R asks for the profile of an app session's opening
+  # (perfilar = TRUE, never on the sign-in page); R/perfil_apertura.R decides
+  # whether it runs. get0: some fixtures load this file without that one.
+  if (isTRUE(perfilar)) tryCatch({
+    f <- get0("perfil_apertura_iniciar", mode = "function")
+    if (!is.null(f)) f(sesion_n, escribir, vivas = .diag_proceso$vivas - 1L)
+  }, error = function(e) NULL)
   if (!is.null(session) && is.function(session$onSessionEnded))
     session$onSessionEnded(function() {
       tryCatch(.diag_tiempo_cierre(cuenta, sesion_n, cliente, escribir), error = function(e) NULL)
       tryCatch({
         .diag_proceso$vivas <- max(0L, .diag_proceso$vivas - 1L)
         .diag_apertura_cerrar(cuenta$apertura)
+      }, error = function(e) NULL)
+      tryCatch({   # PERF19a: closed before its data came (a reload, a closed tab)
+        f <- get0("perfil_apertura_cerrar", mode = "function")
+        if (!is.null(f)) f(sesion_n, "cierre", escribir)
       }, error = function(e) NULL)
     })
   shiny::observeEvent(input$hd_diag, {
@@ -259,8 +271,13 @@ DIAG_TIEMPO_SOLTADA <- c("cuadros", "directa", "tope", "error")   # PERF18: over
   # ... with the final event, or with the data ready: PERF18, a hidden tab
   # sends a progress with datos and quieta and keeps its final for the
   # person's return -- the opening itself is over.
-  if (identical(v$fase, "final") || (!is.null(v$datos) && !is.null(v$quieta)))
+  if (identical(v$fase, "final") || (!is.null(v$datos) && !is.null(v$quieta))) {
     tryCatch(.diag_apertura_cerrar(cuenta$apertura), error = function(e) NULL)
+    tryCatch({   # PERF19a: the same moment ends the profile, if this session has it
+      f <- get0("perfil_apertura_cerrar", mode = "function")
+      if (!is.null(f)) f(sesion_n, if (!is.null(v$datos) && !is.null(v$quieta)) "quieta" else "final", escribir)
+    }, error = function(e) NULL)
+  }
   if (is.na(cuenta$proceso_nuevo)) {   # the first real app session of this process
     if (is.null(.diag_proceso$primera)) .diag_proceso$primera <- cuenta
     cuenta$proceso_nuevo <- identical(.diag_proceso$primera, cuenta)
