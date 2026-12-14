@@ -4,8 +4,8 @@
 #
 #   Rscript --vanilla scripts/conciliacion_indice_job.R      (from the repo root)
 #
-# Environment (the workflow, .github/workflows/conciliacion_indice.yml, sets
-# it): S3_BUCKET, AWS_REGION and the role's credentials; CONC_FECHA, optional
+# Environment (the last step of .github/workflows/notificaciones.yml sets it,
+# T176): S3_BUCKET, AWS_REGION and the role's credentials; CONC_FECHA, optional
 # AAAA-MM-DD, the day to run as (tests, re-runs).
 #
 # On the shared deployment the sign-in is routed by hd-admin/username_index.rds
