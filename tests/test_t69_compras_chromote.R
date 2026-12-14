@@ -63,6 +63,14 @@ ev <- function(js) {
   if (!is.null(r$exceptionDetails)) stop("JS: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
   r$result$value
 }
+# Waits for what the websocket callback records (`tablas`). poll_until() only
+# sleeps, and Sys.sleep() never runs chromote's event loop: the callback did
+# not fire while it waited, so the wait for Requisiciones always ran its full
+# 60 s and the table was recorded by the next ev() (T177, measured). A cheap
+# evaluation in each turn lets the callback run.
+esperar_marcos <- function(cond, timeout_s) {
+  isTRUE(poll_until(function() { try(ev("0"), silent = TRUE); isTRUE(cond()) }, timeout_s = timeout_s, interval_s = 0.5))
+}
 login_visible <- function() isTRUE(tryCatch(ev("(function(){ var f = document.getElementById('auth-user_id');
   return !!f && f.offsetParent !== null; })()"), error = function(e) TRUE))
 dentro <- function() !login_visible() && isTRUE(tryCatch(ev("!!document.querySelector('.nav-link[data-value]')"), error = function(e) FALSE))
@@ -164,7 +172,7 @@ correr <- function(et, nivel) {
     Sys.sleep(1)
     ev("document.querySelector(\".navbar .nav-link[data-value='REQ']\").click(); true")
     t_req <- Sys.time()
-    req_llego <- poll_until(function() "requisiciones" %in% tablas, timeout_s = 60, interval_s = 1)
+    req_llego <- esperar_marcos(function() "requisiciones" %in% tablas, timeout_s = 60)
     cat(sprintf("      | espera de Requisiciones: %.0f s, llegó dentro de la espera: %s\n",
                 as.numeric(Sys.time() - t_req, units = "secs"), req_llego))
     cat("      | pestaña activa tras el clic:", tryCatch(ev("(Shiny.shinyapp.$inputValues || {}).nav || '?'"), error = function(e) "?"),
@@ -194,10 +202,7 @@ correr <- function(et, nivel) {
     puesto <- isTRUE(tryCatch(ev(sprintf("(function(){ var el = document.querySelector('.tab-pane[data-value=\"REQ\"] .hdt[data-ns][id$=\"-t-hdt\"]');
         if (el) Shiny.setInputValue(el.getAttribute('data-ns') + 'hdt_vista', { v: 1, n: %d }, { priority: 'event' }); return !!el; })()", 99990L + k)),
         error = function(e) FALSE))
-    # ev("0") in the poll: Sys.sleep() alone never runs chromote's event loop,
-    # so the websocket callback that fills `tablas` would not fire meanwhile.
-    barrera[k] <- puesto && isTRUE(poll_until(function() { try(ev("0"), silent = TRUE); sum(tablas == "requisiciones") > antes },
-                                              timeout_s = 120, interval_s = 0.5))
+    barrera[k] <- puesto && esperar_marcos(function() sum(tablas == "requisiciones") > antes, timeout_s = 120)
   }
   cat("      | contenedores de tesorería reportados como vistos:", length(asomadas),
       if (length(asomadas)) paste0("(", paste(utils::head(asomadas, 6), collapse = " "), if (length(asomadas) > 6) " …", ")"),
