@@ -90,6 +90,7 @@ q(salto_cargar(s, "interco_v2", function() load_interco_v2(client_id = B), rv,
                vacio = IC_VACIO, valor = function(v) v %||% IC_VACIO))
 ok("A7 interco sin archivo (404): la estructura vacia, sin marca", identical(isolate(rv()), IC_VACIO) && apertura_leida(s, "interco_v2"))
 IC_B <- full(S3_KEYS$interco_v2, B)
+reiniciar()   # A7's 404 left the key in the missing cache: A8 must reach S3
 .mem[[IC_B]] <- list(ar_prefix = "C", ap_prefix = "P", companies = list(list(rfc = "X")))
 .mem_falla <- IC_B
 s <- nueva_sesion(); rv <- reactiveVal(list(cliente = "A"))

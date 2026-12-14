@@ -66,7 +66,9 @@ ok("Phase 1b loads the session's own client's group config",
 ok("the context-switch observer still reloads it on a jump",
    any(grepl(".ctx_load(load_group_config,", readLines("app.R", warn = FALSE), fixed = TRUE) |
        # CM38: on a jump it is read strictly first
-       grepl(".ctx_load(.estricto(S3_KEYS$group_config, load_group_config)", readLines("app.R", warn = FALSE), fixed = TRUE)))
+       grepl(".ctx_load(.estricto(S3_KEYS$group_config, load_group_config)", readLines("app.R", warn = FALSE), fixed = TRUE) |
+       # T175: .ctx_load() names its table first (the opening's mechanism)
+       grepl('.ctx_load("group_config", .estricto(S3_KEYS$group_config, load_group_config)', readLines("app.R", warn = FALSE), fixed = TRUE)))
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)
