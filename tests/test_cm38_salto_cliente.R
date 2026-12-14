@@ -4,13 +4,14 @@
 # session never keeps client A's value under client B:
 #   - the reactive gets an empty copy (the table with no rows, its columns
 #     kept; group_config its empty schema), never A's rows;
-#   - its label goes to ctx_no_cargadas(); one notice for the whole jump and
-#     a log line with the labels;
+#   - the table is marked in the session's registry (T175: the opening's,
+#     R/apertura_lecturas.R); one notice for the whole jump naming the tables
+#     (the opening's notice) and a log line with their names;
 #   - the loaders that turn a failed read into an empty table (empresas,
 #     group config, policy catalog, alias map) are read strictly first;
 #   - a SAP snapshot that exists but cannot be read is marked too;
 #   - the saves that still write the session's copy (alias map, policy
-#     catalog) refuse while their table is marked.
+#     catalog) refuse while their table is marked (shared$tabla_no_leida()).
 #
 # The jump observer is taken from app.R as it is and run with its I/O stubbed.
 # Run from project root:  Rscript tests/test_cm38_salto_cliente.R
@@ -25,9 +26,16 @@ ok <- function(cond, label) {
   else              { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
 
-# The observer calls apertura_salto() (T171, 31063be8): the file the app
-# sources, as it is -- never a stub.
+# The observer calls apertura_salto(), salto_cargar(), apertura_cargar() and
+# apertura_fin_salto() (T171, T175): the file the app sources, as it is --
+# never a stub. Its notices are recorded by swapping .apertura_avisar(), the
+# function made for that; its texts come from a tr() that names the key and
+# its arguments, like the one the observer gets below.
 suppressMessages(sys.source("R/apertura_lecturas.R", envir = globalenv()))
+tr <- function(clave, ...) { a <- unlist(list(...)); if (length(a)) paste(c(clave, a), collapse = "|") else clave }
+AVISOS_T <- list()
+.apertura_avisar <- function(session, texto, tipo = "warning", duracion = 15)
+  AVISOS_T[[length(AVISOS_T) + 1L]] <<- list(texto = texto, type = tipo)
 
 # ── The jump observer, from app.R ────────────────────────────────────────────
 app <- Sys.getenv("HD_APP_R", "app.R")
@@ -77,7 +85,6 @@ saltar <- function(falla_carga = character(), falla_estricta = character(), fall
   ent$pagar_hoy_db <- rv_falso(tabla("A")); ent$interco_v2 <- rv_falso(list(cliente = "A"))
   ent$sap_data <- rv_falso(list(AR = tabla("A"), AP = tabla("A")))
   ent$sap_snapshot_info <- rv_falso(NULL)
-  ent$ctx_no_cargadas <- rv_falso(c("de_un_salto_anterior"))
   ent$tema_cargado <- rv_falso(0L)   # TEMA 5a: the jump says the new client's theme is known
   for (f in CARGADORES) local({
     nombre <- f
@@ -101,7 +108,8 @@ saltar <- function(falla_carga = character(), falla_estricta = character(), fall
     if (ledger %in% falla_sap) stop("could not read the snapshot")
     list(data = tabla(client_id), saved_at = Sys.time())
   }
-  ent$.sap_cache_set <- function(...) invisible(NULL)
+  sembrada <- 0L   # T175: how many times the jump seeded the process's SAP cache
+  ent$.sap_cache_set <- function(...) { sembrada <<- sembrada + 1L; invisible(NULL) }
   ent$isolate <- function(x) x
   ent$jump_client_id <- function() "B"; ent$effective_client_id <- function() "B"
   ent$home_client_id <- function() "hd-admin"; ent$current_user <- function() "staff"
@@ -115,8 +123,12 @@ saltar <- function(falla_carga = character(), falla_estricta = character(), fall
   ent$t87_registrar_salto <- function(...) invisible(TRUE)
   ent$.salto_anterior <- "A"
   if (!exists("session", envir = ent, inherits = FALSE)) ent$session <- list(userData = new.env())
+  # A mark of the context left (T175: every jump starts by dropping them).
+  assign("de_un_salto_anterior", list(tabla = "de_un_salto_anterior", llaves = "A/x.rds", reintentada = FALSE),
+         envir = .apertura_registro(ent$session, crear = TRUE))
+  AVISOS_T <<- list()
   error <- tryCatch({ suppressMessages(eval(manejador, ent)); NULL }, error = function(e) conditionMessage(e))
-  list(ent = ent, avisos = avisos, registro = registro, error = error)
+  list(ent = ent, avisos = c(avisos, AVISOS_T), registro = registro, error = error, sembrada = sembrada)
 }
 
 if (!is.null(manejador)) {
@@ -125,8 +137,9 @@ if (!is.null(manejador)) {
   ok(is.null(s$error), paste("a clean jump runs:", s$error %||% "ok"))
   ok(all(vapply(REACTIVOS, function(r) identical(get(r, s$ent)()$cliente, "B"), logical(1))),
      "clean jump: every table is client B's")
-  ok(identical(s$ent$ctx_no_cargadas(), character()), "clean jump: nothing marked (the previous jump's mark is cleared)")
+  ok(!length(apertura_no_leidas(s$ent$session)), "clean jump: nothing marked (the previous context's mark is cleared)")
   ok(!length(s$avisos), "clean jump: no notice")
+  ok(identical(s$sembrada, 1L), "clean jump: the process's SAP cache is seeded with B's snapshots")
   ok(identical(s$ent$session$userData$hd_saltos, 1L),
      "the jump is counted, so a retry the opening programmed does not run (T171: apertura_salto)")
 
@@ -142,12 +155,12 @@ if (!is.null(manejador)) {
   ok(identical(s$ent$group_config_rv(), list(group_name = "")),
      "failed group config: its empty schema, never client A's name and logo")
   ok(identical(s$ent$proveedores_db()$cliente, "B"), "the tables that were read are client B's")
-  ok(setequal(s$ent$ctx_no_cargadas(),
-              c("moves", "manual_inv", "empresas", "group_config", "policy_catalog", "parte_alias_map")),
-     "every failed table is marked in ctx_no_cargadas, and only those")
-  errores <- Filter(function(a) identical(a$type, "error"), s$avisos)
-  ok(length(errores) == 1L && identical(errores[[1]]$texto, "comun.ctx.no_cargado|6"),
-     "one notice for the whole jump, with how many tables")
+  marcadas <- c("moves", "manual", "empresas", "group_config", "policy_catalog", "parte_alias_map")
+  ok(setequal(apertura_no_leidas(s$ent$session), marcadas),
+     "every failed table is marked in the session's registry, and only those")
+  ok(length(s$avisos) == 1L && startsWith(s$avisos[[1]]$texto, "comun.carga.aviso.no_leidas|") &&
+       all(vapply(marcadas, function(t) grepl(paste0("comun.carga.tabla.", t), s$avisos[[1]]$texto, fixed = TRUE), logical(1))),
+     "one notice for the whole jump, naming the six tables (the opening's notice; no other)")
   lf <- Filter(function(r) identical(r$action, "ctx_load_fallido"), s$registro)
   ok(length(lf) == 1L && identical(lf[[1]]$client_id, "B") && grepl("moves", lf[[1]]$description),
      "one log line for client B with the labels")
@@ -156,7 +169,9 @@ if (!is.null(manejador)) {
   s <- saltar(falla_sap = "AR")
   ok(is.null(s$error) && is.null(s$ent$sap_data()$AR) && identical(s$ent$sap_data()$AP$cliente, "B"),
      "SAP: the unreadable snapshot is NULL (never A's); the other one is B's")
-  ok(identical(s$ent$ctx_no_cargadas(), "sap_ar"), "SAP: marked as sap_ar")
+  ok(identical(apertura_no_leidas(s$ent$session), "sap_ar"), "SAP: marked as sap_ar")
+  ok(identical(s$sembrada, 0L),
+     "SAP: with a ledger not read, the process cache is not seeded (B's own sessions would take it as no data)")
 }
 
 # ── 4. The session-copy saves refuse while their table is marked ─────────────
@@ -168,7 +183,7 @@ bloque <- function(archivo, desde, hasta) {
   if (is.na(i) || is.na(j)) character() else src[i:j]
 }
 guarda <- function(lineas, etiqueta) {
-  g <- grep(sprintf('"%s" %%in%% tryCatch(isolate(shared$ctx_no_cargadas())', etiqueta), lineas, fixed = TRUE)[1]
+  g <- grep(sprintf('shared$tabla_no_leida("%s")', etiqueta), lineas, fixed = TRUE)[1]
   s <- grep("modificar_", lineas, fixed = TRUE)[1]   # CM34c: the write is a modificar_*() call
   !is.na(g) && !is.na(s) && g < s && any(grepl("comun.ctx.guardar_bloqueado", lineas[g:(g + 2L)], fixed = TRUE))
 }
@@ -182,19 +197,21 @@ ok(guarda(bloque("R/settings/settings_policies.R", "politica_guardar <- function
 ok(guarda(bloque("R/settings/settings_policies.R", "observeEvent(input$pol_delete_confirm", "modificar_policy_catalog("), "policy_catalog"),
    "policy delete: refuses before saving when the catalog was not read")
 
-# The guard itself: with no ctx_no_cargadas in `shared` (old fixtures) it lets
-# the save through; with the label marked it stops.
-cond <- function(shared, etiqueta) etiqueta %in% tryCatch(isolate(shared$ctx_no_cargadas()), error = function(e) character())
-isolate <- function(x) x
-ok(!cond(list(), "policy_catalog"), "guard: a `shared` without ctx_no_cargadas never blocks")
-ok(cond(list(ctx_no_cargadas = function() "policy_catalog"), "policy_catalog"), "guard: a marked table blocks")
+# The guard itself: with no tabla_no_leida in `shared` (old fixtures) it lets
+# the save through; with the table marked it stops.
+cond <- function(shared, etiqueta) isTRUE(tryCatch(shared$tabla_no_leida(etiqueta), error = function(e) FALSE))
+ok(!cond(list(), "policy_catalog"), "guard: a `shared` without tabla_no_leida never blocks")
+ok(cond(list(tabla_no_leida = function(t) identical(t, "policy_catalog")), "policy_catalog"), "guard: a marked table blocks")
 
 # ── 5. The texts, in both languages ──────────────────────────────────────────
 for (idioma in c("es", "en")) {
   d <- jsonlite::fromJSON(file.path("www/i18n", paste0(idioma, ".json")))
-  ok(all(c("comun.ctx.no_cargado.uno", "comun.ctx.no_cargado.otros", "comun.ctx.guardar_bloqueado") %in% names(d)) &&
-       grepl("{n}", d[["comun.ctx.no_cargado.otros"]], fixed = TRUE),
-     sprintf("i18n %s: the CM38 notices exist", idioma))
+  # T175: the jump's notice is the opening's (comun.carga.aviso.no_leidas);
+  # the count notice is gone, and the refusal no longer says "on a jump".
+  ok("comun.ctx.guardar_bloqueado" %in% names(d) && "comun.carga.aviso.no_leidas" %in% names(d) &&
+       !any(startsWith(names(d), "comun.ctx.no_cargado")) &&
+       !grepl("cambiar de cliente|switching clients", d[["comun.ctx.guardar_bloqueado"]]),
+     sprintf("i18n %s: the jump's notice and the refusal exist", idioma))
 }
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))

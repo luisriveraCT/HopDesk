@@ -40,6 +40,7 @@ Permisos de Requisiciones (frente E): `can_view_requisiciones`,
 | `shared$usuario()` | `list(user, name, tier, tier_real, is_staff, viendo_como, permisos)`. `tier` es el nivel efectivo ("Ver como" incluido). **contrato** |
 | `shared$tier_efectivo()` | Nivel con el que se ve la app. **contrato** |
 | `shared$permisos_version` | Súbelo (+1) después de guardar permisos para que la sesión los recalcule. |
+| `shared$tabla_no_leida(tabla)` | `TRUE` si esta sesión no pudo leer esa tabla, al abrir o en el último salto de cliente. En ese caso la copia de la sesión puede estar vacía. `tabla` es el nombre de `comun.carga.tabla.*`, por ejemplo `"policy_catalog"`. Pregúntalo antes de guardar algo calculado desde esa copia. Las copias completas ya las niega `.s3_write()` (T171 y T175, `R/apertura_lecturas.R`). |
 
 ## Avisos y preferencias — `R/avisos.R` (integrador)
 

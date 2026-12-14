@@ -74,7 +74,7 @@ sesion <- function(cat = catalogo) list(
   effective_client_id = function() CID, suppress_ledger_prov_refresh = function(...) invisible(NULL),
   company_map = function() list(NG = "Nuevo Grupo"), holiday_overrides_db = function() NULL, proveedores_db = function() NULL,
   moneda_base_cliente = function() list(moneda = "USD"), current_user = function() "luis",
-  usuario = reactiveVal(admin), policy_catalog_db = reactiveVal(cat), ctx_no_cargadas = reactiveVal(character()))
+  usuario = reactiveVal(admin), policy_catalog_db = reactiveVal(cat), tabla_no_leida = function(tabla) FALSE)
 
 cat("== 1. the selector outside the redraw ==\n")
 punto1 <- function() {
@@ -118,8 +118,10 @@ cuerpo <- paste(deparse(.wiz_politicas_autoriza), collapse = " ")
 ok(identical(res, FALSE) && grepl("tablas.pasivos.politicas.sin_catalogo", cuerpo, fixed = TRUE),
    "2.1 no catalog and policies involved: nothing is saved, and the person is told (sin_catalogo)")
 ok(identical(isolate(w$draft$policy_ids), c("p1", "p2")), "2.2 ...the draft is not emptied in silence")
-s_jump <- sesion(); s_jump$ctx_no_cargadas(c("policy_catalog"))
-ok(identical(isolate(.wiz_politicas_autoriza(wz("p1"), s_jump)), FALSE), "2.3 a jump that could not read the catalog: the same")
+# T175: the mark is the session's registry (shared$tabla_no_leida()), for the
+# opening and for a client jump alike.
+s_jump <- sesion(); s_jump$tabla_no_leida <- function(tabla) identical(tabla, "policy_catalog")
+ok(identical(isolate(.wiz_politicas_autoriza(wz("p1"), s_jump)), FALSE), "2.3 a catalog this session could not read (at the opening or on a jump): the same")
 ok(isTRUE(isolate(.wiz_politicas_autoriza(reactiveValues(draft = list(policy_ids = character()), mode = "create", edit_target_id = NULL), s_null))),
    "2.4 no policies anywhere: the save goes on (nothing to lose)")
 v2 <- new.env(); eval(parse(viejo("R/pasivos_wizard_module.R"), encoding = "UTF-8"), v2)

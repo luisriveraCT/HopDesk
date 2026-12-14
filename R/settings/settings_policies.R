@@ -858,9 +858,10 @@ politica_guardar <- function(shared, mode, pid = NULL, nombre, tipo, params, rol
   if (!isTRUE(tryCatch(puede(isolate(shared$usuario()), "can_manage_policies"), error = function(e) FALSE)))
     return(list(ok = FALSE, aviso = permiso_denegado_texto(tryCatch(isolate(shared$usuario()), error = function(e) NULL),
                                                           "can_manage_policies")))
-  # CM38: after a client jump that could not read the catalog, the session's
-  # copy is empty -- saving it would wipe this client's policies.
-  if ("policy_catalog" %in% tryCatch(isolate(shared$ctx_no_cargadas()), error = function(e) character()))
+  # CM38/T175: when this session could not read the catalog (at the opening
+  # or on a client jump) its copy is empty -- saving it would wipe this
+  # client's policies.
+  if (isTRUE(tryCatch(shared$tabla_no_leida("policy_catalog"), error = function(e) FALSE)))
     return(list(ok = FALSE, aviso = tr("comun.ctx.guardar_bloqueado")))
   now <- Sys.time()
   if (identical(mode, "new")) pid <- uuid::UUIDgenerate()
@@ -1165,8 +1166,8 @@ settings_policies_observer <- function(input, output, session, shared) {
   # Delete confirm -------------------------------------------------------------
   observeEvent(input$pol_delete_confirm, {
     if (!puede_o_avisa(shared, "can_manage_policies")) return()
-    # CM38: same as saving -- never delete from a copy the jump could not read.
-    if ("policy_catalog" %in% tryCatch(isolate(shared$ctx_no_cargadas()), error = function(e) character())) {
+    # CM38/T175: same as saving -- never delete from a copy this session could not read.
+    if (isTRUE(tryCatch(shared$tabla_no_leida("policy_catalog"), error = function(e) FALSE))) {
       showNotification(tr("comun.ctx.guardar_bloqueado"), type = "error"); return()
     }
     del_id   <- isolate(pol_editing())$id

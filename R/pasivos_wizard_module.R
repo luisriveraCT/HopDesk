@@ -1075,12 +1075,13 @@ pasivos_vista_amortizacion <- function(draft, completa = FALSE, provs = NULL, li
     r <- if (is.data.frame(l)) l[!is.na(l$id) & l$id == (wiz$edit_target_id %||% ""), , drop = FALSE] else NULL
     if (!is.null(r) && nrow(r)) pasivos_ids_politicas(r) else character()
   } else character()
-  # A catalog that did not load (NULL, or the jump could not read it) is NOT
+  # A catalog that did not load (NULL, or this session could not read it --
+  # at the opening or on a client jump, T175) is NOT
   # an empty one (T120 review): with policies involved the save would drop
   # them and regenerate the dates without them. Nothing is saved; the
   # liability keeps the policies it has, and the person is told.
   sin_catalogo <- !is.data.frame(cat_db) ||
-    "policy_catalog" %in% tryCatch(shiny::isolate(shared$ctx_no_cargadas()), error = function(e) character())
+    isTRUE(tryCatch(shared$tabla_no_leida("policy_catalog"), error = function(e) FALSE))
   if (sin_catalogo) {
     if (!length(ids) && !length(antes)) return(TRUE)
     tryCatch(shiny::showNotification(tr("tablas.pasivos.politicas.sin_catalogo"), type = "error", duration = 10),

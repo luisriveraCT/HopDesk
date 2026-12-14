@@ -2981,9 +2981,10 @@ pagarHoyServer <- function(id, shared) {
       ali    <- trimws(click$alias %||% "")
       emp    <- trimws(click$emp   %||% "")
       if (!nzchar(parte) || !nzchar(ali)) return()
-      # CM38: after a client jump that could not read the alias map, the
-      # session's copy is empty -- saving it would wipe this client's links.
-      if ("parte_alias_map" %in% tryCatch(isolate(shared$ctx_no_cargadas()), error = function(e) character())) {
+      # CM38/T175: when this session could not read the alias map (at the
+      # opening or on a client jump) its copy is empty -- saving it would
+      # wipe this client's links.
+      if (isTRUE(tryCatch(shared$tabla_no_leida("parte_alias_map"), error = function(e) FALSE))) {
         showNotification(tr("comun.ctx.guardar_bloqueado"), type = "error"); return()
       }
 
@@ -3050,8 +3051,8 @@ pagarHoyServer <- function(id, shared) {
       parte <- trimws(click$parte %||% "")
       emp   <- trimws(click$emp   %||% "")
       if (!nzchar(parte)) return()
-      # CM38: same as linking -- never save a copy the jump could not read.
-      if ("parte_alias_map" %in% tryCatch(isolate(shared$ctx_no_cargadas()), error = function(e) character())) {
+      # CM38/T175: same as linking -- never save a copy this session could not read.
+      if (isTRUE(tryCatch(shared$tabla_no_leida("parte_alias_map"), error = function(e) FALSE))) {
         showNotification(tr("comun.ctx.guardar_bloqueado"), type = "error"); return()
       }
 
