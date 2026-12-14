@@ -208,14 +208,22 @@ P$lineas <- character()
 P$.perfil$despues <- function(f, s) function() NULL
 inicio <- P$perfil_apertura_iniciar(9L, function(l) P$lineas <- c(P$lineas, l))
 archivo <- P$.perfil$archivo
-x <- 0; t0 <- Sys.time(); while (as.numeric(Sys.time() - t0, units = "secs") < 0.6) x <- x + sum(sqrt(seq_len(2e4)))
+# The work is an app function (.perfil_nombre is one: R/perfil_apertura.R), so
+# the line must label it -- with the working directory elsewhere by then (the
+# T15 run of f04e7dc2 wrote app=0.0s top=-: the names were read from getwd()).
+.perfil_nombre <- P$.perfil_nombre
+t0 <- Sys.time(); while (as.numeric(Sys.time() - t0, units = "secs") < 0.6) x <- .perfil_nombre(rep("a b$c x20261214", 3e4))
 Sys.sleep(0.3)
 creado <- file.exists(archivo)
+viejo_wd <- setwd(tempdir())
 fin <- P$perfil_apertura_cerrar(9L, "quieta", function(l) P$lineas <- c(P$lineas, l))
+setwd(viejo_wd)
 cat("   ", P$lineas, "\n")
 m <- as.integer(sub("^.* muestras=(\\d+) .*$", "\\1", P$lineas))
 ok("inicia con Rprof real (tiempo de reloj), escribe una línea con muestras y borra el archivo",
    isTRUE(inicio) && creado && isTRUE(fin) && length(P$lineas) == 1L && m >= 5L && !file.exists(archivo))
+ok("la función de la app sale en top aunque la carpeta de trabajo ya no sea la de la app",
+   grepl(" top=\\.perfil_nombre:", P$lineas) && !grepl(" app=0\\.0s ", P$lineas))
 arch2 <- tempfile(); Rprof(arch2, interval = 0.02); Rprof(NULL)
 ok("después del cierre el perfilador queda libre para otro", file.exists(arch2)); unlink(arch2)
 grande <- tempfile()

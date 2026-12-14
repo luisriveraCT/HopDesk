@@ -51,6 +51,10 @@ PERFIL_TIRA_MAX <- 120L
 .perfil$otras <- 0L             # app sessions started while it ran
 .perfil$cancelar_tope <- NULL
 .perfil$funciones <- NULL       # the app's function names (cached)
+# The app's folder, taken now: app.R sources this file with a relative path,
+# so the working directory is the app's here -- later it may not be (the T15
+# harness moves it; the first run showed app=0.0s because of that).
+.perfil$raiz <- getwd()
 # Seams for the tests: the profiler, the clock, the timer.
 .perfil$rprof <- function(...) utils::Rprof(...)
 .perfil$ahora <- function() as.numeric(Sys.time())
@@ -129,7 +133,7 @@ perfil_apertura_cerrar <- function(sesion_n, motivo = "quieta", escribir = funct
     tryCatch({
       .perfil_detener()
       t0 <- .perfil$ahora()
-      r <- .perfil_resumir(.perfil$archivo, t0 - .perfil$t_ini, .perfil_funciones_app())
+      r <- .perfil_resumir(.perfil$archivo, t0 - .perfil$t_ini, .perfil_funciones_app(.perfil$raiz))
       escribir(.perfil_linea(r, motivo, sesion_n, round(1000 * (.perfil$ahora() - t0))))
       invisible(TRUE)
     }, error = function(e) invisible(FALSE),
@@ -140,8 +144,9 @@ perfil_apertura_cerrar <- function(sesion_n, motivo = "quieta", escribir = funct
 # The app's own function names, read from its source files (app.R and R/*.R
 # in the app's folder) -- never from globalenv, whose lazy data a lookup
 # could force. Once per process.
-.perfil_funciones_app <- function(raiz = ".") {
+.perfil_funciones_app <- function(raiz = .perfil$raiz) {
   if (!is.null(.perfil$funciones)) return(.perfil$funciones)
+  if (!is.character(raiz) || length(raiz) != 1L || !file.exists(file.path(raiz, "app.R"))) raiz <- getwd()
   fu <- c(file.path(raiz, "app.R"), list.files(file.path(raiz, "R"), "\\.R$", full.names = TRUE))
   n <- unique(unlist(lapply(fu[file.exists(fu)], function(f) {
     l <- readLines(f, warn = FALSE, encoding = "UTF-8")
