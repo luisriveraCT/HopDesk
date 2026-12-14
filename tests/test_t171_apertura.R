@@ -126,8 +126,10 @@ q(apertura_fin_fase2(s, programar = programar))
 .mem_falla <- character(); puestas_b <- list(); AVISOS <- list()
 q(apertura_salto(s))
 if (length(prog)) q(prog[[1]]$f())
-ok("B6 un salto de cliente antes del reintento lo cancela: no pone nada, la marca se queda y no avisa",
-   length(prog) == 1L && !length(puestas_b) && !apertura_leida(s, "notes") && !length(AVISOS))
+# T175: the jump also drops the marks of the context left -- it loads every
+# table again and marks again what fails (tests/test_t175_salto.R).
+ok("B6 un salto de cliente antes del reintento lo cancela: no pone nada, no avisa y la marca del contexto anterior se va",
+   length(prog) == 1L && !length(puestas_b) && apertura_leida(s, "notes") && !length(AVISOS))
 # B7: the same without the jump: the programmed retry does run (B6 is not
 # passing because the retry never does anything).
 s <- nueva_sesion(); prog <- list(); .mem_falla <- NOTAS

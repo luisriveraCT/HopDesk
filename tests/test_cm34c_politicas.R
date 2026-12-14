@@ -64,7 +64,7 @@ sesion <- function() list(
   usuario = reactiveVal(admin), current_user = function() "ana",
   current_user_info = reactive(list(username = "ana", tier = "admin")),
   effective_client_id = function() CID, home_client_id = function() CID,
-  ctx_no_cargadas = reactiveVal(character()), company_map = reactive(c(NT = "Nt SA")),
+  tabla_no_leida = function(tabla) FALSE, company_map = reactive(c(NT = "Nt SA")),
   sap_data = reactiveVal(NULL), policy_catalog_db = reactiveVal(leer_cat()),
   partner_policies_db = reactiveVal(leer_pp()), policy_moves_db = reactiveVal(NULL),
   holiday_overrides_db = reactiveVal(NULL), moves_db = reactiveVal(NULL))

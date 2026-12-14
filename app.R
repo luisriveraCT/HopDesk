@@ -1751,12 +1751,6 @@ server <- function(input, output, session) {
   # without a client_id -- the process's (hd-admin's) group name and logo -- and,
   # since nothing reloaded it for a native client, kept it for the whole session.
   group_config_rv <- reactiveVal(.schema_group_config())
-  # CM38: labels of the tables that could not be read on the last client jump
-  # (the context-switch observer below). Their reactive holds an empty copy,
-  # never the previous client's; the saves that still write the session's
-  # copy (alias map, policy catalog) refuse while their label is here. Emptied
-  # at the start of every jump; a page reload starts clean.
-  ctx_no_cargadas <- reactiveVal(character())
 
   # ── Treasury data by tier (T69b) ───────────────────────────────────────────
   # Every treasury reactive listed in HD_REACTIVOS_TESORERIA (tier_registry.R)
@@ -1891,7 +1885,11 @@ server <- function(input, output, session) {
       AP = reactive(input$ic_mode %||% "exclude")
     ),
     group_config   = group_config_rv,
-    ctx_no_cargadas = ctx_no_cargadas,   # CM38: tables not read on the last client jump
+    # T175: TRUE while this session holds `tabla` as not read -- at the opening
+    # (Phase 2, T171) or on the last client jump (CM38) -- so its copy may be
+    # the empty one. The saves that work from that copy (alias map, policy
+    # catalog) refuse. Not reactive: the callers ask at the moment of saving.
+    tabla_no_leida = function(tabla) !apertura_leida(session, tabla),
     group_name     = reactive({ group_config_rv()$group_name %||% "" }),
     group_logo_raw = reactive({ group_config_rv()$logo_raw }),
     group_logo_ext = reactive({ group_config_rv()$logo_ext %||% "png" }),
@@ -2667,9 +2665,15 @@ server <- function(input, output, session) {
     .grupo_cargado <<- TRUE
     isolate({
       t1 <- proc.time()
-      cfg <- tryCatch(load_group_config(client_id = cid_g), error = function(e) NULL)
-      if (!is.null(cfg)) group_config_rv(cfg)
-      tema_cargado(tema_cargado() + 1L)   # TEMA 5: this client's theme is known now
+      # T175 (P7): a read that fails is marked like Phase 2's tables (its
+      # notice and its retry come with Phase 2's, which runs after this). The
+      # retry puts the config and bumps the theme again, as here.
+      apertura_cargar(session, "group_config",
+                      function() tryCatch(load_group_config(client_id = cid_g), error = function(e) NULL),
+                      function(cfg) {
+                        if (!is.null(cfg)) group_config_rv(cfg)
+                        tema_cargado(tema_cargado() + 1L)   # TEMA 5: this client's theme is known now
+                      })
       message(sprintf("[LOAD] Phase 1b group_config %.1fs [cid=%s]", (proc.time() - t1)[["elapsed"]], cid_g))
     })
   }, priority = -0.5)
@@ -3048,8 +3052,12 @@ server <- function(input, output, session) {
     full_key <- paste0(tolower(client_id), "/", key)
     # CM38: a snapshot that is not there is NULL (the client has no SAP data);
     # one that is there but cannot be read stop()s, so the jump says so
-    # instead of showing "no data".
-    existe <- suppressMessages(aws.s3::object_exists(object = full_key, bucket = .s3_bucket()))
+    # instead of showing "no data". T175 (P8): aws.s3::object_exists() answers
+    # FALSE to a 403 or a 5xx too, not only to a 404 (aws.s3 0.3.22, s3HTTP's
+    # HEAD), so it read as "no data". s3_objeto_existe() tells them apart:
+    # FALSE only when S3 said 404; NA (403, another status, the network) stops.
+    existe <- s3_objeto_existe(full_key, .s3_bucket())
+    if (is.na(existe)) stop("[S3] could not tell whether ", full_key, " exists (403, another status or the network)", call. = FALSE)
     if (!isTRUE(existe)) return(NULL)
     aws.s3::s3readRDS(object = full_key, bucket = .s3_bucket())
   }
@@ -3073,35 +3081,23 @@ server <- function(input, output, session) {
     tryCatch(.sync_fijar_base(effective_cid),
              error = function(e) message("[sync_bus] base failed: ", conditionMessage(e)))
 
-    # CM38: this jump starts with nothing marked as not read.
-    ctx_no_cargadas(character())
-    # T171: a retry Phase 2 programmed reads the HOME client; after a jump it
-    # would put a home table under this client. It is cancelled here.
+    # T171/T175: the jump is counted (a retry programmed before it, which
+    # reads the client left, does nothing) and the marks of the context left
+    # go: every table below is loaded again and marked again if it fails.
     apertura_salto(session)
 
     # This observer only runs on a jump, so a failed read here is always a
     # read for the NEW client. It never keeps the previous client's value
     # (CM38: that showed client A's data under client B, and the saves that
-    # still write the session's copy would have written it into B): the
-    # reactive gets an empty copy -- `vacio`, or the current table with no
-    # rows (its columns, so every reader still works), or NULL -- and the
-    # label goes to ctx_no_cargadas(). One notice for the whole jump, below.
-    .ctx_load <- function(fn, rv, label, vacio = NULL) {
-      errored <- FALSE
-      result  <- tryCatch(fn(client_id = effective_cid), error = function(e) {
-        message(sprintf("[CTX]   %s WARN: %s", label, e$message))
-        errored <<- TRUE
-        NULL
-      })
-      if (errored) {
-        actual <- isolate(rv())
-        rv(if (!is.null(vacio)) vacio else if (is.data.frame(actual)) actual[0, , drop = FALSE] else NULL)
-        ctx_no_cargadas(union(isolate(ctx_no_cargadas()), label))
-      } else {
-        rv(result)   # NULL = client has no data — clears previous client's reactive
-        message(sprintf("[CTX]   %s OK", label))
-      }
-    }
+    # still write the session's copy would have written it into B). T175:
+    # each load goes through salto_cargar() (R/apertura_lecturas.R), the
+    # opening's mechanism: a read that fails -- swallowed by the loader, or a
+    # stop() -- marks the table with this client's full keys, so .s3_write()
+    # refuses the session's whole copy; a stop() leaves an empty copy in the
+    # reactive (CM38). One notice and one retry for the whole jump, below.
+    # `tabla`: the names Phase 2 uses (comun.carga.tabla.*).
+    .ctx_load <- function(tabla, fn, rv, vacio = NULL, valor = function(v) v)
+      salto_cargar(session, tabla, function() fn(client_id = effective_cid), rv, vacio = vacio, valor = valor)
     # Some loaders turn a failed read into an empty table (empresas, group
     # config, policy catalog, alias map): on a jump they are read strictly
     # first (.s3_leer_para_escribir: NULL when the file is not there, stop()
@@ -3111,36 +3107,37 @@ server <- function(input, output, session) {
       fn(client_id = client_id)
     }
 
-    .ctx_load(load_bancos_confirmados,            bancos_confirmados_db,               "bancos_confirmados")
-    .ctx_load(load_ctas_cuentas,                  ctas_cuentas,                        "ctas_cuentas")
-    .ctx_load(function(client_id) load_bancos_movimientos(include_deleted = TRUE, client_id = client_id),
-                                                  bancos_movimientos_db,               "bancos_movimientos")
-    .ctx_load(load_proveedores,                   proveedores_db,                      "proveedores")
-    .ctx_load(.estricto(S3_KEYS$empresas, load_empresas), empresas_db,               "empresas")
-    .ctx_load(load_grupos,                        grupos_db,                           "grupos")
-    .ctx_load(load_pasivos_provisions,            pasivos_provisions_db,               "pasivos_provisions")
-    .ctx_load(load_pasivos_liabilities,           pasivos_liabilities_db,              "pasivos_liabilities")
-    .ctx_load(load_papelera,                      papelera_rv,                         "papelera")
-    .ctx_load(load_notes,                         notes_df,                            "notes")
-    .ctx_load(load_tags,                          tags_db,                             "tags")
-    .ctx_load(load_moves,                         moves_db,                            "moves")
-    .ctx_load(.estricto(S3_KEYS$policy_catalog, load_policy_catalog), policy_catalog_db, "policy_catalog")
-    .ctx_load(load_forecasting_series_observations, forecasting_series_observations_db,"forecasting_obs")
-    .ctx_load(load_forecasting_metrics,           forecasting_metrics_db,              "forecasting_metrics")
-    .ctx_load(load_forecasting_subscriptions,     forecasting_subscriptions_db,        "forecasting_subs")
-    .ctx_load(load_forecasting_manual_curves,     forecasting_manual_curves_db,        "forecasting_curves")
-    .ctx_load(load_conciliacion,                  conciliacion_rv,                     "conciliacion")
-    .ctx_load(.estricto(S3_KEYS$parte_alias_map, load_parte_alias_map), parte_alias_map_db, "parte_alias_map")
-    .ctx_load(load_manual,                        manual_inv,                          "manual_inv")
-    .ctx_load(load_abonos,                        abonos_db,                           "abonos")
-    .ctx_load(load_sap_overrides,                 sap_ov_db,                           "sap_overrides")
+    .ctx_load("bancos_confirmados",    load_bancos_confirmados,            bancos_confirmados_db)
+    .ctx_load("ctas_cuentas",          load_ctas_cuentas,                  ctas_cuentas)
+    .ctx_load("bancos_movimientos",
+              function(client_id) load_bancos_movimientos(include_deleted = TRUE, client_id = client_id),
+                                                                           bancos_movimientos_db)
+    .ctx_load("proveedores",           load_proveedores,                   proveedores_db)
+    .ctx_load("empresas",              .estricto(S3_KEYS$empresas, load_empresas), empresas_db)
+    .ctx_load("grupos",                load_grupos,                        grupos_db)
+    .ctx_load("pasivos_provisions",    load_pasivos_provisions,            pasivos_provisions_db)
+    .ctx_load("pasivos_liabilities",   load_pasivos_liabilities,           pasivos_liabilities_db)
+    .ctx_load("papelera",              load_papelera,                      papelera_rv)
+    .ctx_load("notes",                 load_notes,                         notes_df)
+    .ctx_load("tags",                  load_tags,                          tags_db)
+    .ctx_load("moves",                 load_moves,                         moves_db)
+    .ctx_load("policy_catalog",        .estricto(S3_KEYS$policy_catalog, load_policy_catalog), policy_catalog_db)
+    .ctx_load("fc_observations",       load_forecasting_series_observations, forecasting_series_observations_db)
+    .ctx_load("fc_metrics",            load_forecasting_metrics,           forecasting_metrics_db)
+    .ctx_load("fc_subscriptions",      load_forecasting_subscriptions,     forecasting_subscriptions_db)
+    .ctx_load("fc_curves",             load_forecasting_manual_curves,     forecasting_manual_curves_db)
+    .ctx_load("conciliacion",          load_conciliacion,                  conciliacion_rv)
+    .ctx_load("parte_alias_map",       .estricto(S3_KEYS$parte_alias_map, load_parte_alias_map), parte_alias_map_db)
+    .ctx_load("manual",                load_manual,                        manual_inv)
+    .ctx_load("abonos",                load_abonos,                        abonos_db)
+    .ctx_load("sap_overrides",         load_sap_overrides,                 sap_ov_db)
     # Reactives that Phase 2 loads from the env-var prefix but the context switch
     # must reload from the active client's prefix.
-    .ctx_load(load_bancos_cuentas,        bancos_cuentas_db,        "bancos_cuentas")
-    .ctx_load(load_partner_policies,      partner_policies_db,      "partner_policies")
-    .ctx_load(load_holiday_overrides,     holiday_overrides_db,     "holiday_overrides")
-    .ctx_load(load_policy_moves,          policy_moves_db,          "policy_moves")
-    .ctx_load(load_proveedores_inactivos, proveedores_inactivos_db, "prov_inactivos")
+    .ctx_load("bancos_cuentas",        load_bancos_cuentas,                bancos_cuentas_db)
+    .ctx_load("partner_policies",      load_partner_policies,              partner_policies_db)
+    .ctx_load("holiday_overrides",     load_holiday_overrides,             holiday_overrides_db)
+    .ctx_load("policy_moves",          load_policy_moves,                  policy_moves_db)
+    .ctx_load("proveedores_inactivos", load_proveedores_inactivos,         proveedores_inactivos_db)
     local({
       # CM34a: the previous client's Agenda goes FIRST. A failed read used to
       # leave ph NULL and pagar_hoy_db() still holding the other client's
@@ -3164,55 +3161,60 @@ server <- function(input, output, session) {
       }
     })
     # interco_v2 uses a cache keyed to the native deployment — bypass it with client_id.
-    # Wrap result so NULL (no IC config for this client) becomes the empty struct.
+    # NULL (no IC config for this client, or a read that failed: T175 marks
+    # that one) becomes the empty struct.
     local({
-      result <- tryCatch(load_interco_v2(client_id = effective_cid), error = function(e) {
-        message(sprintf("[CTX]   interco_v2 WARN: %s", e$message)); NULL
-      })
-      interco_v2(result %||% list(ar_prefix = "C", ap_prefix = "P", rfcs = character(), companies = list()))
-      message("[CTX]   interco_v2 OK")
+      ic_vacio <- list(ar_prefix = "C", ap_prefix = "P", rfcs = character(), companies = list())
+      .ctx_load("interco_v2", load_interco_v2, interco_v2, vacio = ic_vacio, valor = function(v) v %||% ic_vacio)
     })
-    .ctx_load(.estricto(S3_KEYS$group_config, load_group_config), group_config_rv,   "group_config",
+    .ctx_load("group_config", .estricto(S3_KEYS$group_config, load_group_config), group_config_rv,
               vacio = .schema_group_config())
     tema_cargado(isolate(tema_cargado()) + 1L)   # TEMA 5: the new client's theme is known now
 
     # Load SAP snapshots from jumped client — always overwrite so jumping to an
     # empty client clears the calendar (no guard: NULL = no data for this client).
     # CM38: one that exists but cannot be read is NULL too (never the previous
-    # client's) and is marked as not read.
-    .ctx_snap <- function(ledger) tryCatch(.load_sap_snapshot_for_client(ledger, effective_cid), error = function(e) {
-      message(sprintf("[CTX]   sap_%s WARN: %s", tolower(ledger), conditionMessage(e)))
-      ctx_no_cargadas(union(isolate(ctx_no_cargadas()), paste0("sap_", tolower(ledger))))
-      NULL
-    })
-    snap_ar  <- .ctx_snap("AR")
-    snap_ap  <- .ctx_snap("AP")
-    new_snap <- list(
-      AR = if (!is.null(snap_ar)) snap_ar$data else NULL,
-      AP = if (!is.null(snap_ap)) snap_ap$data else NULL
-    )
-    sap_data(new_snap)
-    # Update snapshot info so the orange pill indicator reflects the jumped client.
-    # is_live is always FALSE for context-jump data (we never hit live SAP for jumped clients).
-    sap_snapshot_info(list(
-      AR = if (!is.null(snap_ar)) list(ts = snap_ar$saved_at, is_live = FALSE) else NULL,
-      AP = if (!is.null(snap_ap)) list(ts = snap_ap$saved_at, is_live = FALSE) else NULL
-    ))
+    # client's). T175: it is marked as not read (sap_ar / sap_ap) and retried
+    # with the jump's other tables; poner() sets its ledger only, so the
+    # retry of one never touches the other. is_live is always FALSE for
+    # context-jump data (we never hit live SAP for jumped clients).
+    sap_data(list(AR = NULL, AP = NULL))
+    sap_snapshot_info(list(AR = NULL, AP = NULL))
+    .ctx_snap <- function(ledger) {
+      tabla <- paste0("sap_", tolower(ledger))
+      poner <- function(snap) {
+        d <- isolate(sap_data()) %||% list(); i <- isolate(sap_snapshot_info()) %||% list()
+        d[ledger] <- list(if (!is.null(snap)) snap$data else NULL)
+        i[ledger] <- list(if (!is.null(snap)) list(ts = snap$saved_at, is_live = FALSE) else NULL)
+        sap_data(d); sap_snapshot_info(i)
+      }
+      apertura_cargar(session, tabla, function() .load_sap_snapshot_for_client(ledger, effective_cid),
+                      poner, al_fallar = function() poner(NULL))
+      if (!apertura_leida(session, tabla)) message(sprintf("[CTX]   %s WARN: not read", tabla))
+    }
+    .ctx_snap("AR")
+    .ctx_snap("AP")
+    new_snap <- isolate(sap_data())
     # Seed the cross-session SAP cache so subsequent sessions on the same R
     # process AND ON THE SAME CLIENT get the client's snapshot immediately —
     # keyed by effective_cid so this can never seed a different client's (or
-    # a staff-at-home session's) lookup.
-    if (!is.null(new_snap$AR) || !is.null(new_snap$AP))
+    # a staff-at-home session's) lookup. T175: only when both ledgers were
+    # read -- a ledger that failed is NULL here, and in the cache the client's
+    # own sessions would take it as "no data" until it expires.
+    if (apertura_leida(session, "sap_ar") && apertura_leida(session, "sap_ap") &&
+        (!is.null(new_snap$AR) || !is.null(new_snap$AP)))
       .sap_cache_set(effective_cid, new_snap$AR, new_snap$AP)
     message(sprintf("[CTX]   sap_data OK (AR=%d AP=%d rows)",
                     nrow(new_snap$AR %||% data.frame()), nrow(new_snap$AP %||% data.frame())))
 
-    # CM38: one notice for every table this jump could not read, and a log
-    # line with their labels (table keys, never their content).
+    # T175: one notice naming every table this jump could not read, one log
+    # line with their full keys and one retry in 10 s (apertura_fin_salto(),
+    # as at the opening). CM38's audit row stays: the tables' names (never
+    # their content) in this client's log.
+    apertura_fin_salto(session)
     local({
-      fallidas <- isolate(ctx_no_cargadas())
+      fallidas <- apertura_no_leidas(session)
       if (length(fallidas)) {
-        showNotification(tr_n("comun.ctx.no_cargado", length(fallidas)), type = "error", duration = 15)
         tryCatch(log_action(user = current_user() %||% "unknown", module = "clientes",
                             action = "ctx_load_fallido",
                             description = paste(fallidas, collapse = ", "),

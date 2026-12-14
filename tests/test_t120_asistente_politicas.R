@@ -78,7 +78,7 @@ sesion <- function(u = admin) list(
   usuario = reactiveVal(u), current_user = function() u$user,
   current_user_info = reactive(list(username = u$user, tier = u$tier)),
   effective_client_id = function() CID, home_client_id = function() CID,
-  ctx_no_cargadas = reactiveVal(character()), policy_catalog_db = reactiveVal(cat0),
+  tabla_no_leida = function(tabla) FALSE, policy_catalog_db = reactiveVal(cat0),
   partner_policies_db = reactiveVal(NULL), holiday_overrides_db = reactiveVal(NULL),
   pasivos_provisions_db = reactiveVal(NULL), sap_data = reactiveVal(NULL))
 sembrar <- function(liabs = NULL) {

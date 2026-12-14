@@ -66,7 +66,7 @@ staff <- list(user = "staff", tier = "admin", permisos = permisos_resueltos("adm
 shared <- list(usuario = reactiveVal(staff), current_user = function() "staff",
                current_user_info = reactive(list(username = "staff", tier = "admin")),
                effective_client_id = function() "bbb", home_client_id = function() "home",
-               ctx_no_cargadas = reactiveVal(character()),
+               tabla_no_leida = function(tabla) FALSE,
                company_map = reactive(c(BB = "Bbb SA")), sap_data = reactiveVal(NULL),
                policy_catalog_db = reactiveVal(.schema_policy_catalog()),   # bbb has no policies
                partner_policies_db = reactiveVal(NULL), policy_moves_db = reactiveVal(NULL),
