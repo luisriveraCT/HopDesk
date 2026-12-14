@@ -1273,6 +1273,11 @@ unregister_username <- function(username, home_folder = NULL) {
   .t69b_revisar_escritura(key)
   full_key <- tryCatch(.s3_key(key, client_id = client_id),  error = function(e) stop("s3_key failed: ", e$message))
   message(sprintf("[S3_WRITE] full_key='%s'", full_key))
+  # T171 (P4): a key this session could not read when it opened is not written
+  # from the session's copy -- only inside a write operation, which re-read S3
+  # (R/apertura_lecturas.R). Before the net and the offline queue: a refusal
+  # queues nothing. (get0: a fixture that takes .s3_write() alone writes as before.)
+  if (is.function(get0("apertura_escritura_permitida", mode = "function"))) apertura_escritura_permitida(full_key)
 
   bucket <- tryCatch(.s3_bucket(), error = function(e) stop("s3_bucket failed: ", e$message))
   message(sprintf("[S3_WRITE] bucket='%s'", bucket))

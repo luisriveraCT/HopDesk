@@ -25,6 +25,10 @@ ok <- function(cond, label) {
   else              { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
 
+# The observer calls apertura_salto() (T171, 31063be8): the file the app
+# sources, as it is -- never a stub.
+suppressMessages(sys.source("R/apertura_lecturas.R", envir = globalenv()))
+
 # ── The jump observer, from app.R ────────────────────────────────────────────
 app <- Sys.getenv("HD_APP_R", "app.R")
 manejador <- NULL
@@ -123,6 +127,8 @@ if (!is.null(manejador)) {
      "clean jump: every table is client B's")
   ok(identical(s$ent$ctx_no_cargadas(), character()), "clean jump: nothing marked (the previous jump's mark is cleared)")
   ok(!length(s$avisos), "clean jump: no notice")
+  ok(identical(s$ent$session$userData$hd_saltos, 1L),
+     "the jump is counted, so a retry the opening programmed does not run (T171: apertura_salto)")
 
   # ── 2. Reads that fail: never A's value ───────────────────────────────────
   s <- saltar(falla_carga = c("load_moves", "load_manual"),

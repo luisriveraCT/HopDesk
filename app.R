@@ -46,6 +46,7 @@ invisible(compiler::enableJIT(0))
 # ever skip re-running it, only a now-proven-dangerous one.
 options(hdt.esperar_vista = TRUE)   # T102: a table's data go only once it can be seen (R/hd_table.R)
 source("R/s3_lote.R")   # PERF2: the S3 reads of Phase 1 / Phase 2 in one batch
+source("R/apertura_lecturas.R")   # T171: the tables a session could not read when it opened
 source("R/global.R")
 
 source("R/pagar_hoy_module.R")
@@ -2819,32 +2820,38 @@ server <- function(input, output, session) {
       # Load aux objects with per-item timing (non-registered keys are
       # guaranteed cache hits from the batch-prefetch above; sync-registered
       # keys are guaranteed live S3 reads from the explicit clear above)
-      t1 <- proc.time(); moves_db(tryCatch(load_moves(client_id = cid_lo), error = function(e) NULL))
+      # T171 (P1): each load goes through apertura_cargar() (R/apertura_lecturas.R):
+      # the value goes into the session as always, and a table whose S3 read
+      # failed under it (not a 404 S3 confirmed) is marked in this session --
+      # one notice when Phase 2 ends, one retry, and no save of its whole copy.
+      # .f2(tabla, cargar, poner): cargar() is the load as it always was.
+      .f2 <- function(tabla, cargar, poner) apertura_cargar(session, tabla, cargar, poner)
+      t1 <- proc.time(); .f2("moves", function() tryCatch(load_moves(client_id = cid_lo), error = function(e) NULL), moves_db)
       message(sprintf("[LOAD]   moves            %.1fs", (proc.time() - t1)[["elapsed"]]))
       # policy_moves_db is loaded in Phase 1 so the first calendar render already
       # has policy-adjusted dates. Only load here as a fallback when Phase 1 failed.
       t1 <- proc.time()
       if (is.null(policy_moves_db()))
-        policy_moves_db(tryCatch(load_policy_moves(client_id = cid_lo), error = function(e) NULL))
+        .f2("policy_moves", function() tryCatch(load_policy_moves(client_id = cid_lo), error = function(e) NULL), policy_moves_db)
       message(sprintf("[LOAD]   policy_moves     %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); policy_catalog_db(tryCatch(load_policy_catalog(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("policy_catalog", function() tryCatch(load_policy_catalog(client_id = cid_lo), error = function(e) NULL), policy_catalog_db)
       message(sprintf("[LOAD]   policy_catalog   %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); partner_policies_db(tryCatch(load_partner_policies(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("partner_policies", function() tryCatch(load_partner_policies(client_id = cid_lo), error = function(e) NULL), partner_policies_db)
       message(sprintf("[LOAD]   partner_policies %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); holiday_overrides_db(tryCatch(load_holiday_overrides(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("holiday_overrides", function() tryCatch(load_holiday_overrides(client_id = cid_lo), error = function(e) NULL), holiday_overrides_db)
       message(sprintf("[LOAD]   holiday_overrides %.1fs", (proc.time() - t1)[["elapsed"]]))
       mercado_inhabiles_refrescar()   # T116 F2: the staff's official calendar (global; once an hour per process)
-      t1 <- proc.time(); notes_df(tryCatch(load_notes(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("notes", function() tryCatch(load_notes(client_id = cid_lo), error = function(e) NULL), notes_df)
       message(sprintf("[LOAD]   notes            %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); tags_db(tryCatch(load_tags(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("tags", function() tryCatch(load_tags(client_id = cid_lo), error = function(e) NULL), tags_db)
       message(sprintf("[LOAD]   tags             %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); manual_inv(tryCatch(load_manual(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("manual", function() tryCatch(load_manual(client_id = cid_lo), error = function(e) NULL), manual_inv)
       message(sprintf("[LOAD]   manual           %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); sap_ov_db(tryCatch(load_sap_overrides(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("sap_overrides", function() tryCatch(load_sap_overrides(client_id = cid_lo), error = function(e) NULL), sap_ov_db)
       message(sprintf("[LOAD]   sap_overrides    %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      interco_v2(tryCatch(load_interco_v2(client_id = cid_lo), error = function(e) NULL) %||%
-                   list(ar_prefix = "C", ap_prefix = "P", companies = list()))
+      .f2("interco_v2", function() tryCatch(load_interco_v2(client_id = cid_lo), error = function(e) NULL),
+          function(v) interco_v2(v %||% list(ar_prefix = "C", ap_prefix = "P", companies = list())))
       message(sprintf("[LOAD]   interco_v2       %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
       local({
@@ -2927,70 +2934,58 @@ server <- function(input, output, session) {
         }
       })
       message(sprintf("[LOAD]   pagar_hoy        %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); abonos_db(tryCatch(load_abonos(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("abonos", function() tryCatch(load_abonos(client_id = cid_lo), error = function(e) NULL), abonos_db)
       message(sprintf("[LOAD]   abonos           %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); papelera_rv(tryCatch(load_papelera(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("papelera", function() tryCatch(load_papelera(client_id = cid_lo), error = function(e) NULL), papelera_rv)
       message(sprintf("[LOAD]   papelera         %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); proveedores_db(tryCatch(load_proveedores(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("proveedores", function() tryCatch(load_proveedores(client_id = cid_lo), error = function(e) NULL), proveedores_db)
       message(sprintf("[LOAD]   proveedores      %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      proveedores_inactivos_db(tryCatch(load_proveedores_inactivos(client_id = cid_lo), error = function(e) NULL))
+      .f2("proveedores_inactivos", function() tryCatch(load_proveedores_inactivos(client_id = cid_lo), error = function(e) NULL), proveedores_inactivos_db)
       message(sprintf("[LOAD]   prov_inactivos   %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); ctas_cuentas(tryCatch(load_ctas_cuentas(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("ctas_cuentas", function() tryCatch(load_ctas_cuentas(client_id = cid_lo), error = function(e) NULL), ctas_cuentas)
       message(sprintf("[LOAD]   ctas_cuentas     %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      bancos_cuentas_db(tryCatch(load_bancos_cuentas(client_id = cid_lo), error = function(e) NULL))
+      .f2("bancos_cuentas", function() tryCatch(load_bancos_cuentas(client_id = cid_lo), error = function(e) NULL), bancos_cuentas_db)
       message(sprintf("[LOAD]   bancos_cuentas   %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      bancos_movimientos_db(tryCatch(
-        load_bancos_movimientos(include_deleted = TRUE, client_id = cid_lo), error = function(e) NULL))
+      .f2("bancos_movimientos", function() tryCatch(
+        load_bancos_movimientos(include_deleted = TRUE, client_id = cid_lo), error = function(e) NULL), bancos_movimientos_db)
       message(sprintf("[LOAD]   bancos_movs      %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      bancos_confirmados_db(tryCatch(load_bancos_confirmados(client_id = cid_lo), error = function(e) NULL))
+      .f2("bancos_confirmados", function() tryCatch(load_bancos_confirmados(client_id = cid_lo), error = function(e) NULL), bancos_confirmados_db)
       message(sprintf("[LOAD]   bancos_confirm   %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); conciliacion_rv(tryCatch(load_conciliacion(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("conciliacion", function() tryCatch(load_conciliacion(client_id = cid_lo), error = function(e) NULL), conciliacion_rv)
       message(sprintf("[LOAD]   conciliacion     %.1fs", (proc.time() - t1)[["elapsed"]]))
-      t1 <- proc.time(); parte_alias_map_db(tryCatch(load_parte_alias_map(client_id = cid_lo), error = function(e) NULL))
+      t1 <- proc.time(); .f2("parte_alias_map", function() tryCatch(load_parte_alias_map(client_id = cid_lo), error = function(e) NULL), parte_alias_map_db)
       message(sprintf("[LOAD]   parte_alias_map  %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      local({
-        provs <- tryCatch(load_pasivos_provisions(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(provs)) pasivos_provisions_db(provs)
-      })
+      .f2("pasivos_provisions", function() tryCatch(load_pasivos_provisions(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) pasivos_provisions_db(v))
       message(sprintf("[LOAD]   pasivos_provs    %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      local({
-        liabs <- tryCatch(load_pasivos_liabilities(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(liabs)) pasivos_liabilities_db(liabs)
-      })
+      .f2("pasivos_liabilities", function() tryCatch(load_pasivos_liabilities(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) pasivos_liabilities_db(v))
       message(sprintf("[LOAD]   pasivos_liabs    %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      local({
-        obs <- tryCatch(load_forecasting_series_observations(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(obs)) forecasting_series_observations_db(obs)
-      })
+      .f2("fc_observations", function() tryCatch(load_forecasting_series_observations(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) forecasting_series_observations_db(v))
       message(sprintf("[LOAD]   fc_observations  %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      local({
-        mt <- tryCatch(load_forecasting_metrics(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(mt)) forecasting_metrics_db(mt)
-      })
+      .f2("fc_metrics", function() tryCatch(load_forecasting_metrics(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) forecasting_metrics_db(v))
       message(sprintf("[LOAD]   fc_metrics       %.1fs", (proc.time() - t1)[["elapsed"]]))
       t1 <- proc.time()
-      local({
-        sb <- tryCatch(load_forecasting_subscriptions(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(sb)) forecasting_subscriptions_db(sb)
-      })
+      .f2("fc_subscriptions", function() tryCatch(load_forecasting_subscriptions(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) forecasting_subscriptions_db(v))
       message(sprintf("[LOAD]   fc_subscriptions %.1fs", (proc.time() - t1)[["elapsed"]]))
       # Seed catalogs on first run (idempotent — no-op if already populated).
       tryCatch(forecasting_seed_if_empty(client_id = cid_lo), error = function(e)
         warning("[LOAD] forecasting_seed_if_empty: ", conditionMessage(e)))
 
       t1 <- proc.time()
-      local({
-        grp <- tryCatch(load_grupos(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(grp)) grupos_db(grp)
-      })
+      .f2("grupos", function() tryCatch(load_grupos(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) grupos_db(v))
       message(sprintf("[LOAD]   grupos           %.1fs", (proc.time() - t1)[["elapsed"]]))
 
       # empresas_db is not handled by the context-switch observer for the initial
@@ -2998,10 +2993,8 @@ server <- function(input, output, session) {
       # and login itself never sets jump_client_id). Load it here in Phase 2 so
       # it is always available after startup.
       t1 <- proc.time()
-      local({
-        emp <- tryCatch(load_empresas(client_id = cid_lo), error = function(e) NULL)
-        if (!is.null(emp)) empresas_db(emp)
-      })
+      .f2("empresas", function() tryCatch(load_empresas(client_id = cid_lo), error = function(e) NULL),
+          function(v) if (!is.null(v)) empresas_db(v))
       message(sprintf("[LOAD]   empresas         %.1fs", (proc.time() - t1)[["elapsed"]]))
 
       # group_config (name, logo, base currency, theme) is no longer read here:
@@ -3016,18 +3009,28 @@ server <- function(input, output, session) {
       # would silently fall back to the CLIENT_ID env var (always "hd-admin"
       # in this shared deployment) instead of THIS session's real client,
       # reproducing the exact cross-tenant cache bug that fix closes.
-      .cache_set("moves",        crudo(moves_db)(),        cid_lo)
-      .cache_set("notes",        crudo(notes_df)(),        cid_lo)
-      .cache_set("tags",         crudo(tags_db)(),         cid_lo)
-      .cache_set("manual",       crudo(manual_inv)(),      cid_lo)
-      .cache_set("sap_overrides", crudo(sap_ov_db)(),       cid_lo)
-      .cache_set("interco_v2",   crudo(interco_v2)(),      cid_lo)
+      # T171: only a table this session READ goes into the process cache. A
+      # failed read's empty table there was every later session's table:
+      # load_moves() answers from this cache before S3, so one timeout here
+      # emptied the invoice moves of each new session of the client in this
+      # process, with no failure to see.
+      .leida <- function(tabla) apertura_leida(session, tabla)
+      if (.leida("moves"))         .cache_set("moves",        crudo(moves_db)(),        cid_lo)
+      if (.leida("notes"))         .cache_set("notes",        crudo(notes_df)(),        cid_lo)
+      if (.leida("tags"))          .cache_set("tags",         crudo(tags_db)(),         cid_lo)
+      if (.leida("manual"))        .cache_set("manual",       crudo(manual_inv)(),      cid_lo)
+      if (.leida("sap_overrides")) .cache_set("sap_overrides", crudo(sap_ov_db)(),       cid_lo)
+      if (.leida("interco_v2"))    .cache_set("interco_v2",   crudo(interco_v2)(),      cid_lo)
       .cache_set("pagar_hoy",    crudo(pagar_hoy_db)(),    cid_lo)
-      .cache_set("abonos",       crudo(abonos_db)(),       cid_lo)
-      .cache_set("papelera",     crudo(papelera_rv)(),     cid_lo)
-      .cache_set("proveedores",  proveedores_db(),  cid_lo)
-      .cache_set("ctas_cuentas", crudo(ctas_cuentas)(),    cid_lo)
-      .cache_set("conciliacion", crudo(conciliacion_rv)(), cid_lo)
+      if (.leida("abonos"))        .cache_set("abonos",       crudo(abonos_db)(),       cid_lo)
+      if (.leida("papelera"))      .cache_set("papelera",     crudo(papelera_rv)(),     cid_lo)
+      if (.leida("proveedores"))   .cache_set("proveedores",  proveedores_db(),  cid_lo)
+      if (.leida("ctas_cuentas"))  .cache_set("ctas_cuentas", crudo(ctas_cuentas)(),    cid_lo)
+      if (.leida("conciliacion"))  .cache_set("conciliacion", crudo(conciliacion_rv)(), cid_lo)
+
+      # T171 (P2, P3): the tables not read -- one notice, one log line, one
+      # retry in 10 s (R/apertura_lecturas.R). Nothing marked: nothing at all.
+      apertura_fin_fase2(session)
 
       message(sprintf("[LOAD] Phase 2 done in %.1fs at t+%.1fs (session #%d)",
                       (proc.time() - t0)[["elapsed"]],
@@ -3072,6 +3075,9 @@ server <- function(input, output, session) {
 
     # CM38: this jump starts with nothing marked as not read.
     ctx_no_cargadas(character())
+    # T171: a retry Phase 2 programmed reads the HOME client; after a jump it
+    # would put a home table under this client. It is cancelled here.
+    apertura_salto(session)
 
     # This observer only runs on a jump, so a failed read here is always a
     # read for the NEW client. It never keeps the previous client's value
