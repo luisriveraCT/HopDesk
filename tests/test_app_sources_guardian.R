@@ -28,6 +28,7 @@ ok <- function(label, cond, detalle = NULL) {
 
 # Files the app does not load, on purpose -- and why.
 EXCEPCIONES <- c(
+  "_disable_autoload.R"       = "shiny's switch, no code: with it shiny does not load R/ by itself and app.R is the only loader (PERF19; tests/test_arranque_como_shinyapps.R)",
   "avisos_archivo.R"          = "only the weekly emails job (scripts/avisos_job.R); the app never calls it",
   "avisos_correos.R"          = "only the weekly emails job (scripts/avisos_job.R)",
   "avisos_datos.R"            = "only the weekly emails job (scripts/avisos_job.R)",

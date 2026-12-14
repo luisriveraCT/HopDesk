@@ -12,10 +12,10 @@
 # packages (already compiled when installed) and in S3, not in R loops of its
 # own, so running it interpreted costs nothing measurable. It must run before
 # the first session; nothing in app.R or R/ may turn the JIT back on
-# (tests/test_perf10_jit.R guards both). On shinyapps, shiny's autoload still
-# sources R/ before this file (until PERF6's R/_disable_autoload.R lands): that
-# only defines functions and runs their top level; the costly compiling is the
-# first session's, which always comes after this line.
+# (tests/test_perf10_jit.R guards both). Shiny's autoload of R/ is off
+# (R/_disable_autoload.R, PERF19): this file is the only loader, in prod as in
+# the tests, and the costly compiling is the first session's, which always
+# comes after this line.
 invisible(compiler::enableJIT(0))
 
 # Bootstrap: ALWAYS source global.R, unconditionally, on every app.R launch.
@@ -107,6 +107,7 @@ source("R/pasivos_deuda.R")
 source("R/pasivos_table_module.R")
 source("R/cashflow_preview_module.R")
 source("R/diagnostico_cliente.R")   # VEL-CLIC: the browser's clicks and JS errors, one line each in the log
+source("R/perfil_apertura.R")   # PERF19a: [PERFIL], where R spends an opening (off: HOPDESK_PERFIL_APERTURA=0)
 source("R/tema_registro.R")   # TEMA: hd_bs_theme(), tema_head() (used by ui below)
 # bancos_parser.R / bancos_persistence.R / bancos_module.R sourced in global.R
 
@@ -1239,7 +1240,7 @@ server <- function(input, output, session) {
   diagnostico_cliente_server(input, session, sesion_n = .sn, cliente = function() {
     info <- shiny::isolate(current_user_info())
     if (is.null(info) || identical(info$user, "unknown")) NULL else info$client_id
-  })
+  }, perfilar = !.es_puerta)   # PERF19a: the profile is the app session's, never the sign-in page's
 
   # PERF14: the gate stops here. shinymanager's own server (the login form,
   # the token, the inactivity timeout), the logout and keep-alive observers

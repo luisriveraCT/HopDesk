@@ -10,8 +10,9 @@
 #      after a write that worked, never when nothing changed, a failure never
 #      takes the liability down (and says no data), rename, two sessions, the
 #      table only grows, without the file loaded (fixtures, the emails job)
-#   C  the app loads it: global.R (which app.R always sources) and shiny's
-#      autoload (loadSupport) both define pasivos_proveedores_registrar --
+#   C  the app loads it: global.R (which app.R always sources) and all of R/
+#      at once (tests/helpers/cargar_r.R, what shiny's autoload did before
+#      R/_disable_autoload.R) both define pasivos_proveedores_registrar --
 #      get0() in the hook cannot hide a file that is not loaded
 #   D  under a simulated clock (correr_con_reloj(), T123): day 29 and 30 stay,
 #      day 31 leaves, a supplier in Proveedores stays on day 200
@@ -157,14 +158,15 @@ r <- callr::r(function(raiz) {
   Sys.unsetenv("HOPDESK_PRODUCTION"); options(hopdesk.sin_s3 = TRUE)
   tryCatch({
     env <- new.env(parent = globalenv())
-    suppressMessages(suppressWarnings(shiny::loadSupport(raiz, renv = env, globalrenv = NULL)))
+    source(file.path(raiz, "tests/helpers/cargar_r.R"), local = TRUE)   # PERF19: all of R/, as loadSupport() did
+    suppressMessages(suppressWarnings(cargar_r(raiz, renv = env)))
     c(registrar = exists("pasivos_proveedores_registrar", envir = env, mode = "function"),
       visibles = exists("pasivos_proveedores_visibles", envir = env, mode = "function"),
       modificar = exists("modificar_pasivos_liabilities", envir = env, mode = "function"),
       llave = identical(get("S3_KEYS", envir = env)$pasivos_proveedores, "pasivos_proveedores.rds"))
   }, error = function(e) conditionMessage(e))
 }, args = list(raiz = normalizePath(".", winslash = "/")))
-ok("C3 con la autocarga de shiny (loadSupport): la función del gancho, la regla y la llave existen",
+ok("C3 con todo R/ cargado de una vez (cargar_r): la función del gancho, la regla y la llave existen",
    is.logical(r) && all(r), det = paste(r, collapse = " "))
 
 cat("== D. con el reloj simulado ==\n")

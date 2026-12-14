@@ -6,7 +6,7 @@
 # With the shared key, tests failed on the lock (another session's test, or
 # Luis's local dev app, held it) and a running test kept the dev app from
 # starting; with network, they read prod (candado, 2026-11-11).
-#   1. every file under tests/ that loads global.R whole -- shiny::loadSupport,
+#   1. every file under tests/ that loads global.R whole -- shiny::loadSupport, cargar_r(),
 #      or source / sys.source / sourceUTF8 / runApp / shinyAppDir on app.R or
 #      R/global.R -- sources tests/helpers/aislar_global.R, unless it is on
 #      the list below with its reason; the list stays honest;
@@ -46,7 +46,7 @@ literales <- function(x) {
 carga_global <- function(x) {
   if (!is.call(x)) return(FALSE)
   fn <- nombre_fn(x)
-  if (fn == "loadSupport") return(TRUE)
+  if (fn %in% c("loadSupport", "cargar_r")) return(TRUE)   # cargar_r: tests/helpers/cargar_r.R (PERF6), all of R/
   # The app's app.R or R/global.R, written whole or in file.path() pieces --
   # not another app.R (dev/hd_table_demo/app.R is the engine's demo).
   if (fn %in% c("source", "sys.source", "sourceUTF8", "runApp", "shinyAppDir") && length(x) >= 2L &&
@@ -72,7 +72,7 @@ for (a in archivos) {
 ok("todos los archivos de tests/ se pueden leer",
    { if (length(sin_parsear)) message("  sin parsear: ", paste(sin_parsear, collapse = ", ")); !length(sin_parsear) })
 ok(sprintf("el detector encuentra quién carga global.R completo (%d archivos)", length(cargan)),
-   all(c("test_autocarga_shiny.R", "test_pasivos_fecha_requerida.R", "test_pronosticos_una_version.R",
+   all(c("test_arranque_como_shinyapps.R", "test_pasivos_fecha_requerida.R", "test_pronosticos_una_version.R",
          "helpers/tiers_fixture_app.R", "helpers/arranque_app.R") %in% cargan))
 faltan <- setdiff(cargan, c(con_helper, names(LISTA_BLANCA), "helpers/aislar_global.R"))
 ok("toda prueba que carga global.R completo usa tests/helpers/aislar_global.R",
