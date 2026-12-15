@@ -204,6 +204,10 @@ casos_reconcile <- function(n_cli) {
       if (i %% 4L == 0L) ex <- dplyr::bind_rows(ex, cli$provs[is.na(cli$provs$liability_id), , drop = FALSE])   # orphans in
       g <- suppressWarnings(pasivos_generate_provisions(L, window_start = hoy, policies_for_liability = cli$politicas[[i]],
                                                         client_id = PASIVOS_CID))
+      # Ids of their own: every oracle run starts the fixed ids from 0 again,
+      # so a generated row could take a stored row's id (real uuids never
+      # do), and T178 tells the stored rows by id.
+      g$id <- sprintf("g%03d.%02d.%03d", s, i, seq_len(nrow(g)))
       # The wizard's edit: the terms the rows were generated with, and the new ones.
       antes <- L
       if (i %% 3L == 0L && !identical(L$categoria, "financiero")) antes$amount_default <- L$amount_default * 0.9
