@@ -283,11 +283,14 @@ ppl_banco_bajio <- function(banco_dest, cuenta = NULL) {
 }
 
 # TRUE per row whose account a payment line can carry (EJD3):
-#   - BanBajío (ppl_es_bajio(): bank 030 / BAJIO, or medio BCO): its own
-#     account, digits only, up to 18 -- the file pads it with zeros, so one
-#     that lost them in Excel still goes right;
+#   - BanBajío (ppl_es_bajio(): bank 030 / BAJIO, or medio BCO): any type of
+#     ppl_tipo_cuenta() -- its own account of up to 13 digits, a card of 16,
+#     a CLABE of 18; never 14, 15 or 17 (T182). The file pads it with zeros,
+#     so one that lost them in Excel still goes right;
 #   - any other bank (SPEI / SPID, account type "40"): only a CLABE, 18
 #     digits;
+#   Digits only: generate_ppl() writes the account as it is, so a dash, which
+#   ppl_tipo_cuenta() ignores, must not make it payable.
 #   - a line all in zeros: the app's own "no account" line (T21b, the ZIP's
 #     _002; BanBajío's platform completes it).
 # Anything else -- an account of 10-16 digits, a card -- would go in the file
@@ -300,7 +303,8 @@ ppl_cuenta_pagable <- function(clabe_dest, banco_dest, medio_pago) {
   cl <- gsub("[[:space:]]", "", as.character(clabe_dest))
   cl[is.na(cl)] <- ""
   bajio <- ppl_es_bajio(banco_dest, medio_pago)
-  (bajio & grepl("^[0-9]{1,18}$", cl)) | grepl("^0{18}$", cl) | (!bajio & grepl("^[0-9]{18}$", cl))
+  tipo  <- ifelse(grepl("^[0-9]+$", cl), ppl_tipo_cuenta(cl), NA_character_)
+  (bajio & !is.na(tipo)) | grepl("^0{18}$", cl) | (!bajio & tipo %in% "40")
 }
 
 # The 5-digit "Banco Receptor" per row; NA when the CLABE's bank is not in
@@ -389,4 +393,26 @@ ppl_moneda_palabra <- function(x) {
 ppl_moneda_cuenta <- function(x, base) {
   mon <- toupper(trimws(x %||% base))
   dplyr::coalesce(ppl_moneda_palabra(mon), ifelse(moneda_valida(mon), mon, base))
+}
+
+# ── The account's type by its length (T142 F4) ──────────────────────────────
+# Field 10 of BanBajío's "Pago a Proveedores" line, "Tipo de Cuenta del
+# Receptor" (guía Enlace Empresarial v01.2026, p. 26): "01" a checking
+# account of up to 13 digits (same bank), "03" a debit card of 16, "40" a
+# CLABE of 18; NA for anything else (empty, not digits, 14, 15 or 17). The
+# one rule of an account's length: the form (T142 F4), the import (F3) and
+# EJD3's ppl_cuenta_pagable() ask it. generate_ppl() does not use it yet:
+# it writes "01" for BCO and "40" for the rest until T146b (Luis's answer
+# on the bounced lines). A BanBajío account that lost its leading zeros is
+# still "01": the file pads it to 20 with zeros, byte for byte the same.
+ppl_tipo_cuenta <- function(cuenta) {
+  cl <- gsub("[[:space:]-]", "", as.character(cuenta))
+  cl[is.na(cl)] <- ""
+  n   <- nchar(cl)
+  dig <- grepl("^[0-9]+$", cl)
+  out <- rep(NA_character_, length(cl))
+  out[dig & n <= 13L] <- "01"
+  out[dig & n == 16L] <- "03"
+  out[dig & n == 18L] <- "40"
+  out
 }
