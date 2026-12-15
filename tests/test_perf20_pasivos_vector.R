@@ -15,7 +15,11 @@
 #   2. pasivos_reconcile_provisions(): regenerate, extend and rate_update,
 #      over stored tables that lived (paid, converted, edited by hand,
 #      deleted, months left empty, orphans, notes of their own, NA
-#      occurrences), with and without the liability, the wizard's "before";
+#      occurrences), with and without the liability, the wizard's "before".
+#      T178 changed one thing on purpose: a pending row whose occurrence is
+#      NA is kept as it is (the old code updated it to NA dates and amounts).
+#      Both sides are compared without those rows, and the new side must
+#      keep them exactly as stored (tests/test_t178_ocurrencia_na.R);
 #   3. pasivos_table_build_long(): the stored tables with manual items (one
 #      with no due date at all) and confirmations, every filter, the FIX
 #      "≈"; a row that fails is still left out alone (CM21) with the same
@@ -115,13 +119,19 @@ pp <- ps_politicas()
 caso <- function(et, viejo, args) list(et = et, args = args, fx_hasta = FX_HASTA, a = do.call(correr, c(list(viejo), args)))
 
 # The new code (looked up by name: a mutant replaces it) over the cases: what
-# differs, case by case; `parar` stops at the first difference.
+# differs, case by case; `parar` stops at the first difference. A reconcile
+# case's NA occurrences (T178, below) are compared apart.
+diferencia <- function(k, b) {
+  if (!na_guardadas(b, k$args[[1]], k$ids)) return("T178: an NA occurrence not kept as stored")
+  a <- sin_ids(k$a, k$ids); b <- sin_ids(b, k$ids)
+  if (mismo(a, b)) NULL else primera_diferencia(a, b)
+}
 comparar <- function(casos, nombre, parar = FALSE) {
   fallos <- character()
   for (k in casos) {
     FX_HASTA <<- k$fx_hasta
-    b <- do.call(correr, c(list(get(nombre, globalenv())), k$args))
-    if (!mismo(k$a, b)) { fallos <- c(fallos, paste0(k$et, ": ", primera_diferencia(k$a, b))); if (parar) break }
+    d <- diferencia(k, do.call(correr, c(list(get(nombre, globalenv())), k$args)))
+    if (!is.null(d)) { fallos <- c(fallos, paste0(k$et, ": ", d)); if (parar) break }
   }
   FX_HASTA <<- as.Date("2099-01-01")
   fallos
@@ -154,6 +164,35 @@ casos_generate <- function(n_esc) {
   list(casos = casos, n_filas = n_filas, cubre = unique(cubre), vistos = unique(vistos))
 }
 
+# T178: the pending rows whose occurrence is NA (the key reconcile matches
+# by: the date's place for a regular / tarjeta liability, else the stored
+# index). A reconcile case carries their ids: both sides are compared
+# without them, and the new one must keep them as stored.
+ids_na <- function(ex, g, mode = "regenerate", nota_anterior = NULL, liability = NULL, liability_antes = liability) {
+  if (!mode %in% c("regenerate", "rate_update") || !NROW(ex)) return(character())
+  clave <- ex$occurrence_index
+  if (!is.null(liability) && NROW(liability) && isTRUE(liability$categoria[1] %in% c("regular", "tarjeta")))
+    clave <- .pasivos_claves_recurrencia(ex, if (!is.null(liability_antes) && NROW(liability_antes)) liability_antes else liability,
+                                         liability, g)
+  ex$id[!is.na(ex$liability_id) & ex$estado %in% "provisional" & is.na(clave)]
+}
+sin_ids <- function(x, ids) {
+  if (length(ids) && is.list(x$r) && !inherits(x$r, "falla"))
+    x$r <- lapply(x$r, function(p) p[!p$id %in% ids, , drop = FALSE])
+  x
+}
+na_guardadas <- function(b, ex, ids) {
+  if (!length(ids)) return(TRUE)
+  if (!is.list(b$r) || inherits(b$r, "falla")) return(FALSE)
+  !any(ids %in% c(b$r$update$id, b$r$conflicts$id, b$r$insert$id)) &&
+    identical(as.list(b$r$keep[b$r$keep$id %in% ids, , drop = FALSE]), as.list(ex[ex$id %in% ids, , drop = FALSE]))
+}
+caso_reconcile <- function(et, args) {
+  k <- caso(et, pasivos_reconcile_provisions_viejo, args)
+  k$ids <- do.call(ids_na, args)
+  k
+}
+
 casos_reconcile <- function(n_cli) {
   casos <- list(); con <- c(update = 0L, conflicts = 0L, insert = 0L, keep = 0L, na = 0L)
   for (s in seq_len(n_cli)) {
@@ -171,12 +210,13 @@ casos_reconcile <- function(n_cli) {
       for (modo in c("regenerate", "extend", "rate_update")) for (con_liab in c(TRUE, FALSE)) {
         args <- list(ex, g, mode = modo, nota_anterior = if (i %% 2L) "nota propia" else NULL,
                      liability = if (con_liab) L else NULL, liability_antes = if (con_liab) antes else NULL)
-        k <- caso(sprintf("cliente %d pasivo %d %s liab=%s", s, i, modo, con_liab), pasivos_reconcile_provisions_viejo, args)
+        k <- caso_reconcile(sprintf("cliente %d pasivo %d %s liab=%s", s, i, modo, con_liab), args)
         casos[[length(casos) + 1L]] <- k; a <- k$a
         if (is.list(a$r) && !inherits(a$r, "falla")) {
           partes <- c("update", "conflicts", "insert", "keep")
           con[partes] <- con[partes] + (vapply(a$r[partes], NROW, 1L) > 0L)
-          if (any(is.na(a$r$update$fecha_calculada) & !is.na(a$r$update$id))) con[["na"]] <- con[["na"]] + 1L
+          # where T178 changed something: the old code updated an NA occurrence
+          if (any(k$ids %in% c(a$r$update$id, a$r$conflicts$id))) con[["na"]] <- con[["na"]] + 1L
         }
       }
     }
@@ -265,25 +305,23 @@ f2 <- comparar(r2$casos, "pasivos_reconcile_provisions")
 if (length(f2)) cat("   ", head(f2, 8), sep = "\n    ")
 ok(sprintf("2.1 %d reconciliations (%d clients x 12 liabilities x 3 modes x with/without liability): identical()",
            length(r2$casos), N_CLI), !length(f2))
-ok(sprintf("2.2 they reach update %d, conflicts %d, insert %d, keep %d, and the NA occurrence %d times",
+ok(sprintf("2.2 they reach update %d, conflicts %d, insert %d, keep %d, and the NA occurrence T178 keeps %d times",
            r2$con[["update"]], r2$con[["conflicts"]], r2$con[["insert"]], r2$con[["keep"]], r2$con[["na"]]),
    all(r2$con > 0L))
 # Hand-written edges: nothing stored; a duplicated generated occurrence (the
-# first wins); a pending row whose occurrence is NA (the all-NA match, kept
-# as it was); a row edited by hand whose amount is the engine's within
-# all.equal()'s tolerance (no conflict: the edit still protects it, the
-# stored amount stays); nothing generated.
+# first wins); a pending row whose occurrence is NA (T178: kept as stored); a
+# row edited by hand whose amount is the engine's within all.equal()'s
+# tolerance (no conflict: the edit still protects it, the stored amount
+# stays); nothing generated.
 L <- ps_cliente(3L, as.Date("2026-12-15"), seed = 5L)$liabs[1, , drop = FALSE]
 g <- suppressWarnings(pasivos_generate_provisions(L, window_start = as.Date("2026-12-15"), client_id = PASIVOS_CID))
 ex <- g[seq_len(min(4L, nrow(g))), , drop = FALSE]; ex$id <- paste0("E", seq_len(nrow(ex)))
 ex$occurrence_index[2] <- NA_integer_
 ex$amount_pago[3] <- ex$amount_pago[3] + 1e-9; ex$amount_pago_override[3] <- ex$amount_pago[3]
 dup <- g[1, , drop = FALSE]; dup$id <- "DUP"; dup$amount_pago <- -1
-bordes_ok <- function() {
-  b <- list(list(ex[0, ], g), list(ex, dplyr::bind_rows(g, dup)), list(ex, g[0, ]), list(ex, g))
-  all(vapply(b, function(x) mismo(correr(pasivos_reconcile_provisions_viejo, x[[1]], x[[2]]),
-                                  correr(pasivos_reconcile_provisions, x[[1]], x[[2]])), logical(1)))
-}
+BORDES <- lapply(list(list(ex[0, ], g), list(ex, dplyr::bind_rows(g, dup)), list(ex, g[0, ]), list(ex, g)),
+                 function(x) caso_reconcile("borde", x))
+bordes_ok <- function() !length(comparar(BORDES, "pasivos_reconcile_provisions"))
 ok("2.3 edges (nothing stored, a duplicated occurrence, an NA occurrence, an override within tolerance, nothing generated)",
    nrow(ex) == 4L && bordes_ok())
 
@@ -335,8 +373,8 @@ MUTANTES <- list(
        rec_ok, "the last generated row instead of the first"),
   list("pasivos_reconcile_provisions", "copia <- if (!is.na(ov_col) && ov_col %in% names(u)) is.na(u[[ov_col]]) else rep(TRUE, nrow(u))", "copia <- rep(TRUE, nrow(u))",
        rec_ok, "an edit by hand overwritten"),
-  list("pasivos_reconcile_provisions", "fila_na <- is.na(mutable$occurrence_index) & mutable$liability_id %in% gl[con_clave]", "fila_na <- FALSE",
-       rec_ok, "the NA occurrence not kept as it was"),
+  list("pasivos_reconcile_provisions", "con_g <- !is.na(k)", "con_g <- !is.na(k) | (is.na(mutable$occurrence_index) & mutable$liability_id %in% gl[con_clave])",
+       rec_ok, "T178 undone: the NA occurrence updated again"),
   list("pasivos_reconcile_provisions", "copia <- copia & !vapply(", "copia <- copia | !vapply(",
        rec_ok, "a note of its own overwritten"),
   list(".pasivos_filas_provision", "parent_label <- .pasivos_o(p$parte, \"Sin nombre\", n)", "parent_label <- .pasivos_o(p$parte, \"\", n)",

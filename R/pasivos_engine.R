@@ -1361,8 +1361,10 @@ pasivos_reconcile_provisions <- function(existing, generated, mode = "regenerate
       by = c("liability_id", "occurrence_index")
     )
     # PERF20: by columns (the rows in their order, the first match of each).
+    # T178: an NA occurrence is never updated (inner_join() would match it
+    # to a generated NA one): kept as it is.
     k   <- match(mutable$id, matched$id)
-    upd <- is.na(mutable$amount_pago_override) & !is.na(k)
+    upd <- is.na(mutable$amount_pago_override) & !is.na(k) & !is.na(mutable$occurrence_index)
     if (any(!upd)) keep_rows <- dplyr::bind_rows(keep_rows, mutable[!upd, , drop = FALSE])
     if (any(upd)) {
       u <- mutable[upd, , drop = FALSE]; m <- matched[k[upd], , drop = FALSE]
@@ -1375,25 +1377,25 @@ pasivos_reconcile_provisions <- function(existing, generated, mode = "regenerate
     # regenerate mode. PERF20: by columns -- each pending row takes the first
     # generated row of its (liability, occurrence); a tibble edited one row at
     # a time and grown with bind_rows() was ~4.8 s of a cold opening in prod.
-    # identical() to the per-row code (tests/test_perf20_pasivos_vector.R),
-    # including what it did with a pending row whose occurrence is NA (no
-    # place in the recurrence, or a second row on one place): with any
-    # generated row of its liability, it "matched" an all-NA row and was
-    # updated to NA dates and amounts, or went to conflicts if edited by hand.
-    # Kept as it was here; reported to be fixed on its own (PERF20 report).
+    # identical() to the per-row code (tests/test_perf20_pasivos_vector.R).
+    # T178: a pending row whose occurrence is NA (no place in the recurrence,
+    # or a second row on one place) matches nothing and is kept as it is.
+    # The per-row code "matched" it to an all-NA row whenever its liability
+    # had generated rows: it went to update with NA dates, amount and
+    # currency (the wizard's save wrote them), or to conflicts if edited by
+    # hand.
     gl <- generated$liability_id; go <- generated$occurrence_index
     con_clave <- !is.na(gl) & !is.na(go)
     clave_g <- paste(gl, go, sep = "\r"); clave_g[!con_clave] <- NA_character_
     clave_m <- paste(mutable$liability_id, mutable$occurrence_index, sep = "\r")
     clave_m[is.na(mutable$occurrence_index)] <- NA_character_
     k <- match(clave_m, clave_g, incomparables = NA)
-    fila_na <- is.na(mutable$occurrence_index) & mutable$liability_id %in% gl[con_clave]
-    con_g <- !is.na(k) | fila_na
+    con_g <- !is.na(k)
     # No longer in generated — keep (deletions are explicit in Stage 4)
     if (any(!con_g)) keep_rows <- dplyr::bind_rows(keep_rows, mutable[!con_g, , drop = FALSE])
     if (any(con_g)) {
       ex <- mutable[con_g, , drop = FALSE]
-      g  <- generated[k[con_g], , drop = FALSE]   # an NA index: the all-NA row (above)
+      g  <- generated[k[con_g], , drop = FALSE]
       # Conflicts: a field edited by hand (its override set) that the engine
       # would now make different.
       en_conflicto <- rep(FALSE, nrow(ex))
