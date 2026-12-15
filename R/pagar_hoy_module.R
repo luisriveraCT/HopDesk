@@ -156,6 +156,23 @@ pagarHoyUI <- function(id) {
   unname(sin[par])
 }
 
+# The inner HTML of one company tab's currency pills: `counts` is a table of
+# the pending rows by currency (names = codes). T183: each pill's colour is
+# its currency's place in the client's order, moneda_color() (R/monedas.R),
+# never its code: `orden` is monedas_orden_sesion(), the same one Bancos and
+# Pasivos use, so USD is the same colour on every screen. The code is
+# written in the pill: the colour is never the only way to tell them apart.
+.ph_badge_html <- function(counts, orden = character()) {
+  if (!length(counts)) return("")
+  parts <- vapply(names(counts), function(cur) {
+    n <- as.integer(counts[[cur]])
+    if (is.na(n) || n <= 0L) return("")
+    paste0('<span class="ph-ctr-pill" style="background:', moneda_color(cur, orden), ';">', n,
+           ' <span class="ph-ctr-cur">', htmltools::htmlEscape(cur), '</span></span>')
+  }, character(1))
+  paste(parts[nzchar(parts)], collapse = "")
+}
+
 # T93 (2b): `ppl_rows` (one per row of `filas`, same order) with the Agenda
 # row each payment comes from -- its id, Documento and the invoice's posting
 # date -- for .log_pago_generado(). generate_ppl() ignores these columns:
@@ -729,20 +746,6 @@ pagarHoyServer <- function(id, shared) {
       setNames(names(cmap), unname(cmap))
     })
 
-    # Build the inner HTML for one tab's currency counter badges.
-    .ph_badge_html <- function(counts) {
-      if (!length(counts)) return("")
-      css_class <- function(cur) switch(toupper(cur),
-        MXN = "ph-ctr-mxn", USD = "ph-ctr-usd", "ph-ctr-other")
-      parts <- vapply(names(counts), function(cur) {
-        n <- as.integer(counts[[cur]])
-        if (n <= 0L) return("")
-        paste0('<span class="ph-ctr-pill ', css_class(cur), '">', n,
-               ' <span class="ph-ctr-cur">', cur, '</span></span>')
-      }, character(1))
-      paste(parts[nzchar(parts)], collapse = "")
-    }
-
     # ── Opening balance store: per-company, per-currency ────────────────────
     saldos_apertura <- reactiveVal(setNames(list(), character()))
 
@@ -1271,6 +1274,9 @@ pagarHoyServer <- function(id, shared) {
       all_cos  <- all_companies_rv()
       ini_map  <- ini_map_rv()
       s_snap   <- isolate(active_staged())  # badges show pending-only count
+      # T183: the colour order, read once for every tab and isolated (a new
+      # SAP read must not rebuild the tabs; the observer below repaints).
+      orden    <- isolate(monedas_orden_sesion(shared, s_snap$Moneda))
       panels <- lapply(all_cos, function(emp) {
         ini        <- ini_map[[emp]] %||% emp
         badge_id   <- ns(paste0("ph_badge_", make.names(emp, unique = FALSE)))
@@ -1280,7 +1286,7 @@ pagarHoyServer <- function(id, shared) {
           title = HTML(paste0(
             '<span class="ph-tab-ini">', htmltools::htmlEscape(ini), '</span>',
             '<span id="', badge_id, '" class="ph-tab-badge">',
-            .ph_badge_html(cur_counts),
+            .ph_badge_html(cur_counts, orden),
             '</span>'
           )),
           value = emp,
@@ -1323,12 +1329,15 @@ pagarHoyServer <- function(id, shared) {
       if (is.function(permitida) && !isTRUE(tryCatch(permitida("PH"), error = function(e) FALSE))) return()
       s   <- active_staged()
       cos <- isolate(all_companies_rv())
+      # T183: not isolated -- a new SAP read can change the order, and then
+      # the pills repaint (one small message per company).
+      orden <- monedas_orden_sesion(shared, s$Moneda)
       for (emp in cos) {
         badge_id   <- ns(paste0("ph_badge_", make.names(emp, unique = FALSE)))
         emp_s      <- dplyr::filter(s, Empresa == emp)
         cur_counts <- if (nrow(emp_s)) table(emp_s$Moneda) else integer(0)
         session$sendCustomMessage("ph_update_badge",
-          list(id = badge_id, html = .ph_badge_html(cur_counts)))
+          list(id = badge_id, html = .ph_badge_html(cur_counts, orden)))
       }
     })
 
