@@ -630,7 +630,13 @@ log_action <- function(user,
                        client_id             = NULL,
                        viewer_home_client_id = NULL) {
   cid      <- tolower(trimws(client_id %||% Sys.getenv("CLIENT_ID")))
-  home_cid <- tolower(trimws(viewer_home_client_id %||% Sys.getenv("CLIENT_ID")))
+  # T180: no home given -> this session's home, then the deployment's. With
+  # the deployment's (hd-admin on the shared one) a CLIENT user's row became
+  # "staff inside" their own client: signed hd-staff in their log and copied
+  # whole to hd-admin (pasivos_log_audit()'s callers, the abonos to Agenda).
+  # Outside a session (scripts, later) it is the deployment's, as before.
+  casa_sesion <- .t87_casa_sesion()
+  home_cid <- tolower(trimws(viewer_home_client_id %||% casa_sesion %||% Sys.getenv("CLIENT_ID")))
   # %||% only substitutes on NULL, not NA — an explicit client_id=NA_character_
   # (or a viewer_home_client_id resolving to NA via some upstream tryCatch)
   # survives to here unchanged. Normalize to "" so every downstream comparison
@@ -641,8 +647,7 @@ log_action <- function(user,
   if (is.na(cid))      cid      <- ""
   if (is.na(home_cid)) home_cid <- ""
   # T87: a write by event can come without the actor's home; the session
-  # knows it (staff's home is hd-admin).
-  casa_sesion <- .t87_casa_sesion()
+  # knows it (staff's home is hd-admin), even over the one it brought.
   if (identical(casa_sesion, .T87_CASA_STAFF) && nzchar(cid) && cid != .T87_CASA_STAFF)
     home_cid <- .T87_CASA_STAFF
   staff_dentro <- identical(home_cid, .T87_CASA_STAFF) && nzchar(cid) && cid != home_cid
