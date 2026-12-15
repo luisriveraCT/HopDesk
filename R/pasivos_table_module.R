@@ -419,17 +419,24 @@ pasivos_table_module_server <- function(id, shared) {
     })
     # req_clip() costs two S3 reads: it is asked again only when the set of
     # orphan provisions or req_version() change, never on a plain refresh of
-    # the table (a reactiveVal does not fire when set to the same value).
-    ids_clip <- shiny::reactiveVal(character(0))
-    shiny::observe({
-      ids <- sort(unique(mapa_clip()$provision_id))
-      if (!identical(ids, shiny::isolate(ids_clip()))) ids_clip(ids)
-    })
+    # the table (the last ids, version and answer are kept here).
+    # PERF20 A: no observe here. An observe is never suspended: the one this
+    # used to have made EVERY opening build the whole Pasivos table
+    # (long_df(), ~7.4 s of a cold opening in prod's first [PERFIL]) though
+    # the table itself waits to be seen (T102, hdt.esperar_vista). clips() is
+    # read only by the table's data (filas_tabla), so the T102 gate holds it
+    # back too: the table is built when Pasivos is opened.
+    clip_memo <- new.env(parent = emptyenv())
     clips <- shiny::reactive({
-      if (is.function(shared$req_version)) shared$req_version()
-      ids <- ids_clip()
-      if (!length(ids) || !is.function(shared$req_clip)) return(NULL)
-      tryCatch(shared$req_clip(ids), error = function(e) NULL)
+      v <- if (is.function(shared$req_version)) shared$req_version()
+      ids <- sort(unique(mapa_clip()$provision_id))
+      # No orphans: forgotten, as the reactiveVal did -- the same ones back
+      # ask again.
+      if (!length(ids) || !is.function(shared$req_clip)) { clip_memo$hay <- FALSE; return(NULL) }
+      if (identical(clip_memo$hay, TRUE) && identical(clip_memo$ids, ids) && identical(clip_memo$v, v)) return(clip_memo$r)
+      r <- tryCatch(shared$req_clip(ids), error = function(e) NULL)
+      clip_memo$hay <- TRUE; clip_memo$ids <- ids; clip_memo$v <- v; clip_memo$r <- r
+      r
     })
     filas_tabla <- shiny::reactive({
       d <- pasivos_tabla_datos(wide(), liabs_visibles())

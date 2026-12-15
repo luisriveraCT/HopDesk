@@ -99,174 +99,27 @@ pasivos_table_build_long <- function(provisions, manual_items,
     ]
   }
 
-  # CM21: one bad row used to stop the whole build, and long_df()'s tryCatch
-  # then showed an empty table (prod, 2026-11-09: a manual item with no due
-  # date). Now a row that fails is left out alone and said in the log by id;
-  # every other row is still shown.
-  fila_segura <- function(que, id, expr) tryCatch(expr, error = function(e) {
-    message("[pasivos_table] ", que, " ", id %||% "?", " left out: ", conditionMessage(e))
-    NULL
-  })
-
-  # ── 3. Build per-provision rows ───────────────────────────────────────────────
-  out_rows <- lapply(seq_len(nrow(provisions_in)), function(k) fila_segura("provision", provisions_in$id[k], {
-    p <- provisions_in[k, , drop = FALSE]
-
-    # Skip states that are surfaced via manual_items instead
-    if (p$estado %in% c("converted", "item_confirmed")) return(NULL)
-
-    # Liability metadata
-    lib_row <- if (!is.na(p$liability_id) && nzchar(p$liability_id %||% "") &&
-                   nrow(liabs_in_scope)) {
-      liabs_in_scope[!is.na(liabs_in_scope$id) & liabs_in_scope$id == p$liability_id, , drop = FALSE]   # T99
-    } else NULL
-
-    is_fee         <- identical(as.character(p$origin[[1L]]), "initial_fee")
-    parent_lid      <- if (!is.null(lib_row) && nrow(lib_row)) p$liability_id[[1L]] else NA_character_
-    parent_label    <- if (!is.null(lib_row) && nrow(lib_row)) lib_row$nombre[1] else
-                         (p$parte[1] %||% "Sin nombre")
-    if (is_fee) {
-      occ_abs  <- abs(as.integer(p$occurrence_index[[1L]]))
-      row_id   <- paste0(parent_lid %||% paste0("orphan_", p$id[[1L]]), "_fee_", occ_abs)
-      fee_disp <- p$referencia[[1L]] %||% "Cargo inicial"
-      # Sort key: parent label + separator + fee index so fees always follow parent
-      row_label <- paste0(parent_label, "\x01", sprintf("%04d", occ_abs))
-    } else {
-      row_id    <- if (!is.null(lib_row) && nrow(lib_row)) p$liability_id[[1L]] else paste0("orphan_", p$id[[1L]])
-      row_label <- parent_label
-    }
-    row_empresa     <- p$empresa[1] %||% ""
-    row_categoria   <- if (!is.null(lib_row) && nrow(lib_row)) lib_row$categoria[1] else "regular"
-    row_subcategoria <- if (!is.null(lib_row) && nrow(lib_row)) lib_row$subcategoria[1] else ""
-    row_parte       <- p$parte[1] %||% ""
-    row_moneda      <- p$moneda_pago[1] %||% base
-
-    eff_date  <- tryCatch(as.Date(p$fecha_efectiva[1]), error = function(e) as.Date(NA))
-    if (is.na(eff_date)) return(NULL)
-    amount    <- if (!is.na(p$amount_pago_override[1])) p$amount_pago_override[1] else p$amount_pago[1]
-    # banxico-fix: quoted in USD, paid in MXN -> today's FIX, "≈" (display only)
-    ax        <- if (exists("fx_monto_aprox", mode = "function")) fx_monto_aprox(p$amount_cotizado[1], p$cotizado_en[1], p$moneda_pago[1],
-                                p$amount_pago_override[1], fx) else list(aprox = FALSE, importe_aprox = NA_real_)
-    if (isTRUE(ax$aprox)) amount <- ax$importe_aprox
-
-    cell_kind   <- if (eff_date < today) "overdue_provision" else "provision"
-    overdue_sev <- if (eff_date < today) "overdue_provision" else
-                   if (eff_date == today) "due_today" else "none"
-
-    tibble::tibble(
-      row_id            = row_id,
-      row_label         = row_label,
-      row_display_label = if (is_fee) fee_disp else parent_label,
-      row_is_fee        = is_fee,
-      row_empresa       = row_empresa,
-      row_categoria     = row_categoria,
-      row_subcategoria  = row_subcategoria,
-      row_parte         = row_parte,
-      row_moneda        = row_moneda,
-      fecha             = eff_date,
-      cell_kind         = cell_kind,
-      cell_amount       = amount,
-      cell_currency     = row_moneda,
-      cell_provision_id = p$id[1],
-      cell_manual_id    = NA_character_,
-      cell_bancos_conf_id = NA_character_,
-      cell_has_override = !is.na(p$amount_pago_override[1]) ||
-                          !is.na(p$fecha_efectiva_override[1]),
-      cell_aprox        = isTRUE(ax$aprox),
-      cell_overdue_severity = overdue_sev
-    )
-  }))
-
-  # ── 4. Build rows for converted/item_confirmed provisions via manual_items ────
+  # ── 3. Rows of the pending provisions; 4. of the converted / confirmed ones,
+  # through their manual items ─────────────────────────────────────────────────
+  # PERF20: by columns (.pasivos_filas_provision(), .pasivos_filas_item()); a
+  # tibble per row was ~7.4 s of a cold opening in prod. CM21 holds: a row
+  # that fails is left out alone and said in the log by id
+  # (.pasivos_filas_seguras()); every other row is still shown.
+  pendientes <- provisions_in[!provisions_in$estado %in% c("converted", "item_confirmed"), , drop = FALSE]
+  partes <- list(.pasivos_filas_seguras(pendientes, "provision", pendientes$id, function(p)
+    .pasivos_filas_provision(p, liabs_in_scope, base, fx, today)))
   if (!is.null(manual_items) && nrow(manual_items) &&
       "provision_id" %in% names(manual_items)) {
     conv_provs <- provisions_in[provisions_in$estado %in% c("converted", "item_confirmed"), , drop = FALSE]
     mi_match   <- manual_items[!is.na(manual_items$provision_id) &
                                 manual_items$provision_id %in% conv_provs$id, , drop = FALSE]
-
     mi_id_de <- if ("id" %in% names(mi_match)) mi_match$id else rep(NA_character_, nrow(mi_match))
-    mi_rows <- lapply(seq_len(nrow(mi_match)), function(k) fila_segura("manual item", mi_id_de[k], {
-      mi <- mi_match[k, , drop = FALSE]
-      p  <- conv_provs[conv_provs$id == mi$provision_id[1], , drop = FALSE]
-      if (!nrow(p)) return(NULL)
-      p  <- p[1, , drop = FALSE]   # a repeated provision id must not reach the && below
-
-      lib_row <- if (!is.na(p$liability_id) && nzchar(p$liability_id %||% "") &&
-                     nrow(liabs_in_scope)) {
-        liabs_in_scope[!is.na(liabs_in_scope$id) & liabs_in_scope$id == p$liability_id, , drop = FALSE]   # T99
-      } else NULL
-
-      row_id         <- if (!is.null(lib_row) && nrow(lib_row)) p$liability_id[1] else paste0("orphan_", p$id[1])
-      row_label       <- if (!is.null(lib_row) && nrow(lib_row)) lib_row$nombre[1] else (p$parte[1] %||% "")
-      row_empresa     <- p$empresa[1] %||% ""
-      row_categoria   <- if (!is.null(lib_row) && nrow(lib_row)) lib_row$categoria[1] else "regular"
-      row_subcategoria <- if (!is.null(lib_row) && nrow(lib_row)) lib_row$subcategoria[1] else ""
-      row_parte       <- p$parte[1] %||% ""
-      row_moneda      <- p$moneda_pago[1] %||% base
-
-      fecha_col <- if ("FechaVenc" %in% names(mi)) "FechaVenc" else "Fecha de vencimiento"
-      item_date <- tryCatch(as.Date(mi[[fecha_col]][1]), error = function(e) as.Date(NA))
-      # No due date (the convert modal lets the date be cleared): shown on its
-      # provision's date, so an unpaid item is not hidden; with neither, out.
-      if (is.na(item_date)) {
-        item_date <- tryCatch(as.Date(p$fecha_efectiva[1]), error = function(e) as.Date(NA))
-        if (is.na(item_date)) stop("no due date and its provision has none")
-        message("[pasivos_table] manual item ", mi_id_de[k] %||% "?",
-                " has no due date; shown on its provision's date ", format(item_date))
-      }
-
-      bc_col  <- if ("id" %in% names(bancos_confirmados)) "id" else
-                 if ("confirmacion_id" %in% names(bancos_confirmados)) "confirmacion_id" else ""
-      bc_prov_col <- if ("provision_id" %in% names(bancos_confirmados)) "provision_id" else ""
-      bc_row <- if (nzchar(bc_col) && nzchar(bc_prov_col) &&
-                    !is.null(bancos_confirmados) && nrow(bancos_confirmados)) {
-        bancos_confirmados[!is.na(bancos_confirmados[[bc_prov_col]]) &
-                           bancos_confirmados[[bc_prov_col]] == p$id[1], , drop = FALSE]
-      } else data.frame()
-
-      # Paid (a current confirmation) leaves the table, no exception (rule
-      # 22; Luis, 2026-11-04: T17b (b)). A deleted confirmation doesn't
-      # count: bancos_confirmados comes through confirmaciones_vigentes().
-      if (nrow(bc_row)) return(NULL)
-      cell_kind <- if (item_date < today) "overdue_manual" else "manual_item"
-      overdue_sev <- switch(cell_kind,
-        overdue_manual  = "overdue_manual",
-        manual_item     = if (item_date == today) "due_today" else "none",
-        confirmed_item  = "none",
-        "none"
-      )
-      bc_id_val <- if (nrow(bc_row) && nzchar(bc_col)) bc_row[[bc_col]][1] else NA_character_
-      mi_id_col <- if ("id" %in% names(mi)) "id" else character(0)
-      mi_id_val <- if (length(mi_id_col)) mi[[mi_id_col]][1] else NA_character_
-
-      tibble::tibble(
-        row_id            = row_id,
-        row_label         = row_label,
-        row_display_label = row_label,
-        row_is_fee        = FALSE,
-        row_empresa       = row_empresa,
-        row_categoria     = row_categoria,
-        row_subcategoria  = row_subcategoria,
-        row_parte         = row_parte,
-        row_moneda        = row_moneda,
-        fecha             = item_date,
-        cell_kind         = cell_kind,
-        cell_amount       = if ("Importe" %in% names(mi)) mi$Importe[1] else NA_real_,
-        cell_currency     = row_moneda,
-        cell_provision_id = p$id[1],
-        cell_manual_id    = mi_id_val,
-        cell_bancos_conf_id = bc_id_val,
-        cell_has_override = !is.na(p$amount_pago_override[1]) ||
-                            !is.na(p$fecha_efectiva_override[1]),
-        cell_aprox        = FALSE,
-        cell_overdue_severity = overdue_sev
-      )
-    }))
-    out_rows <- c(out_rows, mi_rows)
+    partes <- c(partes, list(.pasivos_filas_seguras(mi_match, "manual item", mi_id_de, function(mi)
+      .pasivos_filas_item(mi, conv_provs, liabs_in_scope, bancos_confirmados, base, today))))
   }
 
   # ── 5. Combine, de-dup, filter by currency ───────────────────────────────────
-  rows_bind <- Filter(Negate(is.null), out_rows)
+  rows_bind <- Filter(function(x) !is.null(x) && nrow(x), partes)
   if (!length(rows_bind)) {
     return(tibble::tibble(
       row_id = character(), row_label = character(),
@@ -313,6 +166,172 @@ pasivos_table_build_long <- function(provisions, manual_items,
   long_df <- long_df[order(cur_fac, long_df$row_empresa, long_df$row_categoria,
                             long_df$row_subcategoria, long_df$row_label, long_df$fecha), ]
   long_df
+}
+
+# ── PERF20: the rows of pasivos_table_build_long(), by columns ───────────────
+# A value that may be missing: x itself, with `si_falta` where it is NA (and
+# all of it when the column is not there) -- what `x[1] %||% si_falta` gave
+# one row at a time.
+.pasivos_o <- function(x, si_falta, n) {
+  if (is.null(x) || !length(x)) return(rep(si_falta, n))
+  x[is.na(x)] <- si_falta
+  x
+}
+
+# Each value as a date, NA where it is not one (one at a time when the whole
+# column does not convert: as before, a bad value is NA, not an error).
+.pasivos_fechas <- function(x, n) {
+  if (is.null(x) || !length(x)) return(rep(as.Date(NA), n))
+  r <- tryCatch(as.Date(x), error = function(e) NULL)
+  if (!is.null(r)) return(r)
+  structure(vapply(seq_along(x), function(i)
+    as.numeric(tryCatch(as.Date(x[i]), error = function(e) as.Date(NA))), numeric(1)), class = "Date")
+}
+
+# The liability of each row among those in scope (the first with its id), or
+# NA: the row is an orphan.
+.pasivos_su_pasivo <- function(lid, liabs) {
+  j <- if (nrow(liabs)) match(lid, liabs$id, incomparables = NA) else rep(NA_integer_, length(lid))
+  j[is.na(lid) | !nzchar(lid)] <- NA_integer_
+  j
+}
+
+# CM21: one bad row must not take the others. `construir` builds the rows of
+# a set at once; when it fails, it builds them one at a time and the rows that
+# fail are left out alone, said in the log by id. NULL with no rows.
+.pasivos_filas_seguras <- function(df, que, ids, construir) {
+  if (is.null(df) || !nrow(df)) return(NULL)
+  r <- tryCatch(construir(df), error = function(e) e)
+  if (!inherits(r, "error")) return(r)
+  partes <- lapply(seq_len(nrow(df)), function(k) tryCatch(construir(df[k, , drop = FALSE]), error = function(e) {
+    message("[pasivos_table] ", que, " ", ids[k] %||% "?", " left out: ", conditionMessage(e))
+    NULL
+  }))
+  partes <- Filter(function(x) !is.null(x) && nrow(x), partes)
+  if (length(partes)) dplyr::bind_rows(partes) else NULL
+}
+
+# The pending provisions' cells: one row per provision with a payment date.
+# An initial fee gets a row of its own under its liability, right after it.
+.pasivos_filas_provision <- function(p, liabs_in_scope, base, fx, today) {
+  n <- nrow(p)
+  j <- .pasivos_su_pasivo(p$liability_id, liabs_in_scope)
+  con_lib <- !is.na(j)
+  is_fee <- as.character(p$origin) %in% "initial_fee"
+  parent_label <- .pasivos_o(p$parte, "Sin nombre", n)
+  parent_label[con_lib] <- liabs_in_scope$nombre[j[con_lib]]
+  base_id <- paste0("orphan_", p$id); base_id[con_lib] <- p$liability_id[con_lib]
+  occ_abs <- abs(as.integer(p$occurrence_index))
+  row_id <- base_id
+  row_id[is_fee] <- paste0(base_id[is_fee], "_fee_", occ_abs[is_fee])
+  # Sort key of a fee: parent label + separator + fee index so fees always follow parent
+  row_label <- parent_label
+  row_label[is_fee] <- paste0(parent_label[is_fee], "\x01", sprintf("%04d", occ_abs[is_fee]))
+  display <- parent_label
+  display[is_fee] <- .pasivos_o(p$referencia, "Cargo inicial", n)[is_fee]
+  categoria <- rep("regular", n); categoria[con_lib] <- liabs_in_scope$categoria[j[con_lib]]
+  subcat <- rep("", n);           subcat[con_lib]    <- liabs_in_scope$subcategoria[j[con_lib]]
+  moneda <- .pasivos_o(p$moneda_pago, base, n)
+
+  eff_date <- .pasivos_fechas(p$fecha_efectiva, n)
+  amount <- p$amount_pago
+  hay_ov <- !is.na(p$amount_pago_override)
+  amount[hay_ov] <- p$amount_pago_override[hay_ov]
+  # banxico-fix: quoted in USD, paid in MXN -> today's FIX, "≈" (display only)
+  ax <- if (exists("fx_monto_aprox", mode = "function")) fx_monto_aprox(p$amount_cotizado, p$cotizado_en, p$moneda_pago,
+          p$amount_pago_override, fx) else list(aprox = rep(FALSE, n), importe_aprox = rep(NA_real_, n))
+  aprox <- ax$aprox %in% TRUE
+  amount[aprox] <- ax$importe_aprox[aprox]
+  vencida <- eff_date < today
+
+  r <- tibble::tibble(
+    row_id            = row_id,
+    row_label         = row_label,
+    row_display_label = display,
+    row_is_fee        = is_fee,
+    row_empresa       = .pasivos_o(p$empresa, "", n),
+    row_categoria     = categoria,
+    row_subcategoria  = subcat,
+    row_parte         = .pasivos_o(p$parte, "", n),
+    row_moneda        = moneda,
+    fecha             = eff_date,
+    cell_kind         = ifelse(vencida, "overdue_provision", "provision"),
+    cell_amount       = amount,
+    cell_currency     = moneda,
+    cell_provision_id = p$id,
+    cell_manual_id    = NA_character_,
+    cell_bancos_conf_id = NA_character_,
+    cell_has_override = !is.na(p$amount_pago_override) | !is.na(p$fecha_efectiva_override),
+    cell_aprox        = aprox,
+    cell_overdue_severity = ifelse(vencida, "overdue_provision", ifelse(eff_date == today, "due_today", "none"))
+  )
+  r[!is.na(eff_date), , drop = FALSE]
+}
+
+# The converted / confirmed provisions' cells, through their manual items:
+# on the item's due date. Paid (a current confirmation) leaves the table, no
+# exception (rule 22; Luis, 2026-11-04: T17b (b)); a deleted confirmation
+# doesn't count: bancos_confirmados comes through confirmaciones_vigentes().
+.pasivos_filas_item <- function(mi, conv_provs, liabs_in_scope, bancos_confirmados, base, today) {
+  jp <- match(mi$provision_id, conv_provs$id)   # a repeated provision id: the first
+  mi <- mi[!is.na(jp), , drop = FALSE]; jp <- jp[!is.na(jp)]
+  n <- nrow(mi)
+  p <- conv_provs[jp, , drop = FALSE]
+  j <- .pasivos_su_pasivo(p$liability_id, liabs_in_scope)
+  con_lib <- !is.na(j)
+  row_id <- paste0("orphan_", p$id); row_id[con_lib] <- p$liability_id[con_lib]
+  row_label <- .pasivos_o(p$parte, "", n); row_label[con_lib] <- liabs_in_scope$nombre[j[con_lib]]
+  categoria <- rep("regular", n); categoria[con_lib] <- liabs_in_scope$categoria[j[con_lib]]
+  subcat <- rep("", n);           subcat[con_lib]    <- liabs_in_scope$subcategoria[j[con_lib]]
+  moneda <- .pasivos_o(p$moneda_pago, base, n)
+
+  fecha_col <- if ("FechaVenc" %in% names(mi)) "FechaVenc" else "Fecha de vencimiento"
+  item_date <- .pasivos_fechas(mi[[fecha_col]], n)
+  # No due date (the convert modal lets the date be cleared): shown on its
+  # provision's date, so an unpaid item is not hidden; with neither, out.
+  sin_fecha <- is.na(item_date)
+  item_date[sin_fecha] <- .pasivos_fechas(p$fecha_efectiva, n)[sin_fecha]
+  fuera <- sin_fecha & is.na(item_date)
+
+  bc_col  <- if ("id" %in% names(bancos_confirmados)) "id" else
+             if ("confirmacion_id" %in% names(bancos_confirmados)) "confirmacion_id" else ""
+  bc_prov_col <- if ("provision_id" %in% names(bancos_confirmados)) "provision_id" else ""
+  pagada <- if (nzchar(bc_col) && nzchar(bc_prov_col) && !is.null(bancos_confirmados) && nrow(bancos_confirmados)) {
+    pv <- bancos_confirmados[[bc_prov_col]]
+    p$id %in% pv[!is.na(pv)]
+  } else rep(FALSE, n)
+  vencida <- item_date < today
+  mi_id <- if ("id" %in% names(mi)) mi$id else rep(NA_character_, n)
+
+  r <- tibble::tibble(
+    row_id            = row_id,
+    row_label         = row_label,
+    row_display_label = row_label,
+    row_is_fee        = FALSE,
+    row_empresa       = .pasivos_o(p$empresa, "", n),
+    row_categoria     = categoria,
+    row_subcategoria  = subcat,
+    row_parte         = .pasivos_o(p$parte, "", n),
+    row_moneda        = moneda,
+    fecha             = item_date,
+    cell_kind         = ifelse(vencida, "overdue_manual", "manual_item"),
+    cell_amount       = if ("Importe" %in% names(mi)) mi$Importe else NA_real_,
+    cell_currency     = moneda,
+    cell_provision_id = p$id,
+    cell_manual_id    = mi_id,
+    cell_bancos_conf_id = NA_character_,
+    cell_has_override = !is.na(p$amount_pago_override) | !is.na(p$fecha_efectiva_override),
+    cell_aprox        = FALSE,
+    cell_overdue_severity = ifelse(vencida, "overdue_manual", ifelse(item_date == today, "due_today", "none"))
+  )
+  # What the log says, row by row, once the rows are built.
+  for (k in which(sin_fecha)) {
+    if (fuera[k]) message("[pasivos_table] manual item ", mi_id[k] %||% "?",
+                          " left out: no due date and its provision has none")
+    else message("[pasivos_table] manual item ", mi_id[k] %||% "?",
+                 " has no due date; shown on its provision's date ", format(item_date[k]))
+  }
+  r[!fuera & !pagada, , drop = FALSE]
 }
 
 

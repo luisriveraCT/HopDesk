@@ -1012,93 +1012,58 @@ pasivos_generate_provisions <- function(liability,
                       sched$fecha <= window_end, , drop = FALSE]
     if (!nrow(stream)) return(schema)
 
-    n_rows <- nrow(stream)
-    rows <- lapply(seq_len(n_rows), function(i) {
-      row_s <- stream[i, , drop = FALSE]
-
-      fecha_calc <- row_s$fecha
-      # Apply policies
-      fecha_ef <- .pasivos_fecha_politica(fecha_calc, policies_for_liability, holidays_cache, as.Date(today))
-      pol_ids <- if (length(policies_for_liability)) {
-        paste(vapply(policies_for_liability, function(p) p$id %||% "", character(1)),
-              collapse = ",")
-      } else { "" }
-
-      # Currency — fee rows use their own moneda; regular rows use liability's
-      amt_cot     <- row_s$total
-      fee_moneda  <- row_s[["moneda"]][[1L]]
-      is_fee_row  <- identical(as.character(row_s$origin[[1L]]), "initial_fee") &&
-                       !is.null(fee_moneda) && !is.na(fee_moneda) && nzchar(fee_moneda)
-      if (is_fee_row) {
-        row_moneda_pago <- fee_moneda
-        cot_en          <- NA_character_
-        fx_res          <- list(amount_pago = amt_cot, fx_rate_used = NA_real_)
-      } else {
-        row_moneda_pago <- liability$moneda_pago
-        cot_en <- liability$cotizado_en
-        cot_en <- if (is.null(cot_en) || length(cot_en) == 0) NA_character_ else cot_en
-        fx_res  <- pasivos_recompute_pago_from_cotizado(
-          amt_cot, cot_en, row_moneda_pago, fecha_ef, client_id = client_id
-        )
-      }
-
-      # Documento substitution
-      tmpl <- liability$documento_template
-      tmpl <- if (is.null(tmpl) || length(tmpl) == 0 || is.na(tmpl)) NA_character_ else {
-        tmpl <- gsub("\\{YYYY\\}", format(fecha_ef, "%Y"), tmpl)
-        tmpl <- gsub("\\{MM\\}",   format(fecha_ef, "%m"), tmpl)
-        tmpl <- gsub("\\{DD\\}",   format(fecha_ef, "%d"), tmpl)
-        tmpl
-      }
-
-      # T63: the liability's taxes on each scheduled payment, in its payment
-      # currency (after FX); "intereses" takes the interest converted the same
-      # way. Initial fees (their own currency and amount) carry none. With no
-      # taxes nothing changes: componente_iva NA, amount_pago as before.
-      imp_k <- NA_real_
-      if (!is_fee_row && length(imps)) {
-        conv  <- if (!is.na(amt_cot) && amt_cot != 0) fx_res$amount_pago / amt_cot else 1
-        imp_k <- pasivos_impuestos_pago(imps, fx_res$amount_pago, (row_s$interes %||% 0) * conv)
-        fx_res$amount_pago <- fx_res$amount_pago + imp_k
-      }
-
-      tibble::tibble(
-        id                   = uuid::UUIDgenerate(),
-        liability_id         = liability$id,
-        origin               = row_s$origin,
-        occurrence_index     = as.integer(row_s$periodo),
-        estado               = "provisional",
-        fecha_calculada      = fecha_calc,
-        fecha_efectiva       = fecha_ef,
-        policy_ids           = pol_ids,
-        empresa              = liability$empresa,
-        parte                = liability$parte,
-        codigo_parte         = liability$codigo_parte,
-        moneda_pago          = row_moneda_pago,
-        cotizado_en          = cot_en,
-        amount_pago          = fx_res$amount_pago,
-        amount_cotizado      = amt_cot,
-        fx_rate_used         = fx_res$fx_rate_used,
-        componente_capital   = row_s$capital,
-        componente_interes   = row_s$interes,
-        componente_fees      = row_s$fees,
-        componente_iva       = imp_k,
-        amount_pago_override     = NA_real_,
-        amount_cotizado_override = NA_real_,
-        fecha_efectiva_override  = as.Date(NA),
-        documento            = tmpl,
-        referencia           = if (is_fee_row) (row_s[["fee_desc"]][[1L]] %||% "") else (liability$referencia_default %||% NA_character_),
-        notas                = nota_pasivo,
-        manual_inv_id        = NA_character_,
-        pagar_hoy_id         = NA_character_,
-        bancos_conf_id       = NA_character_,
-        reverted_count       = 0L,
-        generated_by         = "system",
-        generated_at         = Sys.time(),
-        last_edited_by       = NA_character_,
-        last_edited_at       = as.POSIXct(NA)
-      )
+    # PERF20: built by columns, one tibble at the end. A tibble per row was
+    # ~85 % of this function (prod's [PERFIL], 2026-12-15: 10.6 s of a cold
+    # opening, through the daily refresh); the result is identical()
+    # (tests/test_perf20_pasivos_vector.R, against the per-row code).
+    n_rows     <- nrow(stream)
+    fecha_calc <- stream$fecha
+    fecha_ef   <- .pasivos_fechas_politica(fecha_calc, policies_for_liability, holidays_cache, as.Date(today))
+    # Currency — fee rows use their own moneda; regular rows use liability's
+    amt_cot    <- stream$total
+    fee_moneda <- stream[["moneda"]]
+    is_fee_row <- if (is.null(fee_moneda)) rep(FALSE, n_rows) else
+      as.character(stream$origin) %in% "initial_fee" & !is.na(fee_moneda) & nzchar(fee_moneda)
+    cot_liab <- liability$cotizado_en
+    cot_liab <- if (is.null(cot_liab) || length(cot_liab) == 0) NA_character_ else cot_liab
+    fx_res <- lapply(seq_len(n_rows), function(i) {
+      if (is_fee_row[i]) list(amount_pago = amt_cot[i], fx_rate_used = NA_real_)
+      else pasivos_recompute_pago_from_cotizado(amt_cot[i], cot_liab, liability$moneda_pago, fecha_ef[i], client_id = client_id)
     })
+    amount_pago <- .pasivos_columna(fx_res, "amount_pago")
+    # T63: the liability's taxes on each scheduled payment, in its payment
+    # currency (after FX); "intereses" takes the interest converted the same
+    # way. Initial fees (their own currency and amount) carry none. With no
+    # taxes nothing changes: componente_iva NA, amount_pago as before.
+    imp_k <- rep(NA_real_, n_rows)
+    con_imp <- !is_fee_row & length(imps) > 0L
+    if (any(con_imp)) {
+      interes <- stream$interes %||% 0
+      interes <- rep_len(interes, n_rows); interes[is.na(interes)] <- 0
+      conv <- rep(1, n_rows)
+      nz <- !is.na(amt_cot) & amt_cot != 0
+      conv[nz] <- amount_pago[nz] / amt_cot[nz]
+      imp_k[con_imp] <- pasivos_impuestos_pago(imps, amount_pago[con_imp], interes[con_imp] * conv[con_imp])
+      amount_pago[con_imp] <- amount_pago[con_imp] + imp_k[con_imp]
+    }
+    moneda <- rep(liability$moneda_pago, n_rows); moneda[is_fee_row] <- fee_moneda[is_fee_row]
+    cot_en <- rep(cot_liab, n_rows);              cot_en[is_fee_row] <- NA_character_
+    fee_desc <- stream[["fee_desc"]]
+    referencia <- rep(liability$referencia_default %||% NA_character_, n_rows)
+    referencia[is_fee_row] <- if (is.null(fee_desc)) "" else ifelse(is.na(fee_desc[is_fee_row]), "", fee_desc[is_fee_row])
+
+    return(.pasivos_provisiones_tabla(
+      liability = liability, n = n_rows,
+      origin = stream$origin, occurrence_index = as.integer(stream$periodo),
+      fecha_calculada = fecha_calc, fecha_efectiva = fecha_ef,
+      policy_ids = .pasivos_ids_de(policies_for_liability),
+      moneda_pago = moneda, cotizado_en = cot_en,
+      amount_pago = amount_pago, amount_cotizado = amt_cot,
+      fx_rate_used = .pasivos_columna(fx_res, "fx_rate_used"),
+      componente_capital = stream$capital, componente_interes = stream$interes,
+      componente_fees = stream$fees, componente_iva = imp_k,
+      documento = .pasivos_documentos(liability$documento_template, fecha_ef),
+      referencia = referencia, notas = nota_pasivo))
 
   } else {
     # regular or tarjeta
@@ -1139,72 +1104,112 @@ pasivos_generate_provisions <- function(liability,
       as.numeric(liability$amount_default)
     }
 
-    rows <- lapply(seq_along(dates), function(i) {
-      fecha_calc <- dates[i]
-      fecha_ef <- .pasivos_fecha_politica(fecha_calc, policies_for_liability, holidays_cache, as.Date(today))
-      pol_ids <- if (length(policies_for_liability)) {
-        paste(vapply(policies_for_liability, function(p) p$id %||% "", character(1)),
-              collapse = ",")
-      } else { "" }
-
-      fx_res <- pasivos_recompute_pago_from_cotizado(
-        amt_default, cot_en, liability$moneda_pago, fecha_ef, client_id = client_id
-      )
-      # T63: taxes on the whole payment (no interest here), in its currency.
-      imp_k <- NA_real_
-      if (length(imps)) {
-        imp_k <- pasivos_impuestos_pago(imps, fx_res$amount_pago)
-        fx_res$amount_pago <- fx_res$amount_pago + imp_k
-      }
-
-      tmpl <- liability$documento_template
-      tmpl <- if (is.null(tmpl) || length(tmpl) == 0 || is.na(tmpl)) NA_character_ else {
-        tmpl <- gsub("\\{YYYY\\}", format(fecha_ef, "%Y"), tmpl)
-        tmpl <- gsub("\\{MM\\}",   format(fecha_ef, "%m"), tmpl)
-        tmpl <- gsub("\\{DD\\}",   format(fecha_ef, "%d"), tmpl)
-        tmpl
-      }
-
-      tibble::tibble(
-        id                   = uuid::UUIDgenerate(),
-        liability_id         = liability$id,
-        origin               = "rule",
-        occurrence_index     = as.integer(indices[i]),
-        estado               = "provisional",
-        fecha_calculada      = fecha_calc,
-        fecha_efectiva       = fecha_ef,
-        policy_ids           = pol_ids,
-        empresa              = liability$empresa,
-        parte                = liability$parte,
-        codigo_parte         = liability$codigo_parte,
-        moneda_pago          = liability$moneda_pago,
-        cotizado_en          = cot_en,
-        amount_pago          = fx_res$amount_pago,
-        amount_cotizado      = if (use_cotizado) amt_default else NA_real_,
-        fx_rate_used         = fx_res$fx_rate_used,
-        componente_capital   = NA_real_,
-        componente_interes   = NA_real_,
-        componente_fees      = NA_real_,
-        componente_iva       = imp_k,
-        amount_pago_override     = NA_real_,
-        amount_cotizado_override = NA_real_,
-        fecha_efectiva_override  = as.Date(NA),
-        documento            = tmpl,
-        referencia           = liability$referencia_default,
-        notas                = nota_pasivo,
-        manual_inv_id        = NA_character_,
-        pagar_hoy_id         = NA_character_,
-        bancos_conf_id       = NA_character_,
-        reverted_count       = 0L,
-        generated_by         = "system",
-        generated_at         = Sys.time(),
-        last_edited_by       = NA_character_,
-        last_edited_at       = as.POSIXct(NA)
-      )
-    })
+    # PERF20: by columns, as the financiero branch above.
+    n_rows   <- length(dates)
+    fecha_ef <- .pasivos_fechas_politica(dates, policies_for_liability, holidays_cache, as.Date(today))
+    fx_res <- lapply(seq_len(n_rows), function(i)
+      pasivos_recompute_pago_from_cotizado(amt_default, cot_en, liability$moneda_pago, fecha_ef[i], client_id = client_id))
+    amount_pago <- .pasivos_columna(fx_res, "amount_pago")
+    # T63: taxes on the whole payment (no interest here), in its currency.
+    imp_k <- rep(NA_real_, n_rows)
+    if (length(imps)) {
+      imp_k <- pasivos_impuestos_pago(imps, amount_pago)
+      amount_pago <- amount_pago + imp_k
+    }
+    return(.pasivos_provisiones_tabla(
+      liability = liability, n = n_rows,
+      origin = "rule", occurrence_index = as.integer(indices),
+      fecha_calculada = dates, fecha_efectiva = fecha_ef,
+      policy_ids = .pasivos_ids_de(policies_for_liability),
+      moneda_pago = liability$moneda_pago, cotizado_en = cot_en,
+      amount_pago = amount_pago, amount_cotizado = if (use_cotizado) amt_default else NA_real_,
+      fx_rate_used = .pasivos_columna(fx_res, "fx_rate_used"),
+      componente_capital = NA_real_, componente_interes = NA_real_,
+      componente_fees = NA_real_, componente_iva = imp_k,
+      documento = .pasivos_documentos(liability$documento_template, fecha_ef),
+      referencia = liability$referencia_default, notas = nota_pasivo))
   }
+}
 
-  dplyr::bind_rows(rows)
+# ── PERF20: what pasivos_generate_provisions() builds by columns ─────────────
+# The payment date of each calculated date under the liability's policies
+# (.pasivos_fecha_politica(), one date at a time, as before).
+.pasivos_fechas_politica <- function(fechas, policies, holidays_cache, hoy) {
+  if (!length(fechas)) return(as.Date(character(0)))
+  structure(vapply(seq_along(fechas), function(i)
+    as.numeric(.pasivos_fecha_politica(fechas[i], policies, holidays_cache, hoy)), numeric(1)), class = "Date")
+}
+
+# One field of a list of per-row results (pasivos_recompute_pago_from_cotizado()),
+# as one vector, row for row.
+.pasivos_columna <- function(filas, campo) {
+  v <- unlist(lapply(filas, `[[`, campo), use.names = FALSE)
+  if (length(v) != length(filas)) stop("[pasivos] ", campo, ": one value per row expected")
+  v
+}
+
+# The policies' ids, comma-separated ("" with none).
+.pasivos_ids_de <- function(policies) {
+  if (!length(policies)) return("")
+  paste(vapply(policies, function(p) p$id %||% "", character(1)), collapse = ",")
+}
+
+# The liability's document template with each payment date's {YYYY} {MM} {DD}
+# (NA with no template).
+.pasivos_documentos <- function(tmpl, fechas) {
+  if (is.null(tmpl) || length(tmpl) == 0 || is.na(tmpl)) return(NA_character_)
+  vapply(seq_along(fechas), function(i) {
+    t <- gsub("\\{YYYY\\}", format(fechas[i], "%Y"), tmpl)
+    t <- gsub("\\{MM\\}",   format(fechas[i], "%m"), t)
+    gsub("\\{DD\\}",   format(fechas[i], "%d"), t)
+  }, character(1))
+}
+
+# The generated provisions: one row per date, the columns in the schema's
+# order. A NULL column (the liability has no such field) is left out, as the
+# per-row tibbles left it out before. One id per row, drawn in row order.
+# bind_rows() as before: the same column types (dates, times) as the rows
+# bound one by one.
+.pasivos_provisiones_tabla <- function(liability, n, origin, occurrence_index, fecha_calculada, fecha_efectiva,
+                                       policy_ids, moneda_pago, cotizado_en, amount_pago, amount_cotizado,
+                                       fx_rate_used, componente_capital, componente_interes, componente_fees,
+                                       componente_iva, documento, referencia, notas) {
+  dplyr::bind_rows(tibble::tibble(
+    id                   = vapply(seq_len(n), function(i) uuid::UUIDgenerate(), character(1)),
+    liability_id         = liability$id,
+    origin               = origin,
+    occurrence_index     = occurrence_index,
+    estado               = "provisional",
+    fecha_calculada      = fecha_calculada,
+    fecha_efectiva       = fecha_efectiva,
+    policy_ids           = policy_ids,
+    empresa              = liability$empresa,
+    parte                = liability$parte,
+    codigo_parte         = liability$codigo_parte,
+    moneda_pago          = moneda_pago,
+    cotizado_en          = cotizado_en,
+    amount_pago          = amount_pago,
+    amount_cotizado      = amount_cotizado,
+    fx_rate_used         = fx_rate_used,
+    componente_capital   = componente_capital,
+    componente_interes   = componente_interes,
+    componente_fees      = componente_fees,
+    componente_iva       = componente_iva,
+    amount_pago_override     = NA_real_,
+    amount_cotizado_override = NA_real_,
+    fecha_efectiva_override  = as.Date(NA),
+    documento            = documento,
+    referencia           = referencia,
+    notas                = notas,
+    manual_inv_id        = NA_character_,
+    pagar_hoy_id         = NA_character_,
+    bancos_conf_id       = NA_character_,
+    reverted_count       = 0L,
+    generated_by         = "system",
+    generated_at         = Sys.time(),
+    last_edited_by       = NA_character_,
+    last_edited_at       = as.POSIXct(NA)
+  ))
 }
 
 # ── §2.4 Reconciliation ────────────────────────────────────────────────────────
@@ -1355,81 +1360,73 @@ pasivos_reconcile_provisions <- function(existing, generated, mode = "regenerate
                     "componente_capital", "componente_fees", "amount_pago"), drop = FALSE],
       by = c("liability_id", "occurrence_index")
     )
-    for (i in seq_len(nrow(mutable))) {
-      row_ex <- mutable[i, , drop = FALSE]
-      has_override <- !is.na(row_ex$amount_pago_override)
-      if (has_override) {
-        keep_rows <- dplyr::bind_rows(keep_rows, row_ex)
-        next
-      }
-      m <- matched[matched$id == row_ex$id, , drop = FALSE]
-      if (!nrow(m)) {
-        keep_rows <- dplyr::bind_rows(keep_rows, row_ex)
-        next
-      }
-      row_ex$componente_interes <- m$componente_interes[1]
-      row_ex$amount_pago <- m$componente_capital[1] + m$componente_interes[1] + m$componente_fees[1]
-      update_rows <- dplyr::bind_rows(update_rows, row_ex)
+    # PERF20: by columns (the rows in their order, the first match of each).
+    k   <- match(mutable$id, matched$id)
+    upd <- is.na(mutable$amount_pago_override) & !is.na(k)
+    if (any(!upd)) keep_rows <- dplyr::bind_rows(keep_rows, mutable[!upd, , drop = FALSE])
+    if (any(upd)) {
+      u <- mutable[upd, , drop = FALSE]; m <- matched[k[upd], , drop = FALSE]
+      u$componente_interes <- m$componente_interes
+      u$amount_pago <- m$componente_capital + m$componente_interes + m$componente_fees
+      update_rows <- dplyr::bind_rows(update_rows, u)
     }
 
   } else {
-    # regenerate mode
-    for (i in seq_len(nrow(mutable))) {
-      row_ex <- mutable[i, , drop = FALSE]
-      g_match <- generated[
-        !is.na(generated$liability_id) &
-          generated$liability_id == row_ex$liability_id &
-          !is.na(generated$occurrence_index) &
-          generated$occurrence_index == row_ex$occurrence_index,
-        , drop = FALSE
-      ]
-      if (!nrow(g_match)) {
-        # No longer in generated — keep (deletions are explicit in Stage 4)
-        keep_rows <- dplyr::bind_rows(keep_rows, row_ex)
-        next
-      }
-      g <- g_match[1, , drop = FALSE]
-
-      # Check for conflicts
-      in_conflict <- FALSE
+    # regenerate mode. PERF20: by columns -- each pending row takes the first
+    # generated row of its (liability, occurrence); a tibble edited one row at
+    # a time and grown with bind_rows() was ~4.8 s of a cold opening in prod.
+    # identical() to the per-row code (tests/test_perf20_pasivos_vector.R),
+    # including what it did with a pending row whose occurrence is NA (no
+    # place in the recurrence, or a second row on one place): with any
+    # generated row of its liability, it "matched" an all-NA row and was
+    # updated to NA dates and amounts, or went to conflicts if edited by hand.
+    # Kept as it was here; reported to be fixed on its own (PERF20 report).
+    gl <- generated$liability_id; go <- generated$occurrence_index
+    con_clave <- !is.na(gl) & !is.na(go)
+    clave_g <- paste(gl, go, sep = "\r"); clave_g[!con_clave] <- NA_character_
+    clave_m <- paste(mutable$liability_id, mutable$occurrence_index, sep = "\r")
+    clave_m[is.na(mutable$occurrence_index)] <- NA_character_
+    k <- match(clave_m, clave_g, incomparables = NA)
+    fila_na <- is.na(mutable$occurrence_index) & mutable$liability_id %in% gl[con_clave]
+    con_g <- !is.na(k) | fila_na
+    # No longer in generated — keep (deletions are explicit in Stage 4)
+    if (any(!con_g)) keep_rows <- dplyr::bind_rows(keep_rows, mutable[!con_g, , drop = FALSE])
+    if (any(con_g)) {
+      ex <- mutable[con_g, , drop = FALSE]
+      g  <- generated[k[con_g], , drop = FALSE]   # an NA index: the all-NA row (above)
+      # Conflicts: a field edited by hand (its override set) that the engine
+      # would now make different.
+      en_conflicto <- rep(FALSE, nrow(ex))
       for (fld in .PROVISION_OVERRIDEABLE_FIELDS) {
         ov_col <- .override_col(fld)
-        if (!is.na(ov_col) && ov_col %in% names(row_ex)) {
-          has_override <- !is.na(row_ex[[ov_col]])
-          if (!has_override) next
-          # Override is set — check if generated wants to change the field
-          if (fld %in% names(g) && fld %in% names(row_ex)) {
-            ex_val <- row_ex[[fld]]
-            gn_val <- g[[fld]]
-            different <- !isTRUE(all.equal(ex_val, gn_val, check.attributes = FALSE))
-            if (different) { in_conflict <- TRUE; break }
-          }
-        }
+        if (is.na(ov_col) || !ov_col %in% names(ex) || !fld %in% names(g) || !fld %in% names(ex)) next
+        for (j in which(!is.na(ex[[ov_col]]) & !en_conflicto))
+          en_conflicto[j] <- !isTRUE(all.equal(ex[[fld]][j], g[[fld]][j], check.attributes = FALSE))
       }
-
-      if (in_conflict) {
-        conflict_rows <- dplyr::bind_rows(conflict_rows, row_ex)
-      } else {
+      if (any(en_conflicto)) conflict_rows <- dplyr::bind_rows(conflict_rows, ex[en_conflicto, , drop = FALSE])
+      if (any(!en_conflicto)) {
         # Update non-overridden fields from generated
-        updated_row <- row_ex
-        for (fld in setdiff(names(g), c("id", "liability_id", "occurrence_index",
-                                          "estado", "generated_by", "generated_at",
-                                          "manual_inv_id", "pagar_hoy_id",
-                                          "bancos_conf_id", "reverted_count",
-                                          "last_edited_by", "last_edited_at"))) {
+        u <- ex[!en_conflicto, , drop = FALSE]; gu <- g[!en_conflicto, , drop = FALSE]
+        for (fld in setdiff(names(gu), c("id", "liability_id", "occurrence_index",
+                                         "estado", "generated_by", "generated_at",
+                                         "manual_inv_id", "pagar_hoy_id",
+                                         "bancos_conf_id", "reverted_count",
+                                         "last_edited_by", "last_edited_at"))) {
           # The hand edits themselves (*_override) are the person's, never the
           # engine's: a generated row has them NA, and copying it erased every
           # amount or date edited by hand on the liability's pending
           # provisions whenever the wizard saved without changing that field
           # (renaming it was enough; found 2026-11-22, PV-1).
-          if (grepl("_override$", fld)) next
+          if (grepl("_override$", fld) || !fld %in% names(u)) next
           ov_col <- .override_col(fld)
-          # Skip if this field is protected by a non-NA override
-          if (!is.na(ov_col) && ov_col %in% names(row_ex) && !is.na(row_ex[[ov_col]])) next
-          if (identical(fld, "notas") && .nota_propia(row_ex$notas, nota_anterior)) next
-          if (fld %in% names(updated_row)) updated_row[[fld]] <- g[[fld]]
+          # Skip the rows where this field is protected by a non-NA override
+          copia <- if (!is.na(ov_col) && ov_col %in% names(u)) is.na(u[[ov_col]]) else rep(TRUE, nrow(u))
+          if (identical(fld, "notas"))
+            copia <- copia & !vapply(seq_len(nrow(u)), function(j) .nota_propia(u$notas[j], nota_anterior), logical(1))
+          if (all(copia)) u[[fld]] <- gu[[fld]]
+          else if (any(copia)) { v <- u[[fld]]; v[copia] <- gu[[fld]][copia]; u[[fld]] <- v }
         }
-        update_rows <- dplyr::bind_rows(update_rows, updated_row)
+        update_rows <- dplyr::bind_rows(update_rows, u)
       }
     }
 
