@@ -193,6 +193,22 @@ r <- pedir(correo_de("c0002"))
 ok("E1 el llenado escribe solo las filas en NA: la huella que dejó un guardado no se toca",
    identical(huella_de("u_c0001"), "huella-de-un-guardado") &&
      identical(huella_de("u_c0002"), indice_huella_correo(correo_de("c0002"))))
+# The race solo_na is for: the row is NA when the reset reads the index, and
+# a save writes its fingerprint (another process) while the reset reads the
+# folder, before the fill. The fill must leave the save's value.
+plantar(3L, huellas = FALSE)
+.mem_leer_e2 <- .mem_leer
+.mem_leer <- function(object) {
+  if (identical(object, "c0002/usuarios.rds")) {
+    i <- .mem_leer_helper(K_I); i$correo_huella[i$username == "u_c0002"] <- "huella-del-guardado"
+    s3_memoria_escribir_otro(K_I, i)
+  }
+  .mem_leer_e2(object)
+}
+r <- pedir(correo_de("c0002")); .mem_leer <- .mem_leer_e2
+ok("E2 un guardado que escribe la huella mientras se lee la carpeta gana: el llenado no la sobrescribe",
+   identical(r$motivo, "enviado") && identical(huella_de("u_c0002"), "huella-del-guardado") &&
+     identical(huella_de("u_c0003"), indice_huella_correo(correo_de("c0003"))))
 
 # ── F. An account without e-mail ─────────────────────────────────────────────
 plantar(3L, huellas = FALSE, emails = list(c0003 = NA_character_))
