@@ -1007,9 +1007,11 @@ pagarHoyServer <- function(id, shared) {
         is.na(ap_rows$alias)                                                       ~ "no_match",
         is.na(ap_rows$clabe_dest) | trimws(ap_rows$clabe_dest) == "" |
           ap_rows$clabe_dest == "000000000000000000"                               ~ "no_clabe",
-        # EJD3: an account the file can't carry -- not BanBajío and not a CLABE
-        # whose check digit holds (an account of another bank, a card) would go
-        # in padded as a false CLABE. Asked with the file's own rule and medio.
+        # EJD3: an account the file can't carry -- another bank's account that
+        # is not an 18-digit CLABE (a card, a short account), or a BanBajío
+        # account of 14, 15 or 17 digits (T182) -- would go in padded as a
+        # false CLABE. Asked with the file's own rule and medio. The CLABE's
+        # check digit is not asked here: SPEI refuses a wrong one.
         !ppl_cuenta_pagable(ap_rows$clabe_dest, dplyr::coalesce(as.character(ap_rows$banco_dest), ""),
                             ppl_medio_pago(ap_rows[["Moneda"]] %||% rep(NA_character_, nrow(ap_rows)),
                                            dplyr::coalesce(as.character(ap_rows$banco_dest), "")))
