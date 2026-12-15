@@ -7,8 +7,13 @@
 # (test_t136 V4, the T15) could pass blind.
 #   1. the harness's voided write, called inside suppressMessages(), still
 #      leaves its line on stderr, with the same format as before;
-#   2. no "[ARRANQUE]" line of the ARR_FORZAR_* knobs uses message() any
-#      more (only the start line, at the top level, which nothing wraps);
+#   2. (T181) every message() call in the harness, counted from the parse
+#      data, is one of TWO named exceptions with their reason (the start
+#      line, at the top level, which nothing wraps; ARR_MODO = vacio's 404,
+#      which imitates aws.s3) -- not only the "[ARRANQUE]" lines: the setwd
+#      tracer said "[SETWD]" with message() and slipped through;
+#   2b. counter-proof: the harness with the old tracer fails check 2 and
+#      names its line, while the old "[ARRANQUE]" grep let it pass;
 #   3. counter-proof: the old message() line, same call, leaves nothing --
 #      what this test would not catch if it were blind.
 # Run from project root:  Rscript tests/test_t160_arranque_omitida.R
@@ -54,11 +59,39 @@ h$escritura_403 <- FALSE
 ok("1c modo 403: la escritura negada, dentro de suppressMessages(), también deja su línea",
    identical(x3, "[ARRANQUE] escritura negada s3saveRDS networks/sync_versions.rds"))
 txt <- readLines(ARR, warn = FALSE, encoding = "UTF-8")
-malas <- grep('message\\((sprintf\\()?"\\[ARRANQUE\\]', txt)
-inicio <- grep('message\\(sprintf\\("\\[ARRANQUE\\] app.R from', txt)
-ok(sprintf("2 ninguna línea [ARRANQUE] de las perillas usa message() (solo la de arranque, al nivel superior)%s",
-           if (length(setdiff(malas, inicio))) paste0(" -- líneas ", paste(setdiff(malas, inicio), collapse = ", ")) else ""),
-   length(inicio) == 1L && identical(setdiff(malas, inicio), integer(0)))
+# T181: every message() of the harness, from the parse data -- whatever its
+# prefix. Only these two may stay, each found by its text, each exactly once.
+MESSAGE_PERMITIDOS <- c(
+  "[ARRANQUE] app.R from" = "the start line: top level of the harness, nothing wraps it in suppressMessages()",
+  "Client error: (404) Not Found (ARR_MODO = vacio)" = "ARR_MODO = vacio's 404 HEAD says what aws.s3 says on a 404, and the app silences it on purpose")
+# One row per message() call: its line and the call's text.
+llamadas_message <- function(lineas) {
+  pd <- utils::getParseData(parse(text = lineas, keep.source = TRUE, encoding = "UTF-8"))
+  nombre <- pd$id[pd$token == "SYMBOL_FUNCTION_CALL" & pd$text == "message"]
+  llamada <- pd$parent[match(pd$parent[match(nombre, pd$id)], pd$id)]   # name -> its expr -> the call
+  data.frame(linea = pd$line1[match(llamada, pd$id)],
+             texto = vapply(llamada, function(i) utils::getParseText(pd, i), ""), stringsAsFactors = FALSE)
+}
+message_fuera <- function(lineas) {
+  m <- llamadas_message(lineas)
+  permitida <- vapply(m$texto, function(t) any(vapply(names(MESSAGE_PERMITIDOS), grepl, logical(1), x = t, fixed = TRUE)), logical(1))
+  m$linea[!permitida]
+}
+cada_permitida <- function(lineas) {
+  m <- llamadas_message(lineas)
+  vapply(names(MESSAGE_PERMITIDOS), function(p) sum(grepl(p, m$texto, fixed = TRUE)), integer(1))
+}
+fuera <- message_fuera(txt)
+ok(sprintf("2 cada message() del arnés es una de las 2 excepciones con motivo, cada una una vez (las demás líneas, con cat() a stderr)%s",
+           if (length(fuera)) paste0(" -- líneas ", paste(fuera, collapse = ", ")) else ""),
+   identical(fuera, integer(0)) && all(cada_permitida(txt) == 1L) && all(nzchar(MESSAGE_PERMITIDOS)))
+# 2b: the harness with the old setwd tracer (message() with "[SETWD]").
+mut <- sub("tracer = quote(cat(", "tracer = quote(message(", txt, fixed = TRUE)
+linea_mut <- which(mut != txt)
+viejo_malas <- setdiff(grep('message\\((sprintf\\()?"\\[ARRANQUE\\]', mut), grep('message\\(sprintf\\("\\[ARRANQUE\\] app.R from', mut))
+ok(sprintf("2b contraprueba: con el trazador viejo (message «[SETWD]», línea %s) el chequeo 2 falla y la nombra; el grep viejo de [ARRANQUE] la dejaba pasar",
+           paste(linea_mut, collapse = ",")),
+   length(linea_mut) == 1L && identical(message_fuera(mut), linea_mut) && identical(viejo_malas, integer(0)))
 vieja <- function(nombre) function(...) {
   a <- list(...); llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
   message(sprintf("[ARRANQUE] escritura omitida %s %s", nombre, if (is.character(llave)) llave[1] else "?"))
