@@ -20,13 +20,19 @@
 #      with no due date at all) and confirmations, every filter, the FIX
 #      "≈"; a row that fails is still left out alone (CM21) with the same
 #      message.
-# Hundreds of random scenarios each (tests/helpers/pasivos_sintetico.R, no
-# real data) plus hand-written edges. The ids (uuid) and the clock are fixed
-# so both sides can be compared whole; the new code reads the clock once per
-# generation instead of once per row (the only difference: microseconds).
-# Mutants of the new code (15) must each fail somewhere.
+# Random scenarios (tests/helpers/pasivos_sintetico.R, no real data) plus
+# hand-written edges. The ids (uuid) and the clock are fixed so both sides
+# can be compared whole; the new code reads the clock once per generation
+# instead of once per row (the only difference: microseconds).
+# Mutants of the new code (15) must each fail somewhere, over the same
+# cases: each case keeps the oracle's answer, computed once (the old code
+# is the slow side), and the mutants run only the new code.
 # Run from project root:  Rscript --vanilla tests/test_perf20_pasivos_vector.R
-#   PERF20_ESCENARIOS=n  scenarios of part 1 (default 300; parts 2-3 take n/10)
+#   By default 60 scenarios in part 1 (they cover every recurrence and every
+#   path above) and 3 clients in parts 2-3: well under the battery's 600 s
+#   per test.
+#   PERF20_ESCENARIOS=300  the deep run: 300 scenarios and 30 clients (from
+#   100 on, parts 2-3 take n/10 clients).
 # =============================================================================
 cat("=== test_perf20_pasivos_vector ===\n\n")
 source("tests/helpers/pasivos_arnes.R")
@@ -42,8 +48,8 @@ ok <- function(label, expr) {
   if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
   else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
-N_ESC <- as.integer(Sys.getenv("PERF20_ESCENARIOS", "300"))
-N_CLI <- max(10L, N_ESC %/% 10L)
+N_ESC <- as.integer(Sys.getenv("PERF20_ESCENARIOS", "60"))
+N_CLI <- if (N_ESC < 100L) 3L else N_ESC %/% 10L
 
 # The new functions' source text, for the mutants.
 fuente <- function(archivo, nombres) {
@@ -102,9 +108,27 @@ primera_diferencia <- function(a, b) {
 }
 pp <- ps_politicas()
 
-# ── The three comparisons (also run, smaller, against each mutant) ──────────
-comparar_generate <- function(n_esc) {
-  fallos <- character(); n_filas <- 0L; cubre <- character(); vistos <- character()
+# ── The cases: built once, each with the oracle's answer ────────────────────
+# A case is the arguments of one call, the FX cut it ran with and what the
+# old code answered. The parts below and every mutant run the new code over
+# the same cases.
+caso <- function(et, viejo, args) list(et = et, args = args, fx_hasta = FX_HASTA, a = do.call(correr, c(list(viejo), args)))
+
+# The new code (looked up by name: a mutant replaces it) over the cases: what
+# differs, case by case; `parar` stops at the first difference.
+comparar <- function(casos, nombre, parar = FALSE) {
+  fallos <- character()
+  for (k in casos) {
+    FX_HASTA <<- k$fx_hasta
+    b <- do.call(correr, c(list(get(nombre, globalenv())), k$args))
+    if (!mismo(k$a, b)) { fallos <- c(fallos, paste0(k$et, ": ", primera_diferencia(k$a, b))); if (parar) break }
+  }
+  FX_HASTA <<- as.Date("2099-01-01")
+  fallos
+}
+
+casos_generate <- function(n_esc) {
+  casos <- vector("list", n_esc); n_filas <- 0L; cubre <- character(); vistos <- character()
   for (s in seq_len(n_esc)) {
     set.seed(1000L + s)
     hoy <- as.Date("2026-12-15") + sample(-400:400, 1L)
@@ -113,10 +137,8 @@ comparar_generate <- function(n_esc) {
     FX_HASTA <<- if (runif(1) < 0.2) as.Date("2000-01-01") else as.Date("2099-01-01")
     fin <- if (runif(1) < 0.2) hoy + sample(10:500, 1L) else NULL
     args <- list(l, window_start = hoy, window_end = fin, policies_for_liability = pol, client_id = PASIVOS_CID)
-    a <- do.call(correr, c(list(pasivos_generate_provisions_viejo), args))
-    b <- do.call(correr, c(list(pasivos_generate_provisions), args))
-    if (!mismo(a, b)) fallos <- c(fallos, sprintf("%d (%s): %s", s, l$categoria, primera_diferencia(a, b)))
-    r <- a$r
+    casos[[s]] <- caso(sprintf("%d (%s)", s, l$categoria), pasivos_generate_provisions_viejo, args)
+    r <- casos[[s]]$a$r
     if (is.data.frame(r) && nrow(r)) {
       n_filas <- n_filas + nrow(r)
       vistos <- c(vistos, if (any(r$origin %in% "initial_fee")) "cargo inicial",
@@ -129,11 +151,11 @@ comparar_generate <- function(n_esc) {
     cubre <- c(cubre, if (identical(l$categoria, "financiero")) paste0("financiero/", l$frecuencia_pago) else l$recurrence_type)
   }
   FX_HASTA <<- as.Date("2099-01-01")
-  list(fallos = fallos, n_filas = n_filas, cubre = unique(cubre), vistos = unique(vistos))
+  list(casos = casos, n_filas = n_filas, cubre = unique(cubre), vistos = unique(vistos))
 }
 
-comparar_reconcile <- function(n_cli) {
-  fallos <- character(); n_casos <- 0L; con <- c(update = 0L, conflicts = 0L, insert = 0L, keep = 0L, na = 0L)
+casos_reconcile <- function(n_cli) {
+  casos <- list(); con <- c(update = 0L, conflicts = 0L, insert = 0L, keep = 0L, na = 0L)
   for (s in seq_len(n_cli)) {
     hoy <- as.Date("2026-12-15") + (s %% 7L) * 37L
     cli <- suppressWarnings(ps_cliente(12L, hoy, seed = 2000L + s))
@@ -147,14 +169,11 @@ comparar_reconcile <- function(n_cli) {
       antes <- L
       if (i %% 3L == 0L && !identical(L$categoria, "financiero")) antes$amount_default <- L$amount_default * 0.9
       for (modo in c("regenerate", "extend", "rate_update")) for (con_liab in c(TRUE, FALSE)) {
-        n_casos <- n_casos + 1L
         args <- list(ex, g, mode = modo, nota_anterior = if (i %% 2L) "nota propia" else NULL,
                      liability = if (con_liab) L else NULL, liability_antes = if (con_liab) antes else NULL)
-        a <- do.call(correr, c(list(pasivos_reconcile_provisions_viejo), args))
-        b <- do.call(correr, c(list(pasivos_reconcile_provisions), args))
-        if (!mismo(a, b)) fallos <- c(fallos, sprintf("cliente %d pasivo %d %s liab=%s: %s", s, i, modo, con_liab,
-                                                      primera_diferencia(a, b)))
-        else if (is.list(a$r) && !inherits(a$r, "falla")) {
+        k <- caso(sprintf("cliente %d pasivo %d %s liab=%s", s, i, modo, con_liab), pasivos_reconcile_provisions_viejo, args)
+        casos[[length(casos) + 1L]] <- k; a <- k$a
+        if (is.list(a$r) && !inherits(a$r, "falla")) {
           partes <- c("update", "conflicts", "insert", "keep")
           con[partes] <- con[partes] + (vapply(a$r[partes], NROW, 1L) > 0L)
           if (any(is.na(a$r$update$fecha_calculada) & !is.na(a$r$update$id))) con[["na"]] <- con[["na"]] + 1L
@@ -162,7 +181,7 @@ comparar_reconcile <- function(n_cli) {
       }
     }
   }
-  list(fallos = fallos, n_casos = n_casos, con = con)
+  list(casos = casos, con = con)
 }
 
 items_de <- function(provs) {
@@ -182,8 +201,8 @@ bc_de <- function(provs) {
 filtros_de <- function(s) switch(s %% 6L + 1L, list(), list(empresa = "NG"), list(categorias = c("regular", "tarjeta")),
   list(provision_type = "manuales"), list(search = "pasivo l00", currency = "MXN"), list(provision_type = "programadas"))
 
-comparar_build <- function(n_cli) {
-  fallos <- character(); n_filas <- 0L
+casos_build <- function(n_cli) {
+  casos <- list(); n_filas <- 0L
   for (s in seq_len(n_cli)) {
     hoy <- as.Date("2026-12-15") + (s %% 5L) * 41L
     cli <- suppressWarnings(ps_cliente(15L, hoy, seed = 3000L + s))
@@ -196,39 +215,44 @@ comparar_build <- function(n_cli) {
     fx <- if (s %% 2L) list(fecha = hoy, valor = 18.25) else NULL
     for (f in list(filtros_de(s), list())) {
       args <- list(p, mi, bc_de(p), cli$liabs, filters = f, fx = fx, base = "MXN", hoy = hoy)
-      a <- do.call(correr, c(list(pasivos_table_build_long_viejo), args))
-      b <- do.call(correr, c(list(pasivos_table_build_long), args))
-      if (!mismo(a, b)) fallos <- c(fallos, sprintf("cliente %d filtros %s: %s", s, paste(names(f), collapse = "+"),
-                                                    primera_diferencia(a, b)))
-      if (is.data.frame(a$r)) n_filas <- n_filas + nrow(a$r)
+      k <- caso(sprintf("cliente %d filtros %s", s, paste(names(f), collapse = "+")), pasivos_table_build_long_viejo, args)
+      casos[[length(casos) + 1L]] <- k
+      if (is.data.frame(k$a$r)) n_filas <- n_filas + nrow(k$a$r)
     }
   }
-  list(fallos = fallos, n_filas = n_filas)
+  list(casos = casos, n_filas = n_filas)
 }
 
 # CM21: a provision whose cells fail (here: the FIX conversion) is left out
-# alone, said by id, the same as before.
+# alone, said by id, the same as before. The case and the oracle's answer
+# are built once.
+CM21 <- new.env()
 caso_cm21 <- function() {
-  cli <- suppressWarnings(ps_cliente(15L, as.Date("2026-12-15"), seed = 3999L))
   fx_real <- fx_monto_aprox
   on.exit(assign("fx_monto_aprox", fx_real, envir = globalenv()))
   assign("fx_monto_aprox", function(amount_cotizado, ...) {
     if (any(amount_cotizado %in% -999)) stop("FX roto")
     fx_real(amount_cotizado, ...)
   }, envir = globalenv())
-  p <- cli$provs; k <- which(p$estado == "provisional")[2]; p$amount_cotizado[k] <- -999
-  args <- list(p, items_de(p), bc_de(p), cli$liabs, filters = list(), fx = NULL, base = "MXN", hoy = as.Date("2026-12-15"))
-  a <- do.call(correr, c(list(pasivos_table_build_long_viejo), args))
-  b <- do.call(correr, c(list(pasivos_table_build_long), args))
+  if (is.null(CM21$a)) {
+    cli <- suppressWarnings(ps_cliente(15L, as.Date("2026-12-15"), seed = 3999L))
+    p <- cli$provs; k <- which(p$estado == "provisional")[2]; p$amount_cotizado[k] <- -999
+    CM21$p <- p; CM21$k <- k
+    CM21$args <- list(p, items_de(p), bc_de(p), cli$liabs, filters = list(), fx = NULL, base = "MXN", hoy = as.Date("2026-12-15"))
+    CM21$a <- do.call(correr, c(list(pasivos_table_build_long_viejo), CM21$args))
+  }
+  p <- CM21$p; k <- CM21$k; a <- CM21$a
+  b <- do.call(correr, c(list(pasivos_table_build_long), CM21$args))
   mismo(a, b) && is.data.frame(b$r) && !p$id[k] %in% b$r$cell_provision_id && nrow(b$r) > 10L &&
     any(grepl(paste0("provision ", p$id[k], " left out: FX roto"), b$dichos, fixed = TRUE))
 }
 
 # ── 1. pasivos_generate_provisions ──────────────────────────────────────────
 cat("== 1. pasivos_generate_provisions ==\n")
-r1 <- comparar_generate(N_ESC)
-if (length(r1$fallos)) cat("   ", head(r1$fallos, 8), sep = "\n    ")
-ok(sprintf("1.1 %d random liabilities (%d rows): identical() rows and warnings", N_ESC, r1$n_filas), !length(r1$fallos))
+r1 <- casos_generate(N_ESC)
+f1 <- comparar(r1$casos, "pasivos_generate_provisions")
+if (length(f1)) cat("   ", head(f1, 8), sep = "\n    ")
+ok(sprintf("1.1 %d random liabilities (%d rows): identical() rows and warnings", N_ESC, r1$n_filas), !length(f1))
 ok(sprintf("1.2 every recurrence, the quincenal, the bimestral and the fixed dates (%s)", paste(sort(r1$cubre), collapse = ", ")),
    all(c("biweekly", "bimestral", "custom", "monthly_day", "weekly", "quarterly", "yearly", "monthly_nth_weekday",
          "interval_days", "financiero/mensual") %in% r1$cubre))
@@ -236,10 +260,11 @@ ok(sprintf("1.3 every path (%s)", paste(sort(r1$vistos), collapse = ", ")), leng
 
 # ── 2. pasivos_reconcile_provisions ─────────────────────────────────────────
 cat("\n== 2. pasivos_reconcile_provisions ==\n")
-r2 <- comparar_reconcile(N_CLI)
-if (length(r2$fallos)) cat("   ", head(r2$fallos, 8), sep = "\n    ")
+r2 <- casos_reconcile(N_CLI)
+f2 <- comparar(r2$casos, "pasivos_reconcile_provisions")
+if (length(f2)) cat("   ", head(f2, 8), sep = "\n    ")
 ok(sprintf("2.1 %d reconciliations (%d clients x 12 liabilities x 3 modes x with/without liability): identical()",
-           r2$n_casos, N_CLI), !length(r2$fallos))
+           length(r2$casos), N_CLI), !length(f2))
 ok(sprintf("2.2 they reach update %d, conflicts %d, insert %d, keep %d, and the NA occurrence %d times",
            r2$con[["update"]], r2$con[["conflicts"]], r2$con[["insert"]], r2$con[["keep"]], r2$con[["na"]]),
    all(r2$con > 0L))
@@ -264,10 +289,11 @@ ok("2.3 edges (nothing stored, a duplicated occurrence, an NA occurrence, an ove
 
 # ── 3. pasivos_table_build_long ─────────────────────────────────────────────
 cat("\n== 3. pasivos_table_build_long ==\n")
-r3 <- comparar_build(N_CLI)
-if (length(r3$fallos)) cat("   ", head(r3$fallos, 8), sep = "\n    ")
+r3 <- casos_build(N_CLI)
+f3 <- comparar(r3$casos, "pasivos_table_build_long")
+if (length(f3)) cat("   ", head(f3, 8), sep = "\n    ")
 ok(sprintf("3.1 %d stored tables x 2 filters (%d cells): identical() rows, messages and warnings", N_CLI, r3$n_filas),
-   !length(r3$fallos))
+   !length(f3))
 ok("3.2 CM21: a provision whose cells fail is left out alone, said by id, the same as before", caso_cm21())
 vacio <- list(ps_cliente(2L, as.Date("2026-12-15"), seed = 6L)$provs[0, ], data.frame(), data.frame(),
               .schema_pasivos_liability()[0, ], filters = list(), fx = NULL, base = "MXN", hoy = as.Date("2026-12-15"))
@@ -276,6 +302,9 @@ ok("3.3 nothing at all: the same empty table",
 
 # ── 4. Mutants: each must fail somewhere ────────────────────────────────────
 cat("\n== 4. mutants ==\n")
+ORIGINAL <- mget(names(TXT), envir = globalenv())
+de_vuelta <- function() all(vapply(names(TXT), function(n) identical(get(n, globalenv()), ORIGINAL[[n]],
+  ignore.bytecode = TRUE, ignore.environment = TRUE, ignore.srcref = TRUE), logical(1)))
 mutar <- function(nombre, de, a, chequeo) {
   txt <- TXT[[nombre]]
   if (!grepl(de, txt, fixed = TRUE)) return(NA)   # the mutant no longer applies: says so
@@ -284,9 +313,11 @@ mutar <- function(nombre, de, a, chequeo) {
   vivo <- tryCatch(chequeo(), error = function(e) FALSE)
   !isTRUE(vivo)   # TRUE = killed
 }
-gen_ok   <- function() !length(comparar_generate(40L)$fallos)
-rec_ok   <- function() !length(comparar_reconcile(2L)$fallos) && bordes_ok()
-build_ok <- function() !length(comparar_build(4L)$fallos) && caso_cm21()
+# The cases of parts 1-3, the oracle's answers already in them: only the
+# new code runs, and it stops at the first difference.
+gen_ok   <- function() !length(comparar(r1$casos, "pasivos_generate_provisions", parar = TRUE))
+rec_ok   <- function() !length(comparar(r2$casos, "pasivos_reconcile_provisions", parar = TRUE)) && bordes_ok()
+build_ok <- function() !length(comparar(r3$casos, "pasivos_table_build_long", parar = TRUE)) && caso_cm21()
 MUTANTES <- list(
   list("pasivos_generate_provisions", "con_imp <- !is_fee_row & length(imps) > 0L", "con_imp <- length(imps) > 0L",
        gen_ok, "taxes on initial fees"),
@@ -322,7 +353,17 @@ for (m in MUTANTES) {
   muerto <- mutar(m[[1]], m[[2]], m[[3]], m[[4]])
   ok(sprintf("4. mutant killed: %s (%s)", m[[5]], m[[1]]), isTRUE(muerto))
 }
-ok("4. the true code still passes after the mutants", gen_ok() && rec_ok() && build_ok())
+# Each mutant undone: the seven functions are the true ones again (parts 1-3
+# already ran them over every case), a mutant left in place would show, and
+# the hand-written cases, which patch a helper, still pass.
+mutante_a_la_vista <- function() {
+  m <- MUTANTES[[1]]; txt <- TXT[[m[[1]]]]
+  eval(parse(text = sub(m[[2]], m[[3]], txt, fixed = TRUE)), globalenv())
+  on.exit(eval(parse(text = txt), globalenv()))
+  !de_vuelta()
+}
+ok("4. the true code is back after the mutants", de_vuelta() && mutante_a_la_vista() && de_vuelta() &&
+     bordes_ok() && caso_cm21())
 
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
