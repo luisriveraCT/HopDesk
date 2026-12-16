@@ -143,8 +143,12 @@ pagosAuditViewerServer <- function(id, shared) {
     .btr_servidor(input, output, session, shared, al_terminar = function() refresh_tick(refresh_tick() + 1L))
     .btr_puede <- reactive(isTRUE(tryCatch(puede(shared$usuario(), "can_confirm_payments"), error = function(e) FALSE)))
 
+    # T185: nothing is read until the table has been seen (.audit_visto(),
+    # R/audit_log_viewer_module.R).
+    visto <- .audit_visto(input, "pagos_t")
     fetched <- reactive({
       refresh_tick()
+      if (!visto()) return(NULL)
       req(can_view())
       cid <- effective_cid()
       if (is.null(cid) || !nzchar(cid)) return(.schema_pagos_generados())
