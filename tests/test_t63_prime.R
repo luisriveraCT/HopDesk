@@ -30,12 +30,21 @@ credito <- list(categoria = "financiero", flavor = "credito_simple", nombre = "C
 # the same expectations, so the CI's public annotation (test names only) says
 # which one fails on Linux. httr::GET is mocked for the calling test; the URL
 # it was asked for lands in the returned environment's $url.
+# T76g: shaped like a real httr response -- its url, and headers that are
+# case-insensitive (httr::insensitive(), as httr builds them). A plain list
+# with `content-type` left httr::content() without the type ("Content-Type"
+# is looked up with that case), and httr 1.4.9 (the CI's runner) then failed
+# on the mocked response; 1.4.7 (the laptop) passed. Real responses always
+# carry both, so the app's own calls never met this.
+.respuesta_simulada <- function(url, json)
+  structure(list(url = url, status_code = 200L, content = charToRaw(json),
+                 headers = httr::insensitive(list(`content-type` = "application/json"))),
+            class = "response")
 con_fred_simulado <- function(env = parent.frame()) {
   pedida <- new.env()
   json <- '{"observations":[{"date":"2026-11-18","value":"7.50"},{"date":"2026-11-17","value":"7.50"},{"date":"2026-11-14","value":"."}]}'
   local_mocked_bindings(GET = function(url, ...) { pedida$url <- url
-    structure(list(status_code = 200L, content = charToRaw(json), headers = list(`content-type` = "application/json")),
-              class = "response") }, .package = "httr", .env = env)
+    .respuesta_simulada(url, json) }, .package = "httr", .env = env)
   pedida
 }
 
@@ -52,8 +61,7 @@ test_that("FRED: .fetch_prime() pide la serie DPRIME", {
 # response, before the function itself.
 JSON_FRED <- '{"observations":[{"date":"2026-11-18","value":"7.50"},{"date":"2026-11-17","value":"7.50"},{"date":"2026-11-14","value":"."}]}'
 respuesta_fred <- function()
-  structure(list(status_code = 200L, content = charToRaw(JSON_FRED), headers = list(`content-type` = "application/json")),
-            class = "response")
+  .respuesta_simulada("https://api.stlouisfed.org/fred/series/observations?series_id=DPRIME", JSON_FRED)
 
 # T76f: on the CI (Linux) this step ERRORS. Its message goes into the test's
 # NAME (the public annotation carries names only): class and the first ~200
