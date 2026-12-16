@@ -50,15 +50,37 @@ pasivos_recompute_pago_from_cotizado <- function(amount_cotizado, cotizado_en,
 
 # ── §2.1 Recurrence expansion ──────────────────────────────────────────────────
 
-# Clamp day to actual days in the given year/month.
-.clamp_day <- function(year, month, day) {
-  max_day <- lubridate::days_in_month(as.Date(sprintf("%04d-%02d-01", year, month)))
-  min(as.integer(day), as.integer(max_day))
+# Days of each month (year, month) by arithmetic: no text, no time zone
+# (PERF21b: as.Date(sprintf()) + lubridate::days_in_month per date cost
+# ~1.2 s of a cold Pasivos calculation in prod).
+.dias_mes <- function(year, month) {
+  y <- as.integer(year); m <- as.integer(month)
+  c(31L, 28L, 31L, 30L, 31L, 30L, 31L, 31L, 30L, 31L, 30L, 31L)[m] +
+    (m == 2L & ((y %% 4L == 0L & y %% 100L != 0L) | y %% 400L == 0L))
 }
 
-# Build date for year/month with day clamped to month-end.
+# Clamp day to actual days in the given year/month (pmin: one per element;
+# the min() it replaces gave the same for the scalars every caller passes).
+.clamp_day <- function(year, month, day) {
+  pmin(as.integer(day), .dias_mes(year, month))
+}
+
+# Build date for year/month with day clamped to month-end. PERF21b: the day
+# count of the proleptic Gregorian calendar (H. Hinnant's days_from_civil),
+# integers only -- the Date (double) as.Date(sprintf()) gave, without
+# reading text and without a time zone (no POSIXct, CM27). What as.Date()
+# could not read (NA, a month outside 1..12, a day below 1, a year outside
+# 0..9999, what "%04d" writes as 4 digits) stops, as it did.
 .ym_date <- function(year, month, day) {
-  as.Date(sprintf("%04d-%02d-%02d", year, month, .clamp_day(year, month, day)))
+  y <- as.integer(year); m <- as.integer(month); d <- .clamp_day(y, m, day)
+  if (anyNA(y) || anyNA(m) || anyNA(d) || any(m < 1L | m > 12L) || any(d < 1L) || any(y < 0L | y > 9999L))
+    stop("[pasivos] invalid date: ", paste(year, month, day, sep = "-", collapse = ", "), call. = FALSE)
+  y   <- y - (m <= 2L)
+  era <- y %/% 400L
+  yoe <- y - era * 400L
+  doy <- (153L * ((m + 9L) %% 12L) + 2L) %/% 5L + d - 1L
+  doe <- yoe * 365L + yoe %/% 4L - yoe %/% 100L + doy
+  structure(as.numeric(era * 146097L + doe - 719468L), class = "Date")
 }
 
 # Generate the next n occurrence dates for a recurrence rule, starting on or after `from`.
