@@ -149,6 +149,10 @@ apertura_fin_fase2 <- function(session, programar = function(f, s) later::later(
 # T175 -- the end of a jump: the same, with the jump's own log line.
 apertura_fin_salto <- function(session, programar = function(f, s) later::later(f, s))
   .apertura_fin(session, "[CTX] no leídas (T175)", programar)
+# T188 -- the session's permission sources read again after a save in
+# Usuarios (app.R, .permisos_releer_obs): the same, with its own log line.
+apertura_fin_permisos <- function(session, programar = function(f, s) later::later(f, s))
+  .apertura_fin(session, "[LOAD] no leídas (T188)", programar)
 
 # A client jump (app.R, Stage 4.4) puts another client's tables in the
 # session. The marks there were of the context left: their keys and their

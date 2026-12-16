@@ -1631,26 +1631,101 @@ server <- function(input, output, session) {
   # Bumped by the Usuarios screen after saving permissions or tier config.
   permisos_version <- reactiveVal(0L)
 
-  usuario_sesion <- reactive({
-    info  <- current_user_info()
-    tier  <- tier_efectivo()
-    permisos_version()
-    jumped <- isTRUE(info$is_staff) && !is.null(jump_client_id())
-    overrides <- "{}"
-    if (!jumped && nzchar(info$user %||% "") && info$user != "unknown") {
-      home <- home_client_id() %||% info$client_id
-      u <- tryCatch(auth_load_usuarios(client_id = home), error = function(e) NULL)
-      if (is.data.frame(u) && nrow(u)) {
-        row <- u[tolower(trimws(u$username)) == tolower(trimws(info$user)), , drop = FALSE]
-        if (nrow(row)) overrides <- row$permisos[1] %||% "{}"
-      }
+  # ── T188: the two files the session's permissions come from ─────────────────
+  # usuario_sesion() used to read them itself, each under tryCatch -> NULL: a
+  # FAILED read of the client's tiers_config.rds was taken for "never
+  # configured" (the registry's defaults, which can be MORE than the client
+  # set: an Admin whose payment confirmation was switched off had it back),
+  # and a failed usuarios.rds dropped the user's own overrides. Silently, for
+  # the whole session. Now .permisos_leer() reads them strictly, as an opening
+  # table (R/apertura_lecturas.R): a failure is marked, named in the opening's
+  # or the jump's notice and read once more 10 s later -- the retry puts what
+  # it reads here, and the permissions come back by themselves. While a source
+  # this context needs is not read (failed, or not yet), the session gets
+  # permisos_minimos() (R/permisos.R): every key OFF but the tier's locked
+  # ones -- the closed state of a session whose tier is not known yet.
+  # Each holds list(ok, cid, user, valor) of its last read; usuario_sesion()
+  # takes it only for the client (and user) it was read for.
+  .permisos_cfg_rv <- reactiveVal(NULL)
+  .permisos_ov_rv  <- reactiveVal(NULL)
+
+  # Reads what the session's current context needs: the user's own overrides
+  # at home (a staff session inside a client has none), the tier config of
+  # the client the session is in for a client tier (a staff tier has none).
+  # Returns the sources whose read failed (their marks: "permisos_usuario",
+  # "tiers_config"). Nothing before the user and the home client are known.
+  .permisos_leer <- function() isolate({
+    info <- current_user_info()
+    user <- info$user %||% ""
+    home <- home_client_id()
+    if (is.null(home) || !nzchar(user) || identical(user, "unknown")) return(character())
+    jumped   <- isTRUE(info$is_staff) && !is.null(jump_client_id())
+    cid      <- effective_client_id()
+    fallidas <- character()
+    if (!jumped) {
+      ov <- function(ok, v = "{}") .permisos_ov_rv(list(ok = ok, cid = home, user = user, valor = v))
+      apertura_cargar(session, "permisos_usuario",
+        function() {
+          u <- auth_load_usuarios(client_id = home)   # stop()s on a failed read; no file: no rows
+          if (!is.data.frame(u) || !nrow(u)) return("{}")
+          row <- u[tolower(trimws(u$username)) == tolower(trimws(user)), , drop = FALSE]
+          if (nrow(row)) row$permisos[1] %||% "{}" else "{}"
+        },
+        function(v) ov(TRUE, v),
+        al_fallar = function() { fallidas <<- c(fallidas, "permisos_usuario"); ov(FALSE) })
     }
-    cfg <- if (is_staff_tier(tier)) NULL else
-      tryCatch(.s3_read_with(S3_KEYS$tiers_config, client_id = effective_client_id()),
-               error = function(e) NULL)
+    if (!is_staff_tier(tier_efectivo())) {
+      cf <- function(ok, v = NULL) .permisos_cfg_rv(list(ok = ok, cid = cid, valor = v))
+      apertura_cargar(session, "tiers_config",
+        function() .s3_leer_para_escribir(S3_KEYS$tiers_config, cid),   # NULL: none saved; stop(): not read
+        function(v) cf(TRUE, v),
+        al_fallar = function() { fallidas <<- c(fallidas, "tiers_config"); cf(FALSE) })
+    }
+    fallidas
+  })
+
+  # What usuario_sesion() resolves from, for `info` and `tier`: leidos = FALSE
+  # when a source this context needs is not read for it.
+  .permisos_fuentes <- function(info, tier) {
+    out <- list(leidos = TRUE, overrides = "{}", cfg = NULL)
+    jumped <- isTRUE(info$is_staff) && !is.null(jump_client_id())
+    if (!jumped && nzchar(info$user %||% "") && !identical(info$user, "unknown")) {
+      ov <- .permisos_ov_rv()
+      if (permisos_fuente_vigente(ov, home_client_id(), info$user)) out$overrides <- ov$valor %||% "{}"
+      else out$leidos <- FALSE
+    }
+    if (!is_staff_tier(tier)) {
+      cf <- .permisos_cfg_rv()
+      if (permisos_fuente_vigente(cf, effective_client_id())) out["cfg"] <- list(cf$valor)
+      else out$leidos <- FALSE
+    }
+    out
+  }
+
+  # Read at sign-in, as soon as the user and the home client are known --
+  # after the read-ahead (priority 100), before anything that shows a
+  # permission (the menu is at -1) -- and on every jump, before the menu too.
+  # (The jump observer, at -3, drops every mark of the context left with
+  # apertura_salto(); a source that failed is read once more there, so it
+  # goes into that jump's notice and retry.) At the opening, the notice and
+  # the retry come at the end of Phase 2, as group_config's.
+  .permisos_obs <- observe({
+    current_user_info(); home_client_id(); jump_client_id()
+    .permisos_leer()
+  }, priority = 50)
+  # After a save in Usuarios: read again; a failure gets its notice and its
+  # retry now (the opening's already went).
+  .permisos_releer_obs <- observeEvent(permisos_version(), {
+    if (length(.permisos_leer())) apertura_fin_permisos(session)
+  }, ignoreInit = TRUE, priority = 50)
+
+  usuario_sesion <- reactive({
+    info <- current_user_info()
+    tier <- tier_efectivo()
+    f    <- .permisos_fuentes(info, tier)
     list(user = info$user, name = info$name, tier = tier, tier_real = info$tier,
-         is_staff = isTRUE(info$is_staff), viendo_como = jumped,
-         permisos = permisos_resueltos(tier, overrides, cfg))
+         is_staff = isTRUE(info$is_staff), viendo_como = isTRUE(info$is_staff) && !is.null(jump_client_id()),
+         permisos = if (f$leidos) permisos_resueltos(tier, f$overrides, f$cfg) else permisos_minimos(tier))
   })
 
   hop_grants_db    <- reactiveVal(.schema_hop_grants())
@@ -3086,6 +3161,11 @@ server <- function(input, output, session) {
     # reads the client left, does nothing) and the marks of the context left
     # go: every table below is loaded again and marked again if it fails.
     apertura_salto(session)
+    # T188: .permisos_obs (priority 50) already read the permission sources
+    # for the client entered; apertura_salto() just dropped their marks. One
+    # that did not read is read once more here, so it is marked for this
+    # jump's notice and retry (the session keeps permisos_minimos() meanwhile).
+    if (!isTRUE(.permisos_fuentes(current_user_info(), tier_efectivo())$leidos)) .permisos_leer()
 
     # This observer only runs on a jump, so a failed read here is always a
     # read for the NEW client. It never keeps the previous client's value

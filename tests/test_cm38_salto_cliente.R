@@ -113,6 +113,11 @@ saltar <- function(falla_carga = character(), falla_estricta = character(), fall
   ent$isolate <- function(x) x
   ent$jump_client_id <- function() "B"; ent$effective_client_id <- function() "B"
   ent$home_client_id <- function() "hd-admin"; ent$current_user <- function() "staff"
+  # T188: the permission sources, which .permisos_obs already read for B
+  # (tests/test_t188_permisos_lectura.R covers them): read, nothing to redo.
+  ent$current_user_info <- function() list(user = "staff", is_staff = TRUE)
+  ent$tier_efectivo <- function() ""
+  ent$.permisos_fuentes <- function(info, tier) list(leidos = TRUE)
   avisos <- list(); registro <- list()
   ent$showNotification <- function(texto, ...) { avisos[[length(avisos) + 1L]] <<- list(texto = texto, ...); invisible() }
   ent$tr <- function(clave, ...) clave

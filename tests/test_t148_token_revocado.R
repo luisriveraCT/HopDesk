@@ -32,7 +32,7 @@ suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble)
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R", "R/hd_registro.R", "R/hd_piezas.R",
             "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R", "R/avisos_alertas_module.R", "R/panorama_datos.R",
-            "R/panorama_publicar_module.R"))
+            "R/panorama_publicar_module.R", "R/apertura_lecturas.R"))
   suppressMessages(source(f))
 # Only what this test needs from R/auth.R (it reaches S3 elsewhere).
 for (e in parse("R/auth.R", keep.source = FALSE))
@@ -100,7 +100,10 @@ nombre_de <- function(e) if (is.call(e) && identical(e[[1]], as.name("<-")) && i
 texto_de  <- function(e) paste(deparse(e, width.cutoff = 500L), collapse = "\n")
 NECESARIOS <- c("res_auth", "current_user_info", "login_logged", "logout_logged", ".log_logout_once",
                 "permisos_version", "usuario_sesion")
-OPCIONALES <- c(".t148_token_inicio", ".usuario_desconocido")   # T148 (absent in the base)
+OPCIONALES <- c(".t148_token_inicio", ".usuario_desconocido",   # T148 (absent in the base)
+                # T188: where usuario_sesion() takes its permission sources from
+                ".permisos_cfg_rv", ".permisos_ov_rv", ".permisos_leer", ".permisos_fuentes",
+                ".permisos_obs", ".permisos_releer_obs")
 es_login  <- function(e) is.call(e) && identical(e[[1]], as.name("observe")) && grepl("login_logged(TRUE)", texto_de(e), fixed = TRUE)
 es_salir  <- function(e) is.call(e) && identical(e[[1]], as.name("observeEvent")) && startsWith(texto_de(e), "observeEvent(input$btn_logout")
 elegidos  <- Filter(function(e) nombre_de(e) %in% c(NECESARIOS, OPCIONALES) || es_login(e) || es_salir(e), cuerpo)

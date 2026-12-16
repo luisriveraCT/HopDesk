@@ -390,6 +390,8 @@
   "comun.carga.tabla.group_config": "Group settings",
   "comun.carga.tabla.sap_ar": "ERP snapshot of receivables",
   "comun.carga.tabla.sap_ap": "ERP snapshot of payables",
+  "comun.carga.tabla.tiers_config": "Tier settings (permissions)",
+  "comun.carga.tabla.permisos_usuario": "Your account's permissions",
   "comun.mes.1": "Jan",
   "comun.mes.2": "Feb",
   "comun.mes.3": "Mar",
