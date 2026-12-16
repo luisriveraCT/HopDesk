@@ -254,7 +254,9 @@ setup_abono_browse <- function(input, output, session,
           description = paste0(n, if (n == 1L) " abono enviado" else " abonos enviados", " a Agenda de hoy"),
           metadata    = list(n = n, ledger = ledger),
           client_id             = tryCatch(client_id(), error = function(e) NULL),
-          viewer_home_client_id = NULL
+          # T180: the actor's home, from the session (app.R), never a NULL
+          # (that made a client user's row "staff inside" on the shared deployment).
+          viewer_home_client_id = tryCatch(shiny::isolate(session$userData$hd_cliente_casa()), error = function(e) NULL)
         ),
         error = function(e) NULL
       )

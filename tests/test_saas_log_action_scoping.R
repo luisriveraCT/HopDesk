@@ -21,6 +21,15 @@
 #   - any other reference to log_action that is not a call (do.call, passing
 #     it around) fails unless it is in .LOG_ACTION_EXCLUSIONES with its reason;
 #   - a file that does not parse fails (nothing drops out unseen).
+#
+# T180 (2026-12-15): a literal NULL no longer counts. log_action() takes a
+# missing home from the session and then from CLIENT_ID ("hd-admin" here),
+# and "Enviar abonos a Agenda" wrote viewer_home_client_id = NULL: in a
+# client user's session the row became "staff inside" their own client. So
+# client_id = NULL or viewer_home_client_id = NULL, written as such in a call
+# or in a log_info = list(...), fails unless its function is in
+# .LOG_ACTION_EXCLUSIONES with its reason. The files also include
+# scripts/*.R (scripts/actualizar_erp.R writes prod's log, T103).
 # A module of tests/_run_saas.R; alone it keeps its own count.
 # =============================================================================
 
@@ -46,10 +55,13 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
     "do.call(log_action, info): its arguments come from the log_info = list(...) that this guardian checks"
 )
 
-# Every .R under <raiz>/R (recursive) and <raiz>/app.R, as repo-relative paths.
+# Every .R under <raiz>/R (recursive), <raiz>/app.R and <raiz>/scripts/*.R
+# (T180), as repo-relative paths.
 .la_archivos <- function(raiz) {
   r <- list.files(file.path(raiz, "R"), pattern = "\\.R$", recursive = TRUE)
-  c(if (length(r)) file.path("R", r), if (file.exists(file.path(raiz, "app.R"))) "app.R")
+  s <- list.files(file.path(raiz, "scripts"), pattern = "\\.R$")
+  c(if (length(r)) file.path("R", r), if (file.exists(file.path(raiz, "app.R"))) "app.R",
+    if (length(s)) file.path("scripts", s))
 }
 
 # Every log_action site of every file under `raiz`: one row per call,
@@ -60,7 +72,8 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
   add <- function(...) filas[[length(filas) + 1L]] <<- data.frame(..., stringsAsFactors = FALSE)
   for (f in .la_archivos(raiz)) {
     ex <- tryCatch(parse(file.path(raiz, f), keep.source = TRUE, encoding = "UTF-8"), error = function(e) NULL)
-    if (is.null(ex)) { add(archivo = f, linea = NA_integer_, que = "no_parsea", client_id = FALSE, viewer = FALSE, funcion = ""); next }
+    if (is.null(ex)) { add(archivo = f, linea = NA_integer_, que = "no_parsea", client_id = FALSE, viewer = FALSE,
+                           client_id_nulo = NA, viewer_nulo = NA, funcion = ""); next }
     pd <- utils::getParseData(ex)
     if (is.null(pd) || !nrow(pd)) next
     padre <- function(id) pd$parent[match(id, pd$id)]
@@ -81,11 +94,20 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
       n <- if (is.call(e)) names(as.list(e))[-1] else NULL
       if (is.null(n)) character(0) else n
     }
+    # T180: which of client_id / viewer_home_client_id are written as a literal NULL
+    nulos <- function(id) {
+      e <- tryCatch(str2lang(utils::getParseText(pd, id)), error = function(err) NULL)
+      if (!is.call(e)) return(character(0))
+      a <- as.list(e)[-1]
+      k <- intersect(names(a), c("client_id", "viewer_home_client_id"))
+      k[vapply(k, function(x) is.null(a[[x]]), logical(1))]
+    }
     # calls
     for (s in pd$id[pd$token == "SYMBOL_FUNCTION_CALL" & pd$text == "log_action"]) {
-      llamada <- padre(padre(s)); n <- nombres(llamada)
+      llamada <- padre(padre(s)); n <- nombres(llamada); nul <- nulos(llamada)
       add(archivo = f, linea = pd$line1[match(llamada, pd$id)], que = "llamada",
-          client_id = "client_id" %in% n, viewer = "viewer_home_client_id" %in% n, funcion = de_nivel(llamada))
+          client_id = "client_id" %in% n, viewer = "viewer_home_client_id" %in% n,
+          client_id_nulo = "client_id" %in% nul, viewer_nulo = "viewer_home_client_id" %in% nul, funcion = de_nivel(llamada))
     }
     # log_info = list(...)
     for (s in pd$id[pd$token == "SYMBOL_SUB" & pd$text == "log_info"]) {
@@ -97,9 +119,10 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
       cab <- cab[order(cab$line1, cab$col1), ]
       es_list <- nrow(cab) && any(pd$parent == cab$id[1] & pd$token == "SYMBOL_FUNCTION_CALL" & pd$text == "list")
       if (!es_list) next
-      n <- nombres(v)
+      n <- nombres(v); nul <- nulos(v)
       add(archivo = f, linea = pd$line1[match(v, pd$id)], que = "log_info",
-          client_id = "client_id" %in% n, viewer = "viewer_home_client_id" %in% n, funcion = de_nivel(v))
+          client_id = "client_id" %in% n, viewer = "viewer_home_client_id" %in% n,
+          client_id_nulo = "client_id" %in% nul, viewer_nulo = "viewer_home_client_id" %in% nul, funcion = de_nivel(v))
     }
     # bare references (not a call, not the definition "log_action <- function")
     for (s in pd$id[pd$token == "SYMBOL" & pd$text == "log_action"]) {
@@ -108,13 +131,18 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
       definicion <- nrow(herm) >= 2L && herm$id[1] == ex_id && herm$token[2] %in% c("LEFT_ASSIGN", "EQ_ASSIGN")
       if (definicion) next
       add(archivo = f, linea = pd$line1[match(s, pd$id)], que = "referencia", client_id = NA, viewer = NA,
-          funcion = de_nivel(s))
+          client_id_nulo = NA, viewer_nulo = NA, funcion = de_nivel(s))
     }
   }
   if (!length(filas)) return(data.frame(archivo = character(), linea = integer(), que = character(),
-                                        client_id = logical(), viewer = logical(), funcion = character()))
+                                        client_id = logical(), viewer = logical(), client_id_nulo = logical(),
+                                        viewer_nulo = logical(), funcion = character()))
   do.call(rbind, filas)
 }
+
+# T180: the sites an exclusion can cover -- bare references and literal NULLs.
+.la_excluibles <- function(d)
+  d[d$que == "referencia" | (d$que %in% c("llamada", "log_info") & (d$client_id_nulo %in% TRUE | d$viewer_nulo %in% TRUE)), ]
 
 # Turns the sites into checks; returns the failures (labels) for the counter-proofs.
 .la_fallas <- function(d, excl) {
@@ -126,13 +154,16 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
       if (!(sprintf("%s:%s", r$archivo, r$funcion) %in% names(excl)))
         m <- c(m, sprintf("%s: log_action used without calling it (not in the exclusions)", loc))
     } else {
+      exenta <- sprintf("%s:%s", r$archivo, r$funcion) %in% names(excl)
       if (!isTRUE(r$client_id)) m <- c(m, sprintf("%s: %s without client_id=", loc, r$que))
+      else if (isTRUE(r$client_id_nulo) && !exenta) m <- c(m, sprintf("%s: %s with client_id = NULL", loc, r$que))
       if (!isTRUE(r$viewer)) m <- c(m, sprintf("%s: %s without viewer_home_client_id=", loc, r$que))
+      else if (isTRUE(r$viewer_nulo) && !exenta) m <- c(m, sprintf("%s: %s with viewer_home_client_id = NULL", loc, r$que))
     }
   }
   sin_motivo <- names(excl)[!nzchar(trimws(excl))]
   if (length(sin_motivo)) m <- c(m, sprintf("exclusion without a reason: %s", sin_motivo))
-  refs <- d[d$que == "referencia", ]
+  refs <- .la_excluibles(d)
   viejas <- setdiff(names(excl), sprintf("%s:%s", refs$archivo, refs$funcion))
   if (length(viejas)) m <- c(m, sprintf("exclusion that matches nothing: %s", viejas))
   m
@@ -148,20 +179,25 @@ for (i in seq_len(nrow(.d))) {
          sprintf("%s: log_action used without calling it is a listed exclusion", loc))
   else {
     que <- if (r$que == "llamada") "log_action() call" else "log_info = list(...)"
-    .chk(isTRUE(r$client_id), TRUE, sprintf("%s: %s passes client_id=", loc, que))
-    .chk(isTRUE(r$viewer), TRUE, sprintf("%s: %s passes viewer_home_client_id=", loc, que))
+    exenta <- sprintf("%s:%s", r$archivo, r$funcion) %in% names(.LOG_ACTION_EXCLUSIONES)
+    .chk(isTRUE(r$client_id) && (!isTRUE(r$client_id_nulo) || exenta), TRUE,
+         sprintf("%s: %s passes client_id= (not a literal NULL)", loc, que))
+    .chk(isTRUE(r$viewer) && (!isTRUE(r$viewer_nulo) || exenta), TRUE,
+         sprintf("%s: %s passes viewer_home_client_id= (not a literal NULL)", loc, que))
   }
 }
+.exc <- .la_excluibles(.d)
 .chk(all(nzchar(trimws(.LOG_ACTION_EXCLUSIONES))) &&
-       all(names(.LOG_ACTION_EXCLUSIONES) %in% sprintf("%s:%s", .d$archivo[.d$que == "referencia"], .d$funcion[.d$que == "referencia"])),
-     TRUE, "every exclusion has its reason and still matches a reference in the code")
-.chk(sum(.d$que == "llamada") >= 100L && "R/requisiciones_persistence.R" %in% .d$archivo, TRUE,
-     sprintf("not blind: %d calls found across %d files, R/requisiciones_persistence.R among them",
+       all(names(.LOG_ACTION_EXCLUSIONES) %in% sprintf("%s:%s", .exc$archivo, .exc$funcion)),
+     TRUE, "every exclusion has its reason and still matches a reference or a literal NULL in the code")
+.chk(sum(.d$que == "llamada") >= 100L &&
+       all(c("R/requisiciones_persistence.R", "scripts/actualizar_erp.R") %in% .d$archivo), TRUE,
+     sprintf("not blind: %d calls found across %d files, R/requisiciones_persistence.R and scripts/actualizar_erp.R among them",
              sum(.d$que == "llamada"), length(unique(.d$archivo))))
 
 # ── Counter-proofs, on a tree of their own ───────────────────────────────────
 .arbol <- function(archivos) {
-  r <- tempfile("t159_"); dir.create(file.path(r, "R", "settings"), recursive = TRUE)
+  r <- tempfile("t159_"); dir.create(file.path(r, "R", "settings"), recursive = TRUE); dir.create(file.path(r, "scripts"))
   for (n in names(archivos)) writeLines(archivos[[n]], file.path(r, n), useBytes = TRUE)
   r
 }
@@ -186,6 +222,22 @@ for (i in seq_len(nrow(.d))) {
      "counter-proof: an exclusion without a reason fails")
 .chk(any(grepl("exclusion that matches nothing", .la_fallas(.la_revisar(.cp), c("R/dc.R:k" = "ok", "R/x.R:y" = "gone")), fixed = TRUE)), TRUE,
      "counter-proof: an exclusion that matches nothing in the code fails")
+# T180: a literal NULL, a new script, and a NULL that is excluded with its reason.
+.NULO <- 'n <- function(s) log_action(user = "a", module = "m", action = "x", description = "d", client_id = s$c, viewer_home_client_id = NULL)'
+.cn <- .arbol(list("R/nulo.R" = c("# a NULL home", .NULO),
+                   "R/li_nulo.R" = c('w <- function(s) guardar(x, log_info = list(user = "a", client_id = NULL, viewer_home_client_id = s$h))'),
+                   "R/nulo_ok.R" = c(sub("^n <-", "z <-", .NULO)),
+                   "scripts/nuevo.R" = c('log_action(user = "a", module = "m", action = "x", description = "d", client_id = "acme")')))
+.f <- .la_fallas(.la_revisar(.cn), c("R/nulo_ok.R:z" = "a reason"))
+.chk(any(grepl("^R/nulo.R:2: llamada with viewer_home_client_id = NULL$", .f)), TRUE,
+     "counter-proof (T180): viewer_home_client_id = NULL written as such fails, naming file and line")
+.chk(any(grepl("^R/li_nulo.R:1: log_info with client_id = NULL$", .f)), TRUE,
+     "counter-proof (T180): a log_info = list(...) with client_id = NULL fails")
+.chk(any(grepl("^scripts/nuevo.R:1: llamada without viewer_home_client_id=$", .f)), TRUE,
+     "counter-proof (T180): a NEW script in scripts/ with log_action( without viewer_home_client_id fails")
+.chk(!any(grepl("nulo_ok", .f, fixed = TRUE)), TRUE,
+     "counter-proof (T180): a literal NULL in an excluded function passes, and its exclusion matches")
+unlink(.cn, recursive = TRUE)
 writeLines("f <- function( {", file.path(.cp, "R", "roto.R"))
 .chk(any(grepl("R/roto.R: does not parse", .la_fallas(.la_revisar(.cp), .LOG_ACTION_EXCLUSIONES[0]), fixed = TRUE)), TRUE,
      "counter-proof: a file that does not parse fails")
