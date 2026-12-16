@@ -1130,11 +1130,13 @@ indice_huella_correo <- function(email) {
 # home_folder[k] (vectors of one length; one write for all, none when nothing
 # changes). solo_na = TRUE (the reset's fill) only writes rows still NA, so it
 # never overwrites one a save wrote. On S3's current index; a failed read or
-# write stop()s.
-indice_poner_huellas <- function(username, home_folder, huella, solo_na = FALSE) {
+# write stop()s. A modificar_* writer: its callers log. evento (T72): a save
+# passes evento_parte_de() of its own action (the index is its second write;
+# NULL when the save has none); the reset's fill passes its own event.
+modificar_indice_huellas <- function(username, home_folder, huella, solo_na = FALSE, evento) {
   u    <- tolower(trimws(as.character(username)))
   casa <- tolower(trimws(as.character(home_folder)))
-  modificar_hd_admin("username_index.rds", .schema_username_index, function(idx) {
+  modificar_hd_admin("username_index.rds", .schema_username_index, evento = evento, cambio = function(idx) {
     iu <- tolower(trimws(as.character(idx$username)))
     ic <- tolower(trimws(as.character(idx$home_folder)))
     for (k in seq_along(u)) {

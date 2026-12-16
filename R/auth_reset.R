@@ -111,7 +111,10 @@ reset_token_formato <- function(t)
 .reset_sin_cuentas <- function() data.frame(cuenta_id = character(), client_id = character(), username = character(),
                                             tier = character(), cliente = character(), bloqueada = logical(),
                                             stringsAsFactors = FALSE)
-reset_cuentas_por_correo <- function(correo, huella = correo_huella(correo)) {
+reset_cuentas_por_correo <- function(correo, huella = NULL) {
+  # Without the server key (a direct call; reset_solicitar() stops before)
+  # the fingerprint is unknown: every folder, as before T179.
+  if (is.null(huella)) huella <- tryCatch(correo_huella(correo), error = function(e) NA_character_)
   t0 <- proc.time()[["elapsed"]]
   reg <- leer_hd_admin("client_registry.rds", .schema_client_registry)
   activos <- reg[reg$status %in% "active", , drop = FALSE]
@@ -123,7 +126,7 @@ reset_cuentas_por_correo <- function(correo, huella = correo_huella(correo)) {
   casa <- tolower(trimws(as.character(idx$home_folder)))
   hu   <- as.character(idx$correo_huella)
   pendientes <- act & is.na(hu)
-  leer <- if (!any(act)) clientes else
+  leer <- if (!any(act) || is.na(huella)) clientes else
     clientes[tolower(clientes) %in% casa[act & (hu %in% huella | is.na(hu))]]
   if (!length(leer)) {
     relleno <- get0(".auth_carpeta_relleno", mode = "function", ifnotfound = NULL)
@@ -162,7 +165,14 @@ reset_cuentas_por_correo <- function(correo, huella = correo_huella(correo)) {
   llenar <- do.call(rbind, llenar)
   if (is.data.frame(llenar)) llenar <- llenar[!is.na(llenar$h), , drop = FALSE]
   if (is.data.frame(llenar) && nrow(llenar))
-    llenado <- tryCatch({ indice_poner_huellas(llenar$u, llenar$casa, llenar$h, solo_na = TRUE); as.character(nrow(llenar)) },
+    llenado <- tryCatch({
+      # T72-B: a write with no person behind it ("sistema:auth"), in
+      # hd-admin's log only; the index gives counts only, never e-mails or
+      # fingerprints (.t72_diferencia).
+      ev <- evento_sistema("auth", "reset_indice_huellas", "")
+      ev$metadata <- list(filas_llenadas = nrow(llenar))
+      modificar_indice_huellas(llenar$u, llenar$casa, llenar$h, solo_na = TRUE, evento = ev)
+      as.character(nrow(llenar)) },
                         error = function(e) { message("[RESET] index fill failed: ", conditionMessage(e)); "failed" })
   # No e-mail, user name or client in this line (regla 0: folders per request).
   message(sprintf("[RESET] lookup: %d of %d folders, %d unknown, fill %s, %.0f ms (T179)",

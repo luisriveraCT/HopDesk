@@ -129,6 +129,10 @@ i <- leer(K_I)
 ok("B2 esa solicitud llena la huella de todas las filas, con la del correo de cada cuenta",
    "correo_huella" %in% names(i) && !anyNA(i$correo_huella) &&
      identical(i$correo_huella, indice_huella_correo(c("staff@x.mx", correo_de(cids)))))
+llenado <- Filter(function(x) identical(x$action, "reset_indice_huellas"), registro)
+ok("B2b el llenado queda en el registro de hd-admin como «sistema:auth» (T72-B), una sola vez y sin correos",
+   length(llenado) == 1L && identical(llenado[[1]]$user, "sistema:auth") &&
+     identical(llenado[[1]]$client_id, "hd-admin") && !grepl("@", paste(unlist(llenado), collapse = " ")))
 lecturas <- character(); r <- pedir(correo_de("c0020"))
 ok("B3 la siguiente solicitud ya va directo a su carpeta", identical(carpetas(), "c0020") && identical(r$motivo, "enviado"))
 plantar(5L, huellas = FALSE); r <- pedir(correo_de("c0003"))

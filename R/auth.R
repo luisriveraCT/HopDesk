@@ -899,10 +899,13 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
   # T179: an account whose e-mail changes loses its fingerprint BEFORE the
   # write (NA, "unknown": a reset reads this folder), so a save that fails
   # never leaves a fingerprint of an e-mail the account does not have. A
-  # failed index write stops the save: nothing written.
+  # failed index write stops the save: nothing written. The index writes are
+  # the second write of this save's action (T72-E: a staff-only "/parte").
+  parte_indice <- if (!is.list(evento)) NULL else if (!is.null(evento$.parte_de)) evento else
+    evento_parte_de(evento$accion, evento$modulo, evento$usuario, evento$home)
   if (length(nombres$correos))
-    indice_poner_huellas(nombres$correos, rep(cid, length(nombres$correos)),
-                         rep(NA_character_, length(nombres$correos)))
+    modificar_indice_huellas(nombres$correos, rep(cid, length(nombres$correos)),
+                         rep(NA_character_, length(nombres$correos)), evento = parte_indice)
   cab <- if (isTRUE(alta_inicial)) list(`If-None-Match` = "*") else cabecera(key)
   subio <- tryCatch({
     utils::capture.output(aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cab), type = "output")
@@ -941,7 +944,7 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
     vivo  <- if ("deleted" %in% names(df)) !(df$deleted %in% TRUE) else rep(TRUE, nrow(df))
     email <- if ("email" %in% names(df)) as.character(df$email[vivo]) else rep(NA_character_, sum(vivo))
     email <- email[match(poner, tolower(trimws(as.character(df$username[vivo]))))]
-    tryCatch(indice_poner_huellas(poner, rep(cid, length(poner)), indice_huella_correo(email)),
+    tryCatch(modificar_indice_huellas(poner, rep(cid, length(poner)), indice_huella_correo(email), evento = parte_indice),
              error = function(e) message("[UINDEX] e-mail fingerprints not written after the save (", cid,
                                          "), left unknown: ", conditionMessage(e)))
   }
