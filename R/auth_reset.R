@@ -82,20 +82,73 @@ reset_token_formato <- function(t)
 .reset_leer <- function() leer_hd_admin(.RESET_KEY, .schema_password_resets)
 .reset_modificar <- function(cambio) modificar_hd_admin(.RESET_KEY, .schema_password_resets, cambio)
 
+# The limit a new request for the e-mail fingerprint `ch` hits on the table
+# `df` at `ahora`: "limite_correo" (3 per e-mail per hour), "limite_global"
+# (30 per 15 minutes in all of HopDesk) or NULL. Every request counts,
+# limited ones too. T179: checked before the lookup and again in the write.
+.reset_limite <- function(df, ch, ahora) {
+  creado <- .reset_de_iso(df$creado)
+  sol <- df$tipo %in% "solicitud"
+  if (sum(sol & df$correo_hash %in% ch & creado >= ahora - 3600, na.rm = TRUE) >= RESET_LIMITES$correo_hora)
+    "limite_correo"
+  else if (sum(sol & creado >= ahora - 900, na.rm = TRUE) >= RESET_LIMITES$global_15)
+    "limite_global"
+  else NULL
+}
+
 # ── Accounts of an e-mail ────────────────────────────────────────────────────
 # Every live account with this e-mail, in every active client and hd-admin:
 # data.frame(cuenta_id, client_id, username, tier, cliente, bloqueada).
-# Strict: a registry, a client's users or the lock list that cannot be read
-# stop()s -- "no account" must never be a failed read.
-reset_cuentas_por_correo <- function(correo) {
+# Strict: a registry, the index, a client's users or the lock list that
+# cannot be read stop()s -- "no account" must never be a failed read.
+# T179: only the folders whose accounts may hold this e-mail are read: the
+# index's active rows whose correo_huella is this e-mail's, or NA
+# ("unknown"). An index with no active row: every folder, as before. No
+# folder left: the sign-in's filler folder (T162), so an e-mail without an
+# account reads about what one with an account does. The rows still NA in a
+# folder read here get their fingerprint (only rows still NA, never one a
+# save wrote); if that write fails the answer is already right.
+.reset_sin_cuentas <- function() data.frame(cuenta_id = character(), client_id = character(), username = character(),
+                                            tier = character(), cliente = character(), bloqueada = logical(),
+                                            stringsAsFactors = FALSE)
+reset_cuentas_por_correo <- function(correo, huella = NULL) {
+  # Without the server key (a direct call; reset_solicitar() stops before)
+  # the fingerprint is unknown: every folder, as before T179.
+  if (is.null(huella)) huella <- tryCatch(correo_huella(correo), error = function(e) NA_character_)
+  t0 <- proc.time()[["elapsed"]]
   reg <- leer_hd_admin("client_registry.rds", .schema_client_registry)
   activos <- reg[reg$status %in% "active", , drop = FALSE]
   clientes <- unique(c("hd-admin", as.character(activos$client_id)))
   lock <- read_emergency_lock()
   bloqueados <- if (is.data.frame(lock) && nrow(lock)) tolower(lock$username) else character()
-  filas <- lapply(clientes, function(cid) {
+  idx  <- .read_username_index()
+  act  <- idx$active %in% TRUE
+  casa <- tolower(trimws(as.character(idx$home_folder)))
+  hu   <- as.character(idx$correo_huella)
+  pendientes <- act & is.na(hu)
+  leer <- if (!any(act) || is.na(huella)) clientes else
+    clientes[tolower(clientes) %in% casa[act & (hu %in% huella | is.na(hu))]]
+  if (!length(leer)) {
+    relleno <- get0(".auth_carpeta_relleno", mode = "function", ifnotfound = NULL)
+    otros <- sort(unique(tolower(clientes[clientes != "hd-admin"])))
+    if (!is.null(relleno)) leer <- relleno(correo, otros)
+  }
+  llenar <- list()
+  filas <- lapply(leer, function(cid) {
     u <- .usuarios_leer_estricto(paste0(cid, "/usuarios.rds"))
-    if (!is.data.frame(u) || !nrow(u) || !"email" %in% names(u)) return(NULL)
+    if (!is.data.frame(u) || !nrow(u)) return(NULL)
+    nom <- tolower(trimws(as.character(u$username)))
+    falta <- pendientes & casa %in% tolower(cid) & tolower(trimws(as.character(idx$username))) %in% nom
+    if (any(falta)) {
+      borrada <- if ("deleted" %in% names(u)) u$deleted %in% TRUE else rep(FALSE, nrow(u))
+      orden <- order(borrada)   # a live row first, when a name repeats
+      quien <- tolower(trimws(as.character(idx$username[falta])))
+      j <- orden[match(quien, nom[orden])]
+      email <- if ("email" %in% names(u)) u$email[j] else rep(NA_character_, length(j))
+      llenar[[length(llenar) + 1L]] <<- data.frame(u = quien, casa = tolower(cid),
+                                                    h = indice_huella_correo(email), stringsAsFactors = FALSE)
+    }
+    if (!"email" %in% names(u)) return(NULL)
     vivo <- !(u$activo %in% FALSE) & !(u$deleted %in% TRUE)
     m <- u[vivo & !is.na(u$email) & tolower(trimws(u$email)) == correo, , drop = FALSE]
     if (cid == "hd-admin") m <- m[m$tier %in% niveles_staff(), , drop = FALSE]
@@ -108,10 +161,25 @@ reset_cuentas_por_correo <- function(correo) {
                cliente = nombre_cliente, bloqueada = tolower(m$username) %in% bloqueados,
                stringsAsFactors = FALSE)
   })
+  llenado <- "0"
+  llenar <- do.call(rbind, llenar)
+  if (is.data.frame(llenar)) llenar <- llenar[!is.na(llenar$h), , drop = FALSE]
+  if (is.data.frame(llenar) && nrow(llenar))
+    llenado <- tryCatch({
+      # T72-B: a write with no person behind it ("sistema:auth"), in
+      # hd-admin's log only; the index gives counts only, never e-mails or
+      # fingerprints (.t72_diferencia).
+      ev <- evento_sistema("auth", "reset_indice_huellas", "")
+      ev$metadata <- list(filas_llenadas = nrow(llenar))
+      modificar_indice_huellas(llenar$u, llenar$casa, llenar$h, solo_na = TRUE, evento = ev)
+      as.character(nrow(llenar)) },
+                        error = function(e) { message("[RESET] index fill failed: ", conditionMessage(e)); "failed" })
+  # No e-mail, user name or client in this line (regla 0: folders per request).
+  message(sprintf("[RESET] lookup: %d of %d folders, %d unknown, fill %s, %.0f ms (T179)",
+                  length(leer), length(clientes), length(unique(casa[pendientes & casa %in% tolower(clientes)])),
+                  llenado, 1000 * (proc.time()[["elapsed"]] - t0)))
   filas <- Filter(Negate(is.null), filas)
-  if (!length(filas)) return(data.frame(cuenta_id = character(), client_id = character(), username = character(),
-                                        tier = character(), cliente = character(), bloqueada = logical(),
-                                        stringsAsFactors = FALSE))
+  if (!length(filas)) return(.reset_sin_cuentas())
   do.call(rbind, filas)
 }
 
@@ -190,8 +258,20 @@ reset_solicitar <- function(correo, ahora = Sys.time(), base_url = app_public_ur
     .reset_alertar("sin_url")
     return(list(motivo = "sin_url", enviados = 0L))
   }
-  cuentas <- tryCatch(reset_cuentas_por_correo(c0), error = function(e) {
-    message("[RESET] lookup failed: ", conditionMessage(e)); NULL })
+  # T179: the limits BEFORE the lookup, on a strict read of password_resets:
+  # a request over a limit reads no client folder, so the public page cannot
+  # keep the process busy. The write below checks them again on S3's copy.
+  previo <- tryCatch(.reset_leer(), error = function(e) {
+    message("[RESET] password_resets: ", conditionMessage(e)); NULL })
+  if (is.null(previo)) {
+    .reset_log("lectura_fallida", detalle = list(correo = corto, paso = "password_resets"))
+    .reset_alertar("lectura")
+    return(list(motivo = "lectura", enviados = 0L))
+  }
+  limitada <- .reset_limite(previo, ch, ahora)
+  cuentas <- if (!is.null(limitada)) .reset_sin_cuentas() else
+    tryCatch(reset_cuentas_por_correo(c0, ch), error = function(e) {
+      message("[RESET] lookup failed: ", conditionMessage(e)); NULL })
   if (is.null(cuentas)) {
     .reset_log("lectura_fallida", detalle = list(correo = corto, paso = "cuentas"))
     .reset_alertar("lectura")
@@ -200,18 +280,13 @@ reset_solicitar <- function(correo, ahora = Sys.time(), base_url = app_public_ur
   vivas <- cuentas[!cuentas$bloqueada, , drop = FALSE]
   tokens <- vapply(seq_len(nrow(vivas)), function(i) reset_token_nuevo(), character(1))
   motivo <- NULL; con_token <- logical(nrow(vivas)); repetidas <- logical(nrow(vivas))
-  t_hora <- ahora - 3600; t_dia <- ahora - 86400; t_15 <- ahora - 900
+  t_hora <- ahora - 3600; t_dia <- ahora - 86400
   r <- tryCatch(.reset_modificar(function(df) {
-    creado <- .reset_de_iso(df$creado)
-    sol <- df$tipo %in% "solicitud"
     fila_sol <- data.frame(id = uuid::UUIDgenerate(), tipo = "solicitud", token_hash = NA_character_,
                            cuenta_id = NA_character_, client_id = NA_character_, username = NA_character_,
                            correo_hash = ch, creado = .reset_iso(ahora), expira = NA_character_,
                            usado = NA_character_, estado = "registrada", stringsAsFactors = FALSE)
-    if (sum(sol & df$correo_hash %in% ch & creado >= t_hora, na.rm = TRUE) >= RESET_LIMITES$correo_hora)
-      motivo <<- "limite_correo"
-    else if (sum(sol & creado >= t_15, na.rm = TRUE) >= RESET_LIMITES$global_15)
-      motivo <<- "limite_global"
+    motivo <<- .reset_limite(df, ch, ahora) %||% limitada
     if (!is.null(motivo)) { fila_sol$estado <- "limitada"; return(.hd_admin_agregar(df, fila_sol)) }
     df <- .hd_admin_agregar(df, fila_sol)
     creado <- .reset_de_iso(df$creado)

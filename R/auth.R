@@ -785,8 +785,19 @@ usuarios_cambios_nombre <- function(antes, despues) {
     otro <- !is.na(ids) & !is.na(m) & !is.na(nu) & !is.na(au) & nu != au
     ren <- unique(ids[otro])
   }
+  # T179: names live before and after whose main e-mail changed (compared as
+  # the reset compares it; no e-mail and "" are the same).
+  correo <- function(d, u) {
+    if (!"email" %in% names(d)) return(rep("", length(u)))
+    vivo <- !marca(d, "deleted")
+    e <- tolower(trimws(as.character(d$email[vivo])))[match(u, tolower(trimws(as.character(d$username[vivo]))))]
+    ifelse(is.na(e), "", e)
+  }
+  ambos <- intersect(vivos(antes), vivos(despues))
+  cambio_correo <- if (length(ambos)) ambos[correo(antes, ambos) != correo(despues, ambos)] else character()
   list(altas = setdiff(vivos(despues), vivos(antes)),
-       bajas = setdiff(reservados(antes), reservados(despues)), renombradas = ren)
+       bajas = setdiff(reservados(antes), reservados(despues)), renombradas = ren,
+       correos = cambio_correo)
 }
 
 # T166b: no save loses the limit mark. A row sent without it (a table built
@@ -885,6 +896,16 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
   if (length(nombres$renombradas))
     stop(sprintf("[UINDEX] refusing to save users for %s: an account's user name changed (T166b)", cid), call. = FALSE)
   if (length(nombres$altas)) usuarios_altas_en_indice(nombres$altas, cid)
+  # T179: an account whose e-mail changes loses its fingerprint BEFORE the
+  # write (NA, "unknown": a reset reads this folder), so a save that fails
+  # never leaves a fingerprint of an e-mail the account does not have. A
+  # failed index write stops the save: nothing written. The index writes are
+  # the second write of this save's action (T72-E: a staff-only "/parte").
+  parte_indice <- if (!is.list(evento)) NULL else if (!is.null(evento$.parte_de)) evento else
+    evento_parte_de(evento$accion, evento$modulo, evento$usuario, evento$home)
+  if (length(nombres$correos))
+    modificar_indice_huellas(nombres$correos, rep(cid, length(nombres$correos)),
+                         rep(NA_character_, length(nombres$correos)), evento = parte_indice)
   cab <- if (isTRUE(alta_inicial)) list(`If-None-Match` = "*") else cabecera(key)
   subio <- tryCatch({
     utils::capture.output(aws.s3::s3saveRDS(df, object = key, bucket = .s3_bucket(), headers = cab), type = "output")
@@ -915,6 +936,18 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
                             message("[UINDEX] names not given back after the save (", cid, "): ", conditionMessage(e))
                             nombres$bajas
                           })
+  # T179: the fingerprints of the new accounts and of the changed e-mails,
+  # after the write. If this fails (or there is no key) those rows stay NA:
+  # the reset reads this folder, slower but never wrong.
+  poner <- unique(c(nombres$altas, nombres$correos))
+  if (length(poner)) {
+    vivo  <- if ("deleted" %in% names(df)) !(df$deleted %in% TRUE) else rep(TRUE, nrow(df))
+    email <- if ("email" %in% names(df)) as.character(df$email[vivo]) else rep(NA_character_, sum(vivo))
+    email <- email[match(poner, tolower(trimws(as.character(df$username[vivo]))))]
+    tryCatch(modificar_indice_huellas(poner, rep(cid, length(poner)), indice_huella_correo(email), evento = parte_indice),
+             error = function(e) message("[UINDEX] e-mail fingerprints not written after the save (", cid,
+                                         "), left unknown: ", conditionMessage(e)))
+  }
   auth_invalidate_credentials(cid)
   if ((length(nombres$altas) || length(nombres$bajas)) && exists("auth_invalidar_indice", mode = "function"))
     auth_invalidar_indice()   # a cache: outside the app (a job, a test by pieces) there is none

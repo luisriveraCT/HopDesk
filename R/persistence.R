@@ -1038,6 +1038,10 @@ modificar_emergency_lock <- function(cambio) {
     account_code = character(),
     created_at   = character(),
     active       = logical(),
+    # T179: the account's e-mail fingerprint (indice_huella_correo()), so a
+    # password reset reads only the folders that hold that e-mail. NA means
+    # "unknown": the reset reads that folder. "" means no e-mail.
+    correo_huella = character(),
     stringsAsFactors = FALSE
   )
 }
@@ -1073,6 +1077,7 @@ register_username <- function(username, home_folder, account_code) {
       idx$active[existing]       <- TRUE
       idx$home_folder[existing]  <- home_folder
       idx$account_code[existing] <- account_code
+      idx$correo_huella[existing] <- NA_character_   # T179: not the old account's e-mail
       idx
     } else {
       .hd_admin_agregar(idx, data.frame(
@@ -1105,6 +1110,43 @@ unregister_username <- function(username, home_folder = NULL) {
     idx
   })
   invisible(estaba)
+}
+
+# T179: an account's e-mail fingerprint for the index: correo_huella()
+# (R/auth_reset.R) of the e-mail as the reset compares it (lower case,
+# trimmed). "" without an e-mail: it never matches a request. NA when it
+# cannot be computed (no HOPDESK_SECRETS_KEY, or correo_huella() not loaded):
+# "unknown", so the reset reads that folder -- slower, never wrong.
+indice_huella_correo <- function(email) {
+  h <- get0("correo_huella", mode = "function", ifnotfound = NULL)
+  vapply(tolower(trimws(as.character(email))), function(e) {
+    if (is.na(e) || !nzchar(e)) return("")
+    if (is.null(h)) return(NA_character_)
+    tryCatch(h(e), error = function(err) NA_character_)
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# T179: writes the e-mail fingerprint `huella` on the row of username[k] in
+# home_folder[k] (vectors of one length; one write for all, none when nothing
+# changes). solo_na = TRUE (the reset's fill) only writes rows still NA, so it
+# never overwrites one a save wrote. On S3's current index; a failed read or
+# write stop()s. A modificar_* writer: its callers log. evento (T72): a save
+# passes evento_parte_de() of its own action (the index is its second write;
+# NULL when the save has none); the reset's fill passes its own event.
+modificar_indice_huellas <- function(username, home_folder, huella, solo_na = FALSE, evento) {
+  u    <- tolower(trimws(as.character(username)))
+  casa <- tolower(trimws(as.character(home_folder)))
+  modificar_hd_admin("username_index.rds", .schema_username_index, evento = evento, cambio = function(idx) {
+    iu <- tolower(trimws(as.character(idx$username)))
+    ic <- tolower(trimws(as.character(idx$home_folder)))
+    for (k in seq_along(u)) {
+      fila <- iu %in% u[k] & ic %in% casa[k]
+      if (isTRUE(solo_na)) fila <- fila & is.na(idx$correo_huella)
+      idx$correo_huella[fila] <- huella[k]
+    }
+    idx
+  })
+  invisible(TRUE)
 }
 
 # Pre-load cache — populated at startup (global.R) and by Phase-2 per-session.

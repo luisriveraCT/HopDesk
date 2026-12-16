@@ -190,6 +190,7 @@ reservar_usuario <- function(username, client_id, account_code, ocupados = chara
     if (any(mismo)) {
       i <- which(mismo)[1]
       idx$active[i] <- TRUE; idx$home_folder[i] <- client_id; idx$account_code[i] <- account_code
+      idx$correo_huella[i] <- NA_character_   # T179: not the old account's e-mail
       return(idx)
     }
     .hd_admin_agregar(idx, data.frame(username = u, home_folder = client_id, account_code = account_code,

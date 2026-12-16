@@ -200,9 +200,12 @@ ok("L1 bajar el límite borra la cuenta pero NO libera su nombre (el índice no 
      identical(leer("hd-admin/username_index.rds"), idx0))
 n0 <- .mem_escrituras
 res <- tryCatch(callado(auth_save_usuarios(u0, client_id = "alfa", base = u1)), error = function(e) e)
-ok("L2 la reversión del límite devuelve la cuenta: pasa la regla de altas, sin escribir el índice",
+# T179: the account comes back as an alta, so its e-mail fingerprint goes in
+# (one more write); its reservation is not written again.
+sin_huella <- function(x) x[, setdiff(names(x), "correo_huella"), drop = FALSE]
+ok("L2 la reversión del límite devuelve la cuenta: pasa la regla de altas sin reservar de nuevo; el índice solo gana la huella (T179)",
    isTRUE(res) && !isTRUE(leer("alfa/usuarios.rds")$deleted[leer("alfa/usuarios.rds")$username == "eva"]) &&
-     identical(leer("hd-admin/username_index.rds"), idx0) && .mem_escrituras == n0 + 1L)
+     identical(sin_huella(leer("hd-admin/username_index.rds")), idx0) && .mem_escrituras == n0 + 2L)
 plantar(); u0 <- callado(auth_load_usuarios("alfa")); u1 <- por_limite(u0, "eva")
 callado(auth_save_usuarios(u1, client_id = "alfa", base = u0))
 u2 <- callado(auth_load_usuarios("alfa")); u2$desactivada_por_limite[u2$username == "eva"] <- FALSE
