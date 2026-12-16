@@ -74,6 +74,7 @@
   "niveles.cola.aviso.reintento_fallido": "Reintento fallido — revisa la clave API.",
   "niveles.config.aviso.guardada": "Configuración de «{nivel}» guardada.",
   "niveles.config.aviso.error_guardar": "Error al guardar: {error}",
+  "niveles.config.aviso.no_leida": "No se pudo leer la configuración de niveles y no se guardó nada. Recarga la página e intenta de nuevo.",
   "niveles.tablas.bloqueadas.usuario": "Usuario",
   "niveles.tablas.bloqueadas.bloqueado_el": "Bloqueado el",
   "niveles.tablas.bloqueadas.por": "Bloqueado por",

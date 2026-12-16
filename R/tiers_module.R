@@ -1144,6 +1144,36 @@ tiers_ctx_etiqueta <- function(grps, cid) {
   else cid
 }
 
+# T187: saving one tier of a client's "Configuración de niveles". The file
+# holds every tier, and this is its only writer: the save used to write the
+# session's copy read at sign-in, unconditionally, so a copy that failed to
+# read (NULL) left the file with the one tier being saved, and two sessions
+# saving overwrote each other. Now the strict read inside .s3_con_reintento()
+# takes the ETag, only [[tk]] changes on what was just read, and the write
+# goes with If-Match (If-None-Match when there is no file): someone else's
+# save in between is an s3_conflicto, read again, at most 3 tries. A failed
+# read stop()s -- nothing is written. nivel_de(before) builds the tier's new
+# list from the screen (T138 F3's deduced keys need the stored `before`).
+# -> list(full = what was written, before = the tier as it was stored).
+.tiers_config_guardar <- function(cid, tk, nivel_de) {
+  # T72-B: a named function, so the write layer finds it in the call stack
+  # (T72_DEUDA_EVENTO) and does not alarm; no evento= yet -- the hand
+  # log_action of the save carries the before/after the viewer's diff reads.
+  # Local, as it was in the observer: the T72 path scan does not take it for
+  # a handler that writes and leaves without a log (the handler logs).
+  .tiers_guardar_inline <- function(full_config, cid) .s3_write(full_config, S3_KEYS$tiers_config, client_id = cid)
+  .s3_con_reintento(function() {
+    full_config <- tryCatch(.s3_leer_para_escribir(S3_KEYS$tiers_config, cid), error = function(e)   # 404 -> NULL
+      stop(structure(class = c("tiers_config_no_leida", "error", "condition"),
+                     list(message = conditionMessage(e), call = NULL))))
+    if (!is.list(full_config)) full_config <- list()
+    before_tk <- full_config[[tk]]
+    full_config[[tk]] <- nivel_de(before_tk)
+    .tiers_guardar_inline(full_config, cid)
+    list(full = full_config, before = before_tk)
+  })
+}
+
 tiersServer <- function(id, shared) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -1421,12 +1451,18 @@ tiersServer <- function(id, shared) {
     # current_client_id())'s own per-client file via .s3_read_with()/the
     # existing client_id= param on .s3_write().
     tier_config_rv <- reactiveVal(NULL)
+    # T187: the strict read (outside a write operation: no HEAD, AWS1b), so a
+    # read that failed is told apart from "no config saved yet": it sets
+    # tier_config_fallo(), the cards say so instead of showing the registry's
+    # defaults as the client's, and the save is refused.
+    tier_config_fallo <- reactiveVal(FALSE)
 
     observe({
       cid <- current_client_id()  # explicit dependency: re-fetch on a jump/home switch
       req(req_authorized())
-      cfg <- tryCatch(.s3_read_with(S3_KEYS$tiers_config, client_id = cid), error = function(e) NULL)
-      tier_config_rv(cfg)  # NULL on a client with no saved config yet, not last client's stale value
+      cfg <- tryCatch(list(v = .s3_leer_para_escribir(S3_KEYS$tiers_config, client_id = cid)), error = function(e) NULL)
+      tier_config_fallo(is.null(cfg))
+      tier_config_rv(cfg$v)  # NULL on a client with no saved config yet, not last client's stale value
     })
 
     # Defaults this client gives a tier: registry, then its own tier config.
@@ -4576,6 +4612,11 @@ tiersServer <- function(id, shared) {
         return(div(class = "alert alert-warning mt-3",
                    icon("lock"), " ", tr("niveles.config.solo_con_acceso")))
       }
+      # T187: the client's tier config could not be read: never the
+      # registry's defaults as if they were the client's.
+      if (isTRUE(tier_config_fallo()))
+        return(div(class = "alert alert-warning mt-3",
+                   icon("triangle-exclamation"), " ", tr("niveles.config.aviso.no_leida")))
 
       locked    <- tier_config_locked()
       sel_tier  <- selected_tier_rv()
@@ -4756,14 +4797,20 @@ tiersServer <- function(id, shared) {
       tk  <- selected_tier_rv()
       req(tk %in% niveles_cliente())
       cid <- current_client_id()
+      # T187: the cards came from a read that failed -- they showed the
+      # registry's defaults, not the client's: nothing is saved from them.
+      if (isTRUE(tier_config_fallo())) {
+        showNotification(tr("niveles.config.aviso.no_leida"), type = "error")
+        return()
+      }
 
-      before_tk         <- tier_config_rv()[[tk]]
-      full_config       <- tier_config_rv() %||% list()
       # Client keys only: internal keys are never the client's to set, and
       # saving them here used to switch them OFF for every user of the tier.
       claves <- perm_visible_keys(FALSE)
       mostrado <- get_tier_defaults(tk)   # what the cards showed (T138 F3)
-      full_config[[tk]] <- Filter(Negate(is.null), lapply(setNames(claves, claves), function(k) {
+      # The tier's new list from the screen. T187: `before_tk` is the tier as
+      # S3 holds it at the save (.tiers_config_guardar), never the sign-in copy.
+      nivel_de <- function(before_tk) Filter(Negate(is.null), lapply(setNames(claves, claves), function(k) {
         if (k %in% permisos_bloqueados(tk)) return(TRUE)
         val <- isTRUE(input[[paste0("cfg_", tk, "_", k)]])
         # T138 F3: a deduced key is stored only when the person changed it
@@ -4777,13 +4824,11 @@ tiersServer <- function(id, shared) {
         val
       }))
 
-      # T72-B: a named function, so the write layer finds it in the call stack
-      # (T72_DEUDA_EVENTO) and does not alarm; no evento= yet -- the hand
-      # log_action below carries the before/after the viewer's diff reads.
-      .tiers_guardar_inline <- function(full_config, cid) .s3_write(full_config, S3_KEYS$tiers_config, client_id = cid)
       tryCatch({
-        .tiers_guardar_inline(full_config, cid)
-        tier_config_rv(full_config)
+        r <- .tiers_config_guardar(cid, tk, nivel_de)
+        before_tk   <- r$before
+        full_config <- r$full
+        tier_config_rv(full_config)   # what S3 holds now, other sessions' tiers included
         tier_config_locked(TRUE)
         tryCatch(shared$permisos_version(shared$permisos_version() + 1L), error = function(e) NULL)
         showNotification(
@@ -4799,6 +4844,10 @@ tiersServer <- function(id, shared) {
           client_id             = cid,
           viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL)
         ), error = function(e) NULL)
+      }, tiers_config_no_leida = function(e) {
+        showNotification(tr("niveles.config.aviso.no_leida"), type = "error")
+      }, s3_conflicto = function(e) {
+        showNotification(tr("comun.guardado_conflicto"), type = "error")
       }, error = function(e) {
         showNotification(tr("niveles.config.aviso.error_guardar", error = e$message), type = "error")
       })

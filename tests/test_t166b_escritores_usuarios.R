@@ -50,8 +50,6 @@ ESCRITORES_USUARIOS <- c(
     "#14: revive mouse en hd-admin tras nombre_libre_para_hd_admin() y la registra en el índice justo después.",
   "R/global.R::.hopdesk_sync_dev_users_from_prod" =
     "Copia de prod a DEV al arrancar en local: los usuarios.rds de prod junto con su username_index.rds; solo al bucket de desarrollo.",
-  "R/tiers_module.R::tiersServer" =
-    "Falso positivo: nombra usuarios.rds como s3_key de un log_action y escribe tiers_config; sus cuentas van por auth_save_usuarios().",
   "scripts/t166_relleno_indice.R::<top>" =
     "Falso positivo: lee los usuarios.rds y escribe solo el índice (modificar_hd_admin); un escudo bloquea toda otra escritura."
 )
