@@ -88,7 +88,7 @@ archivos <- archivos[!startsWith(archivos, "www/hd_bs/")]
   "R/tier_registry.R" = 8L,
   "R/tiers_module.R" = 0L,           # TEMA 6-1: the 34 to roles
   "R/treasury_map_module.R" = 4L,    # stage 4: only the 4 transparent #00000000 of vis.js (exempt)
-  "R/ui_components.R" = 6L,           # stage 4: only the currency pills .ph-ctr-* (rest + active), the palette Bancos keeps (exempt)
+  "R/ui_components.R" = 0L,           # T183: the currency pills paint moneda_color() (stage 4 had kept their 6 hex)
   "www/panorama.css" = 0L            # TEMA 6-5: its four to the brand variables
 )
 
@@ -842,7 +842,6 @@ ok("every theme says whether it is offered (ofrecer TRUE/FALSE); the default one
 # it. The only colours allowed to stay are DATA, declared here one by one
 # with their reason: each keeps its count in .TRINQUETE, and is never a look.
 .DATOS <- c(
-  "R/ui_components.R"             = "the currency pills .ph-ctr-* (Bancos' palette)",
   "R/tier_registry.R"             = "each tier's identity colour (its badge), the same in every theme",
   "R/requisiciones_persistence.R" = "a folder's default colour; the user picks the others",
   "R/treasury_map_module.R"       = "vis.js's transparent #00000000 (no colour at all)")

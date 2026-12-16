@@ -1025,6 +1025,9 @@ app_styles <- function() {
       vertical-align: middle;
     }
 
+    /* T183: the pill's background is its currency's place in the client's
+       order, moneda_color() (R/monedas.R), written inline by Pagar hoy's
+       .ph_badge_html(): the same colour as in Bancos and Pasivos. */
     .ph-ctr-pill {
       display: inline-block;
       font-size: 0.58em;
@@ -1034,16 +1037,6 @@ app_styles <- function() {
       border-radius: 6px;
       letter-spacing: 0.02em;
       white-space: nowrap;
-    }
-
-    /* MXN = terracotta, USD = navy — same palette as Bancos card borders */
-    .ph-ctr-mxn {
-      background: #C0674A;
-      color: var(--hd-texto-inverso);
-    }
-
-    .ph-ctr-usd {
-      background: #185FA5;
       color: var(--hd-texto-inverso);
     }
 
@@ -1052,16 +1045,6 @@ app_styles <- function() {
       font-weight: 500;
       opacity: 0.88;
     }
-
-    .ph-ctr-other {
-      background: #5a6373;
-      color: var(--hd-texto-inverso);
-    }
-
-    /* active tab: slightly deeper shade to keep contrast on lighter button bg */
-    .nav-tabs .nav-link.active .ph-ctr-mxn   { background: #a8513a; }
-    .nav-tabs .nav-link.active .ph-ctr-usd   { background: #134e8a; }
-    .nav-tabs .nav-link.active .ph-ctr-other { background: #444b57; }
 
     /* ── Settings hub ────────────────────────────────────────────────────── */
 

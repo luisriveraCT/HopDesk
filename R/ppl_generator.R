@@ -97,6 +97,12 @@ generate_ppl <- function(payments, cuenta_origen, fecha = Sys.Date(),
     # T94: the receiving bank's 5-digit key from BanBajío's catalog -- it was
     # "40" + the CLABE's first 3 digits, right only for the 40xxx banks.
     banco_s <- ppl_banco_destino(p$clabe_dest, p$banco_dest %||% "", medio_raw)
+    # EJD3 (B): the last net. An account the file can't carry (not BanBajío,
+    # not a CLABE) would be padded into a false CLABE; the Agenda keeps such
+    # a row out and the downloads validate first, so this never fires.
+    if (!ppl_cuenta_pagable(p$clabe_dest, p$banco_dest %||% "", medio_raw))
+      stop(sprintf("generate_ppl: row %d, the account is not a CLABE (nor a BanBajío account); nothing was generated", i),
+           call. = FALSE)
     if (is.na(banco_s))
       stop(sprintf("generate_ppl: row %d, the receiving bank of CLABE prefix %s is not in BanBajío's catalog; nothing was generated",
                    i, substr(clabe, 1, 3)), call. = FALSE)
@@ -178,10 +184,30 @@ validate_ppl <- function(payments, cuenta_origen) {
     problems <- c(problems,
       paste("Account is not a valid CLABE (nor a BanBajío account) for:", paste(payments$alias[malas], collapse = ", ")))
 
-  if (nchar(trimws(as.character(cuenta_origen))) < 11)
+  origen_corta <- nchar(trimws(as.character(cuenta_origen))) < 11
+  if (origen_corta)
     problems <- c(problems, "cuenta_origen debe tener al menos 11 dígitos")
 
-  list(valid = length(problems) == 0, problems = problems, filas_cuenta = malas)
+  # The rows, so the Agenda can say which and why in the dictionary's words
+  # (ppl_validacion_texto()); `problems` stays for the logs.
+  list(valid = length(problems) == 0, problems = problems, filas_cuenta = malas,
+       filas_importe = bad_amt, origen_corta = origen_corta)
+}
+
+# What a failed validate_ppl() says to the user, from the dictionary (EJD3 B):
+# the file was not generated, and which rows and why. A row is named by its
+# alias, or by its concepto when it has none (the _002 lines have no alias).
+ppl_validacion_texto <- function(v, payments) {
+  nombre <- function(i) {
+    a <- trimws(as.character(payments$alias[i]))
+    c <- trimws(as.character(payments$concepto[i]))
+    paste(ifelse(!is.na(a) & nzchar(a), a, c), collapse = ", ")
+  }
+  partes <- c(
+    if (length(v$filas_cuenta))  tr("tablas.ppl.no_generado_cuenta",  filas = nombre(v$filas_cuenta)),
+    if (length(v$filas_importe)) tr("tablas.ppl.no_generado_importe", filas = nombre(v$filas_importe)),
+    if (isTRUE(v$origen_corta))  tr("tablas.ppl.no_generado_origen"))
+  paste(c(tr("tablas.ppl.no_generado"), partes), collapse = " ")
 }
 # ── BanBajío's PPL rules on currencies (monedas fase 3, T34) ─────────────────
 # These are the bank's rules, not a choice of the app, so the currency codes
@@ -283,11 +309,14 @@ ppl_banco_bajio <- function(banco_dest, cuenta = NULL) {
 }
 
 # TRUE per row whose account a payment line can carry (EJD3):
-#   - BanBajío (ppl_es_bajio(): bank 030 / BAJIO, or medio BCO): its own
-#     account, digits only, up to 18 -- the file pads it with zeros, so one
-#     that lost them in Excel still goes right;
+#   - BanBajío (ppl_es_bajio(): bank 030 / BAJIO, or medio BCO): any type of
+#     ppl_tipo_cuenta() -- its own account of up to 13 digits, a card of 16,
+#     a CLABE of 18; never 14, 15 or 17 (T182). The file pads it with zeros,
+#     so one that lost them in Excel still goes right;
 #   - any other bank (SPEI / SPID, account type "40"): only a CLABE, 18
 #     digits;
+#   Digits only: generate_ppl() writes the account as it is, so a dash, which
+#   ppl_tipo_cuenta() ignores, must not make it payable.
 #   - a line all in zeros: the app's own "no account" line (T21b, the ZIP's
 #     _002; BanBajío's platform completes it).
 # Anything else -- an account of 10-16 digits, a card -- would go in the file
@@ -300,7 +329,8 @@ ppl_cuenta_pagable <- function(clabe_dest, banco_dest, medio_pago) {
   cl <- gsub("[[:space:]]", "", as.character(clabe_dest))
   cl[is.na(cl)] <- ""
   bajio <- ppl_es_bajio(banco_dest, medio_pago)
-  (bajio & grepl("^[0-9]{1,18}$", cl)) | grepl("^0{18}$", cl) | (!bajio & grepl("^[0-9]{18}$", cl))
+  tipo  <- ifelse(grepl("^[0-9]+$", cl), ppl_tipo_cuenta(cl), NA_character_)
+  (bajio & !is.na(tipo)) | grepl("^0{18}$", cl) | (!bajio & tipo %in% "40")
 }
 
 # The 5-digit "Banco Receptor" per row; NA when the CLABE's bank is not in
@@ -389,4 +419,26 @@ ppl_moneda_palabra <- function(x) {
 ppl_moneda_cuenta <- function(x, base) {
   mon <- toupper(trimws(x %||% base))
   dplyr::coalesce(ppl_moneda_palabra(mon), ifelse(moneda_valida(mon), mon, base))
+}
+
+# ── The account's type by its length (T142 F4) ──────────────────────────────
+# Field 10 of BanBajío's "Pago a Proveedores" line, "Tipo de Cuenta del
+# Receptor" (guía Enlace Empresarial v01.2026, p. 26): "01" a checking
+# account of up to 13 digits (same bank), "03" a debit card of 16, "40" a
+# CLABE of 18; NA for anything else (empty, not digits, 14, 15 or 17). The
+# one rule of an account's length: the form (T142 F4), the import (F3) and
+# EJD3's ppl_cuenta_pagable() ask it. generate_ppl() does not use it yet:
+# it writes "01" for BCO and "40" for the rest until T146b (Luis's answer
+# on the bounced lines). A BanBajío account that lost its leading zeros is
+# still "01": the file pads it to 20 with zeros, byte for byte the same.
+ppl_tipo_cuenta <- function(cuenta) {
+  cl <- gsub("[[:space:]-]", "", as.character(cuenta))
+  cl[is.na(cl)] <- ""
+  n   <- nchar(cl)
+  dig <- grepl("^[0-9]+$", cl)
+  out <- rep(NA_character_, length(cl))
+  out[dig & n <= 13L] <- "01"
+  out[dig & n == 16L] <- "03"
+  out[dig & n == 18L] <- "40"
+  out
 }

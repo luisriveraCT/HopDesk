@@ -19,8 +19,8 @@
 #     the code writes, worked out under Marca;
 #   - a colour with alpha whose rgb is one of those (color-mix with
 #     transparent);
-#   - the currency palettes (Bancos, Pasivos, the currency pills) and the
-#     folders' colours: data, not the look. The tiers' colours are NOT
+#   - the folders' colours: data, not the look (T183: the currency pills,
+#     like Bancos and Pasivos since T136, paint moneda-k, Marca's own). The tiers' colours are NOT
 #     excused (two of them are Bootstrap's own blue and grey): a tier badge
 #     shows up in the list and the report says so.
 # The classifier has a control at the start: Bootstrap and Clásico colours
@@ -97,9 +97,8 @@ PALETA <- unique(c(colores_de(css[i0:i1]), colores_de(unlist(tema$.HD_COMUNES[!s
                      niv <- new.env(); sys.source("R/tier_registry.R", envir = niv)
                      toupper(vapply(names(niv$TIER_REGISTRY), function(n) tema$nivel_fondo_hex(niv$nivel_color(n), "marca", niv$.NIVEL_MEZCLA), ""))
                    }))
-DATOS <- unique(c(
-  colores_de(lineas("R/ui_components.R", "ph-ctr|^\\s*background: #[0-9A-Fa-f]{6};$")),
-  colores_de(leer("R/requisiciones_persistence.R"))))
+# T183: the currency pills paint moneda-k (Marca's own): only the folders.
+DATOS <- unique(colores_de(leer("R/requisiciones_persistence.R")))
 cat(sprintf("      | Marca paints %d colours (%d of them opaque mixes from the code); data palettes: %d\n",
             length(PALETA), sum(!is.na(mezclas)), length(DATOS)))
 

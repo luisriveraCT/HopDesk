@@ -156,6 +156,23 @@ pagarHoyUI <- function(id) {
   unname(sin[par])
 }
 
+# The inner HTML of one company tab's currency pills: `counts` is a table of
+# the pending rows by currency (names = codes). T183: each pill's colour is
+# its currency's place in the client's order, moneda_color() (R/monedas.R),
+# never its code: `orden` is monedas_orden_sesion(), the same one Bancos and
+# Pasivos use, so USD is the same colour on every screen. The code is
+# written in the pill: the colour is never the only way to tell them apart.
+.ph_badge_html <- function(counts, orden = character()) {
+  if (!length(counts)) return("")
+  parts <- vapply(names(counts), function(cur) {
+    n <- as.integer(counts[[cur]])
+    if (is.na(n) || n <= 0L) return("")
+    paste0('<span class="ph-ctr-pill" style="background:', moneda_color(cur, orden), ';">', n,
+           ' <span class="ph-ctr-cur">', htmltools::htmlEscape(cur), '</span></span>')
+  }, character(1))
+  paste(parts[nzchar(parts)], collapse = "")
+}
+
 # T93 (2b): `ppl_rows` (one per row of `filas`, same order) with the Agenda
 # row each payment comes from -- its id, Documento and the invoice's posting
 # date -- for .log_pago_generado(). generate_ppl() ignores these columns:
@@ -729,20 +746,6 @@ pagarHoyServer <- function(id, shared) {
       setNames(names(cmap), unname(cmap))
     })
 
-    # Build the inner HTML for one tab's currency counter badges.
-    .ph_badge_html <- function(counts) {
-      if (!length(counts)) return("")
-      css_class <- function(cur) switch(toupper(cur),
-        MXN = "ph-ctr-mxn", USD = "ph-ctr-usd", "ph-ctr-other")
-      parts <- vapply(names(counts), function(cur) {
-        n <- as.integer(counts[[cur]])
-        if (n <= 0L) return("")
-        paste0('<span class="ph-ctr-pill ', css_class(cur), '">', n,
-               ' <span class="ph-ctr-cur">', cur, '</span></span>')
-      }, character(1))
-      paste(parts[nzchar(parts)], collapse = "")
-    }
-
     # ── Opening balance store: per-company, per-currency ────────────────────
     saldos_apertura <- reactiveVal(setNames(list(), character()))
 
@@ -1007,6 +1010,15 @@ pagarHoyServer <- function(id, shared) {
         is.na(ap_rows$alias)                                                       ~ "no_match",
         is.na(ap_rows$clabe_dest) | trimws(ap_rows$clabe_dest) == "" |
           ap_rows$clabe_dest == "000000000000000000"                               ~ "no_clabe",
+        # EJD3: an account the file can't carry -- another bank's account that
+        # is not an 18-digit CLABE (a card, a short account), or a BanBajío
+        # account of 14, 15 or 17 digits (T182) -- would go in padded as a
+        # false CLABE. Asked with the file's own rule and medio. The CLABE's
+        # check digit is not asked here: SPEI refuses a wrong one.
+        !ppl_cuenta_pagable(ap_rows$clabe_dest, dplyr::coalesce(as.character(ap_rows$banco_dest), ""),
+                            ppl_medio_pago(ap_rows[["Moneda"]] %||% rep(NA_character_, nrow(ap_rows)),
+                                           dplyr::coalesce(as.character(ap_rows$banco_dest), "")))
+                                                                                   ~ "cuenta_no_clabe",
         # T94: a CLABE whose bank is not in BanBajío's catalog (Anexo 4) cannot
         # go in the file. Asked with the file's own rule: the medio the file
         # will carry and its bank key (ppl_banco_en_catalogo, R/ppl_generator.R).
@@ -1078,6 +1090,7 @@ pagarHoyServer <- function(id, shared) {
         ok       = list(texto = "tablas.agenda.incluido",     tono = "exito"),
         no_clabe = list(texto = "tablas.agenda.sin_clabe",    tono = "aviso"),
         no_match = list(texto = "tablas.agenda.sin_catalogo", tono = "peligro"),
+        cuenta_no_clabe = list(texto = "tablas.ppl.cuenta_no_clabe", tono = "peligro"),   # EJD3
         banco_fuera_catalogo = list(texto = "tablas.ppl.banco_fuera_catalogo", tono = "peligro"))),
       col_texto("Proveedor", "tablas.agenda.proveedor"),
       col_texto("Cuenta", "tablas.agenda.cuenta"),
@@ -1261,6 +1274,9 @@ pagarHoyServer <- function(id, shared) {
       all_cos  <- all_companies_rv()
       ini_map  <- ini_map_rv()
       s_snap   <- isolate(active_staged())  # badges show pending-only count
+      # T183: the colour order, read once for every tab and isolated (a new
+      # SAP read must not rebuild the tabs; the observer below repaints).
+      orden    <- isolate(monedas_orden_sesion(shared, s_snap$Moneda))
       panels <- lapply(all_cos, function(emp) {
         ini        <- ini_map[[emp]] %||% emp
         badge_id   <- ns(paste0("ph_badge_", make.names(emp, unique = FALSE)))
@@ -1270,7 +1286,7 @@ pagarHoyServer <- function(id, shared) {
           title = HTML(paste0(
             '<span class="ph-tab-ini">', htmltools::htmlEscape(ini), '</span>',
             '<span id="', badge_id, '" class="ph-tab-badge">',
-            .ph_badge_html(cur_counts),
+            .ph_badge_html(cur_counts, orden),
             '</span>'
           )),
           value = emp,
@@ -1313,12 +1329,15 @@ pagarHoyServer <- function(id, shared) {
       if (is.function(permitida) && !isTRUE(tryCatch(permitida("PH"), error = function(e) FALSE))) return()
       s   <- active_staged()
       cos <- isolate(all_companies_rv())
+      # T183: not isolated -- a new SAP read can change the order, and then
+      # the pills repaint (one small message per company).
+      orden <- monedas_orden_sesion(shared, s$Moneda)
       for (emp in cos) {
         badge_id   <- ns(paste0("ph_badge_", make.names(emp, unique = FALSE)))
         emp_s      <- dplyr::filter(s, Empresa == emp)
         cur_counts <- if (nrow(emp_s)) table(emp_s$Moneda) else integer(0)
         session$sendCustomMessage("ph_update_badge",
-          list(id = badge_id, html = .ph_badge_html(cur_counts)))
+          list(id = badge_id, html = .ph_badge_html(cur_counts, orden)))
       }
     })
 
@@ -1784,7 +1803,11 @@ pagarHoyServer <- function(id, shared) {
                     if (identical(skip$ppl_status[i], "banco_fuera_catalogo"))
                       tags$span(class = "badge bg-danger-subtle text-danger-emphasis ms-1",
                                 tr("tablas.ppl.motivo_banco",
-                                   prefijo = substr(stringr::str_pad(trimws(as.character(skip$clabe_dest[i])), 18, "left", "0"), 1, 3)))
+                                   prefijo = substr(stringr::str_pad(trimws(as.character(skip$clabe_dest[i])), 18, "left", "0"), 1, 3))),
+                    # EJD3: the reason, when the account is not a CLABE.
+                    if (identical(skip$ppl_status[i], "cuenta_no_clabe"))
+                      tags$span(class = "badge bg-danger-subtle text-danger-emphasis ms-1",
+                                tr("tablas.ppl.motivo_cuenta"))
                   )
                 )
               ),
@@ -1932,6 +1955,18 @@ pagarHoyServer <- function(id, shared) {
             b <- cuenta_data_dl$banco[cuenta_data_dl$cuenta == cuenta_origen]
             if (length(b)) b[1L] else NA_character_
           } else NA_character_
+
+          # EJD3 (B): the layout's own check, BEFORE anything is logged -- a
+          # file that can't be generated must not leave a payment logged with
+          # no file. If it fails: only the notice, in the file and on screen,
+          # nothing logged, the rows stay pending (as CM30 does above).
+          v_ppl <- layout_llamar(layout_de_cuenta(cuenta_origen), "validar", ppl_rows, cuenta_origen)
+          if (!isTRUE(v_ppl$valid)) {
+            msg_ppl <- ppl_validacion_texto(v_ppl, ppl_rows)
+            writeLines(paste("#", msg_ppl), file)
+            showNotification(msg_ppl, type = "error", duration = NULL)
+            return()
+          }
 
           # Logged BEFORE the PPL bytes are written to `file` -- Mouse's
           # explicit requirement that the log exist even before the document
@@ -3190,6 +3225,7 @@ pagarHoyServer <- function(id, shared) {
           no_match = list(texto = "tablas.pagos.falta_alias", tono = "peligro"),
           no_clabe = list(texto = "tablas.pagos.falta_clabe", tono = "aviso"),
           sin_origen = list(texto = "tablas.pagos.motivo_sin_origen", tono = "peligro"),
+          cuenta_no_clabe = list(texto = "tablas.ppl.cuenta_no_clabe", tono = "peligro"),   # EJD3
           banco_fuera_catalogo = list(texto = "tablas.ppl.banco_fuera_catalogo", tono = "peligro"))),
         col_texto("Empresa", "tablas.pagos.empresa"),
         # Every catalog currency gets its badge: the base "info", the rest
@@ -3300,7 +3336,7 @@ pagarHoyServer <- function(id, shared) {
           Importe    = Importe
         ) |>
         as.data.frame()
-      tbl$.bloqueada <- tbl$zip == "entra" | tbl$motivo %in% c("sin_origen", "banco_fuera_catalogo")   # what goes in, and what cannot, has no choice
+      tbl$.bloqueada <- tbl$zip == "entra" | tbl$motivo %in% c("sin_origen", "banco_fuera_catalogo", "cuenta_no_clabe")   # what goes in, and what cannot, has no choice
       .descargar_vista(tbl)
 
       showModal(modalDialog(
@@ -3343,6 +3379,7 @@ pagarHoyServer <- function(id, shared) {
         # skipped BEFORE anything is logged, the others still go in, and the
         # user is told which (the preview already said so).
         omitidas <- character(0)
+        no_validos <- character(0)   # EJD3 (B): files that failed the layout's check
         for (emp in unique(s$Empresa)) {
           for (cur in unique(dplyr::filter(s, Empresa == emp)$Moneda)) {
             rows     <- s |> dplyr::filter(Empresa == emp, Moneda == cur)
@@ -3374,6 +3411,14 @@ pagarHoyServer <- function(id, shared) {
               .ph_ppl_con_agenda(ann)
             fname <- file.path(tmpdir,
               paste0("pagos_", emp, "_", cur, "_", format(hoy(), "%d%m%Y"), "_001.txt"))
+            # EJD3 (B): the layout's check BEFORE anything is logged; a file
+            # that fails is skipped (nothing logged, its rows stay pending) and
+            # named below with its reason -- never as "sin cuenta de origen".
+            v_z <- layout_llamar(layout_de_cuenta(cuenta_origen), "validar", ppl_rows, cuenta_origen)
+            if (!isTRUE(v_z$valid)) {
+              no_validos <- c(no_validos, paste0(emp, " (", cur, "): ", ppl_validacion_texto(v_z, ppl_rows)))
+              next
+            }
             # Logged BEFORE write_ppl() writes this PPL file to disk -- same
             # "log exists even before the document is produced" ordering as
             # the per-company handler above. This is the per-FILE record
@@ -3460,6 +3505,15 @@ pagarHoyServer <- function(id, shared) {
                   .ph_ppl_con_agenda(rows_i)
                 fname_i <- file.path(tmpdir,
                   paste0("pagos_", emp, "_", cur, "_", format(hoy(), "%d%m%Y"), "_002.txt"))
+                # EJD3 (B): the same check BEFORE the log. The no-account line
+                # (zeros, bank "") passes it; a file that fails is skipped and
+                # its rows leave `inc`, so "incluir_sin_cuenta" never logs them.
+                v_i <- layout_llamar(layout_de_cuenta(origen), "validar", ppl_i, origen)
+                if (!isTRUE(v_i$valid)) {
+                  no_validos <- c(no_validos, paste0(emp, " (", cur, "): ", ppl_validacion_texto(v_i, ppl_i)))
+                  inc <- inc[!(inc$Empresa == emp & inc$Moneda == cur), , drop = FALSE]
+                  next
+                }
                 .log_pago_generado(shared, emp, cur, origen, ppl_i, fname = basename(fname_i),
                                    source_type = "zip_bulk_sin_cuenta", banco_origen = banco_o)
                 lay_i <- layout_de_cuenta(origen)   # T84 B2
@@ -3484,7 +3538,8 @@ pagarHoyServer <- function(id, shared) {
               fallo_auditoria <<- sub("^.*failed: ", "", trimws(conditionMessage(m)))
           })
           # Who included which payments without an account (and when).
-          tryCatch(
+          # EJD3 (B): only those whose _002 was generated (none: no log).
+          if (nrow(inc)) tryCatch(
             log_action(
               tryCatch(shared$current_user(), error = function(e) NULL) %||% "unknown",
               "pagar_hoy", "incluir_sin_cuenta",
@@ -3543,9 +3598,13 @@ pagarHoyServer <- function(id, shared) {
         if (length(omitidas))
           showNotification(tr("tablas.pagos.omitidas_sin_origen", lista = paste(omitidas, collapse = ", ")),
                            type = "warning", duration = 10)
+        # EJD3 (B): the files that failed the layout's check, each with its reason.
+        if (length(no_validos))
+          showNotification(tr("tablas.pagos.omitidas_no_validos", lista = paste(no_validos, collapse = " · ")),
+                           type = "error", duration = NULL)
         fnames <- vapply(results, function(r) r$fname, character(1))
         # Never an empty ZIP: with every file skipped there is nothing to send.
-        if (!length(fnames) && length(omitidas)) stop(tr("tablas.pagos.nada_que_descargar"), call. = FALSE)
+        if (!length(fnames) && (length(omitidas) || length(no_validos))) stop(tr("tablas.pagos.nada_que_descargar"), call. = FALSE)
         if (length(fnames)) zip(file, fnames, flags = "-j")
         else writeLines("", file)
         if (length(fnames)) avisos_actividad(shared$effective_client_id(), "generar_archivo_pago", shared$current_user(), list(cuerpo = paste0(length(fnames), " archivo(s) en un ZIP")))
