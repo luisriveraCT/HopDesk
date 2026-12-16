@@ -360,8 +360,13 @@ treasuryMapUI <- function(id) {
     ),
 
     # ── Graph canvas ──────────────────────────────────────────────────────────
+    # PERF23 partida 4: the widget (and with it vis, visNetwork-binding and
+    # htmlwidgets, ~860 KB) comes from the server (output$map_net_ui) when the
+    # map's view is first seen -- Interco keeps that view display:none until
+    # «Mapa IC», and Shiny suspends a hidden renderUI. Every other page
+    # opening loads without the library.
     div(class = "tm-graph-card",
-      visNetwork::visNetworkOutput(ns("map_net"), height = "400px")
+      uiOutput(ns("map_net_ui"))
     ),
 
     # ── Bottom: Routes + Payment plan ─────────────────────────────────────────
@@ -562,6 +567,10 @@ treasuryMapServer <- function(id, shared, ic_invoices_rv) {
     })
 
     # ── Render graph ──────────────────────────────────────────────────────────
+    # PERF23 partida 4: the widget's container, and its library with it, only
+    # once the map's view can be seen (treasuryMapUI). Nothing it reads ever
+    # changes, so it renders once per session.
+    output$map_net_ui <- renderUI(visNetwork::visNetworkOutput(ns("map_net"), height = "400px"))
     output$map_net <- visNetwork::renderVisNetwork({
       md <- map_data()
       visNetwork::visNetwork(md$nodes, md$edges, width = "100%") |>
