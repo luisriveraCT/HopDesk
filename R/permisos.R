@@ -186,6 +186,30 @@ permisos_resueltos <- function(tier, overrides_json = "{}", config_cliente = NUL
   base
 }
 
+# T188: what a session gets while a source of its permissions is not read --
+# the client's tiers_config.rds or the user's own overrides (usuarios.rds),
+# because the read failed or has not happened yet. Every key OFF but the
+# tier's locked ones, which are ON whatever those sources say. Never the
+# registry's defaults: a failed read is not "never configured", and the
+# defaults can be MORE than the client set (an Admin whose payment
+# confirmation was switched off had it back). An unknown tier: all OFF, as
+# permisos_resueltos() gives it.
+permisos_minimos <- function(tier) {
+  out <- stats::setNames(rep(FALSE, length(PERMISOS)), permisos_claves())
+  if (es_nivel(tier)) out[permisos_bloqueados(tier)] <- TRUE
+  out
+}
+
+# T188: a permission source as app.R keeps it (.permisos_leer()):
+# list(ok, cid, user, valor). It counts only when it was read (ok) for this
+# client -- and this user, for the user's own overrides: never another
+# client's tier config after a jump, never a read that failed. valor NULL
+# with ok = TRUE is a file that does not exist (nothing configured).
+permisos_fuente_vigente <- function(fuente, cid, user = NULL) {
+  is.list(fuente) && isTRUE(fuente$ok) && is.character(cid) && length(cid) == 1L &&
+    identical(fuente$cid, cid) && (is.null(user) || identical(fuente$user, user))
+}
+
 # Legacy shape: a named list of booleans. Kept for the existing call sites.
 auth_resolve_perms <- function(tier, permisos_json) {
   as.list(permisos_resueltos(tier, permisos_json))

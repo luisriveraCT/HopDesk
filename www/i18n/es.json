@@ -391,6 +391,8 @@
   "comun.carga.tabla.group_config": "Configuración del grupo",
   "comun.carga.tabla.sap_ar": "Foto del ERP de cuentas por cobrar",
   "comun.carga.tabla.sap_ap": "Foto del ERP de cuentas por pagar",
+  "comun.carga.tabla.tiers_config": "Configuración de niveles (permisos)",
+  "comun.carga.tabla.permisos_usuario": "Permisos de tu cuenta",
   "comun.mes.1": "ene",
   "comun.mes.2": "feb",
   "comun.mes.3": "mar",
