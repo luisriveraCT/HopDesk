@@ -37,6 +37,23 @@ ic_es_codigo_ic <- function(ini, codigos, ic_codes, slot) {
   simplify2array(r, higher = FALSE)
 }
 
+# PENDIENTES 347: each company's full CardCodes per ledger, for .load_ic_data()
+# below and app.R's manual-entry supplier match. Only codes the registry
+# really has, with the guard build_ic_fullcodes() (R/data_pipeline.R) uses:
+# paste0("C", character()) is "C", so every company without codes used to get
+# the set {"C"} ({"P"} in AP). That made .filter_ic()'s has_any_codes TRUE for
+# any client with companies -- its name fallback never ran, since the first
+# commit -- and marked a partner whose code is the bare prefix as IC.
+ic_codigos_por_empresa <- function(reg, iniciales) {
+  ar_pre <- toupper(reg$ar_prefix %||% "C")
+  ap_pre <- toupper(reg$ap_prefix %||% "P")
+  con <- function(pre, cod) if (length(cod)) paste0(pre, cod) else character()
+  stats::setNames(lapply(iniciales, function(ini) list(
+    ar = con(ar_pre, reg$companies[[ini]]$ar %||% character()),
+    ap = con(ap_pre, reg$companies[[ini]]$ap %||% character())
+  )), iniciales)
+}
+
 intercoUI <- function(id) {
   ns <- NS(id)
   div(
@@ -144,17 +161,8 @@ intercoServer <- function(id, shared) {
       papelera_raw <- isolate(shared$papelera_rv())         %||% tibble::tibble()
       abonos_raw   <- isolate(shared$abonos_db())           %||% tibble::tibble()
 
-      ar_pre   <- toupper(reg$ar_prefix %||% "C")
-      ap_pre   <- toupper(reg$ap_prefix %||% "P")
-
-      # Full CardCode sets per empresa, per ledger
-      ic_codes <- lapply(names(cmap), function(ini) {
-        list(
-          ar = paste0(ar_pre, reg$companies[[ini]]$ar %||% character()),
-          ap = paste0(ap_pre, reg$companies[[ini]]$ap %||% character())
-        )
-      })
-      names(ic_codes) <- names(cmap)
+      # Full CardCode sets per empresa, per ledger (empty without codes)
+      ic_codes <- ic_codigos_por_empresa(reg, names(cmap))
 
       # Use sap_data() from shared — it is updated by the context-switch observer
       # when a staff member jumps to a client, so it always reflects the active context.
@@ -176,23 +184,12 @@ intercoServer <- function(id, shared) {
         slot    <- if (ledger == "AR") "ar" else "ap"
         df$.ini <- inv_map[df$Empresa]
 
-        has_any_codes <- length(ic_codes) > 0 && any(vapply(names(cmap), function(ini) {
-          length(ic_codes[[ini]][[slot]] %||% character()) > 0
-        }, logical(1)))
-
-        if (has_any_codes) {
-          keep <- ic_es_codigo_ic(df$.ini, df[[code_col]], ic_codes, slot)   # PERF13: was an mapply per row
-        } else if ("Parte" %in% names(df)) {
-          # Fallback: name-based detection when no CardCodes are configured.
-          # Matches Parte column against COMPANY_MAP display names.
-          company_names_up <- toupper(unname(cmap))
-          keep             <- toupper(trimws(df[["Parte"]])) %in% company_names_up
-          keep[is.na(keep)] <- FALSE
-          message("[IC_MODULE] name-fallback ledger=", ledger,
-                  " rows_in=", nrow(df), " rows_ic=", sum(keep))
-        } else {
-          keep <- rep(FALSE, nrow(df))
-        }
+        # A row is IC when its code is one of its company's registered codes
+        # (PERF13: was an mapply per row); no codes, no IC rows. PENDIENTES
+        # 347: the old name fallback (Parte against the exact short name) is
+        # gone -- it never ran (see ic_codigos_por_empresa()), and the rule
+        # that replaced it everywhere else is the T47/T90 identity.
+        keep <- ic_es_codigo_ic(df$.ini, df[[code_col]], ic_codes, slot)
 
         # Restrict to companies currently toggled on via the toolbar pills —
         # filters on the owning company (Empresa), mirroring the Empresa %in%
