@@ -1076,6 +1076,29 @@ actividad_para_staff <- function(df) {
   )
 }
 
+# T185: TRUE from the first time the module's hd_table `tabla` is seen (T102's
+# hdt_vista, v = 1) to the end of the session -- here and in
+# R/pagos_audit_viewer_module.R, the viewer's fetch() waits for it: both
+# viewers are created in every session (tiers_module.R), and their
+# observers asked for the whole log at every opening, Ajustes open or not
+# (~0.65 s of S3 in series, PERF11, growing with the history). Without
+# options(hdt.esperar_vista) (tests, fixtures) TRUE from the start: as before.
+# Ahead of the table's own observer (priority): in the flush where the table
+# is first seen, what it reads is already the log, not an empty table first.
+# Being created first is not enough: Shiny runs an input's observers in the
+# text order of their context ids ("1000" before "999").
+.audit_visto <- function(input, tabla) {
+  esperar <- isTRUE(getOption("hdt.esperar_vista"))
+  visto <- reactiveVal(!esperar)
+  if (!esperar) return(visto)
+  clave <- paste0(tabla, "-hdt_vista")
+  o <- observeEvent(input[[clave]], {
+    v <- input[[clave]]
+    if (is.list(v) && identical(as.integer(v$v), 1L)) { visto(TRUE); o$destroy() }
+  }, priority = 10)
+  visto
+}
+
 # Row ids for the register tables (hd_table), here and in
 # R/pagos_audit_viewer_module.R: the stored id, or one made up for a row
 # written without it, and never repeated -- the engine refuses both, and one
@@ -1216,8 +1239,11 @@ auditLogViewerServer <- function(id, shared, mode,
     })
 
     # ── Fetch — the only call site for read_audit_log_scoped() ────────────────
+    # T185: nothing is read until the table has been seen (.audit_visto()).
+    visto <- .audit_visto(input, "audit_t")
     fetched <- reactive({
       refresh_tick()
+      if (!visto()) return(NULL)
 
       cid <- requested_client_id()
       if (is.null(cid) || !nzchar(cid)) return(NULL)
