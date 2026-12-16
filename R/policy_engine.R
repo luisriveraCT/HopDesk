@@ -60,7 +60,8 @@
 # never a client's country -- only policies use it). T116 F2.
 # Supported: "MX" (Mexico: the banks' calendar, CNBV), "US" (Federal Reserve),
 # "EU" (the euro area's TARGET2 calendar), "FR" (France). Unknown: none.
-.festivos_regla <- function(country, y) {
+# Callers use .festivos_regla() below, which keeps each answer (PERF21c).
+.festivos_regla_calcular <- function(country, y) {
   y <- as.integer(y)
   f <- function(...) {
     x <- list(...)
@@ -117,6 +118,34 @@
         list(d(11, 11), NA_character_), list(d(12, 25), NA_character_))
     },
     data.frame(fecha = as.Date(character()), clave = character(), stringsAsFactors = FALSE))
+}
+
+# PERF21c: the rule of one country and year, computed once per process.
+# get_holidays() rebuilt it for every day .is_business_day_mx() walks back and
+# for every aviso of R/avisos_inhabiles.R: ~0.8 s cold in prod (PERF21). The
+# rule is pure -- no S3, no clock, no time zone (as.Date() of text,
+# lubridate::wday() of a Date) -- so a year's dates never change: the memo
+# never expires and needs no version, and its key has no time zone. The
+# staff's official calendar and the client's overrides are applied after it,
+# in get_holidays(), on every call. Kept: one country string and one year
+# within .FESTIVOS_ANIOS_TOPE (a few KB each, a few hundred at most).
+# Anything else -- NA, a vector, a typo year -- is computed every time, as
+# before; an error is never kept. R copies on modify: a caller that changes
+# the table it got never changes the memo.
+.FESTIVOS_REGLA_MEMO <- new.env(parent = emptyenv())
+.festivos_regla <- function(country, y) {
+  anio <- suppressWarnings(as.integer(y))
+  if (!is.character(country) || length(country) != 1L || is.na(country) ||
+      length(anio) != 1L || is.na(anio) ||
+      anio < .FESTIVOS_ANIOS_TOPE[1] || anio > .FESTIVOS_ANIOS_TOPE[2])
+    return(.festivos_regla_calcular(country, y))
+  llave <- paste(country, anio, sep = "\r")
+  r <- .FESTIVOS_REGLA_MEMO[[llave]]
+  if (is.null(r)) {
+    r <- .festivos_regla_calcular(country, y)
+    .FESTIVOS_REGLA_MEMO[[llave]] <- r
+  }
+  r
 }
 
 # Returns a sorted Date vector of banking-calendar holidays.
