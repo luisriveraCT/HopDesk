@@ -1831,18 +1831,21 @@ pasivos_refrescar_provisiones <- function(client_id, hoy = hoy_en(), forzar = FA
                             tr("tablas.pasivos.refresco.evento")))
   assign(cid, hoy, envir = .PASIVOS_REFRESCO_HECHO)
   # One history line per liability brought up to date (none when another
-  # session had already done it: `cambios` is then empty).
-  for (i in seq_len(nrow(cambios))) {
-    tryCatch(pasivos_log_audit(
+  # session had already done it: `cambios` is then empty). PERF21d: all of
+  # them in ONE append of the Pasivos audit (it used to be a full read and a
+  # full write of it per line); each line's Actividad entry as before.
+  if (nrow(cambios)) {
+    nota <- tr("tablas.pasivos.refresco.evento")
+    registros <- lapply(seq_len(nrow(cambios)), function(i) list(
       action_type = if (cambios$motivo[i] %in% c("tasa", "politica")) "provision.edited" else "provision.generated",
       user        = "sistema:pasivos_refresco",
       target_kind = "liability",
       target_id   = cambios$liability_id[i],
       after       = list(motivo = cambios$motivo[i], actualizadas = cambios$actualizadas[i],
                          nuevas = cambios$nuevas[i], reubicadas = cambios$reubicadas[i]),
-      notes       = tr("tablas.pasivos.refresco.evento"),
-      client_id   = client_id),
-      error = function(e) message("[pasivos] refresco: history line failed: ", conditionMessage(e)))
+      notes       = nota))
+    tryCatch(pasivos_log_audit_lote(registros, client_id = client_id),
+             error = function(e) message("[pasivos] refresco: history lines failed: ", conditionMessage(e)))
   }
   if (nrow(cambios))
     message(sprintf("[pasivos] refresco %s: %s", client_id,

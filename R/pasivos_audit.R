@@ -56,6 +56,10 @@ PASIVOS_ACTION_TYPES <- c(
 # produces a real, visible entry in that log, with before/after passed
 # through as structured metadata (not flattened into a description string),
 # so a viewer can see exactly what changed, not just that something did.
+#
+# PERF21d: agregar = FALSE builds the row and writes its Actividad entry, but
+# does not append it: it returns the row (pasivos_log_audit_lote(), below,
+# appends many rows in one go). The default appends it, as always.
 pasivos_log_audit <- function(action_type,
                                user,
                                empresa        = NA_character_,
@@ -66,7 +70,8 @@ pasivos_log_audit <- function(action_type,
                                session_id     = NA_character_,
                                notes          = NA_character_,
                                client_id      = NULL,
-                               viewer_home_client_id = NULL) {
+                               viewer_home_client_id = NULL,
+                               agregar        = TRUE) {
   if (!action_type %in% PASIVOS_ACTION_TYPES) {
     warning("[pasivos] unknown action_type: ", action_type)
   }
@@ -118,6 +123,7 @@ pasivos_log_audit <- function(action_type,
     ),
     error = function(e) warning("[pasivos] log_action dual-write failed: ", e$message)
   )
+  if (identical(agregar, FALSE)) return(new_row)   # PERF21d: the caller appends it
 
   # Then the module's own table, never able to stop anything (T72): append on
   # a fresh, strict read. This used to fall back to an EMPTY table when the
@@ -137,4 +143,44 @@ pasivos_log_audit <- function(action_type,
   }
 
   invisible(row_id)
+}
+
+# PERF21d: many audit rows in ONE append -- the daily refresh's history (one
+# line per liability brought up to date) used to append them one by one: a
+# full read and a full write of pasivos_audit.rds per line (lab, 64 lines:
+# load_pasivos_audit 5.6 s of S3). `registros`: a list of lists with
+# pasivos_log_audit()'s arguments (client_id goes apart). Each row's Actividad
+# entry is written as with pasivos_log_audit(), in the same order; a row that
+# fails to build is skipped and said, the others go on.
+# The append is a write operation (.s3_con_reintento): a strict read that
+# takes the version (ETag), the write with If-Match, and on a conflict --
+# another session wrote the audit in between -- a fresh read and a retry, so
+# that session's rows are kept. A read that fails writes nothing (never from
+# empty) and says so, as pasivos_log_audit(). Returns the rows' ids.
+pasivos_log_audit_lote <- function(registros, client_id) {
+  filas <- list()
+  for (r in registros) {
+    f <- tryCatch(
+      pasivos_log_audit(action_type = r$action_type, user = r$user, empresa = r$empresa %||% NA_character_,
+                        target_kind = r$target_kind, target_id = r$target_id, before = r$before, after = r$after,
+                        session_id = r$session_id %||% NA_character_, notes = r$notes %||% NA_character_,
+                        client_id = client_id, viewer_home_client_id = r$viewer_home_client_id, agregar = FALSE),
+      error = function(e) { message("[pasivos] audit row not built: ", conditionMessage(e)); NULL })
+    if (!is.null(f)) filas[[length(filas) + 1L]] <- f
+  }
+  if (!length(filas)) return(invisible(character()))
+  nuevas <- dplyr::bind_rows(filas)
+  escrito <- tryCatch({
+    .s3_con_reintento(function() {
+      existing <- leer_tabla_para_escribir(S3_KEYS$pasivos_audit, client_id, .schema_pasivos_audit)
+      save_pasivos_audit(dplyr::bind_rows(existing, nuevas), client_id = client_id)
+    })
+    TRUE
+  }, error = function(e) e)
+  if (inherits(escrito, "error")) {
+    msg <- sprintf("[pasivos] pasivos_audit not written (%d rows): %s", nrow(nuevas), conditionMessage(escrito))
+    message(msg)
+    warning(msg, call. = FALSE)
+  }
+  invisible(nuevas$id)
 }
