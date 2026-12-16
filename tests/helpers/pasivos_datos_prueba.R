@@ -4,11 +4,15 @@
 # the list and the wizard): add what you need and say so in the bitácora.
 # Never S3: plain tibbles in the app's schemas (R/pasivos_schemas.R).
 #
-#   d <- pasivos_datos_prueba(hoy = Sys.Date())
+#   d <- pasivos_datos_prueba()            # hoy = hoy_en(): source R/zona.R first
 #   d$liabilities, d$provisions, d$manual_inv (AP), d$bancos_confirmados,
 #   d$visibles (the companies the user sees)
 #
-# Dates are relative to `hoy` (pasivos_table_build_long() reads Sys.Date()).
+# Dates are relative to `hoy`, the client's day: hoy_en() (R/zona.R), the
+# same day the table's own functions take by default (R/pasivos_table_pivot.R,
+# `hoy = hoy_en()`, CM27). T76g: it was Sys.Date(), the machine's day -- in UTC
+# on the CI's runner, so from 00:00 to ~06:00 UTC the data was built one day
+# ahead of the table and an overdue item read as pending.
 # What each piece is for (T17b paso 0, reportes/T17b_paso0.md):
 #   L1 Renta oficina      regular MXN NTS: overdue / today / +1 / +5 / +20 (amount by
 #                         hand) / +30 (date by hand); same day as a converted item (+20);
@@ -24,7 +28,7 @@
 #   orphan                manual provision without liability, NRS, +4
 # =============================================================================
 
-pasivos_datos_prueba <- function(hoy = Sys.Date()) {
+pasivos_datos_prueba <- function(hoy = hoy_en()) {
   hoy <- as.Date(hoy)
   liab <- function(id, nombre, categoria, subcategoria, empresa, parte, moneda, estado = "active")
     tibble::add_row(.schema_pasivos_liability(), id = id, nombre = nombre, categoria = categoria,

@@ -125,6 +125,10 @@ for (id in .invalid_ids) {
   ok(sprintf("A: %s is rejected as an invalid client_id", label), !isTRUE(.queue_valid_client_id(id)))
 }
 
+# T76g: the folder must exist. normalizePath(mustWork = FALSE) folds ".."
+# by text on Windows, but on Linux (the CI's runner) a path whose folder does
+# not exist comes back as it is, with "/clients/.." in it.
+dir.create(file.path(tempdir(), "clients"), showWarnings = FALSE)
 ok("A: '..' resolves to the parent dir via file.path() if it were allowed (regression guard for why '..' must be rejected explicitly)",
    identical(normalizePath(file.path(tempdir(), "clients", ".."), mustWork = FALSE),
              normalizePath(tempdir(), mustWork = FALSE)))

@@ -66,21 +66,32 @@ cat("── manual_inv cross-session sync + stale-read hardening ─────
 }
 
 # ── 2. Tier 1: preload-cache clear in the reload loop ──────────────────────
+# Since PERF16 (2b89ab3c) the clear lives in .sync_olvidar_copias(), which
+# the per-key reload loop calls for the key it is about to reload. T76g: the
+# scan follows it there, and reads the loop up to its first entry$loader()
+# call instead of a fixed window of lines (a fixed window lost the clear when
+# the loop grew -- the same lesson as save_manual()'s, T85).
 {
-  sb_txt <- readLines("R/sync_bus.R", warn = FALSE)
+  sb_txt  <- readLines("R/sync_bus.R", warn = FALSE)
+  sb_code <- .strip_comments(sb_txt)
+  oc_start <- grep("^\\.sync_olvidar_copias <- function", sb_txt)
+  .chk(length(oc_start) > 0, TRUE, "found .sync_olvidar_copias(), which drops a key's in-process copies")
+  if (length(oc_start)) {
+    oc_end <- oc_start[1] - 1L + match(TRUE, grepl("^}", sb_txt[oc_start[1]:length(sb_txt)]))
+    oc_block <- paste(sb_code[oc_start[1]:oc_end], collapse = "\n")
+    .chk(grepl("\\.s3_preload_cache", oc_block) && grepl("rm\\(list = intersect\\(key_full", oc_block), TRUE,
+         "the reload loop's helper .sync_olvidar_copias() removes the key from .s3_preload_cache")
+  }
   loop_start <- grep("Per-key reload", sb_txt)
   .chk(length(loop_start) > 0, TRUE, "found setup_sync_bus()'s per-key reload loop to scan")
   if (length(loop_start)) {
-    loop_block <- paste(.strip_comments(sb_txt[loop_start[1]:min(loop_start[1] + 30, length(sb_txt))]), collapse = "\n")
-    .chk(grepl("\\.s3_preload_cache", loop_block), TRUE,
-         "the reload loop touches .s3_preload_cache")
-    .chk(grepl("rm\\(list = intersect\\(key_full", loop_block), TRUE,
-         "the reload loop clears the preload-cache entry before calling entry$loader()")
+    tras <- loop_start[1]:length(sb_code)
+    loader_line <- tras[grepl("entry\\$loader\\(", sb_code[tras])][1]
+    .chk(!is.na(loader_line), TRUE, "the reload loop calls entry$loader()")
     # The clear must happen BEFORE the loader call, not after -- order matters.
-    clear_pos  <- regexpr("rm\\(list = intersect\\(key_full", loop_block)
-    loader_pos <- regexpr("entry\\$loader\\(", loop_block)
-    .chk(clear_pos > 0 && loader_pos > 0 && clear_pos < loader_pos, TRUE,
-         "the preload-cache clear happens BEFORE entry$loader() is called, not after")
+    antes <- if (is.na(loader_line)) "" else paste(sb_code[loop_start[1]:loader_line], collapse = "\n")
+    .chk(grepl("\\.sync_olvidar_copias\\(name", antes), TRUE,
+         "the preload-cache clear (.sync_olvidar_copias() of the reloaded key) happens BEFORE entry$loader() is called, not after")
   }
 }
 
@@ -172,3 +183,6 @@ cat("── manual_inv cross-session sync + stale-read hardening ─────
 }
 
 cat(sprintf("\n  Subtotal: %d passed, %d failed\n", .pass, .fail))
+# T76g: run alone (Rscript), a failure exits non-zero like the other files of
+# _run_confirmed_logic.R; the runner catches the stop() and counts it.
+if (.fail > 0) stop("Tests FAILED.")
