@@ -74,6 +74,7 @@
   "niveles.cola.aviso.reintento_fallido": "Retry failed — check the API key.",
   "niveles.config.aviso.guardada": "Settings for «{nivel}» saved.",
   "niveles.config.aviso.error_guardar": "Error saving: {error}",
+  "niveles.config.aviso.no_leida": "The tier settings could not be read and nothing was saved. Reload the page and try again.",
   "niveles.tablas.bloqueadas.usuario": "User",
   "niveles.tablas.bloqueadas.bloqueado_el": "Locked on",
   "niveles.tablas.bloqueadas.por": "Locked by",

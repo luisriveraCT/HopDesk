@@ -60,15 +60,18 @@ cat("\n-- Part A: read side --\n")
 read_start <- grep("tier_config_rv <- reactiveVal\\(NULL\\)", tm_txt)
 ok("found the tier_config_rv observe() block to scan", length(read_start) >= 1)
 if (length(read_start)) {
-  block <- paste(tm_txt[read_start[1]:(read_start[1] + 10)], collapse = "\n")
+  block <- paste(tm_txt[read_start[1]:(read_start[1] + 14)], collapse = "\n")
   ok("the observe() block reads current_client_id() as an explicit dependency (so a jump/home switch re-fetches -- it didn't before)",
      grepl("cid <- current_client_id\\(\\)", block))
-  ok("the read now uses .s3_read_with(..., client_id = cid), not the client-blind .s3_read()",
-     grepl("\\.s3_read_with\\(S3_KEYS\\$tiers_config, client_id = cid\\)", block))
+  # T187: the strict read, so a failed read is told apart from "no config yet".
+  ok("the read uses the strict .s3_leer_para_escribir(..., client_id = cid) (T187), never the client-blind .s3_read()",
+     grepl("\\.s3_leer_para_escribir\\(S3_KEYS\\$tiers_config, client_id = cid\\)", block))
   ok(".s3_read( is no longer used for this key (regression guard against reverting to the client-blind read)",
      !grepl("\\.s3_read\\(S3_KEYS\\$tiers_config\\)", block))
   ok("tier_config_rv() is now set UNCONDITIONALLY (including to NULL), not only 'if (!is.null(cfg))' -- otherwise a client with no saved config would show a PREVIOUS client's stale config once the read is genuinely per-client",
-     grepl("tier_config_rv\\(cfg\\)", block) && !grepl("if \\(!is\\.null\\(cfg\\)\\) tier_config_rv\\(cfg\\)", block))
+     grepl("tier_config_rv\\(cfg\\$v\\)", block) && !grepl("if \\(!is\\.null\\(cfg\\)\\) tier_config_rv\\(cfg", block))
+  ok("T187: a failed read is marked (tier_config_fallo), not taken as \"no config\"",
+     grepl("tier_config_fallo\\(is\\.null\\(cfg\\)\\)", block))
 }
 
 # =============================================================================
@@ -93,10 +96,14 @@ if (length(write_start)) {
 
   ok("captures cid <- current_client_id() before writing",
      grepl("cid <- current_client_id\\(\\)", block))
+  # T187: the write is .tiers_config_guardar() (strict read + If-Match), whose
+  # .tiers_guardar_inline() passes client_id = cid.
   ok(".s3_write() now passes client_id = cid (was previously unscoped)",
-     grepl("\\.s3_write\\(full_config, S3_KEYS\\$tiers_config, client_id = cid\\)", block))
-  ok("captures before_tk (the tier's PRIOR config) before mutating full_config -- a real before/after diff, not after-only",
-     grepl("before_tk\\s*<-\\s*tier_config_rv\\(\\)\\[\\[tk\\]\\]", block))
+     grepl("\\.tiers_config_guardar\\(cid, tk, ", block) &&
+       any(grepl("\\.s3_write\\(full_config, S3_KEYS\\$tiers_config, client_id = cid\\)", tm_txt)))
+  ok("captures before_tk (the tier's PRIOR config, as S3 holds it at the save -- T187) before mutating full_config -- a real before/after diff, not after-only",
+     grepl("before_tk\\s*<-\\s*r\\$before", block) &&
+       any(grepl("before_tk <- full_config\\[\\[tk\\]\\]", tm_txt)))
   ok("now calls log_action() at all (there was none before)", grepl("log_action\\(", block))
   ok("module=\"tiers\", action=\"guardar_tier_config\"",
      grepl('module\\s*=\\s*"tiers"', block) && grepl('action\\s*=\\s*"guardar_tier_config"', block))
@@ -111,8 +118,9 @@ if (length(write_start)) {
        # tryCatch()s. So: the real CALL of the write, then log_action(), then
        # the OUTER handler, "}, error = function(e)" -- read past `block`,
        # which ends inside log_action().
+       # T187: the call is .tiers_config_guardar(cid, ...).
        lines    <- tm_txt[write_start[1]:length(tm_txt)]
-       write_ln <- which(grepl("\\.tiers_guardar_inline\\(full_config", lines) &
+       write_ln <- which(grepl("\\.tiers_config_guardar\\(cid", lines) &
                          !grepl("<- function", lines, fixed = TRUE))[1]
        log_ln   <- which(grepl("log_action\\(", lines))
        log_ln   <- log_ln[log_ln > write_ln][1]

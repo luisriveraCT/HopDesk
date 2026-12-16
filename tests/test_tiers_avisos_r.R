@@ -51,7 +51,7 @@ local({
 })
 falta <- avisos_claves_faltan(claves)
 ok(sprintf("las %d claves niveles.<sección>.aviso.* existen en es y en", length(claves)),
-   { if (length(falta)) message("  faltan: ", paste(falta, collapse = ", ")); length(claves) == 71L && !length(falta) })
+   { if (length(falta)) message("  faltan: ", paste(falta, collapse = ", ")); length(claves) == 72L && !length(falta) })   # 71 + T187's niveles.config.aviso.no_leida
 
 es <- function(k, ...) tr(k, ..., idioma = "es")
 u <- function(k, ...) es(paste0("niveles.usuarios.aviso.", k), ...)
@@ -159,7 +159,9 @@ iguales <- list(
   list(q("reintento_fallido"), "Reintento fallido — revisa la clave API."),
   # Configuración de niveles
   list(g("guardada", nivel = tier_label), paste0("Configuración de «", tier_label, "» guardada.")),
-  list(g("error_guardar", error = err), paste0("Error al guardar: ", err)))
+  list(g("error_guardar", error = err), paste0("Error al guardar: ", err)),
+  # T187: new, there was no text before -- the settings could not be read
+  list(g("no_leida"), "No se pudo leer la configuración de niveles y no se guardó nada. Recarga la página e intenta de nuevo."))
 dif <- avisos_distintos(iguales)
 ok(sprintf("el español de los %d textos es idéntico al de antes (con sus espacios de ancho cero)", length(iguales)),
    { for (p in dif) message("  ahora: ", p[[1]], "\n  antes: ", p[[2]]); !length(dif) && length(iguales) == length(claves) })
