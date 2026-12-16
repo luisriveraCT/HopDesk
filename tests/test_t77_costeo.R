@@ -9,8 +9,20 @@
 #   C  a regular payment with no end: 10,000 a month -> 120,000 a year,
 #      10,000 a month, no total; with an end date on 2027-04-10, 4 payments;
 #   D  a fee in another currency stays in its own row.
+# The whole file runs on HOY: the wizard's lines (.wiz_costeo) ask
+# hoy_cliente(), the real clock, so from HOY's first payment on (2026-12-05)
+# a "por pagar" line showed up and the test failed "only today". The file
+# runs itself again under the simulated clock (correr_con_reloj(), T123).
 # Run from the repo root:  Rscript tests/test_t77_costeo.R
 # =============================================================================
+HOY <- as.Date("2026-11-21")
+if (!nzchar(Sys.getenv("T77_BAJO_RELOJ"))) {
+  source("tests/helpers/reloj_simulado.R")
+  Sys.setenv(T77_BAJO_RELOJ = "1")
+  r <- correr_con_reloj("tests/test_t77_costeo.R", paste(HOY, "09:00"))
+  cat(r$salida, sep = "\n")
+  quit(save = "no", status = r$estado)
+}
 library(testthat)
 suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble); library(lubridate); library(uuid) })
 `%||%` <- function(a, b) if (!is.null(a) && !all(is.na(a))) a else b
@@ -19,7 +31,10 @@ for (f in c("R/monedas.R", "R/i18n.R", "R/zona.R", "R/pasivos_schemas.R", "R/for
   suppressMessages(source(f))
 forecasting_get_estimate <- function(...) NA_real_
 
-HOY <- as.Date("2026-11-21")
+test_that("the simulated clock reaches the app's code: hoy_cliente() is HOY", {
+  expect_identical(hoy_cliente(), HOY)
+})
+
 credito <- function(...) {
   d <- modifyList(list(categoria = "financiero", flavor = "credito_simple", nombre = "Crédito T77", empresa = "NG",
                        parte = "Banco", moneda_pago = "MXN", principal_original = 120000, tasa_tipo = "fija",
