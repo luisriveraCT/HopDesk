@@ -17,25 +17,54 @@ PASIVOS_ACTION_TYPES <- c(
   "card_expense.logged", "card_expense.deleted"
 )
 
-# Fresh read of pasivos_audit for an append. Drops the key from the read caches
-# (so the append rebases on what S3 holds now, not on what this process read
-# earlier), and refuses an empty result when the object exists in S3:
-# .s3_read_with() returns NULL both for "no such object" and for a failed read,
-# so an empty table is only trusted when there really is no file yet.
-.pasivos_audit_leer_para_agregar <- function(client_id) {
-  full <- .s3_key(S3_KEYS$pasivos_audit, client_id = client_id)
-  for (env in list(.s3_preload_cache, .s3_missing_cache))
-    suppressWarnings(rm(list = intersect(full, ls(env)), envir = env))
-  existing <- load_pasivos_audit(client_id = client_id)
-  if (!nrow(existing) && .pasivos_audit_existe(full))
-    stop("pasivos_audit exists in S3 but read back empty; refusing to overwrite it", call. = FALSE)
-  existing
+# Fresh, strict read of pasivos_audit for an append (T186): the writers' read
+# (R/persistence.R), which drops the read caches, and inside a write operation
+# notes the version (ETag) so the append goes with If-Match -- If-None-Match
+# when there is no file yet. Only S3's 404 is "no file yet" (the empty
+# table); a failed read or a 403 stop()s, so a whole audit is never rewritten
+# from empty (CM05/CM06). It used to read with load_pasivos_audit(), which
+# never notes the version: the append wrote blind (T186).
+.pasivos_audit_leer_para_agregar <- function(client_id)
+  leer_tabla_para_escribir(S3_KEYS$pasivos_audit, client_id, .schema_pasivos_audit)
+
+# T186: append rows to pasivos_audit.rds -- one (pasivos_log_audit()) or many
+# (pasivos_log_audit_lote()) -- as ONE write operation: the strict read takes
+# the version, the write goes with If-Match, and when another session wrote
+# the audit in between (S3's 412 -> s3_conflicto) it reads again and retries,
+# so that session's rows are kept. f() only reads and writes: running it again
+# is safe. Never stops its caller; a row that was not written is said, row by
+# row (.pasivos_audit_no_escrita). TRUE when written.
+.pasivos_audit_agregar <- function(nuevas, client_id) {
+  escrito <- tryCatch({
+    .s3_con_reintento(function() {
+      existing <- .pasivos_audit_leer_para_agregar(client_id)
+      save_pasivos_audit(dplyr::bind_rows(existing, nuevas), client_id = client_id)
+    })
+    TRUE
+  }, error = function(e) e)
+  if (inherits(escrito, "error")) .pasivos_audit_no_escrita(nuevas, client_id, escrito)
+  invisible(isTRUE(escrito))
 }
 
-# Fails closed: if S3 cannot answer, assume the object exists. Only a 404 is
-# "does not exist" (s3_objeto_existe(), R/persistence.R): a 403 used to read
-# as FALSE here, and the audit was rewritten from empty.
-.pasivos_audit_existe <- function(full_key) !identical(s3_objeto_existe(full_key, .s3_bucket()), FALSE)
+# T186: a row that did not reach pasivos_audit.rds (a failed read or write,
+# or another session writing it three times in a row) is never lost in
+# silence: one line per row in the server's log, searchable by its tag, with
+# module, action, client and the row's time -- never an amount, a name or a
+# payload. To stderr with cat(): a caller under suppressMessages() would
+# swallow a message(). Its Actividad entry was already written (T72).
+#   [PASIVOS_AUDIT_NO_ESCRITA] cliente=acme modulo=pasivos accion=liability.edited
+#     objetivo=liability:L-1 fila=<id> hora=2026-12-16T17:40:00Z motivo=conflicto
+.pasivos_audit_no_escrita <- function(filas, client_id, e) {
+  motivo <- if (inherits(e, "s3_conflicto")) "conflicto" else "falla_s3"
+  cid <- as.character(client_id %||% "?")[1]
+  hora <- format(as.POSIXct(filas$ts), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  for (i in seq_len(nrow(filas)))
+    cat(sprintf("[PASIVOS_AUDIT_NO_ESCRITA] cliente=%s modulo=pasivos accion=%s objetivo=%s:%s fila=%s hora=%s motivo=%s\n",
+                cid, filas$action_type[i], filas$target_kind[i], filas$target_id[i], filas$id[i], hora[i], motivo),
+        file = stderr())
+  warning(sprintf("[pasivos] pasivos_audit not written (%d row(s), %s): %s", nrow(filas), motivo, conditionMessage(e)),
+          call. = FALSE)
+}
 
 # Write one audit row and return its id.
 # before / after: any R object; serialized to JSON automatically.
@@ -130,17 +159,9 @@ pasivos_log_audit <- function(action_type,
   # read failed and then save that plus the new row -- overwriting the whole
   # pasivos audit with one row (found 2026-10-31, CM05/CM06). A read or a
   # write that fails now skips this table and says so; the entry above is
-  # already in the Actividad log.
-  escrito <- tryCatch({
-    existing <- .pasivos_audit_leer_para_agregar(client_id)
-    save_pasivos_audit(dplyr::bind_rows(existing, new_row), client_id = client_id)
-    TRUE
-  }, error = function(e) e)
-  if (inherits(escrito, "error")) {
-    msg <- sprintf("[pasivos] pasivos_audit not written (%s): %s", action_type, conditionMessage(escrito))
-    message(msg)
-    warning(msg, call. = FALSE)
-  }
+  # already in the Actividad log. T186: the append is one write operation
+  # with If-Match (.pasivos_audit_agregar); it used to write blind.
+  .pasivos_audit_agregar(new_row, client_id)
 
   invisible(row_id)
 }
@@ -152,11 +173,11 @@ pasivos_log_audit <- function(action_type,
 # pasivos_log_audit()'s arguments (client_id goes apart). Each row's Actividad
 # entry is written as with pasivos_log_audit(), in the same order; a row that
 # fails to build is skipped and said, the others go on.
-# The append is a write operation (.s3_con_reintento): a strict read that
-# takes the version (ETag), the write with If-Match, and on a conflict --
-# another session wrote the audit in between -- a fresh read and a retry, so
-# that session's rows are kept. A read that fails writes nothing (never from
-# empty) and says so, as pasivos_log_audit(). Returns the rows' ids.
+# The append is the same write operation as one row's (.pasivos_audit_agregar,
+# T186): a strict read that takes the version (ETag), the write with If-Match,
+# and on a conflict -- another session wrote the audit in between -- a fresh
+# read and a retry, so that session's rows are kept. A read that fails writes
+# nothing (never from empty) and says so, row by row. Returns the rows' ids.
 pasivos_log_audit_lote <- function(registros, client_id) {
   filas <- list()
   for (r in registros) {
@@ -170,17 +191,6 @@ pasivos_log_audit_lote <- function(registros, client_id) {
   }
   if (!length(filas)) return(invisible(character()))
   nuevas <- dplyr::bind_rows(filas)
-  escrito <- tryCatch({
-    .s3_con_reintento(function() {
-      existing <- leer_tabla_para_escribir(S3_KEYS$pasivos_audit, client_id, .schema_pasivos_audit)
-      save_pasivos_audit(dplyr::bind_rows(existing, nuevas), client_id = client_id)
-    })
-    TRUE
-  }, error = function(e) e)
-  if (inherits(escrito, "error")) {
-    msg <- sprintf("[pasivos] pasivos_audit not written (%d rows): %s", nrow(nuevas), conditionMessage(escrito))
-    message(msg)
-    warning(msg, call. = FALSE)
-  }
+  .pasivos_audit_agregar(nuevas, client_id)
   invisible(nuevas$id)
 }

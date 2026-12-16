@@ -49,6 +49,7 @@ auth_load_usuarios <- function(client_id = NULL)
 # pasivos_log_audit()'s own table is not what this test is about.
 .pasivos_audit_leer_para_agregar <- function(client_id) NULL
 save_pasivos_audit <- function(df, client_id = NULL) invisible(TRUE)
+.pasivos_audit_agregar <- function(nuevas, client_id) invisible(TRUE)   # T186: the append, as one write operation
 # The Agenda (pagar_hoy) in memory.
 D <- abono_datos_prueba(hoy_usuario())
 ALMACEN <- new.env()
