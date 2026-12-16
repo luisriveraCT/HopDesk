@@ -146,7 +146,11 @@ standardize_party <- function(df, ledger) {
 # balances, a [DEDUPE] line says how many (counts only, no client data).
 # The new key parts go after the due date in group_by(), so without a
 # collision the rows come out in the same order as before (T52's identical()
-# check against master).
+# check against master). No arrange() before it (PENDIENTES, PERF13 cleanup):
+# the due date is part of the key, so every row of an invoice has the same one
+# and the first row of each group is the first that arrived; group_by() alone
+# sets the output order. The old arrange() by due date changed neither
+# (dplyr's order is stable); tests/test_perf13_vector.R keeps it in its oracle.
 dedupe_invoices <- function(df) {
   has_doc <- !is.na(df$Documento) & nzchar(df$Documento)
   # A snapshot may lack them (NA: keyed as before); taken out again below.
@@ -154,7 +158,6 @@ dedupe_invoices <- function(df) {
   for (n in faltan) df[[n]] <- NA
 
   with_doc <- df[has_doc, ] |>
-    arrange(desc(!is.na(FechaVenc_Original)), desc(FechaVenc_Original)) |>
     group_by(Empresa, Moneda, Documento, FechaVenc_Original, `Fecha de contabilización`, Parte)
   # PERF13: the rows of each invoice, groups in group_by()'s order. summarise()
   # and slice_head() walked them one group at a time in R (one group per
@@ -182,7 +185,7 @@ dedupe_invoices <- function(df) {
     }
   }
 
-  # The first row of each invoice (after the arrange() above), in group order.
+  # The first row of each invoice (the first that arrived), in group order.
   primeras <- orden[cumsum(n_fil) - n_fil + 1L][n_fil > 0L]
   out <- bind_rows(dplyr::slice(dplyr::ungroup(with_doc), primeras), df[!has_doc, ])
   out[, setdiff(names(out), faltan), drop = FALSE]
