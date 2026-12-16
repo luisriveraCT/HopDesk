@@ -239,11 +239,59 @@ save_pasivos_modifiers <- function(df, client_id = NULL) {
 
 # ── pasivos_estimates ─────────────────────────────────────────────────────────
 
+# PERF21a: the estimates (rates, FX) read ONCE per daily refresh.
+# The refresh asks for an estimate per quoted date and per variable-rate
+# period (forecasting_get_estimate(): ~1,140 asks per computation on a
+# client of prod's size), and each ask read and normalized the whole table:
+# free only while the session's read-ahead or the preload held it, otherwise
+# one S3 GET per ask -- always inside the refresh's write (modificar_tabla(),
+# where the read-ahead is never used, rule 15). Prod, 2026-12-15, first cold
+# opening after PERF20: load_pasivos_estimates 11.6 s of S3, .normalize 5.2 s.
+#
+# pasivos_estimaciones_fijar(client_id) reads the table once and, until the
+# function it returns is called, every load_pasivos_estimates() of THAT
+# client returns it (other clients read as always). The caller releases it
+# with on.exit(), error included; the refresh is synchronous, so no other
+# session runs while it holds it. Never kept:
+#   - a read that failed (A2: a failed read is not an empty table): the asks
+#     then read one by one, as before;
+#   - across a save of the estimates (save_pasivos_estimates() drops it).
+# Nested: inside a hold for the same client it returns a no-op release and
+# the outer hold stays. The refresh writes the provisions, never the
+# estimates: its conditional write (If-Match, rebase) is not touched.
+.PASIVOS_ESTIMACIONES_FIJAS <- new.env(parent = emptyenv())
+.pasivos_estimaciones_clave <- function(client_id)
+  tryCatch(.s3_key(S3_KEYS$pasivos_estimates, client_id = client_id), error = function(e) NA_character_)
+pasivos_estimaciones_fijar <- function(client_id) {
+  nada <- function() invisible(NULL)
+  clave <- .pasivos_estimaciones_clave(client_id)
+  if (is.na(clave) || exists(clave, envir = .PASIVOS_ESTIMACIONES_FIJAS, inherits = FALSE)) return(nada)
+  marca <- s3_fallos_marca()
+  est <- tryCatch(load_pasivos_estimates(client_id = client_id), error = function(e) NULL)
+  if (!is.data.frame(est) || attr(s3_fallos_desde(marca), "n") > 0L) return(nada)
+  assign(clave, est, envir = .PASIVOS_ESTIMACIONES_FIJAS)
+  function() {
+    suppressWarnings(rm(list = clave, envir = .PASIVOS_ESTIMACIONES_FIJAS))
+    invisible(NULL)
+  }
+}
+.pasivos_estimaciones_soltar <- function(client_id) {
+  clave <- .pasivos_estimaciones_clave(client_id)
+  if (!is.na(clave)) suppressWarnings(rm(list = clave, envir = .PASIVOS_ESTIMACIONES_FIJAS))
+  invisible(NULL)
+}
+
 load_pasivos_estimates <- function(client_id = NULL) {
+  if (length(ls(.PASIVOS_ESTIMACIONES_FIJAS, all.names = TRUE))) {   # PERF21a: a refresh holds them
+    clave <- .pasivos_estimaciones_clave(client_id)
+    if (!is.na(clave) && exists(clave, envir = .PASIVOS_ESTIMACIONES_FIJAS, inherits = FALSE))
+      return(get(clave, envir = .PASIVOS_ESTIMACIONES_FIJAS, inherits = FALSE))
+  }
   .normalize(.s3_read_with(S3_KEYS$pasivos_estimates, client_id = client_id), .schema_pasivos_estimates)
 }
 
 save_pasivos_estimates <- function(df, client_id = NULL) {
+  .pasivos_estimaciones_soltar(client_id)   # PERF21a: a held copy is old after this
   .s3_write(.normalize(df, .schema_pasivos_estimates), S3_KEYS$pasivos_estimates, client_id = client_id)
   invisible(TRUE)
 }

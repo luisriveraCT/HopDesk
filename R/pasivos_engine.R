@@ -1674,6 +1674,8 @@ pasivos_refresco_calcular <- function(liabs, provs, hoy, client_id, politicas = 
                         actualizadas = integer(), nuevas = integer(), reubicadas = integer(),
                         stringsAsFactors = FALSE)
   if (is.null(liabs) || !nrow(liabs) || is.null(provs)) return(list(tabla = provs, cambios = cambios))
+  suelta <- pasivos_estimaciones_fijar(client_id)   # PERF21a: one read of the estimates, not one per ask
+  on.exit(suelta(), add = TRUE)
   activos <- liabs[liabs$estado %in% "active", , drop = FALSE]
   tabla <- provs
   for (i in seq_len(nrow(activos))) {
@@ -1779,6 +1781,10 @@ pasivos_refrescar_provisiones <- function(client_id, hoy = hoy_en(), forzar = FA
   cid <- tolower(trimws(client_id))
   if (!isTRUE(forzar) && identical(.PASIVOS_REFRESCO_HECHO[[cid]], hoy))
     return(list(hecho = FALSE, cambios = NULL, tabla = NULL))
+  # PERF21a: the estimates read once for the whole refresh -- both
+  # computations, the one inside modificar_tabla() included, use that table.
+  suelta <- pasivos_estimaciones_fijar(client_id)
+  on.exit(suelta(), add = TRUE)
   liabs <- leer_tabla_para_escribir(S3_KEYS$pasivos_liabilities, client_id, .schema_pasivos_liability)
   provs <- leer_tabla_para_escribir(S3_KEYS$pasivos_provisions, client_id, .schema_pasivos_provision)
   # T120: the policies only when a liability or a provision has any; read
