@@ -374,11 +374,14 @@ if (nzchar(Sys.getenv("ARR_TRACE"))) options(shiny.trace = Sys.getenv("ARR_TRACE
 # ARR_TRAZA_SETWD (T74 F1): every setwd() in THIS process goes to the log
 # with the directory, the one it leaves and the callers, to find what leaves
 # the session's working directory in the R temp folder.
+# T181: cat() to stderr, not message(): a setwd() inside suppressMessages()
+# (the app's own, or a package's) would hide its line, and this tracer is
+# here precisely to see every setwd().
 if (nzchar(Sys.getenv("ARR_TRAZA_SETWD")))
-  trace("setwd", where = baseenv(), print = FALSE, tracer = quote(message(
+  trace("setwd", where = baseenv(), print = FALSE, tracer = quote(cat(
     "[SETWD] ", getwd(), " -> ", dir, " | ",
     paste(utils::head(rev(vapply(sys.calls(), function(cl) paste(deparse(cl[[1]], nlines = 1L), collapse = ""), "")), 9)[-(1:3)],
-          collapse = " < "))))
+          collapse = " < "), "\n", sep = "", file = stderr())))
 app <- source(file.path(raiz, "app.R"))$value   # app.R expects the global env (S3_KEYS, ...)
 cubeta <- tryCatch(.s3_bucket(), error = function(e) Sys.getenv("S3_BUCKET"))
 if (!identical(cubeta, "antiguedad-rds-dev"))
