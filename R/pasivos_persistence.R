@@ -267,8 +267,8 @@ pasivos_estimaciones_fijar <- function(client_id) {
   clave <- .pasivos_estimaciones_clave(client_id)
   if (is.na(clave) || exists(clave, envir = .PASIVOS_ESTIMACIONES_FIJAS, inherits = FALSE)) return(nada)
   marca <- s3_fallos_marca()
-  est <- tryCatch(load_pasivos_estimates(client_id = client_id), error = function(e) NULL)
-  if (!is.data.frame(est) || attr(s3_fallos_desde(marca), "n") > 0L) return(nada)
+  est <- tryCatch(load_pasivos_estimates(client_id = client_id), error = function(e) e)
+  if (inherits(est, "error") || !is.data.frame(est) || attr(s3_fallos_desde(marca), "n") > 0L) return(nada)
   assign(clave, est, envir = .PASIVOS_ESTIMACIONES_FIJAS)
   function() {
     suppressWarnings(rm(list = clave, envir = .PASIVOS_ESTIMACIONES_FIJAS))
