@@ -160,9 +160,12 @@ fuente <- function(archivo, nombres) {
       t[[as.character(e[[2]])]] <- paste(as.character(src[[i]]), collapse = "\n") }
   t
 }
-TXT <- c(fuente("R/pasivos_audit.R", c("pasivos_log_audit_lote", "pasivos_log_audit")),
+# T186: the append (read, retry, write) moved to .pasivos_audit_agregar() and
+# .pasivos_audit_leer_para_agregar(), shared by one row and the batch.
+TXT <- c(fuente("R/pasivos_audit.R", c("pasivos_log_audit_lote", "pasivos_log_audit", ".pasivos_audit_agregar",
+                                       ".pasivos_audit_leer_para_agregar")),
          fuente("R/pasivos_engine.R", "pasivos_refrescar_provisiones"))
-ok("7. the three functions' source is found", length(TXT) == 3L)
+ok("7. the five functions' source is found", length(TXT) == 5L)
 mutar <- function(nombre, de, a, chequeo) {
   txt <- TXT[[nombre]]
   if (!grepl(de, txt, fixed = TRUE)) return(NA)
@@ -179,11 +182,11 @@ MUTANTES <- list(
   list("pasivos_refrescar_provisiones", "tryCatch(pasivos_log_audit_lote(registros, client_id = client_id),",
        "tryCatch(for (r in registros) do.call(pasivos_log_audit, c(r, list(client_id = client_id))),",
        cuenta_ok, "the refresh appends line by line again"),
-  list("pasivos_log_audit_lote", ".s3_con_reintento(function() {", "(function(f) f())(function() {",
+  list(".pasivos_audit_agregar", ".s3_con_reintento(function() {", "(function(f) f())(function() {",
        otra_ok, "no retry on a conflict"),
-  list("pasivos_log_audit_lote", "leer_tabla_para_escribir(S3_KEYS$pasivos_audit, client_id, .schema_pasivos_audit)",
+  list(".pasivos_audit_leer_para_agregar", "leer_tabla_para_escribir(S3_KEYS$pasivos_audit, client_id, .schema_pasivos_audit)",
        "load_pasivos_audit(client_id)", function() otra_ok() && falla_ok(), "the read is not strict (no version, no stop)"),
-  list("pasivos_log_audit_lote", "dplyr::bind_rows(existing, nuevas)", "dplyr::bind_rows(existing, nuevas[1, ])",
+  list(".pasivos_audit_agregar", "dplyr::bind_rows(existing, nuevas)", "dplyr::bind_rows(existing, nuevas[1, ])",
        cuenta_ok, "only the first row is appended"),
   list("pasivos_log_audit", "if (identical(agregar, FALSE)) return(new_row)", "if (identical(agregar, FALSE)) return(new_row[0, ])",
        cuenta_ok, "the batch's rows come back empty"),

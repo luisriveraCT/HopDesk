@@ -8,9 +8,13 @@
 # the WHOLE Pasivos audit with a single row (found 2026-10-31, CM05/CM06).
 # Now a failed or empty read of an object that exists skips this table and
 # warns; app_audit (log_action) still records the action.
+# T186: the append reads with the writers' strict read (leer_tabla_para_escribir,
+# which stop()s on a failed read or an object that exists and did not read) in
+# one write operation (.s3_con_reintento, the real one); the fakes are that
+# read and the save.
 #
-# S3 is never touched: loaders, savers and the existence check are fakes in
-# this test's own environment (nothing in aws.s3 or globalenv is patched).
+# S3 is never touched: the read and the save are fakes in this test's own
+# environment (nothing in aws.s3 or globalenv is patched).
 #
 # Run from project root:  Rscript tests/test_pasivos_audit_no_overwrite.R
 # =============================================================================
@@ -33,19 +37,18 @@ env$S3_KEYS <- list(pasivos_audit = "pasivos_audit.rds")
 env$.s3_key <- function(key, client_id = NULL) paste0(client_id, "/", key)
 env$.s3_preload_cache <- new.env(); env$.s3_missing_cache <- new.env()
 env$.s3_bucket <- function() "fake"
-for (e in parse("R/persistence.R", keep.source = FALSE))   # .pasivos_audit_existe() asks it
-  if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), "s3_objeto_existe"))
+for (e in parse("R/persistence.R", keep.source = FALSE))   # T186: the append's write operation
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% c(".s3_con_reintento", ".s3_escritura_op"))
     eval(e, env)
 
 five <- tibble::tibble(id = paste0("a", 1:5), ts = Sys.time(), user = "u", empresa = "NCS",
                        action_type = "provision.generated", target_kind = "provision",
                        target_id = paste0("p", 1:5), payload_before = NA_character_,
                        payload_after = NA_character_, session_id = NA_character_, notes = NA_character_)
-scenario <- function(read, exists) {
+scenario <- function(read) {
   saved <- NULL; logged <- 0L
-  env$load_pasivos_audit <- read
+  env$leer_tabla_para_escribir <- function(key, client_id, schema) read(client_id)
   env$save_pasivos_audit <- function(df, client_id = NULL) saved <<- df
-  env$.pasivos_audit_existe <- function(full_key) exists
   env$log_action <- function(...) logged <<- logged + 1L
   w <- NULL
   withCallingHandlers(
@@ -55,28 +58,30 @@ scenario <- function(read, exists) {
   list(saved = saved, logged = logged, warning = w)
 }
 
-r <- scenario(function(client_id = NULL) five, exists = TRUE)
+r <- scenario(function(client_id = NULL) five)
 ok("a normal read appends: 5 rows become 6", !is.null(r$saved) && nrow(r$saved) == 6L)
 ok("... and the action reaches app_audit", r$logged == 1L)
 
-r <- scenario(function(client_id = NULL) stop("timeout"), exists = TRUE)
+r <- scenario(function(client_id = NULL) stop("timeout"))
 ok("a failed read does NOT write pasivos_audit (it used to overwrite it with 1 row)", is.null(r$saved))
 ok("... it warns", !is.null(r$warning) && grepl("not written", r$warning))
 ok("... and the action still reaches app_audit", r$logged == 1L)
 
-r <- scenario(function(client_id = NULL) env$.schema_pasivos_audit(), exists = TRUE)
-ok("an EMPTY read of an existing file does NOT write (a failed S3 read looks like this)", is.null(r$saved))
-ok("... it warns that it refuses to overwrite", !is.null(r$warning) && grepl("refusing to overwrite", r$warning))
+# An existing file that read back as nothing (a failed S3 read looks like
+# this): the strict read refuses it (R/persistence.R, .s3_leer_para_escribir).
+r <- scenario(function(client_id = NULL)
+  stop("[S3] could not read pasivos_audit.rds before writing it; nothing was saved", call. = FALSE))
+ok("an existing file that did not read does NOT write (it is never rewritten from empty)", is.null(r$saved))
+ok("... it warns that pasivos_audit was not written", !is.null(r$warning) && grepl("not written", r$warning))
 
-r <- scenario(function(client_id = NULL) env$.schema_pasivos_audit(), exists = FALSE)
+r <- scenario(function(client_id = NULL) env$.schema_pasivos_audit())   # S3's 404: no file yet
 ok("an empty read with no file yet starts the audit with 1 row", !is.null(r$saved) && nrow(r$saved) == 1L)
 
 # T72 (A1): the WRITE of pasivos_audit.rds fails (S3, the safety net). It
 # used to stop() before log_action, and every caller swallows errors: the
 # action was in no log at all. Now app_audit gets it first, and nothing stops.
 orden <- character(); logged <- 0L; w <- NULL
-env$load_pasivos_audit <- function(client_id = NULL) five
-env$.pasivos_audit_existe <- function(full_key) TRUE
+env$leer_tabla_para_escribir <- function(key, client_id, schema) five
 env$save_pasivos_audit <- function(df, client_id = NULL) { orden <<- c(orden, "pasivos_audit"); stop("[S3_RED] refusing to write") }
 env$log_action <- function(...) { orden <<- c(orden, "app_audit"); logged <<- logged + 1L }
 res <- tryCatch(withCallingHandlers(

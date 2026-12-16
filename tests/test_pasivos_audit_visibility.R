@@ -80,6 +80,10 @@ ok <- function(label, expr) {
   assign("log_action", function(...) { log_action_calls[[length(log_action_calls)+1L]] <<- list(...); invisible(NULL) }, envir = globalenv())
   .extract_fn("R/pasivos_audit.R", "PASIVOS_ACTION_TYPES")
   .extract_fn("R/pasivos_audit.R", "pasivos_log_audit")
+  # T186: the append is one write operation (.pasivos_audit_agregar), with the
+  # real .s3_con_reintento around the strict read faked above.
+  for (fn in c(".pasivos_audit_agregar", ".pasivos_audit_no_escrita")) .extract_fn("R/pasivos_audit.R", fn)
+  for (fn in c(".s3_con_reintento", ".s3_escritura_op")) .extract_fn("R/persistence.R", fn)
 
   row_id <- pasivos_log_audit(
     action_type = "provision.converted_to_item",

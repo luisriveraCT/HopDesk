@@ -254,6 +254,11 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
     # pasivos_borrar, pasivos_recuperar, .pasivos_wizard_save) log their own
     # action (liability.edited / .deleted / .restored / .created).
     "modificar_pasivos_liabilities", ".pasivos_cambiar_estado",
+    # .pasivos_audit_agregar() (T186, R/pasivos_audit.R): the append of the
+    # Pasivos audit's own table (pasivos_audit.rds) in one write operation.
+    # Its callers, pasivos_log_audit() and pasivos_log_audit_lote(), write
+    # each row's Actividad entry (log_action) before it.
+    ".pasivos_audit_agregar",
     # modificar_forecasting_metrics() (T63, R/forecasting_persistence.R): the
     # fresh-read-then-write wrapper around the metrics table; its one caller
     # is the additive seeding in R/forecasting_metric_registry.R, a system-side
