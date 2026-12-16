@@ -3808,10 +3808,10 @@ server <- function(input, output, session) {
       empresa_full <- input$me_empresa %||% ""
       empresa_init <- names(company_map_rv())[company_map_rv() == empresa_full][1] %||% NA_character_
       registry     <- shared$interco_v2()
-      ap_ic_codes  <- if (!is.null(registry) && !is.na(empresa_init) &&
-                          !is.null(registry$companies[[empresa_init]])) {
-        prefix <- registry$ap_prefix %||% "P"
-        toupper(paste0(prefix, registry$companies[[empresa_init]]$ap %||% character()))
+      # PENDIENTES 347: ic_codigos_por_empresa() (R/interco_module.R) never
+      # makes the bare prefix "P" a code when the company has none.
+      ap_ic_codes  <- if (!is.null(registry) && !is.na(empresa_init)) {
+        toupper(ic_codigos_por_empresa(registry, empresa_init)[[empresa_init]]$ap)
       } else character()
       # IC RFCs: use the GLOBAL set of all known IC company RFCs (not filtered by
       # empresa).  The rfcs dict accumulates RFCs from every scanner run, so even
