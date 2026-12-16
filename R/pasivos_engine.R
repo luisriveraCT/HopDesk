@@ -1800,7 +1800,11 @@ pasivos_refrescar_provisiones <- function(client_id, hoy = hoy_en(), forzar = FA
   tabla <- modificar_tabla(
     S3_KEYS$pasivos_provisions, client_id, .schema_pasivos_provision,
     function(fresco) {
-      r <- pasivos_refresco_calcular(liabs, fresco, hoy, client_id, politicas)
+      # PERF23: what S3 holds now is what was read above (nobody wrote in
+      # between: the usual case) -> the first computation IS this one (same
+      # liabilities, policies, day and estimates); not done twice. Anything
+      # else -- another session's write, a retry after a 412 -- computes again.
+      r <- if (identical(fresco, provs)) previo else pasivos_refresco_calcular(liabs, fresco, hoy, client_id, politicas)
       cambios <<- r$cambios
       if (!nrow(r$cambios)) return(fresco)
       iniciales_vigentes(r$tabla, "pasivos_provisions", client_id)   # CM29, as every provisions save

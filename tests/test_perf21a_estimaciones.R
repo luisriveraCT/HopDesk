@@ -117,7 +117,7 @@ refrescar_con_otra <- function(viejo = FALSE) {
 }
 vr <- refrescar_con_otra(viejo = TRUE); nr <- refrescar_con_otra()
 ok(sprintf("3. the other session wrote in the middle and the refresh retried (%d computations)", nr$calculos),
-   nr$otra && nr$calculos >= 3L && vr$calculos == nr$calculos)
+   nr$otra && nr$calculos >= 2L && vr$calculos == nr$calculos)   # PERF23: no third computation when fresco is what was read
 ok("3. nothing lost: the other session's provision and the refresh's changes are both stored",
    "AJENA-1" %in% nr$final$id && nrow(nr$final) == nrow(AL_DIA) + 1L && isTRUE(nr$r$hecho) && nrow(nr$r$cambios) > 0L)
 ok("3. the stored table is identical() to what the code before PERF21a stores",
