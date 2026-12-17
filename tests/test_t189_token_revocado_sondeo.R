@@ -169,12 +169,15 @@ USUARIO <- "ana"
 ok("B6 una sesión que no es una cuenta (la página de entrada) no se toca", identical(r$out, FALSE) && !cerrada_por_token(r))
 
 # B7 -- revoked AND a password changed after this login: T133's own path.
+# Both at mid-session, before the same poll (at sign-in the password alone
+# would close it first, and the order would not be tested).
 tok$add("t189-b7", list(user = "ana", client_id = CID, login_at = LOGIN_AT))
-CREDS$password_changed_at <- "2026-12-17T11:00:00Z"
 r <- correr("t189-b7", function(session) {
+  abierta <- !isolate(sesion_vieja_cerrada())
   tok$remove("t189-b7")
+  CREDS$password_changed_at <<- "2026-12-17T11:00:00Z"
   session$elapse(MIN5 + 1)
-  isolate(sesion_vieja_cerrada())
+  abierta && isolate(sesion_vieja_cerrada())
 })
 CREDS$password_changed_at <- "2026-12-01T09:00:00Z"
 ok("B7 revocado y con la contraseña cambiada: cierra la T133, con su fila (la T133 va primero)",
