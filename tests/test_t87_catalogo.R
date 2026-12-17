@@ -136,7 +136,7 @@ ok("3.8 cerrar sesión dentro de un cliente registra la salida ('cierre'), solo 
 
 cat("== 4. El escáner ==\n")
 C_CONOCIDAS <- c(
-  "_conflict_replay", "_queue_bucket_mismatch", "_queue_corrupt_payload", "_queue_red_refused",
+  "_queue_conflict_blocked", "_queue_bucket_mismatch", "_queue_corrupt_payload", "_queue_red_refused",   # T194: _queue_conflict_blocked replaced _conflict_replay
   "_queue_stale_broadcast", "_queue_superseded", "_queue_tenant_mismatch", "activacion_usuario", "adjuntar_documento",
   "agregar_item", "agregar_item_fallido", "agregar_seleccion", "agregar_todo", "aplicar_filtros",
   "archivar_manual_fallo_guardado", "cambio_contrasena_obligatorio", "cargar_saldos_bancos", "confirmar_cobro", "confirmar_cobro_incompleto",

@@ -126,8 +126,8 @@ cat("\n-- Part U2: Stage 2's test file survives a decoy log_action() + a real ba
      is.null(load_err))
   ok("U2b: it reported 0 failures despite a decoy log_action() already sitting in globalenv()",
      is.null(load_err) && identical(e$.fail, 0L))
-  ok("U2c: it reported the full 38 passes (not silently short-circuited)",
-     is.null(load_err) && identical(e$.pass, 38L))
+  ok("U2c: it reported the full 40 passes (not silently short-circuited)",
+     is.null(load_err) && identical(e$.pass, 40L))
   ok("U2d: the decoy log_action() was NEVER actually invoked -- the file's own real stub correctly shadowed it",
      !decoy_called)
   ok("U2e: this outer, independent later::later mock saw ZERO real calls -- nothing scheduled a genuine background task that could leak past the target file's own mock",
@@ -154,7 +154,6 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
              ".queue_table_name_for_key", ".queue_stage_entry", ".queue_session_actual",
              ".QUEUE_FLUSH_INTERVAL_SECS", ".queue_start_flush_loop",
              ".queue_flush_tick", ".queue_flush_all_pending", ".queue_flush_client",
-             ".queue_conflict_backups_dir", ".queue_conflict_backup_path",
              ".queue_replay_entry"))
   .extract_fn("R/offline_queue.R", fn)
 
@@ -303,8 +302,11 @@ cat("\n-- Part V1: resolved (synced/blocked) entries are never re-selected for r
 # the lost acknowledgment and the retry, does the retry still correctly
 # detect and log that as a conflict -- or does the crash-recovery path
 # silently skip the safety net that a normal first-attempt replay gets?
+# T194 (Luis, 2026-12-17): the conflict now blocks the retry -- it is never
+# uploaded over the other write. Until then it replayed anyway, logged as
+# _conflict_replay with the victim backed up.
 # =============================================================================
-cat("\n-- Part V2: a crash-recovery retry (row still 'pending' despite an earlier successful upload) still triggers conflict detection --\n")
+cat("\n-- Part V2: a crash-recovery retry (row still 'pending' despite an earlier successful upload) still triggers conflict detection, and is blocked --\n")
 
 {
   cid <- "auditcrash"
@@ -325,30 +327,32 @@ cat("\n-- Part V2: a crash-recovery retry (row still 'pending' despite an earlie
   # real version from 5 to 9).
   .set_stamp(cid, list(moves_db = 9L))
   .reset_log_calls()
+  put_calls <- 0L
+  counting_put <- function(...) { put_calls <<- put_calls + 1L; invisible(TRUE) }
 
-  .with_mock_s3(function(...) invisible(TRUE), function(...) invisible(TRUE), .fake_read_stamps,
+  .with_mock_s3(function(...) invisible(TRUE), counting_put, .fake_read_stamps,
                 .queue_flush_client(cid))
 
-  ok("V2a: the retried row still resolves to 'synced' (per the signed-off last-write-wins policy, the retry still replays)",
-     identical(.queue_read_manifest(cid)$status[1], "synced"))
-  ok("V2b: the safety net still fires on a crash-recovery retry -- a _conflict_replay row was logged, not silently skipped",
-     length(.LOG_ACTION_CALLS) == 1L && identical(.LOG_ACTION_CALLS[[1]]$action, "_conflict_replay"))
+  ok("V2a: the retried row resolves to 'blocked', and nothing is uploaded over the other write (T194: a conflict never replays)",
+     identical(.queue_read_manifest(cid)$status[1], "blocked") && put_calls == 0L)
+  ok("V2b: the safety net still fires on a crash-recovery retry -- a _queue_conflict_blocked row was logged, not silently skipped",
+     length(.LOG_ACTION_CALLS) == 1L && identical(.LOG_ACTION_CALLS[[1]]$action, "_queue_conflict_blocked"))
   ok("V2c: the conflict description correctly shows the ORIGINAL expected version (5), not something recomputed from the retry",
      grepl("expected=5", .LOG_ACTION_CALLS[[1]]$description, fixed = TRUE) &&
      grepl("now=9", .LOG_ACTION_CALLS[[1]]$description, fixed = TRUE))
 
-  # FIXED (was V2d's flagged gap): the pre-overwrite content is now backed up
-  # locally before the replay's own upload happens, and the audit row names
-  # exactly where. Verify the path named in the log actually exists on disk
-  # and holds real content, not just that the sentence mentions one.
-  backup_mentioned <- grepl("backed up at", .LOG_ACTION_CALLS[[1]]$description, fixed = TRUE)
-  ok("V2d: the conflict audit row states the victim content was backed up (not 'could NOT be backed up')",
-     backup_mentioned)
-  backup_path <- sub(".*backed up at '([^']+)'.*", "\\1", .LOG_ACTION_CALLS[[1]]$description)
-  ok("V2e: the backup file named in the audit row actually exists on local disk",
-     backup_mentioned && file.exists(backup_path))
-  ok("V2f: the backup file holds real, readable content (not an empty placeholder)",
-     backup_mentioned && !is.null(tryCatch(readRDS(backup_path), error = function(e) NULL)))
+  # The audit row names where the staged copy stays (it is the only copy of
+  # what this write meant). Verify the path named in the log actually exists
+  # on disk and holds this entry's content, not just that the sentence
+  # mentions one.
+  copia_mentioned <- grepl("staged copy stays at '", .LOG_ACTION_CALLS[[1]]$description, fixed = TRUE)
+  ok("V2d: the conflict audit row names where the staged copy stays",
+     copia_mentioned)
+  copia_path <- sub(".*staged copy stays at '([^']+)'.*", "\\1", .LOG_ACTION_CALLS[[1]]$description)
+  ok("V2e: the staged copy named in the audit row actually exists on local disk",
+     copia_mentioned && file.exists(copia_path))
+  ok("V2f: the staged copy holds this entry's real, readable content (not an empty placeholder)",
+     copia_mentioned && identical(tryCatch(readRDS(copia_path)$marker, error = function(e) NULL), "pre-crash-write"))
 }
 
 # =============================================================================

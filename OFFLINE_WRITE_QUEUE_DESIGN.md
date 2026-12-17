@@ -82,22 +82,39 @@ the concrete Phase-1 table list before implementation — not done yet.)*
 At queue-time, the entry additionally records `expected_sync_version`: the table's
 `bump_sync_version()` counter as last observed by this session before the write was attempted.
 
-## Replay policy: last-write-wins, but always logged
+## Replay policy: a conflict blocks the entry (since 2026-12-17)
 
-Per your call: on reconnect, replay does **not** block on a version mismatch — it re-attempts
-the upload regardless of whether the table's version advanced while the entry was pending.
+**Changed on 2026-12-17 by Luis's decision (T194).** On reconnect, replay compares the entry's
+`expected_sync_version` to the table's current version in S3, read fresh for that client:
 
-To keep this from being a silent clobber (this app's top priority is data integrity, and this
-is the exact bug class `R/global.R:182-238`'s incident already burned the team on once):
-
-- Before replaying, compare the entry's `expected_sync_version` to the table's current version.
 - If they match: replay normally, bump the version, mark `synced`.
-- If they **don't** match: still replay (per your choice), but write a `_conflict_replay`
-  `log_action()` audit row noting the table, both version numbers, and the client — so there's
-  a forensic trail if a later report needs to explain a discrepancy, even though the write
-  itself isn't blocked. This costs nothing at write time and gives an escape hatch (an admin
-  can grep the audit log for `_conflict_replay` if something looks wrong later) without
-  changing the behavior you asked for.
+- If they **don't** match: do **not** replay. Mark the entry `blocked` (final: it is never
+  retried), upload nothing and bump nothing, and write a `_queue_conflict_blocked`
+  `log_action()` audit row with the table, both version numbers, the client, and the path
+  of the staged copy. That copy stays on local disk as the only record of what the write
+  meant, for a person to look at.
+- If there is no version to compare (the entry was staged with no baseline, or S3 holds
+  none for the table): replay normally, as before. There is nothing to confirm a
+  conflict against.
+
+**Why it changed (case C).** Each entry is a whole-table snapshot. A person's write fails
+both uploads and is staged; they retry, and the retry lands in S3 (the version moves).
+Under the old rule the replay then uploaded the stale first copy over the retry: the retry
+was lost, and the confirmation notices went out a second time (the requester got two
+«pagada» for one payment). `tests/test_t194_cola_conflicto.R` reproduces it with the real
+code. The row-count net (S3_RED) only stops a replay that removes rows, and a retry leaves
+the same number of rows, so nothing else caught it.
+
+**The rule before.** Until 2026-12-17 the policy was last-write-wins, per Luis's call: replay
+did **not** block on a version mismatch. It uploaded anyway and wrote a `_conflict_replay`
+audit row, with the overwritten content backed up locally. That backup and that action are
+gone; `_queue_conflict_blocked` replaces them.
+
+Within one session, CM09 (option B, 2026-11-01) still applies first: only the newest pending
+entry per table is replayed and the older ones become `superseded`, so a session never
+conflicts with its own queued writes. Entries without a session replay one by one, so a
+second one for the same table meets the version the first one's replay stamped and is
+blocked too.
 
 ## Background retry: process-level, not session-level
 
@@ -180,7 +197,7 @@ inherits it correctly as long as one thing is respected:
 - **Record the acting identity separately from the target `client_id`, for audit purposes only
   — not for authorization.** Each entry should also carry `acting_user` and
   `acting_home_client_id` (the staff member's own tenant, distinct from the client they jumped
-  into) alongside the target `client_id`. This means a `_conflict_replay` or
+  into) alongside the target `client_id`. This means a `_queue_conflict_blocked` or
   `_queue_tenant_mismatch` audit row — or just the normal `synced` audit trail — can show
   "staff member X, jumped from Hopdesk into client A" rather than only "client A," which matters
   once you're running enough staff and clients that "who actually did this" isn't obvious from
@@ -211,8 +228,9 @@ Point the queue directory at a `tempfile()`/`tempdir()` throwaway path per test,
 - Write fails → entry staged, manifest shows `pending`, original error still surfaces to caller.
 - Flush tick with S3 still down → entry stays `pending`, no crash, chain reschedules.
 - Flush tick with S3 back up → entry uploads, manifest shows `synced`, version bumped.
-- Version mismatch at replay → write still proceeds (per chosen policy), `_conflict_replay`
-  audit row is written with both version numbers.
+- Version mismatch at replay → the entry is `blocked`, nothing is uploaded, and a
+  `_queue_conflict_blocked` audit row is written with both version numbers and the staged
+  copy's path (T194, 2026-12-17; until then the write proceeded and logged `_conflict_replay`).
 - Process restart with entries left `pending` → eager boot-time scan picks them up without
   waiting for the first 15s tick.
 - Manifest write crash-safety → kill mid-rewrite (simulate by truncating the tempfile before
