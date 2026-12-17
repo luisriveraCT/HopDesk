@@ -274,17 +274,43 @@ save_forecasting_manual_curves <- function(df, client_id = NULL) {
 }
 
 # ── fetch_log (append-only diagnostic — no sync) ─────────────────────────────
+# T190: one log per client, in its folder (the series are the client's since
+# T172). It used to be one file for the whole deployment (hd-admin/ on the
+# shared one): every client saw every client's downloads, and a metric's badge
+# said "ok" after ANOTHER client's fetch while this client's series was old.
+# That file stays as hd-admin's own log; nothing migrates. client_id is
+# required by both: without it they stop (and the key is no longer the
+# deployment's, so the shared deployment's .s3_key() would stop too).
 
-load_forecasting_fetch_log <- function() {
-  raw <- tryCatch(.s3_read(S3_KEYS$forecasting_fetch_log), error = function(e) NULL)
+# The client's log, for the screen.
+load_forecasting_fetch_log <- function(client_id) {
+  if (is.null(client_id) || !nzchar(client_id)) stop("load_forecasting_fetch_log: sin client_id", call. = FALSE)
+  raw <- tryCatch(.s3_read_with(S3_KEYS$forecasting_fetch_log, client_id = client_id), error = function(e) NULL)
   if (is.null(raw) || !nrow(raw)) return(.schema_forecasting_fetch_log())
   .normalize(raw, .schema_forecasting_fetch_log)
 }
 
-append_forecasting_fetch_log <- function(row) {
-  current <- load_forecasting_fetch_log()
-  updated <- dplyr::bind_rows(current, row)
-  .s3_write(.normalize(updated, .schema_forecasting_fetch_log),
-            S3_KEYS$forecasting_fetch_log)
-  invisible(NULL)
+# One row appended as ONE write operation (T186's pattern): the strict read
+# takes the version, the write goes with If-Match, and when another session
+# wrote the log in between (412 -> s3_conflicto) it reads again and retries:
+# two clicks at once keep both rows. A read that fails writes nothing (the log
+# is never rewritten from empty, as it was: one failed read left it with only
+# the last row). A row not written is said in the server's log, one line with
+# client, metric, source and time; it never stops the download.
+append_forecasting_fetch_log <- function(row, client_id) {
+  if (is.null(client_id) || !nzchar(client_id)) stop("append_forecasting_fetch_log: sin client_id", call. = FALSE)
+  escrito <- tryCatch({
+    .s3_con_reintento(function() {
+      existing <- leer_tabla_para_escribir(S3_KEYS$forecasting_fetch_log, client_id, .schema_forecasting_fetch_log)
+      .s3_write(.normalize(dplyr::bind_rows(existing, row), .schema_forecasting_fetch_log),
+                S3_KEYS$forecasting_fetch_log, client_id = client_id)
+    })
+    TRUE
+  }, error = function(e) e)
+  if (inherits(escrito, "error"))
+    cat(sprintf("[PRONOSTICOS_BITACORA_NO_ESCRITA] cliente=%s metrica=%s fuente=%s hora=%s motivo=%s\n",
+                client_id, as.character(row$metric_id[1]), as.character(row$source_id[1]),
+                format(as.POSIXct(row$attempted_at[1]), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+                if (inherits(escrito, "s3_conflicto")) "conflicto" else "falla_s3"), file = stderr())
+  invisible(isTRUE(escrito))
 }

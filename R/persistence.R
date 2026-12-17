@@ -57,8 +57,11 @@
   "hop_grants.rds", "hop_requests.rds", "notifications.rds",
   "pending_invites.rds",
   "forecasting_sources.rds", "forecasting_methods.rds",
-  "forecasting_indicators.rds", "forecasting_fetch_log.rds"
+  "forecasting_indicators.rds"
 )
+# T190: forecasting_fetch_log.rds left this list -- each client keeps its own
+# download log (the series are the client's since T172). Off the list, a call
+# without client_id stops on the shared deployment instead of writing to hd-admin/.
 
 # Prefixes every S3 key with "<client_id>/" for logical isolation within the bucket.
 # e.g. "invoice_moves.rds" → "networks/invoice_moves.rds"

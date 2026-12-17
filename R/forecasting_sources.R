@@ -49,8 +49,10 @@ fcs_flush_caches <- function() {
   isTRUE(result$status == "ok") && !is.null(result$rows) && nrow(result$rows) > 0L
 }
 
+# T190: the row goes to THIS client's download log (client_id: the one whose
+# series is being fetched -- fcs_fetch_and_store() requires it since T172).
 .log_fetch <- function(metric_id, source_id, result,
-                        rows_added = 0L, triggered_by = "scheduled", note = NULL) {
+                        rows_added = 0L, triggered_by = "scheduled", note = NULL, client_id = NULL) {
   row <- tibble::tibble(
     fetch_id     = uuid::UUIDgenerate(),
     metric_id    = as.character(metric_id),
@@ -62,7 +64,7 @@ fcs_flush_caches <- function() {
     error_msg    = as.character(result$error_msg %||% note %||% NA_character_),
     triggered_by = as.character(triggered_by)
   )
-  tryCatch(append_forecasting_fetch_log(row), error = function(e) NULL)
+  tryCatch(append_forecasting_fetch_log(row, client_id = client_id), error = function(e) NULL)
   invisible(NULL)
 }
 
@@ -117,7 +119,7 @@ fcs_fetch_metric <- function(metric_id,
   result <- .try_fetch(metric$primary_source_id, metric, date_from, date_to, triggered_by)
   if (.fetch_succeeded(result)) {
     .log_fetch(metric_id, metric$primary_source_id, result,
-               rows_added = nrow(result$rows), triggered_by = triggered_by)
+               rows_added = nrow(result$rows), triggered_by = triggered_by, client_id = client_id)
     return(result$rows)
   }
 
@@ -125,7 +127,7 @@ fcs_fetch_metric <- function(metric_id,
   if (isTRUE(metric$is_legal_metric)) {
     .log_fetch(metric_id, metric$primary_source_id, result,
                triggered_by = triggered_by,
-               note = "legal metric — fallback disabled by policy")
+               note = "legal metric — fallback disabled by policy", client_id = client_id)
     return(.empty_observations())
   }
 
@@ -138,14 +140,14 @@ fcs_fetch_metric <- function(metric_id,
     result <- .try_fetch(fb_source_id, metric, date_from, date_to, triggered_by)
     if (.fetch_succeeded(result)) {
       .log_fetch(metric_id, fb_source_id, result,
-                 rows_added = nrow(result$rows), triggered_by = triggered_by)
+                 rows_added = nrow(result$rows), triggered_by = triggered_by, client_id = client_id)
       return(result$rows)
     }
   }
 
   # All sources failed
   .log_fetch(metric_id, metric$primary_source_id, result,
-             triggered_by = triggered_by, note = "all sources failed")
+             triggered_by = triggered_by, note = "all sources failed", client_id = client_id)
   .empty_observations()
 }
 

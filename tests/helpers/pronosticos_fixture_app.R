@@ -108,7 +108,7 @@ assign("modificar_forecasting_subscriptions", function(client_id, cambio) {
   save_forecasting_subscriptions(nuevo, client_id = client_id)
   invisible(nuevo)
 }, envir = globalenv())
-assign("load_forecasting_fetch_log", function() almacen$log, envir = globalenv())
+assign("load_forecasting_fetch_log", function(client_id = NULL) almacen$log, envir = globalenv())   # T190: per client
 assign("fcs_flush_caches", function() invisible(NULL), envir = globalenv())
 assign("fcs_fetch_and_store", function(metric_id, ...) {
   almacen$log <- dplyr::bind_rows(tibble::tibble(
