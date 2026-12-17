@@ -410,7 +410,12 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
 #     itself, its log_action goes first since A1): save_*, modificar_*, .s3_*, load_*,
 #     .audit_*, .req_modificar, .req_historial, upsert_*, add_to_*, .save_*,
 #     leer_*, prefs_guardar, prefs_reemplazar (T68; it logs its own change,
-#     like prefs_guardar) -- not checked themselves.
+#     like prefs_guardar), .pasivos_audit_agregar (T186: the Pasivos logger's
+#     own write, called only by pasivos_log_audit and its many-rows twin) --
+#     not checked themselves.
+#   - a closure handed to a call that runs it right away (.CORRE_YA_T72:
+#     .s3_con_reintento, s3_en_escritura, s3_save_with_retry, .bnc_guardar)
+#     is walked as part of its caller (PENDIENTES 405).
 # It cannot tell a write that FAILED from one that worked (an early return
 # after a failed save is fine, though a *_fallido entry is better), so the
 # holes found on 2026-11-20 are a frozen list, DEUDA_CAMINO: a hole not in it
@@ -420,7 +425,7 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
 `%||%` <- function(a, b) if (is.null(a) || !length(a) || is.na(a[1])) b else a
 .ESCRITURA_T72 <- "^(save_[A-Za-z0-9_.]+|modificar_[A-Za-z0-9_.]+|modificar_tabla|\\.req_modificar|\\.s3_write|\\.s3_modificar|prefs_guardar|bump_sync_version)$"
 .REGISTRO_T72  <- c("log_action", "pasivos_log_audit", ".req_log", ".req_evento")
-.BASE_T72      <- "^(save_|modificar_|\\.s3_|\\.req_modificar$|\\.req_historial$|\\.audit_|leer_|upsert_|add_to_|load_|prefs_guardar$|prefs_reemplazar$|\\.save_|pasivos_log_audit$)"
+.BASE_T72      <- "^(save_|modificar_|\\.s3_|\\.req_modificar$|\\.req_historial$|\\.audit_|leer_|upsert_|add_to_|load_|prefs_guardar$|prefs_reemplazar$|\\.save_|pasivos_log_audit$|\\.pasivos_audit_agregar$)"
 # Named writers whose ONE caller logs the action, checked by hand (keep short):
 # reservar_renombre_empresa() and confirmar_renombre_empresa() (CM40,
 # R/empresas_module.R) -- the Empresas rename handler logs "reservar_renombre"
@@ -433,11 +438,24 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
   if (is.call(f) && identical(f[[1]], as.name("::")) && length(f) == 3L) return(as.character(f[[3]]))
   ""
 }
+# Calls that run the function they are handed right away (PENDIENTES 405): a
+# write in that closure is the caller's write. .s3_con_reintento() and
+# s3_en_escritura() (one S3 write operation, If-Match), s3_save_with_retry()
+# and Bancos' .bnc_guardar(). Any other function literal -- one kept in a
+# list(), a module body, a nested definition -- is still not entered: it is
+# not run there (moduleServer's handlers are walked by rec() below).
+.CORRE_YA_T72 <- c(".s3_con_reintento", "s3_en_escritura", "s3_save_with_retry", ".bnc_guardar")
 .t72_contiene <- function(e, pat = NULL, nombres = NULL) {
   if (!is.call(e) || identical(e[[1]], as.name("function"))) return(FALSE)
   n <- .t72_nombre(e)
   if ((!is.null(pat) && grepl(pat, n)) || (!is.null(nombres) && n %in% nombres)) return(TRUE)
-  for (i in seq_along(as.list(e))) if (is.call(e[[i]]) && .t72_contiene(e[[i]], pat, nombres)) return(TRUE)
+  corre <- n %in% .CORRE_YA_T72
+  for (i in seq_along(as.list(e))) {
+    if (!is.call(e[[i]])) next          # also the empty slot of df[i, ]: never bound to a name
+    x <- e[[i]]
+    if (corre && identical(x[[1]], as.name("function"))) x <- x[[3]]   # the closure's body
+    if (is.call(x) && .t72_contiene(x, pat, nombres)) return(TRUE)
+  }
   FALSE
 }
 # T72-E: a call with `evento = <a real event>` (not NULL, not
@@ -600,6 +618,23 @@ escanear_camino <- function(f) {
   ok("T72-F camino: a name bound to evento_parte_de() (Confirmar's .parte_ap) is not a log -> a hole", nrow(r) == 1L)
   r <- fx(c('h <- function(x) {', '  save_algo(x)', '  if (x$a) log_action(user = "u")', '  bump_sync_version("t")', '}'))
   ok("T72-E camino: a log in ONE branch, then bump_sync_version -> still a hole (only a real event survives a bump)", nrow(r) == 1L)
+  # PENDIENTES 405: a closure handed to a call that runs it right away
+  # (.CORRE_YA_T72) is walked as part of its caller.
+  r <- fx(c('h <- function(x, cid) {', '  .s3_con_reintento(function() {', '    v <- .s3_leer_para_escribir("k", cid)',
+            '    .s3_write(x, "k", client_id = cid)', '  })', '}'))
+  ok("T72 camino (405): a write with no log inside .s3_con_reintento()'s closure -> a hole (the scan used to skip it)", nrow(r) == 1L)
+  r <- fx(c('h <- function(x, cid) {', '  ev <- list(accion = "a")', '  .s3_con_reintento(function() save_algo(x, client_id = cid, evento = ev))', '}'))
+  ok("T72 camino (405): the same closure passing a real evento= -> no hole", !nrow(r))
+  r <- fx(c('h <- function(x, cid) {', '  .s3_con_reintento(function() .s3_write(x, "k", client_id = cid))',
+            '  log_action(user = "u", module = "m", action = "a", description = "d")', '}'))
+  ok("T72 camino (405): the closure's write, then a log -> no hole", !nrow(r))
+  r <- fx(c('h <- function(x) {', '  s3_save_with_retry(function() save_algo(x))', '}'))
+  ok("T72 camino (405): a write with no log inside s3_save_with_retry()'s closure -> a hole", nrow(r) == 1L)
+  r <- fx(c('h <- function(input) {', '  observeEvent(input$b, {', '    if (!.bnc_guardar("a", "d", function() save_algo(x))) return()',
+            '    showNotification("ok")', '  })', '}'))
+  ok("T72 camino (405): ... and inside .bnc_guardar()'s, in a handler -> a hole", nrow(r) == 1L)
+  r <- fx(c('h <- function(x) {', '  piezas <- list(guardar = function() save_algo(x))', '  piezas', '}'))
+  ok("T72 camino (405): a function kept in a list() is not run there -> not the caller's write, no hole", !nrow(r))
   lg <- function(lineas) { f <- tempfile(fileext = ".R"); writeLines(lineas, f); r <- scan_log_action_completeness(f); unlink(f); r }
   r <- lg(c('srv <- function(input, output, session) {', '  observeEvent(input$a, save_algo(1, evento = ev))',
             '  observeEvent(input$b, save_algo(1, evento = NULL))', '  observeEvent(input$c, save_algo(1, evento = evento))', '}'))
@@ -618,15 +653,24 @@ DEUDA_CAMINO <- c(
     "R/avisos_datos.R :: correo_historial_guardar",
     "R/avisos_datos.R :: correo_partidas_guardar",
     "R/avisos_umbrales.R :: umbral_serie_guardar",
+    # Seen since PENDIENTES 405 (the closures .bnc_guardar() runs). Neither is
+    # a missing log: in do_eliminar_confirm the papelera's write passes
+    # evento_parte_de() of the action whose real event the first write already
+    # carried (a /parte after the event); in do_delete_conf_confirm the early
+    # return follows a .bnc_guardar() that failed, and .bnc_guardar() logs
+    # <accion>_fallido itself. The scan tells neither apart (PENDIENTES: the
+    # /parte rule).
+    "R/bancos_module.R :: input$do_eliminar_confirm",
+    "R/bancos_module.R :: input$do_delete_conf_confirm",
     "R/bancos_persistence.R :: enlazar_archivo_confirmaciones",
     "R/cashflow_export_module.R :: generate_cashflow_html_doc",
     "R/email_service.R :: .email_queue_marcar",
     "R/email_service.R :: .enqueue_email",
-    # T190: append_forecasting_fetch_log left this list. Its write is the same
-    # (a diagnostic row, no event) but now sits in the closure .s3_con_reintento()
-    # runs (If-Match and retry), where this scan does not look. At run time the
-    # write layer still logs it as sin_evento, covered by T72_DEUDA_EVENTO in
-    # R/persistence.R (so no alarm): no event was added.
+    # A diagnostic row, no event: since T190 it is written in the closure
+    # .s3_con_reintento() runs (If-Match and retry), which this scan walks since
+    # PENDIENTES 405 (.CORRE_YA_T72). At run time the write layer logs it as
+    # sin_evento, covered by T72_DEUDA_EVENTO in R/persistence.R.
+    "R/forecasting_persistence.R :: append_forecasting_fetch_log",
     "R/forecasting_sources.R :: fcs_fetch_and_store",
     "R/fx_banxico.R :: .fx_divisas_bajar",
     "R/fx_tipos.R :: fx_escrito_guardar",
