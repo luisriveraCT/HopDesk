@@ -1,5 +1,6 @@
 # Generado desde el gestor de tablas (artifact 3ucuJmsbfbcnwRuZwWaZCq) el 2026-11-01.
-# Valores de fábrica. Los cambios hechos desde la pestaña Tablas viven en S3 y se aplican encima.
+# Es la única fuente del registro: hd_tabla_def() (R/hd_piezas.R) lo lee tal cual, sin nada guardado
+# en S3 que se aplique encima. Para cambiar una tabla se edita este archivo.
 
 hd_clases <- list(
   A = list(siempre = c("texto", "copiar_celda", "recorte", "encabezado_fijo", "sel_fila", "sel_rango", "sel_todos", "sel_grupo", "sel_persistente", "no_seleccionable", "contador", "sumador_sel", "sumador_vis", "subtotales", "ordenar", "buscar", "filtros", "agrupar", "expandir", "columnas_opc", "etiquetas", "insignias", "tachado", "provision", "adjuntos", "agregado", "acc_fila", "barra_acc", "modo_editar", "confirmar", "excel", "copiar_tsv", "crudos"),
