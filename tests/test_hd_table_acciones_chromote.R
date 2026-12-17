@@ -296,5 +296,79 @@ abrir("?n=25&seed=1"); m <- medir()
 cat(sprintf("  n= 25: height %.0f px (cap at 15 rows: %.0f px)\n", m$alto, m$cabeza + 15 * m$fila))
 ok("25 rows (30 or fewer): capped at ~15 rows", abs(m$alto - (m$cabeza + 15 * m$fila)) <= 3 && m$completas == 15L)
 
+# ── T191: new data close a pending confirmation, and say so ────────────────
+# The engine never confirms over rows that changed (hdtable.js, aplicar), but
+# the bar used to vanish silently: just like a Confirmar that worked, with the
+# table jumping up under a click meant for Confirmar. "Cambiar datos" (same
+# ids, new amounts) stands in for the bus or the user's previous save; it is
+# clicked by script so the page doesn't scroll between the measures.
+AVISO <- jsonlite::fromJSON("www/i18n/es.json")[["tablas.confirmar_cambio"]]
+abrir("?n=60&seed=1")
+caja <- function(sel) ev(sprintf("(function(){ var e = document.querySelector('#%s %s'); if (!e || e.hidden) return null;
+  var r = e.getBoundingClientRect(); return { top: r.top, h: r.height }; })()", A, sel))
+aviso_txt <- function() ev(sprintf("(function(){ var e = document.querySelector('#%s .hdt-confirmar-aviso');
+  return e && !e.hidden ? e.textContent : null; })()", A))
+conf_txt <- function() ev(sprintf("(function(){ var e = document.querySelector('#%s .hdt-confirmar-texto'); return e ? e.textContent : null; })()", A))
+cambiar_datos <- function() {
+  r0 <- ev("HDT.recibidos()")
+  ev("document.getElementById('cambiar').click()")
+  llegaron <- poll_until(function() ev("HDT.recibidos()") > r0, timeout_s = 10)
+  Sys.sleep(0.3)
+  llegaron
+}
+equis <- function(id) clic(fila(id, ".querySelector('button[data-accion=eliminar]')"))
+libres <- setdiff(unlist(estado()$visibles), unlist(estado()$bloqueadas))
+x <- libres[4]; otra <- libres[6]
+k <- n_log()
+equis(x)
+barra <- caja(".hdt-confirmar"); cuerpo0 <- caja(".hdt-cuerpo")
+si <- ev(sprintf("(function(){ var r = document.querySelector('#%s .hdt-confirmar-si').getBoundingClientRect();
+  return [r.left + r.width/2, r.top + r.height/2]; })()", A))
+ok("T191 P1: ✕ asks '¿Eliminar 1 fila?' and there is no notice yet",
+   identical(conf_txt(), "¿Eliminar 1 fila?") && !is.null(barra) && is.null(aviso_txt()))
+ok("T191 P2: new data arrive while the bar is open", cambiar_datos())
+av <- caja(".hdt-confirmar-aviso"); cuerpo1 <- caja(".hdt-cuerpo")
+ok("T191 P2: ... the bar closes (nothing confirmed over rows that changed) and nothing is sent",
+   is.null(caja(".hdt-confirmar")) && isTRUE(ev(sprintf("!document.querySelector('#%s .hdt-confirmar-si')", A))) &&
+     n_log() == k)
+ok("T191 P2: ... and the notice says so, in the dictionary's words", identical(aviso_txt(), AVISO))
+cat(sprintf("  bar top %.2f h %.2f; notice top %.2f h %.2f; table top %.2f -> %.2f\n", barra$top, barra$h,
+            av$top %||% NA, av$h %||% NA, cuerpo0$top, cuerpo1$top))
+ok("T191 P2: ... in the bar's place and at its height: the table doesn't move",
+   !is.null(av) && abs(av$top - barra$top) < 0.5 && abs(av$h - barra$h) < 0.5 && abs(cuerpo1$top - cuerpo0$top) < 0.5)
+orden0 <- unlist(estado()$visibles)
+ok("T191 P3: where Confirmar was, there is the notice", isTRUE(ev(sprintf(
+  "(function(){ var e = document.elementFromPoint(%f, %f); return !!e && !!e.closest('#%s .hdt-confirmar-aviso'); })()",
+  si[[1]], si[[2]], A))))
+raton("mouseMoved", si); raton("mousePressed", si, 1L); raton("mouseReleased", si)
+Sys.sleep(1)   # an action would reach the server's log by now
+ok("T191 P3: ... so a click meant for Confirmar does nothing: no action, same order, nothing marked",
+   n_log() == k && identical(unlist(estado()$visibles), orden0) && length(sel_a()) == 0L)
+equis(x)
+ok("T191 P4: asking again: the notice goes and the bar is back",
+   is.null(aviso_txt()) && identical(conf_txt(), "¿Eliminar 1 fila?"))
+clic(sprintf("document.querySelector('#%s .hdt-confirmar-si')", A))
+poll_until(function() n_log() > k, timeout_s = 8)
+ok("T191 P4: ... and Confirmar sends 'eliminar' once, with that row",
+   n_log() == k + 1L && identical(ultima_accion()$accion, "eliminar") && identical(ultima_accion()$ids, x))
+k <- n_log()
+equis(x)
+clic(fila(otra, ".children[1]"))
+ok("T191 P5: a close the user causes (marking a row) stays silent: bar closed, no notice, nothing sent",
+   is.null(caja(".hdt-confirmar")) && is.null(aviso_txt()) && n_log() == k)
+deseleccionar()
+equis(x)
+escribir(sprintf("document.querySelector('#%s .hdt-buscar')", A), "a")
+ok("T191 P5: ... and so does a search", is.null(caja(".hdt-confirmar")) && is.null(aviso_txt()) && n_log() == k)
+escribir(sprintf("document.querySelector('#%s .hdt-buscar')", A), "")
+equis(x)
+cambiar_datos(); t0 <- Sys.time()
+ok("T191 P6: new data close it again, with the notice", identical(aviso_txt(), AVISO) && n_log() == k)
+Sys.sleep(8)
+sigue <- !is.null(aviso_txt())
+se_fue <- poll_until(function() is.null(aviso_txt()), timeout_s = 6)
+cat(sprintf("  notice still there after 8 s: %s; gone after %.1f s\n", sigue, as.numeric(difftime(Sys.time(), t0, units = "secs"))))
+ok("T191 P6: ... and it goes by itself after 10 s, not before", sigue && se_fue && n_log() == k)
+
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

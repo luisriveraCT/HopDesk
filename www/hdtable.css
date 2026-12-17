@@ -311,12 +311,14 @@ table.hdt-tabla { border-collapse: separate; border-spacing: 0; width: 100%; fon
 .hdt-agregado { color: var(--hdt-t-exito); font-weight: 800; margin: 0 4px; vertical-align: middle; }
 .hdt-accion.hdt-adjuntos { font-weight: 600; }
 
-/* Bar actions and the confirmation bar (inside the table, above it). */
-.hdt-acciones, .hdt-confirmar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 6px;
+/* Bar actions and the confirmation bar (inside the table, above it). T191:
+   the notice that takes the bar's place when new data closed it. */
+.hdt-acciones, .hdt-confirmar, .hdt-confirmar-aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 6px;
   margin: 0 0 4px; border: 1px solid var(--hdt-line); border-radius: 6px; background: var(--hdt-surface-2); }
-.hdt-acciones[hidden], .hdt-confirmar[hidden] { display: none; }
+.hdt-acciones[hidden], .hdt-confirmar[hidden], .hdt-confirmar-aviso[hidden] { display: none; }
 .hdt-acciones-n { font-weight: 700; font-size: .8rem; margin-right: 6px; }
-.hdt-confirmar { border-color: var(--hdt-warn); background: var(--hdt-warn-soft); }
+.hdt-confirmar, .hdt-confirmar-aviso { border-color: var(--hdt-warn); background: var(--hdt-warn-soft); }
+.hdt-confirmar-aviso { font-weight: 700; font-size: .82rem; }
 /* An action with its own field ("Mover" with a date). */
 .hdt-accion-campo { display: inline-flex; align-items: center; gap: 4px; }
 .hdt-fecha { font: inherit; font-size: .78rem; line-height: 1.25; border: 1px solid var(--hdt-line); border-radius: 6px; padding: 0 6px;

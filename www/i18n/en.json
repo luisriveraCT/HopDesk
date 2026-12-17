@@ -476,6 +476,7 @@
   "tablas.confirmar_accion": "{accion} {n} rows?",
   "tablas.confirmar_accion.uno": "{accion} {n} row?",
   "tablas.confirmar_accion.otros": "{accion} {n} rows?",
+  "tablas.confirmar_cambio": "The table's data changed and the confirmation closed: nothing was done. Ask for the action again.",
   "tablas.densidad.compacta": "Compact",
   "tablas.densidad.normal": "Normal",
   "tablas.provision": "Provision",

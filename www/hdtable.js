@@ -419,6 +419,11 @@
     st.confEl.hidden = true;
     st.confEl.setAttribute('role', 'alertdialog');
     root.appendChild(st.confEl);
+    // T191: where the bar was, when new data closed it (avisarCambio).
+    st.confAvisoEl = nodo('div', 'hdt-confirmar-aviso');
+    st.confAvisoEl.hidden = true;
+    st.confAvisoEl.setAttribute('role', 'status');
+    root.appendChild(st.confAvisoEl);
     // The server's notice line (`aviso`), above the table.
     st.notaEl = nodo('div', 'hdt-nota');
     st.notaEl.setAttribute('role', 'status');
@@ -602,6 +607,7 @@
   // the visible rows change meanwhile. `clave`: the action's own plural
   // question (confirmar_texto), else the generic one.
   function pedirConfirmacion(st, accion, texto, ids, peligro, valor, clave) {
+    ocultarAviso(st);
     st.pendiente = { accion: accion, ids: ids, valor: valor };
     var c = st.confEl;
     c.textContent = '';
@@ -624,6 +630,26 @@
   function cerrarConfirmacion(st) {
     st.pendiente = null;
     if (st.confEl) { st.confEl.hidden = true; st.confEl.textContent = ''; }
+  }
+
+  // T191: new data closed a pending confirmation (it never confirms over
+  // rows that changed). Say so where the bar was, at its height: closing
+  // looks just like a Confirmar that worked, and the table would jump up
+  // under a click meant for Confirmar. No buttons; it goes with the next
+  // confirmation or after 10 s. Closes the user causes stay silent.
+  var AVISO_MS = 10000;
+  function avisarCambio(st) {
+    var a = st.confAvisoEl;
+    if (!a) return;
+    a.style.minHeight = st.confEl.getBoundingClientRect().height + 'px';   // unrounded: not even a fraction of a jump
+    a.textContent = t('tablas.confirmar_cambio');
+    a.hidden = false;
+    clearTimeout(st.avisoT);
+    st.avisoT = setTimeout(function () { ocultarAviso(st); }, AVISO_MS);
+  }
+  function ocultarAviso(st) {
+    clearTimeout(st.avisoT);
+    if (st.confAvisoEl) { st.confAvisoEl.hidden = true; st.confAvisoEl.textContent = ''; }
   }
 
   // ── Chips (fichas) ───────────────────────────────────────────────────────
@@ -1499,6 +1525,7 @@
   // `arriba`: scroll position to land on (new data keeps where you were);
   // omitted, the current one.
   function aplicar(st, desdeDatos, arriba) {
+    if (desdeDatos && st.pendiente) avisarCambio(st);   // T191: before it's gone
     cerrarConfirmacion(st);   // the rows it was about may no longer be the ones shown
     // Month (pinned rows pass whatever their date), search, then filters
     // (base: what the chips count), then the chip.

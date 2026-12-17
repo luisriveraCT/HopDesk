@@ -476,6 +476,7 @@
   "tablas.confirmar_accion": "¿{accion} {n} filas?",
   "tablas.confirmar_accion.uno": "¿{accion} {n} fila?",
   "tablas.confirmar_accion.otros": "¿{accion} {n} filas?",
+  "tablas.confirmar_cambio": "Los datos de la tabla cambiaron y la confirmación se cerró: no se hizo nada. Vuelve a pedir la acción.",
   "tablas.densidad.compacta": "Compacta",
   "tablas.densidad.normal": "Normal",
   "tablas.provision": "Provisión",
