@@ -141,13 +141,33 @@
 # year). Signing in used to ask Banxico and FRED itself, in the app's only R
 # process (up to 20 s each): a slow source froze every user of the process,
 # they reloaded, and the reloads grew the memory until the container died.
-# Pure: the newest value of each metric, NA when the cache has none.
+# Pure: per metric, the newest observation the way .fetch_*() gives it,
+# list(today = its value, date_today = its day), and list(today = NA,
+# date_today = NA) when the cache has none. T192: with its day, so it is
+# saved under it (tasa_fecha_estimacion()), not under the day it was read.
 tasas_variables_desde_cache <- function(tasas, metricas = c("sofr", "tiie28")) {
-  out <- stats::setNames(rep(NA_real_, length(metricas)), metricas)
+  out <- stats::setNames(lapply(metricas, function(m) list(today = NA_real_, date_today = as.Date(NA))), metricas)
   if (!is.data.frame(tasas) || !nrow(tasas) || !all(c("fecha", "metric_id", "valor") %in% names(tasas))) return(out)
   for (m in metricas) {
     x <- tasas[tasas$metric_id %in% m & !is.na(tasas$fecha) & is.finite(suppressWarnings(as.numeric(tasas$valor))), , drop = FALSE]
-    if (nrow(x)) out[[m]] <- as.numeric(x$valor[which.max(as.Date(x$fecha))])
+    if (nrow(x)) {
+      i <- which.max(as.Date(x$fecha))
+      out[[m]] <- list(today = as.numeric(x$valor[i]), date_today = as.Date(x$fecha[i]))
+    }
   }
   out
+}
+
+# T192 (PENDIENTES 315): the day a variable rate is saved under in the
+# estimates -- the day of the observation (date_today, from the cache or from
+# the source), not the day it was read. Saved under the client's today, an
+# old observation passed for today's: a sign-in with yesterday's cache
+# overwrote the row a Refrescar had just saved with today's figure (and the
+# projections took the old one), and a past payment took the index of the
+# day before its date. No day, an invalid one or one after the client's
+# today (it should not happen): the client's today, as before.
+tasa_fecha_estimacion <- function(fecha_dato, hoy) {
+  hoy <- as.Date(hoy)
+  f <- tryCatch(suppressWarnings(as.Date(fecha_dato)), error = function(e) as.Date(NA))
+  if (length(f) != 1L || is.na(f) || f > hoy) hoy else f
 }

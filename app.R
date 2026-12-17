@@ -3497,16 +3497,18 @@ server <- function(input, output, session) {
     # refresh picks them up.
     if (is.null(cid) || !nzchar(cid)) return(invisible(FALSE))
     if (isTRUE(desde_cache)) {
-      # The same jobs, each answering from the cache (no network); NA = skipped below.
+      # The same jobs, each answering from the cache (no network) what the
+      # sources answer: list(today, date_today); NA = skipped below.
       tasas <- tryCatch(tasas_variables_desde_cache(mercado_cache()$tasas), error = function(e) NULL)
-      jobs <- lapply(names(tasas), function(m) { v <- tasas[[m]]; list(fn = function() list(today = v), metric = m) })
+      jobs <- lapply(names(tasas), function(m) { v <- tasas[[m]]; list(fn = function() v, metric = m) })
     }
     for (job in jobs) {
       res <- tryCatch(job$fn(), error = function(e) list(error = conditionMessage(e)))
       rate <- res$today %||% NA_real_
       if (!is.null(res$error) || is.na(rate)) next
       tryCatch(
-        forecasting_set_estimate(job$metric, hoy_cliente(shared), rate,   # T131 A8: the client's day
+        # T192: under the observation's day, never after the client's (T131 A8).
+        forecasting_set_estimate(job$metric, tasa_fecha_estimacion(res$date_today, hoy_cliente(shared)), rate,
                                  source_method = "auto_refresh", client_id = cid),
         error = function(e) NULL
       )
