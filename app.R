@@ -1423,20 +1423,22 @@ server <- function(input, output, session) {
       tryCatch(shared$usuarios_db(), error = function(e) NULL)   # T83 signal: re-check when accounts change
       info <- current_user_info()
       if (is.null(info) || identical(info$user, "unknown")) return()
-      # T189 (PENDIENTES 321): «Salir» in another tab with the same link takes
-      # the token out of shinymanager's registry (.tok$remove), but a session
-      # already open stayed the account: current_user_info() asks the registry
-      # only when it is computed (T148). Asked here too -- in memory, 0 S3
-      # reads -- so a revoked token leaves by the same path, at the latest 5
-      # minutes after «Salir». No row in Actividad: «Salir» already wrote it.
-      if (!tok_sesion_vigente(.t133_token())) {
+      login_at <- isolate(tryCatch(res_auth$login_at, error = function(e) NULL))
+      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))) {   # T166b: its folder only
+        # T189 (PENDIENTES 321): «Salir» in another tab with the same link
+        # takes the token out of shinymanager's registry (.tok$remove), but a
+        # session already open stayed the account: current_user_info() asks
+        # the registry only when it is computed (T148). Asked here too -- in
+        # memory, 0 S3 reads -- so a revoked token leaves by the same path, at
+        # the latest 5 minutes after «Salir». No row in Actividad: «Salir»
+        # already wrote it. Only when the password check keeps the session:
+        # an old password closes as before, with its row (T133 unchanged).
+        if (tok_sesion_vigente(.t133_token())) return()
         sesion_vieja_cerrada(TRUE)
         message("[SECURITY] Session closed: token revoked (", info$user, ")")
         shinyjs::runjs("Shiny.setInputValue('.shinymanager_logout', Math.random(), {priority: 'event'});")
         return()
       }
-      login_at <- isolate(tryCatch(res_auth$login_at, error = function(e) NULL))
-      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))) return()   # T166b: its folder only
       sesion_vieja_cerrada(TRUE)
       message("[SECURITY] Session closed: password changed after this login (", info$user, ")")
       log_action(user = info$user, module = "auth", action = "sesion_cerrada_contrasena",

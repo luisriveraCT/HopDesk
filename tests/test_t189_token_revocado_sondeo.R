@@ -21,10 +21,13 @@
 #        B5  T133 as before: a password changed after the login closes it,
 #            with its row in Actividad
 #        B6  a session that is not an account (the sign-in page) is left alone
-#   C  The wiring (AST): the check sits after "unknown" and before the
-#      password check, asks the block's own token, leaves by the same
-#      logout, writes no log_action; the 5-minute fallback stays.
-# Counter-test: on 072ef5fd B2, B3 and C fail (the revoked tab stays the account).
+#        B7  revoked AND an old password: T133's path, with its row (the
+#            password check goes first, so its rows never depend on which
+#            tab's poll ran first)
+#   C  The wiring (AST): the check sits in the branch where the password
+#      check keeps the session, asks the block's own token, leaves by the
+#      same logout, writes no log_action; the 5-minute fallback stays.
+# Counter-test: on 072ef5fd B2, B3, B4 and C fail (the revoked tab stays the account).
 # Run from the repo root: Rscript --vanilla tests/test_t189_token_revocado_sondeo.R
 # =============================================================================
 cat("=== test_t189_token_revocado_sondeo ===\n\n")
@@ -165,6 +168,19 @@ r <- correr("t189-nadie", function(session) {
 USUARIO <- "ana"
 ok("B6 una sesión que no es una cuenta (la página de entrada) no se toca", identical(r$out, FALSE) && !cerrada_por_token(r))
 
+# B7 -- revoked AND a password changed after this login: T133's own path.
+tok$add("t189-b7", list(user = "ana", client_id = CID, login_at = LOGIN_AT))
+CREDS$password_changed_at <- "2026-12-17T11:00:00Z"
+r <- correr("t189-b7", function(session) {
+  tok$remove("t189-b7")
+  session$elapse(MIN5 + 1)
+  isolate(sesion_vieja_cerrada())
+})
+CREDS$password_changed_at <- "2026-12-01T09:00:00Z"
+ok("B7 revocado y con la contraseña cambiada: cierra la T133, con su fila (la T133 va primero)",
+   identical(r$out, TRUE) && !cerrada_por_token(r) &&
+     length(LOGS) == 1L && identical(LOGS[[1]]$action, "sesion_cerrada_contrasena"))
+
 # ── C. The wiring ────────────────────────────────────────────────────────────
 cat("\n== C. el cableado en app.R ==\n")
 obs <- Filter(es_sondeo, cuerpo)
@@ -176,11 +192,12 @@ cuerpo_try <- if (length(obs) == 1L) {
 i_unk  <- grep('identical(info$user, "unknown")', cuerpo_try, fixed = TRUE)
 i_tok  <- grep("tok_sesion_vigente(", cuerpo_try, fixed = TRUE)
 i_pass <- grep("sesion_debe_cerrarse(", cuerpo_try, fixed = TRUE)
-ok("C1 la revisión del token va después de «unknown» y antes de la de la contraseña",
-   length(i_unk) == 1L && length(i_tok) == 1L && length(i_pass) == 1L && i_unk < i_tok && i_tok < i_pass)
+ok("C1 la revisión del token va después de «unknown», dentro de la rama donde la contraseña deja seguir la sesión",
+   length(i_unk) == 1L && length(i_tok) == 1L && length(i_pass) == 1L && i_unk < i_pass && i_tok == i_pass &&
+     startsWith(cuerpo_try[i_pass], "if (!sesion_debe_cerrarse("))
 rama <- if (length(i_tok) == 1L) cuerpo_try[i_tok] else ""
 ok("C2 pregunta por el token de la sesión (.t133_token()) y sale por el mismo logout que «Salir»",
-   grepl("!tok_sesion_vigente(.t133_token())", rama, fixed = TRUE) &&
+   grepl("if \\(tok_sesion_vigente\\(\\.t133_token\\(\\)\\)\\)\\s*return\\(\\)", rama, perl = TRUE) &&   # deparse breaks the line
      grepl("sesion_vieja_cerrada(TRUE)", rama, fixed = TRUE) &&
      grepl("Shiny.setInputValue('.shinymanager_logout'", rama, fixed = TRUE) && grepl("return()", rama, fixed = TRUE))
 ok("C3 sin log_action en esa rama", nzchar(rama) && !grepl("log_action(", rama, fixed = TRUE))
