@@ -177,7 +177,7 @@ forecastingServer <- function(id, shared) {
       metric_id <- input$metric_sel %||% ""
       if (!nzchar(metric_id)) return(NULL)
       .consultas_tick()
-      log <- tryCatch(load_forecasting_fetch_log(), error = function(e) NULL)
+      log <- tryCatch(load_forecasting_fetch_log(shared$effective_client_id()), error = function(e) NULL)   # T190: this client's
       if (is.null(log) || !nrow(log)) {
         return(shiny::tags$span(class = "badge bg-secondary", "Sin historial"))
       }
@@ -622,7 +622,7 @@ forecastingServer <- function(id, shared) {
     # shows the whole row, the error uncut.
     .consultas_tabla <- shiny::reactive({
       .consultas_tick()
-      log <- tryCatch(load_forecasting_fetch_log(), error = function(e) .schema_forecasting_fetch_log())
+      log <- tryCatch(load_forecasting_fetch_log(shared$effective_client_id()), error = function(e) .schema_forecasting_fetch_log())   # T190
       log <- log[order(log$attempted_at, decreasing = TRUE), , drop = FALSE]
       data.frame(
         id           = .fc_ids(log$fetch_id, paste(format(log$attempted_at, "%Y%m%d%H%M%OS3"), log$metric_id)),

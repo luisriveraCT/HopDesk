@@ -237,7 +237,7 @@ with_mock_dispatch <- function(metric_list, sources_list, adapter_results, expr)
       })
     }
   }
-  assign("append_forecasting_fetch_log", function(row) invisible(NULL), envir = globalenv())
+  assign("append_forecasting_fetch_log", function(row, client_id = NULL) invisible(NULL), envir = globalenv())   # T190
   on.exit({
     rm(".fcs_metrics_cache", ".fcs_sources_cache", "append_forecasting_fetch_log",
        envir = globalenv())
