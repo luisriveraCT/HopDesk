@@ -24,8 +24,10 @@
 # this worktree:
 #   cd C:/Users/luisr/Antiguedad_App
 #   ARR_RAIZ=C:/Users/luisr/Antiguedad_App_t69c Rscript <raiz>/tests/test_t69c_barra_inicial_chromote.R
-# Credentials: HOPDESK_TEST_CLIENTE_USER / _PASS, read line by line from the
-# first .Renviron.local that has them (ARR_CREDENCIALES, or this checkout's);
+# Credentials: HOPDESK_TEST_CLIENTE_USER / _PASS from the environment (the
+# chromote sweep loads them through entorno_pruebas.R; its worktrees have no
+# .Renviron.local -- T185d); if empty, read line by line from the first
+# .Renviron.local that has them (ARR_CREDENCIALES, or this checkout's);
 # never printed.
 # =============================================================================
 cat("=== test_t69c_barra_inicial_chromote ===\n\n")
@@ -34,6 +36,8 @@ repo <- normalizePath(".", winslash = "/")
 raiz <- normalizePath(Sys.getenv("ARR_RAIZ", repo), winslash = "/")
 
 leer_cred <- function(archivo, nombre) {
+  v <- Sys.getenv(nombre)
+  if (nzchar(v)) return(v)
   if (!file.exists(archivo)) return("")
   l <- grep(paste0("^", nombre, "="), readLines(archivo, warn = FALSE), value = TRUE)
   if (!length(l)) "" else sub('^"(.*)"$', "\\1", sub(paste0("^", nombre, "="), "", l[1]))
@@ -42,7 +46,7 @@ cred_archivo <- Sys.getenv("ARR_CREDENCIALES", ".Renviron.local")
 usr  <- leer_cred(cred_archivo, "HOPDESK_TEST_CLIENTE_USER")
 pass <- leer_cred(cred_archivo, "HOPDESK_TEST_CLIENTE_PASS")
 if (!nzchar(usr) || !nzchar(pass)) {
-  cat("SKIP: no client test credentials in", cred_archivo, "-- this test did NOT pass.\n"); quit(status = 2L)
+  cat("SKIP: no client test credentials in the environment nor in", cred_archivo, "-- this test did NOT pass.\n"); quit(status = 2L)
 }
 
 .pass <- 0L; .fail <- 0L

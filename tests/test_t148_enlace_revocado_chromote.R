@@ -6,13 +6,17 @@
 #
 #   1. Tab 1 signs in as the client test user and waits for the app; its
 #      websocket messages are recorded (the control: the harness does see the
-#      account's login and its companies' tables there).
+#      account's identity -- the navbar badge with its display name, T185d --
+#      and its companies' tables there). Since T185 the login no longer
+#      reaches a session that does not open Actividad, which this user cannot.
+#      T185D_MUTANTE=1 looks for a name that is never sent: the control fails.
 #   2. Tab 1 presses "Salir" (shinymanager's .tok$remove): it falls to the
 #      login, its URL without the token.
 #   3. Tab 2 opens the link tab 1 had (token now revoked), recording every
 #      message the server sends.
 #   Tab 2 must stay on the login, and its messages must carry nothing of the
-#   account: not its login, not its companies' tables (ph-tbl_<ap|ar>_<co>),
+#   account: not its login nor its badge and display name, not its
+#   companies' tables (ph-tbl_<ap|ar>_<co>),
 #   not one of its companies' keys. On e2c0fc25 (before T148) they all
 #   arrive under the login screen -- the paso 0 measured ~20 KB of them.
 #
@@ -111,9 +115,30 @@ ok("1. la pestaña 1 entra con el usuario de cliente", isTRUE(dentro))
 asentada(b1, max_s = 300, quieto_s = 20)
 enlace <- ev(b1, "location.href")
 ok("1. su URL lleva el token (keep_token)", grepl("token=", enlace, fixed = TRUE))
+# T185d: the account's identity the live session receives. Its login used to
+# travel in Actividad's rows (the whole client's log, sent at the opening
+# even to a user who cannot open Usuarios); since T185 they are sent only
+# once that table is seen, and this client user has no Usuarios at all. What
+# still reaches the live session is the navbar badge (navbar_user_badge) with
+# the account's display name: read from tab 1's page, never printed, it is the
+# control's mark (step 1) and what the revoked link must not get (step 3).
+# T185D_MUTANTE=1 looks for a name that is never sent: the control must fail.
+nombre <- tryCatch(ev(b1, "(function(){ var s = document.querySelector('#navbar_user_badge > span > span');
+  return s ? s.textContent.trim() : ''; })()"), error = function(e) "")
+if (identical(Sys.getenv("T185D_MUTANTE"), "1")) nombre <- paste0(nombre, " (T185D: nunca se manda)")
+nombre_html <- as.character(htmltools::htmlEscape(nombre))
+# The badge's HTML each message carries (renderUI: values$navbar_user_badge$html).
+insignia_de <- function(fr) unlist(lapply(fr, function(f) {
+  if (!grepl("navbar_user_badge", f, fixed = TRUE)) return(NULL)
+  h <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE)$values$navbar_user_badge$html, error = function(e) NULL)
+  if (is.character(h)) h else NULL
+}))
+lleva_nombre <- function(fr) nzchar(nombre) &&
+  (any(grepl(nombre, fr, fixed = TRUE)) || any(grepl(nombre_html, fr, fixed = TRUE)))
 viva <- frames(b1); ids_viva <- ids_de(viva)
 empresas <- unique(sub("^ph-tbl_a[pr]_(.+)-excel$", "\\1", grep("^ph-tbl_a[pr]_.+-excel$", ids_viva, value = TRUE)))
-ok("1. control: la sesión viva sí recibe el login de la cuenta", any(grepl(u[["user"]], viva, fixed = TRUE)))
+ok("1. control: la sesión viva sí recibe la insignia del menú con el nombre para mostrar de la cuenta",
+   nzchar(nombre) && any(grepl(nombre_html, insignia_de(viva), fixed = TRUE)))
 ok("1. control: la sesión viva sí recibe las tablas de sus empresas (ph-tbl_*-excel)", length(empresas) > 0L)
 cat("    empresas de la cuenta (llaves):", length(empresas), "\n")
 
@@ -134,6 +159,8 @@ cat("    enlace muerto:", length(muerto), "mensajes,", sum(nchar(muerto, "bytes"
 ok("3. el enlace copiado muestra el login y se queda ahí", login_visible(b2))
 ok("3. el servidor terminó de hablar (idle) antes de medir", isTRUE(idle2))
 ok("3. ningún mensaje lleva el login de la cuenta", !any(grepl(u[["user"]], muerto, fixed = TRUE)))
+ok("3. ni la insignia del menú ni el nombre para mostrar de la cuenta llegan",
+   nzchar(nombre) && !length(insignia_de(muerto)) && !lleva_nombre(muerto))
 tablas <- grep("^ph-tbl_a[pr]_.+-excel$", ids_muerto, value = TRUE)
 ok("3. ninguna tabla de sus empresas (ph-tbl_*-excel) llega", length(tablas) == 0L)
 if (length(tablas)) cat("    llegaron:", length(tablas), "\n")
