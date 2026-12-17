@@ -369,6 +369,21 @@ sigue <- !is.null(aviso_txt())
 se_fue <- poll_until(function() is.null(aviso_txt()), timeout_s = 6)
 cat(sprintf("  notice still there after 8 s: %s; gone after %.1f s\n", sigue, as.numeric(difftime(Sys.time(), t0, units = "secs"))))
 ok("T191 P6: ... and it goes by itself after 10 s, not before", sigue && se_fue && n_log() == k)
+# P2b: here the one-line notice happens to measure just what the bar does, so
+# P2 alone can't tell whether the notice copies the bar's height. A theme with
+# taller buttons makes the bar taller than one line of text: the notice must
+# still cover all of it, or a click meant for Confirmar falls through to the table.
+ev("document.head.insertAdjacentHTML('beforeend', '<style id=\"t191-alto\">.hdt-confirmar .hdt-btn { padding-top: 9px; padding-bottom: 9px; }</style>')")
+equis(x)
+barra2 <- caja(".hdt-confirmar"); cuerpo2 <- caja(".hdt-cuerpo")
+cambiar_datos()
+av2 <- caja(".hdt-confirmar-aviso"); cuerpo3 <- caja(".hdt-cuerpo")
+cat(sprintf("  taller buttons: bar h %.2f; notice h %.2f; table top %.2f -> %.2f\n", barra2$h %||% NA, av2$h %||% NA,
+            cuerpo2$top %||% NA, cuerpo3$top %||% NA))
+ok("T191 P2b: with taller buttons (a theme's), the notice still takes the bar's whole height: the table doesn't move",
+   !is.null(barra2) && !is.null(av2) && barra2$h > barra$h + 10 && abs(av2$h - barra2$h) < 0.5 &&
+     abs(cuerpo3$top - cuerpo2$top) < 0.5 && n_log() == k)
+ev("document.getElementById('t191-alto').remove()")
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)
