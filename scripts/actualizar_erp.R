@@ -145,8 +145,10 @@ erp_empresas <- function(cid) {
 # drops deleted rows; the home is the row's client_id, or its folder when
 # empty (.normalize_credentials(), and home_client_id() at sign-in). Also
 # refused: activo = FALSE, and a name on the emergency lock list (as
-# auth_check_credentials()). hd-admin/username_index.rds is NOT read: accounts
-# older than Stage 2 (e.g. "dev") sign in but are missing there.
+# auth_check_credentials()). hd-admin/username_index.rds is not read: only
+# hd-admin and the client's folder may sign a run, and the home folder's
+# usuarios.rds must be read anyway (deleted, activo, staff tier), so the index
+# would add a read, never save one (PENDIENTES 380, closed 2026-12-17).
 # Every read is strict: a failed read stops, never "no such user".
 erp_casa_usuario <- function(usuario, cid) {
   usuario <- tolower(trimws(usuario))
