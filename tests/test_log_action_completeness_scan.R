@@ -622,7 +622,11 @@ DEUDA_CAMINO <- c(
     "R/cashflow_export_module.R :: generate_cashflow_html_doc",
     "R/email_service.R :: .email_queue_marcar",
     "R/email_service.R :: .enqueue_email",
-    "R/forecasting_persistence.R :: append_forecasting_fetch_log",
+    # T190: append_forecasting_fetch_log left this list. Its write is the same
+    # (a diagnostic row, no event) but now sits in the closure .s3_con_reintento()
+    # runs (If-Match and retry), where this scan does not look. At run time the
+    # write layer still logs it as sin_evento, covered by T72_DEUDA_EVENTO in
+    # R/persistence.R (so no alarm): no event was added.
     "R/forecasting_sources.R :: fcs_fetch_and_store",
     "R/fx_banxico.R :: .fx_divisas_bajar",
     "R/fx_tipos.R :: fx_escrito_guardar",
