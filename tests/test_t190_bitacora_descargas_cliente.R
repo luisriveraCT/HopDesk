@@ -66,6 +66,10 @@ preparar <- function() {
 }
 descargar <- function(cliente) invisible(utils::capture.output(suppressMessages(suppressWarnings(
   fcs_fetch_and_store("usd_mxn_fix", triggered_by = "manual_ui", user = "u_finance", client_id = cliente)))))
+# The calls go through tryCatch so the same file also runs on the code before
+# T190 (where these functions take no client_id) and shows each defect there.
+leer <- function(cliente) tryCatch(load_forecasting_fetch_log(cliente), error = function(e) NULL)
+agregar <- function(f, cliente) tryCatch(append_forecasting_fetch_log(f, client_id = cliente), error = function(e) NULL)
 fila <- function(id) tibble::tibble(fetch_id = id, metric_id = "usd_mxn_fix", source_id = "prueba", attempted_at = Sys.time(),
                                     status = "ok", rows_added = 1L, duration_ms = 1L, error_msg = NA_character_,
                                     triggered_by = "manual_ui")
@@ -76,7 +80,7 @@ ok(is.data.frame(bitacora("acme")) && nrow(bitacora("acme")) == 1L && identical(
    "1.1 acme/forecasting_fetch_log.rds has the download (1 row, ok)")
 ok(is.null(bitacora("beta")) && is.null(bitacora("hd-admin")), "1.2 nothing in beta/ nor in hd-admin/ (the old shared log)",
    sprintf("beta=%s hd-admin=%s", NROW(bitacora("beta")), NROW(bitacora("hd-admin"))))
-ok(nrow(load_forecasting_fetch_log("beta")) == 0L && nrow(load_forecasting_fetch_log("acme")) == 1L,
+ok(identical(NROW(leer("beta")), 0L) && identical(NROW(leer("acme")), 1L),
    "1.3 load_forecasting_fetch_log(client) reads that client's log")
 
 cat("2. Without client_id: it stops\n")
@@ -120,18 +124,18 @@ k <- paste0("acme/", LOG); hecho <- FALSE
 .mem_antes_de_escribir <- function(object) if (!hecho && identical(object, k)) {
   hecho <<- TRUE; s3_memoria_escribir_otro(object, dplyr::bind_rows(get(object, envir = .mem), fila("AJENA")))
 }
-invisible(utils::capture.output(append_forecasting_fetch_log(fila("MIA"), client_id = "acme"), type = "message"))
+invisible(utils::capture.output(agregar(fila("MIA"), "acme"), type = "message"))
 .mem_antes_de_escribir <- NULL
-ids <- bitacora("acme")$fetch_id
+ids <- bitacora("acme")$fetch_id %||% character()
 ok(hecho && all(c("AJENA", "MIA") %in% ids) && length(ids) == 3L,
    "4.1 another session wrote in the middle: its row and ours are both kept (3 rows)", paste(ids, collapse = ", "))
 
 cat("5. A read that fails\n")
 preparar(); descargar("acme"); descargar("acme")
 .mem_falla <- k
-err <- utils::capture.output(append_forecasting_fetch_log(fila("PERDIDA"), client_id = "acme"), type = "message")
+err <- utils::capture.output(agregar(fila("PERDIDA"), "acme"), type = "message")
 .mem_falla <- character()
-ok(nrow(bitacora("acme")) == 2L && !("PERDIDA" %in% bitacora("acme")$fetch_id),
+ok(identical(NROW(bitacora("acme")), 2L) && !("PERDIDA" %in% bitacora("acme")$fetch_id),
    "5.1 nothing written: the 2 rows stay (it used to keep only the last one)", sprintf("rows=%d", NROW(bitacora("acme"))))
 ok(any(grepl("^\\[PRONOSTICOS_BITACORA_NO_ESCRITA\\] cliente=acme metrica=usd_mxn_fix fuente=prueba hora=\\S+ motivo=falla_s3$", err)),
    "5.2 a server-log line says the row was not written", paste(err, collapse = " | "))
