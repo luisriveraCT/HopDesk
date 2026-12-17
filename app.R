@@ -1407,7 +1407,8 @@ server <- function(input, output, session) {
   # staff member inside a client). An old one leaves through the same path
   # as "Salir". Manual flag, never once + req (the emergency lock's lesson).
   # The session that changed its own password renewed its login_at first
-  # (.t133_renovar_login), so it stays.
+  # (.t133_renovar_login), so it stays. T189: the same check also closes a
+  # session whose token another tab revoked with «Salir».
   .t133_token <- function() sesion_token(session)   # R/auth.R (T148 reads it too)
   .t133_renovar_login <- function(changed_at) {
     .tok_renovar_login(.t133_token(), changed_at)
@@ -1423,7 +1424,21 @@ server <- function(input, output, session) {
       info <- current_user_info()
       if (is.null(info) || identical(info$user, "unknown")) return()
       login_at <- isolate(tryCatch(res_auth$login_at, error = function(e) NULL))
-      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))) return()   # T166b: its folder only
+      if (!sesion_debe_cerrarse(info$user, info$client_id, login_at, auth_credenciales_de(info$client_id))) {   # T166b: its folder only
+        # T189 (PENDIENTES 321): «Salir» in another tab with the same link
+        # takes the token out of shinymanager's registry (.tok$remove), but a
+        # session already open stayed the account: current_user_info() asks
+        # the registry only when it is computed (T148). Asked here too -- in
+        # memory, 0 S3 reads -- so a revoked token leaves by the same path, at
+        # the latest 5 minutes after «Salir». No row in Actividad: «Salir»
+        # already wrote it. Only when the password check keeps the session:
+        # an old password closes as before, with its row (T133 unchanged).
+        if (tok_sesion_vigente(.t133_token())) return()
+        sesion_vieja_cerrada(TRUE)
+        message("[SECURITY] Session closed: token revoked (", info$user, ")")
+        shinyjs::runjs("Shiny.setInputValue('.shinymanager_logout', Math.random(), {priority: 'event'});")
+        return()
+      }
       sesion_vieja_cerrada(TRUE)
       message("[SECURITY] Session closed: password changed after this login (", info$user, ")")
       log_action(user = info$user, module = "auth", action = "sesion_cerrada_contrasena",
