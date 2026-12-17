@@ -18,6 +18,10 @@
 #   F  an account without e-mail gets "" and is never read for an e-mail
 #   G  the limits come before the lookup: a request over a limit reads no
 #      client folder, and still counts
+#   H  T193: an unreadable folder read only for an unknown (NA) row or as
+#      the filler is skipped, logged and alerted, and the answer goes on
+#      (the fill too); the folder that surely holds the e-mail still fails
+#      closed (D3)
 #   L  the log line names no e-mail, user or client
 # S3 is tests/helpers/s3_memoria.R (no network); every read is counted.
 # Run from project root:  Rscript tests/test_t179_reset_indice.R
@@ -50,13 +54,13 @@ suppressMessages(source("R/secrets_encryption.R"))
 Sys.setenv(HOPDESK_SECRETS_KEY = openssl::base64_encode(openssl::rand_bytes(32)), CLIENT_ID = "hd-admin")
 .migrate_legacy_passwords <- function(raw, cid) raw
 
-registro <- list(); correos <- list(); mensajes <- character()
+registro <- list(); correos <- list(); mensajes <- character(); alertas <- character()
 log_action <- function(user, module, action, description, target_id = NA, s3_key = NA, metadata = NULL,
                        client_id = NULL, viewer_home_client_id = NULL) {
-  registro[[length(registro) + 1L]] <<- list(user = user, action = action, client_id = client_id)
+  registro[[length(registro) + 1L]] <<- list(user = user, action = action, client_id = client_id, metadata = metadata)
   invisible(NULL)
 }
-avisos_agregar <- function(client_id, aviso, por = "sistema") "id"
+avisos_agregar <- function(client_id, aviso, por = "sistema") { alertas <<- c(alertas, aviso$clave); "id" }
 send_email <- function(to, subject, html, queue_on_fail = TRUE) {
   correos[[length(correos) + 1L]] <<- list(to = to); TRUE }
 
@@ -96,7 +100,7 @@ plantar <- function(n, columna = TRUE, huellas = TRUE, emails = NULL) {
                     account_code = "U0001", created_at = "2026-12-13", active = TRUE, stringsAsFactors = FALSE)
   if (columna) idx$correo_huella <- if (huellas) indice_huella_correo(c("staff@x.mx", unname(em))) else NA_character_
   poner(K_I, idx)
-  lecturas <<- character(); correos <<- list(); registro <<- list(); mensajes <<- character()
+  lecturas <<- character(); correos <<- list(); registro <<- list(); mensajes <<- character(); alertas <<- character()
   invisible(cids)
 }
 pedir <- function(correo, ahora = T0) withCallingHandlers(
@@ -190,6 +194,35 @@ ok("D2 un índice sin filas activas: lee todas las carpetas, como antes, y encue
    identical(r$motivo, "enviado") && length(carpetas()) == 4L)
 plantar(3L); .mem_falla <- "c0002/usuarios.rds"; r <- pedir(correo_de("c0002")); .mem_falla <- character()
 ok("D3 la carpeta elegida ilegible: motivo «lectura» y nada enviado", identical(r$motivo, "lectura") && !length(correos))
+
+# ── H. T193: one unreadable client never blocks everyone's "olvidé" ──────────
+salto_registrado <- function(n = 1L) {
+  f <- Filter(function(x) identical(x$action, "reset_lectura_fallida"), registro)
+  length(f) == 1L && identical(f[[1]]$metadata$paso, "carpeta") && identical(f[[1]]$metadata$saltadas, n) &&
+    "t31:lectura:todo" %in% alertas &&
+    any(grepl(sprintf(", %d skipped, [0-9]+ ms", n), grep("^\\[RESET\\] lookup: ", mensajes, value = TRUE)))
+}
+plantar(3L); i <- leer(K_I); i$correo_huella[i$home_folder == "c0003"] <- NA_character_; poner(K_I, i)
+.mem_falla <- "c0003/usuarios.rds"; r <- pedir(correo_de("c0002")); .mem_falla <- character()
+ok("H1 una carpeta ilegible leída solo por una fila NA se salta: la cuenta de otro cliente sí recibe su correo",
+   identical(r$motivo, "enviado") && length(correos) == 1L && identical(sort(carpetas()), c("c0002", "c0003")))
+ok("H1 ... y el salto queda en el registro (paso «carpeta»), en la alerta t31:lectura y en la línea («1 skipped»)",
+   salto_registrado(1L))
+plantar(3L); i <- leer(K_I); i$correo_huella[i$home_folder == "c0003"] <- NA_character_; poner(K_I, i)
+.mem_falla <- c("c0002/usuarios.rds", "c0003/usuarios.rds"); r <- pedir(correo_de("c0002")); .mem_falla <- character()
+ok("H2 la carpeta con la huella de este correo sigue fallando cerrado, aunque otra ilegible se salte: «lectura», nada enviado",
+   identical(r$motivo, "lectura") && !length(correos))
+plantar(3L); relleno <- .auth_carpeta_relleno("nadie@x.mx", c("c0001", "c0002", "c0003"))
+.mem_falla <- paste0(relleno, "/usuarios.rds"); r <- pedir("nadie@x.mx"); .mem_falla <- character()
+ok(sprintf("H3 la carpeta de relleno (%s) ilegible, para un correo sin cuenta: «sin_cuenta», no «lectura», y se avisa", relleno),
+   identical(r$motivo, "sin_cuenta") && identical(carpetas(), relleno) && salto_registrado(1L))
+plantar(3L, huellas = FALSE)
+.mem_falla <- "c0003/usuarios.rds"; r <- pedir(correo_de("c0001")); .mem_falla <- character()
+ok("H4 con todo en NA y c0003 ilegible: se encuentra la cuenta, y las demás carpetas leídas sí reciben su huella",
+   identical(r$motivo, "enviado") && salto_registrado(1L) &&
+     identical(huella_de("u_c0001"), indice_huella_correo(correo_de("c0001"))) &&
+     identical(huella_de("u_c0002"), indice_huella_correo(correo_de("c0002"))) &&
+     identical(huella_de("staff1"), indice_huella_correo("staff@x.mx")) && is.na(huella_de("u_c0003")))
 
 # ── E. The fill never overwrites ─────────────────────────────────────────────
 plantar(3L, huellas = FALSE); i <- leer(K_I); i$correo_huella[i$username == "u_c0001"] <- "huella-de-un-guardado"; poner(K_I, i)

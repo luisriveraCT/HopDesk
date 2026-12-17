@@ -108,6 +108,13 @@ reset_token_formato <- function(t)
 # account reads about what one with an account does. The rows still NA in a
 # folder read here get their fingerprint (only rows still NA, never one a
 # save wrote); if that write fails the answer is already right.
+# T193: a folder read only for an unknown (NA) row, or as the filler, that
+# cannot be read is skipped -- one damaged client's file would otherwise
+# block every client's "olvidé". Where this e-mail surely has an account (its
+# fingerprint is in that folder's rows) it still stop()s, and so does any
+# folder when there is no index to go by (no active row, or no key), as
+# before. The count comes back as attr(, "saltadas"); reset_solicitar() logs
+# and alerts it.
 .reset_sin_cuentas <- function() data.frame(cuenta_id = character(), client_id = character(), username = character(),
                                             tier = character(), cliente = character(), bloqueada = logical(),
                                             stringsAsFactors = FALSE)
@@ -133,9 +140,15 @@ reset_cuentas_por_correo <- function(correo, huella = NULL) {
     otros <- sort(unique(tolower(clientes[clientes != "hd-admin"])))
     if (!is.null(relleno)) leer <- relleno(correo, otros)
   }
+  seguras <- if (!any(act) || is.na(huella)) NULL else unique(casa[act & hu %in% huella])   # NULL: no index to go by
+  saltadas <- 0L
   llenar <- list()
   filas <- lapply(leer, function(cid) {
-    u <- .usuarios_leer_estricto(paste0(cid, "/usuarios.rds"))
+    u <- tryCatch(.usuarios_leer_estricto(paste0(cid, "/usuarios.rds")), error = function(e) {
+      if (is.null(seguras) || tolower(cid) %in% seguras) stop(e)
+      saltadas <<- saltadas + 1L
+      NULL
+    })
     if (!is.data.frame(u) || !nrow(u)) return(NULL)
     nom <- tolower(trimws(as.character(u$username)))
     falta <- pendientes & casa %in% tolower(cid) & tolower(trimws(as.character(idx$username))) %in% nom
@@ -175,12 +188,14 @@ reset_cuentas_por_correo <- function(correo, huella = NULL) {
       as.character(nrow(llenar)) },
                         error = function(e) { message("[RESET] index fill failed: ", conditionMessage(e)); "failed" })
   # No e-mail, user name or client in this line (regla 0: folders per request).
-  message(sprintf("[RESET] lookup: %d of %d folders, %d unknown, fill %s, %.0f ms (T179)",
+  message(sprintf("[RESET] lookup: %d of %d folders, %d unknown, fill %s%s, %.0f ms (T179)",
                   length(leer), length(clientes), length(unique(casa[pendientes & casa %in% tolower(clientes)])),
-                  llenado, 1000 * (proc.time()[["elapsed"]] - t0)))
+                  llenado, if (saltadas) sprintf(", %d skipped", saltadas) else "",
+                  1000 * (proc.time()[["elapsed"]] - t0)))
   filas <- Filter(Negate(is.null), filas)
-  if (!length(filas)) return(.reset_sin_cuentas())
-  do.call(rbind, filas)
+  out <- if (!length(filas)) .reset_sin_cuentas() else do.call(rbind, filas)
+  attr(out, "saltadas") <- saltadas
+  out
 }
 
 # ── Log and alerts ───────────────────────────────────────────────────────────
@@ -276,6 +291,14 @@ reset_solicitar <- function(correo, ahora = Sys.time(), base_url = app_public_ur
     .reset_log("lectura_fallida", detalle = list(correo = corto, paso = "cuentas"))
     .reset_alertar("lectura")
     return(list(motivo = "lectura", enviados = 0L))
+  }
+  # T193: folders skipped because they could not be read (none of them is
+  # surely this e-mail's): staff hears it as any failed read; the answer
+  # goes on with what was found.
+  saltadas <- attr(cuentas, "saltadas") %||% 0L
+  if (saltadas > 0L) {
+    .reset_log("lectura_fallida", detalle = list(correo = corto, paso = "carpeta", saltadas = saltadas))
+    .reset_alertar("lectura")
   }
   vivas <- cuentas[!cuentas$bloqueada, , drop = FALSE]
   tokens <- vapply(seq_len(nrow(vivas)), function(i) reset_token_nuevo(), character(1))
