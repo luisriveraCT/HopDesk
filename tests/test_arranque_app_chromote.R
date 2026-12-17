@@ -72,9 +72,12 @@ ok <- function(label, expr) {
 # suppressMessages()) must be one of these, by key pattern, each with its
 # reason. A write nobody foresaw fails the T15, and the tanda shows it until
 # someone accepts it here by name.
+# PEND164 (TANDA106, d518d675): the harness no longer fetches the market data
+# (tests/helpers/arranque_app.R replaces mercado_datos_refrescar()), so the
+# global market and FX caches under hd-admin/(mercado|fx)/ are no longer an
+# accepted write: one now fails the T15 and is named. With ARR_MERCADO_RED = "1"
+# (the real fetch) the T15 names those writes on purpose.
 ACEPTADAS_T15 <- c(
-  "^hd-admin/(mercado|fx)/" =
-    "caché global de mercado y FX del día (T116 F3, fx_banxico): la T15 nunca puede guardarla y la vuelve a bajar en cada arranque",
   "^[^/]+/sync_versions\\.rds$" =
     "sello del bus (bump_sync_version) que acompaña a una escritura aceptada: la siembra de pronósticos",
   "^[^/]+/forecasting_(metrics|sources|subscriptions)\\.rds$" =

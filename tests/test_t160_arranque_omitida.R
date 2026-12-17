@@ -107,15 +107,20 @@ t <- new.env()
 for (e in parse(T15, keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && identical(as.character(e[[1]]), "<-") && as.character(e[[2]]) %in% c("ACEPTADAS_T15", "t15_no_aceptadas")) eval(e, envir = t)
 linea <- function(k, fn = "s3saveRDS") sprintf("[ARRANQUE] escritura omitida %s %s", fn, k)
-vistas <- c("hd-admin/mercado/bce.rds", "hd-admin/mercado/tasas.rds", "hd-admin/fx/banxico_divisas.rds", "hd-admin/fx/banxico_fix.rds",
-            "networks/sync_versions.rds", "hd-admin/sync_versions.rds", "networks/forecasting_metrics.rds",
+# PEND164: the market and FX caches (seen until TANDA105) are no longer accepted;
+# the harness does not fetch them, and the T15 of d518d675 made none.
+mercado <- c("hd-admin/mercado/bce.rds", "hd-admin/mercado/tasas.rds", "hd-admin/fx/banxico_divisas.rds", "hd-admin/fx/banxico_fix.rds")
+vistas <- c("networks/sync_versions.rds", "hd-admin/sync_versions.rds", "networks/forecasting_metrics.rds",
             "hd-admin/forecasting_sources.rds", "networks/forecasting_subscriptions.rds", "networks/app_audit.rds",
             "networks/pagos_generados.rds", "networks/preferencias.rds")
-ok("4 ACEPTADAS_T15: cada patrón con su motivo", length(t$ACEPTADAS_T15) == 6L && all(nzchar(trimws(t$ACEPTADAS_T15))))
-ok("5 las escrituras que la T15 vio (rama y base, 2026-12-09) están todas aceptadas, también por put_object",
-   identical(t$t15_no_aceptadas(c(linea(vistas), linea("hd-admin/forecasting_metrics.rds", "put_object"), "otra línea")), character(0)))
+ok("4 ACEPTADAS_T15: cada patrón con su motivo, y ninguno de mercado o FX (PEND164)",
+   length(t$ACEPTADAS_T15) == 5L && all(nzchar(trimws(t$ACEPTADAS_T15))) &&
+     !any(grepl("mercado|fx", names(t$ACEPTADAS_T15), fixed = FALSE)))
+ok("5 las escrituras que la T15 vio (rama y base, 2026-12-09) están aceptadas, también por put_object; las de mercado y FX ya no",
+   identical(t$t15_no_aceptadas(c(linea(vistas), linea("hd-admin/forecasting_metrics.rds", "put_object"), "otra línea")), character(0)) &&
+     identical(unname(t$t15_no_aceptadas(c(linea(mercado), linea("networks/app_audit.rds")))), mercado))
 ok("6 mutante: una escritura nueva que nadie previó NO está aceptada (la T15 falla y la nombra)",
-   identical(t$t15_no_aceptadas(c(linea("networks/bancos_movimientos.rds"), linea("hd-admin/mercado/bce.rds"))), "networks/bancos_movimientos.rds") &&
+   identical(t$t15_no_aceptadas(c(linea("networks/bancos_movimientos.rds"), linea("networks/app_audit.rds"))), "networks/bancos_movimientos.rds") &&
      identical(t$t15_no_aceptadas(linea("networks/fx/otra.rds")), "networks/fx/otra.rds"))
 txt15 <- paste(readLines(T15, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 ok("7 la T15 hace fallar la sesión si hay escrituras no aceptadas (ok() sobre t15_no_aceptadas(escrituras))",
