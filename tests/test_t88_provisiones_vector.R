@@ -252,16 +252,45 @@ if (nzchar(datos) && file.exists(datos)) {
 }
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
-cat("\n== benchmark (seconds, median of 3) ==\n")
-# T114b: CPU time (user + sys), not wall clock: the work, not the wait for a
-# loaded machine.
-mide <- function(f, P, L) median(vapply(1:3, function(i) sum(system.time(f(P, L, fx = FX))[c("user.self", "sys.self")]), 0))
-for (n in c(100L, 450L, 900L)) {
-  P <- generar(n); P$estado <- "provisional"
-  v <- mide(.provisiones_fila_por_fila, P, LL); w <- mide(nueva, P, LL)
-  cat(sprintf("  %4d provisions: row by row %.2f s · vectorized %.3f s\n", n, v, w))
-  if (n == 900L) ok("900 provisions: vectorized under 0.5 s", w < 0.5)
+# PENDIENTES 335, the T114 rule: RATIOS from the same run, never seconds.
+# «900 provisions: vectorized under 0.5 s» (CPU) failed now and then with the
+# machine loaded: on this laptop neither the wall clock nor CPU time is
+# stable (other batteries, the CPU slowing down when idle), but both sides of
+# a ratio suffer the same, so the ratio cancels it. Each ratio is the median
+# of 3 pairs; each side is repeated until it weighs >= 0.1 s of CPU (the
+# vectorized 900 takes ~0.01 s, under the resolution of Windows' CPU clock).
+#   1. Still vectorized: the row-by-row oracle against the vectorized
+#      version, on the same 900 provisions. Measured 331-496 times faster
+#      (row by row 2-3 s, vectorized 0.004-0.008 s; four runs at once
+#      included); one tibble per provision again (the 5.6 s of T88-2) gives
+#      10-11. Above 50.
+#   2. Still linear: the vectorized version on 9,000 provisions against 900.
+#      It is mostly fixed cost, so the ratio is 2.4-4.0, not ~10 (and ~1.2
+#      at 900 against 90, too small to see anything); every provision
+#      against every provision gives 22.7, one tibble per provision 11.6.
+#      Under 10.
+cat("\n== benchmark (CPU-time ratios, median of 3 pairs) ==\n")
+cpu <- function(f, k = 1L) { st <- system.time(for (i in seq_len(k)) f()); (st[["user.self"]] + st[["sys.self"]]) / k }
+veces <- function(f) { k <- 1L; while (cpu(f, k) * k < 0.1 && k < 256L) k <- k * 2L; k }
+razon_de <- function(chico, grande) {
+  invisible(chico()); invisible(grande())                         # warm-up
+  kc <- veces(chico); kg <- veces(grande)
+  pares <- vapply(1:3, function(i) c(cpu(chico, kc), cpu(grande, kg)), numeric(2))
+  list(razon = stats::median(pares[2, ] / pares[1, ]), chico = stats::median(pares[1, ]),
+       grande = stats::median(pares[2, ]), kc = kc, kg = kg)
 }
+P900 <- generar(900L); P900$estado <- "provisional"
+# 10x the 900, with ids of their own (building them with generar() would take ~10 s).
+P9000 <- dplyr::bind_rows(rep(list(P900), 10L)); P9000$id <- paste0("q", seq_len(nrow(P9000)))
+vel <- razon_de(function() nueva(P900, LL, fx = FX), function() .provisiones_fila_por_fila(P900, LL, fx = FX))
+cat(sprintf("  900 provisions: row by row %.2f s · vectorized %.3f s (x%d) · %.0f times faster\n",
+            vel$grande, vel$chico, vel$kc, vel$razon))
+esc <- razon_de(function() nueva(P900, LL, fx = FX), function() nueva(P9000, LL, fx = FX))
+cat(sprintf("  vectorized, 9000 against 900 provisions: ratio %.1f (900 x%d: %.4f s · 9000 x%d: %.4f s)\n",
+            esc$razon, esc$kc, esc$chico, esc$kg, esc$grande))
+ok("900 provisions: vectorized over 50 times faster than row by row (same run)", vel$razon > 50)
+ok("vectorized: 10x the provisions costs under 10 times as much (same run)", esc$razon < 10)
+ok("vectorized on 900 provisions under 10 s of CPU (only a guard against something hung)", vel$chico < 10)
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
