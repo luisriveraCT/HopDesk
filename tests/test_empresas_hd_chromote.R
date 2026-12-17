@@ -175,6 +175,11 @@ otra_sesion()   # positions shift while the confirmation is up
 ok("E8: another session changes the rows while the bar is up: the bar closes and nothing is saved",
    llega(function() isTRUE(ev(sprintf("document.querySelector('#%s .hdt-confirmar').hidden", A)))) &&
      length(guardados()) == k && "e-new" %in% vis())
+# T191: ... and says so where the bar was (closing silently looked just like
+# a Confirmar that worked).
+ok("E8: ... and the notice in its place says the data changed and nothing was done",
+   identical(ev(sprintf("(function(){ var e = document.querySelector('#%s .hdt-confirmar-aviso'); return e && !e.hidden ? e.textContent : null; })()", A)),
+             jsonlite::fromJSON("www/i18n/es.json")[["tablas.confirmar_cambio"]]))
 clic(boton("e-tst", "desactivar"))   # asked again, over the rows as they are now
 si()
 ok("E8: Confirmar deactivates TEST (soft delete), and only TEST",
