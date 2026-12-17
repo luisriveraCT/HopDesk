@@ -392,5 +392,22 @@ if (!identical(cubeta, "antiguedad-rds-dev"))
 # again now, before any session starts.
 .arr_llaves$hd_sin_llaves_reales(donde = "arranque_app.R, después de global.R")
 rm(.arr_llaves)
+# PENDIENTES 164: the market caches (hd-admin/mercado/*, hd-admin/fx/*) are
+# read from dev as they are, never fetched. mercado_datos_refrescar() sent a
+# child to the ECB and the New York Fed on every client sign-in (62-98 s,
+# some ECB currencies failing every time, 2026-12-17); what it brought could
+# never be saved here (writes are voided) and the screen read dev's caches
+# anyway: network, CPU and two voided writes for nothing. Banxico and FRED
+# were already out (no token since T173; fx_fix()/fx_divisas() fetch nothing
+# without it). Replaced after app.R, which defines it; the Refrescar button
+# gets the same. ARR_MERCADO_RED = "1": the real fetch, to watch the child.
+if (!identical(Sys.getenv("ARR_MERCADO_RED"), "1"))
+  assign("mercado_datos_refrescar", local({
+    dicho <- FALSE
+    function(...) {
+      if (!dicho) { .arr_linea("[ARRANQUE] mercado: sin bajar (las cachés se leen de dev)"); dicho <<- TRUE }
+      "espera"
+    }
+  }), envir = globalenv())
 message(sprintf("[ARRANQUE] app.R from %s, bucket %s, modo %s", raiz, cubeta, modo))
 app
