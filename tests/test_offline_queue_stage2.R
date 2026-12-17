@@ -63,7 +63,6 @@ for (fn in c(".queue_root_dir", ".queue_slug", ".queue_valid_client_id",
              ".queue_table_name_for_key", ".queue_stage_entry", ".queue_session_actual",
              ".QUEUE_FLUSH_INTERVAL_SECS", ".queue_start_flush_loop",
              ".queue_flush_tick", ".queue_flush_all_pending", ".queue_flush_client",
-             ".queue_conflict_backups_dir", ".queue_conflict_backup_path",
              ".queue_replay_entry"))
   .extract_fn("R/offline_queue.R", fn)
 
@@ -267,9 +266,11 @@ ok("T3: aws.s3::s3saveRDS/put_object/s3readRDS are all still the real functions 
 
 # =============================================================================
 # Part T4 -- .queue_flush_client(): the full happy path, including a genuine
-# version-match vs version-mismatch pair within the SAME client.
+# version-match vs version-mismatch pair within the SAME client. T194 (Luis,
+# 2026-12-17): the mismatched entry is blocked, never uploaded; until then it
+# was replayed anyway and logged as _conflict_replay.
 # =============================================================================
-cat("\n-- Part T4: full replay, match vs conflict, within one client --\n")
+cat("\n-- Part T4: full replay, match vs conflict (blocked), within one client --\n")
 
 {
   cid <- "acme"
@@ -292,27 +293,38 @@ cat("\n-- Part T4: full replay, match vs conflict, within one client --\n")
   ok("T4a: both entries staged successfully (setup sanity check)", isTRUE(staged1) && isTRUE(staged2))
 
   fake_save <- function(...) invisible(TRUE)   # bump_sync_version()'s own .s3_write() succeeds
-  fake_put  <- function(...) invisible(TRUE)   # replay's direct upload succeeds
+  subidas <- character(0)                      # replay's direct uploads, by key
+  fake_put  <- function(file, object, ...) { subidas <<- c(subidas, object); invisible(TRUE) }
   .reset_log_calls()
 
   .with_mock_s3(fake_save, fake_put, .fake_read_stamps, .queue_flush_client(cid))
 
   mf <- .queue_read_manifest(cid)
-  ok("T4b: both rows are now 'synced'", all(mf$status == "synced"))
+  ok("T4b: the matching row is 'synced' and the mismatched one 'blocked' (T194)",
+     identical(mf$status, c("synced", "blocked")))
   ok("T4c: both rows have a non-NA synced_at timestamp", all(!is.na(mf$synced_at)))
-  ok("T4d: exactly ONE _conflict_replay audit call was made (only the mismatched entry)",
-     sum(vapply(.LOG_ACTION_CALLS, function(c) identical(c$action, "_conflict_replay"), logical(1))) == 1L)
-  conflict_call <- Filter(function(c) identical(c$action, "_conflict_replay"), .LOG_ACTION_CALLS)[[1]]
+  ok("T4d: exactly ONE _queue_conflict_blocked audit call was made (only the mismatched entry), and no _conflict_replay",
+     sum(vapply(.LOG_ACTION_CALLS, function(c) identical(c$action, "_queue_conflict_blocked"), logical(1))) == 1L &&
+     !any(vapply(.LOG_ACTION_CALLS, function(c) identical(c$action, "_conflict_replay"), logical(1))))
+  conflict_call <- Filter(function(c) identical(c$action, "_queue_conflict_blocked"), .LOG_ACTION_CALLS)[[1]]
   ok("T4e: the conflict call is for the right client_id", identical(conflict_call$client_id, cid))
-  ok("T4f: the conflict call's description mentions both the expected and actual version numbers",
+  copia2 <- file.path(.queue_entries_dir(cid), sprintf("%012d.rds", mf$seq[2]))
+  ok("T4f: the conflict call's description mentions both the expected and actual version numbers, and the staged copy's path",
      grepl("expected=3", conflict_call$description, fixed = TRUE) &&
-     grepl("now=9", conflict_call$description, fixed = TRUE))
+     grepl("now=9", conflict_call$description, fixed = TRUE) &&
+     grepl(copia2, conflict_call$description, fixed = TRUE))
+  ok("T4f2: only the matching entry was uploaded; the blocked one never reached S3",
+     identical(subidas, paste0(cid, "/invoice_moves.rds")))
+  ok("T4f3: the blocked entry's staged copy stays on disk, intact",
+     file.exists(copia2) && identical(readRDS(copia2)$marker, "manual-write"))
   ok("T4g: no _queue_tenant_mismatch call happened (neither entry was actually mismatched on tenant)",
      !any(vapply(.LOG_ACTION_CALLS, function(c) identical(c$action, "_queue_tenant_mismatch"), logical(1))))
   ok("T4h: the client is removed from pending_client_ids.rds once nothing is left pending",
      !(cid %in% .queue_read_pending_index()))
-  ok("T4i: bump_sync_version() actually ran for both tables (in-memory counters advanced past what was staged)",
-     sync_version("moves_db", cid) > 5L && sync_version("manual_inv", cid) > 3L)
+  # bump_sync_version() merges S3's stamp first (the larger number per table),
+  # so the blocked table's counter shows S3's 9 -- one bump of it would be 10.
+  ok("T4i: bump_sync_version() ran for the synced table only (moves_db 5 -> 6; manual_inv merged to S3's 9, never bumped to 10)",
+     identical(sync_version("moves_db", cid), 6L) && identical(sync_version("manual_inv", cid), 9L))
 }
 
 # =============================================================================
@@ -355,9 +367,9 @@ cat("\n-- Part T5: S3 still down -- entry stays pending, nothing lost --\n")
 }
 
 # =============================================================================
-# Part T6 -- NA expected_sync_version: replay proceeds, but silently (no
-# _conflict_replay row) -- per the signed-off policy: no baseline captured
-# means genuinely nothing to compare, not "assume the worst."
+# Part T6 -- NA expected_sync_version: replay proceeds, silently (no
+# conflict row of any kind) -- per the signed-off policy: no baseline
+# captured means genuinely nothing to compare, not "assume the worst."
 # =============================================================================
 cat("\n-- Part T6: NA baseline replays silently, no false conflict --\n")
 
@@ -380,8 +392,8 @@ cat("\n-- Part T6: NA baseline replays silently, no false conflict --\n")
                 .queue_flush_client(cid))
 
   ok("T6b: the entry still synced despite the missing baseline", identical(.queue_read_manifest(cid)$status[1], "synced"))
-  ok("T6c: no _conflict_replay row was logged (nothing to compare against)",
-     !any(vapply(.LOG_ACTION_CALLS, function(c) identical(c$action, "_conflict_replay"), logical(1))))
+  ok("T6c: no conflict row was logged, blocked or replayed (nothing to compare against)",
+     !any(vapply(.LOG_ACTION_CALLS, function(c) c$action %in% c("_queue_conflict_blocked", "_conflict_replay"), logical(1))))
 }
 
 # =============================================================================

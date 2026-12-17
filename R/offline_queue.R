@@ -267,10 +267,11 @@
   # inline, not through a helper, so a test that takes this function alone
   # still sees it.
   # HOST (AWS0, 2026-12-07): aws too (agreed with Velocidad: only these two). On aws the
-  # disk does persist, but the replay is "last write wins" over the whole
+  # disk does persist, and the replay was "last write wins" over the whole
   # table: an entry staged before a long outage would replay days later over
-  # newer data. Turning it on there needs its own step 0 (conflict -> no
-  # replay). Shinyapps sets no HOPDESK_HOST: unchanged.
+  # newer data. Since T194 (2026-12-17) a conflict blocks the entry instead of
+  # replaying it; turning the queue on there is still its own step.
+  # Shinyapps sets no HOPDESK_HOST: unchanged.
   .host_cola <- tolower(trimws(Sys.getenv("HOPDESK_HOST")))
   if (.host_cola %in% c("connect_cloud", "aws")) {
     message("[offline_queue] disabled on this host (HOPDESK_HOST=", .host_cola, "): write not queued")
@@ -414,8 +415,10 @@
     # (the newest overwrites them) except to flag a false "conflict" against
     # the session's own write. They become "superseded"; their payloads stay
     # on disk. Entries without a session (NA: background writes, older queues)
-    # replay one by one, as before. Between different sessions nothing
-    # changes: last write wins, with the victim backed up (_conflict_replay).
+    # replay one by one, as before. Any entry whose table changed in S3 since
+    # it was staged is blocked, not replayed (T194, Luis 2026-12-17) -- so a
+    # second no-session entry for the same table, which meets the version the
+    # first one's replay stamped, is blocked too (tests/test_cola_sesion.R).
     changed <- FALSE
     ses <- mf$session_id[pending_idx]
     con_sesion <- pending_idx[!is.na(ses) & nzchar(ses)]
@@ -453,10 +456,12 @@
 }
 
 # Replays exactly one manifest row. Returns the row's new status:
-#   "synced"  -- uploaded successfully (version matched or not -- see below)
+#   "synced"  -- uploaded successfully (the table's version had not changed,
+#                or there was no version to compare -- see below)
 #   "blocked" -- a permanent, non-retryable problem (tenant-prefix mismatch,
-#                or the staged payload file itself is gone); never retried
-#                again, unlike "pending"
+#                the staged payload file itself is gone, or the table changed
+#                in S3 while the entry waited); never retried again, unlike
+#                "pending"
 #   "pending" -- upload attempt failed again (S3 presumably still down);
 #                left completely unchanged, retried again next tick
 #
@@ -464,9 +469,6 @@
 # failure path and stage a brand new duplicate queue entry for what is
 # already a queued retry. The payload is already durably sitting on local
 # disk from Stage 1, so this uploads that existing file directly.
-.queue_conflict_backups_dir <- function(client_id) file.path(.queue_client_dir(client_id), "conflict_backups")
-.queue_conflict_backup_path <- function(client_id, seq) file.path(.queue_conflict_backups_dir(client_id), sprintf("%012d.rds", seq))
-
 .queue_replay_entry <- function(row, client_id) {
   slug <- .queue_slug(client_id)
   # %||% (R/global.R) substitutes on a length-1 NA as well as NULL, so this
@@ -542,10 +544,8 @@
   # in-memory versions (R/sync_bus.R): they are only what THIS process has
   # merged (and, before T163, they were one list shared across every client
   # this process served, compared against whichever client's bump ran most
-  # recently). Doing this BEFORE uploading is what makes the
-  # pre-overwrite backup below possible at all -- checking only after the
-  # upload would mean reading back this replay's OWN just-written content,
-  # not the victim's.
+  # recently). Checking only after the upload would mean reading back this
+  # replay's OWN just-written content.
   current_version <- tryCatch({
     stamp <- .s3_read_with(S3_KEYS$sync_versions, client_id = slug)
     if (is.list(stamp)) suppressWarnings(as.integer(stamp[[row$table_name]] %||% NA_integer_)) else NA_integer_
@@ -558,36 +558,25 @@
   # can't actually be confirmed one way or the other.
   is_conflict <- !is.na(expected) && !is.na(current_version) && current_version != expected
 
-  # If this IS a conflict, back up whatever is CURRENTLY in S3 for this
-  # table (the victim of the impending overwrite) before replaying, so the
-  # audit trail isn't just two version numbers with no way to recover what
-  # was actually lost. Best-effort: a failure to back up must never block
-  # the replay itself, matching this design's "the queue must never make
-  # things worse than not having it" posture everywhere else. Forces a real
-  # S3 read (clears both caches for this key first) rather than risking a
-  # stale preload-cached copy of the very thing about to be overwritten.
-  backup_path <- NA_character_
+  # T194 (Luis, 2026-12-17): a conflict blocks the entry; it is never
+  # replayed. The table changed in S3 after this whole-table snapshot was
+  # staged, so uploading it would overwrite whatever got there in between --
+  # even the same person's own retry (case C: a confirmation fails and is
+  # staged, the person retries and it lands, the replay put the first copy
+  # back over the retry and the requester got a second «pagada»). Until then
+  # it was last write wins, with the victim backed up (_conflict_replay).
+  # Nothing is uploaded and nothing is bumped; the staged copy stays on disk,
+  # at the path the audit row names, for a person to look at.
   if (is_conflict) {
-    bare_key <- tryCatch(.SYNC_REGISTRY[[row$table_name]]$s3_key, error = function(e) NULL)
-    if (!is.null(bare_key)) {
-      full_key_for_backup <- tryCatch(.s3_key(bare_key, client_id = slug), error = function(e) NULL)
-      if (!is.null(full_key_for_backup)) {
-        suppressWarnings(rm(list = intersect(full_key_for_backup, ls(.s3_preload_cache)), envir = .s3_preload_cache))
-        suppressWarnings(rm(list = intersect(full_key_for_backup, ls(.s3_missing_cache)), envir = .s3_missing_cache))
-      }
-      victim_content <- tryCatch(.s3_read_with(bare_key, client_id = slug), error = function(e) NULL)
-      if (!is.null(victim_content)) {
-        bpath <- tryCatch(.queue_conflict_backup_path(client_id, row$seq), error = function(e) NA_character_)
-        if (!is.na(bpath)) {
-          backed_up <- tryCatch({
-            dir.create(.queue_conflict_backups_dir(client_id), recursive = TRUE, showWarnings = FALSE)
-            saveRDS(victim_content, bpath, compress = TRUE)
-            TRUE
-          }, error = function(e) FALSE)
-          if (backed_up) backup_path <- bpath
-        }
-      }
-    }
+    tryCatch(
+      log_action(user = acting_user, module = "offline_queue", action = "_queue_conflict_blocked",
+                 description = sprintf(
+                   "Refused to replay seq=%s for table '%s': its version changed while it waited (expected=%s, now=%s). The staged copy stays at '%s'.",
+                   row$seq, row$table_name, expected, current_version, dest),
+                 target_id = row$table_name, s3_key = row$s3_key,
+                 client_id = slug, viewer_home_client_id = acting_home),
+      error = function(e) NULL)
+    return("blocked")
   }
 
   # The write net applies to replays too (CM09): this uploads directly, past
@@ -617,22 +606,6 @@
     TRUE
   }, error = function(e) FALSE)
   if (!ok) return("pending")
-
-  if (is_conflict) {
-    tryCatch(
-      log_action(user = acting_user, module = "offline_queue", action = "_conflict_replay",
-                 description = sprintf(
-                   "Replayed seq=%s for table '%s' after its version changed while offline (expected=%s, now=%s).%s",
-                   row$seq, row$table_name, expected, current_version,
-                   if (!is.na(backup_path))
-                     sprintf(" Pre-overwrite content backed up at '%s'.", backup_path)
-                   else
-                     " Pre-overwrite content could NOT be backed up."),
-                 target_id = row$table_name, s3_key = row$s3_key,
-                 client_id = slug, viewer_home_client_id = acting_home),
-      error = function(e) NULL
-    )
-  }
 
   # bump_sync_version() now reports whether ITS OWN write succeeded. The
   # actual data is already safely delivered above regardless -- but if the

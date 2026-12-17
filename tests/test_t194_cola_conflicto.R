@@ -8,15 +8,16 @@
 #   2. beto confirms again, as the screen asks: the retry saves, with its
 #      own confirmacion_id, and its «pagada» goes out;
 #   3. S3 answers again and the queue replays the first attempt.
-# Today (072ef5fd) the replay sees the conflict (the version moved), backs up
-# what S3 holds and uploads anyway (last write wins, OFFLINE_WRITE_QUEUE_
-# DESIGN.md «Replay policy»): the retry's row is gone, the first attempt's is
-# back, and Panorama's observer publishes a SECOND «pagada» for the same
-# payment. bancos_confirmados only grows (S3_RED), so the net lets this
-# through only when the row count is the same -- exactly a retry; with
-# someone else's confirmation in between it refuses (section 3).
-# The checks say what T194 asks for: a conflict is "blocked" and nothing is
-# written over the retry. On 072ef5fd sections 1 and 2 fail -- the damage.
+# Until T194 (d518d675 and before) the replay saw the conflict (the version
+# moved), backed up what S3 held and uploaded anyway (last write wins): the
+# retry's row was gone, the first attempt's was back, and Panorama's observer
+# published a SECOND «pagada» for the same payment. bancos_confirmados only
+# grows (S3_RED), so that net let it through only when the row count was the
+# same -- exactly a retry. On d518d675 sections 1 and 2 fail: the damage.
+# T194 (Luis, 2026-12-17; OFFLINE_WRITE_QUEUE_DESIGN.md «Replay policy»): a
+# conflict is "blocked", nothing is written over the retry, and the audit row
+# names both versions and where the staged copy stays. With someone else's
+# confirmation in between it is blocked too (section 3).
 #   Part A: the real queue, .s3_write and modificar_bancos_confirmados() on
 #           the in-memory S3 of tests/helpers/s3_memoria.R.
 #   Part B: the real panoramaServer and requisitions code (the t135 fixture),
@@ -107,8 +108,11 @@ ok("1.4 ...and not the first attempt (C1): the payment is confirmed once",
 ok("1.5 the queue uploaded nothing over it", .mem_subidas == subidas_antes)
 ok("1.6 the entry is \"blocked\", never retried, and its payload stays on disk",
    identical(estado(), "blocked") && file.exists(file.path(.queue_entries_dir(CID), sprintf("%012d.rds", 1L))))
-ok("1.7 the conflict is logged as blocked (_queue_conflict_blocked), not replayed (_conflict_replay)",
-   "_queue_conflict_blocked" %in% acciones() && !"_conflict_replay" %in% acciones())
+bloqueo <- vapply(Filter(function(x) identical(x$action, "_queue_conflict_blocked"), .LOG), `[[`, character(1), "description")
+ok("1.7 the conflict is logged once as blocked (_queue_conflict_blocked), with both versions and the copy's path; not replayed (_conflict_replay)",
+   length(bloqueo) == 1L && grepl("expected=5, now=6", bloqueo, fixed = TRUE) &&
+     grepl(file.path(.queue_entries_dir(CID), sprintf("%012d.rds", 1L)), bloqueo, fixed = TRUE) &&
+     !"_conflict_replay" %in% acciones())
 cat(sprintf("      | S3 after the replay: %s · queue: %s · uploads by the queue: %d · log: %s\n",
             paste(final$confirmacion_id, collapse = ", "), paste(estado(), collapse = ", "),
             .mem_subidas - subidas_antes, paste(acciones(), collapse = ", ")))
@@ -127,8 +131,10 @@ ok("2.2 after the replay ana still has ONE «pagada», not a second one for the 
 cat(sprintf("      | «pagada» notices for ana: %s after the retry, %s after the replay\n",
             avisos$tras_reintento %||% "?", avisos$tras_reproduccion %||% "?"))
 
-# ── 3 · Someone else's confirmation in between: S3_RED already refuses ─────
-cat("\n== 3. with someone else's confirmation in between, the net already blocks it ==\n")
+# ── 3 · Someone else's confirmation in between: blocked too ──────────────────
+# Before T194 the row-count net (S3_RED) refused this one already: the replay
+# would remove C2 and C3. Now the conflict blocks it first.
+cat("\n== 3. with someone else's confirmation in between, it is blocked too ==\n")
 empezar()
 .mem_falla_escritura <- CK
 r1 <- confirmar("C1", "beto", cuando = t1)

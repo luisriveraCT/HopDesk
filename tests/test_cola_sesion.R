@@ -3,12 +3,16 @@
 # CM09, option B (Luis, 2026-11-01) for the offline queue replay:
 #   - within one session, only the newest pending entry per table is
 #     replayed; the older ones become "superseded";
-#   - between sessions, last write wins with the victim backed up
-#     (_conflict_replay), exactly as before;
+#   - between sessions, the first entry to replay lands; the other finds
+#     the table changed since it was staged and is blocked, never uploaded
+#     (T194, Luis 2026-12-17: _queue_conflict_blocked, its copy kept on
+#     disk). Until then last write won, with the victim backed up;
 #   - an entry keeps permitir_reduccion, so a queued purge does upload;
 #   - a drastic shrink without the flag is "blocked" (_queue_red_refused);
 #   - a manifest written before session_id/permitir_reduccion existed still
-#     takes new entries, and its rows replay one by one as before.
+#     takes new entries, and its rows replay one by one as before -- so a
+#     second one for the same table meets the version the first one's
+#     replay stamped, and is blocked (T194).
 #
 # Run from project root:  Rscript tests/test_cola_sesion.R
 # =============================================================================
@@ -40,6 +44,8 @@ log_action <- function(user, module, action, description, ...) {
   .LOG[[length(.LOG) + 1L]] <<- list(action = action, description = description); invisible(NULL)
 }
 acciones <- function() vapply(.LOG, `[[`, character(1), "action")
+descripciones <- function(a) vapply(Filter(function(x) identical(x$action, a), .LOG), `[[`, character(1), "description")
+copia <- function(seq) file.path(.queue_entries_dir("acme"), sprintf("%012d.rds", seq))
 # The version stamp lives in the store; a successful replay bumps it.
 VK <- "acme/sync_versions.rds"
 bump_sync_version <- function(table_name, client_id) {
@@ -77,22 +83,26 @@ ok("setup: two entries from the same session staged",
 q(.queue_flush_client("acme"))
 ok("same session: seq 1 is superseded and seq 2 synced", identical(estado(), c("superseded", "synced")))
 ok("same session: one upload, and S3 holds seq 2", .mem_subidas == 1L && nrow(leer(MK)) == 8L)
-ok("same session: no false conflict is logged", !"_conflict_replay" %in% acciones() &&
+ok("same session: no false conflict is logged", !any(c("_queue_conflict_blocked", "_conflict_replay") %in% acciones()) &&
      "_queue_superseded" %in% acciones())
 ok("same session: the superseded payload stays on disk",
    file.exists(file.path(.queue_entries_dir("acme"), sprintf("%012d.rds", 1L))))
 
-# 2. Different sessions: last write wins, with the victim backed up
+# 2. Different sessions: the first one lands; the second finds the table
+# changed and is blocked, never uploaded (T194)
 empezar()
 encolar(tabla(1:7), "s1"); encolar(tabla(c(1:6, 9)), "s2")
 q(.queue_flush_client("acme"))
-ok("different sessions: both are replayed", identical(estado(), c("synced", "synced")) && .mem_subidas == 2L)
-ok("different sessions: the second one wins", "9" %in% leer(MK)$id)
-ok("different sessions: a conflict is logged for the second",
-   sum(acciones() == "_conflict_replay") == 1L)
-bk <- .queue_conflict_backup_path("acme", 2L)
-ok("different sessions: the victim (seq 1's table) is backed up",
-   file.exists(bk) && "7" %in% readRDS(bk)$id)
+ok("different sessions: the first is replayed and the second blocked, with one upload only",
+   identical(estado(), c("synced", "blocked")) && .mem_subidas == 1L)
+ok("different sessions: S3 keeps the first one's table; the second never overwrote it",
+   "7" %in% leer(MK)$id && !"9" %in% leer(MK)$id && get(VK, envir = .mem)$moves_db == 6L)
+d <- descripciones("_queue_conflict_blocked")
+ok("different sessions: one blocked conflict is logged for the second, with both versions and its copy's path; nothing replayed as a conflict",
+   length(d) == 1L && grepl("seq=2 ", d, fixed = TRUE) && grepl("expected=5, now=6", d, fixed = TRUE) &&
+     grepl(copia(2L), d, fixed = TRUE) && !"_conflict_replay" %in% acciones())
+ok("different sessions: the blocked entry's copy (seq 2's table) stays on disk",
+   file.exists(copia(2L)) && "9" %in% readRDS(copia(2L))$id)
 
 # 3. A queued purge (permitir_reduccion) uploads
 empezar(1:10)
@@ -124,7 +134,9 @@ viejo <- rbind(viejo, data.frame(seq = 1L, s3_key = MK, bucket = .s3_bucket(), t
 .queue_mark_client_pending("acme")
 ok("an old manifest still takes a new entry", encolar(tabla(1:8), NA_character_))
 q(.queue_flush_client("acme"))
-ok("old/no-session entries replay one by one, as before", identical(estado(), c("synced", "synced")) && .mem_subidas == 2L)
+ok("old/no-session entries replay one by one: the first lands, the second meets the version it stamped and is blocked (T194)",
+   identical(estado(), c("synced", "blocked")) && .mem_subidas == 1L && nrow(leer(MK)) == 7L &&
+     length(descripciones("_queue_conflict_blocked")) == 1L && file.exists(copia(2L)))
 
 # 6. .s3_write stages the flag and the session when the upload fails
 empezar(1:10)
