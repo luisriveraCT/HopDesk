@@ -85,10 +85,14 @@ a9 <- llamadas("R/pasivos_wizard_module.R", "pasivos_recompute_pago_from_cotizad
 ok(length(a9) == 1L && el_dia(evaluar(a9[[1]][[5]])),
    "A9: the cotizado's FX is asked for the 10th")
 
-# A8 in app.R: the rates job.
+# A8 in app.R: the rates job. T192: under the observation's day, never after
+# the client's -- an answer with no day of its own, or one after the 10th
+# (the server's 11th), is dated the 10th.
+source("R/pasivos_rates.R")
 a8a <- llamadas("app.R", "forecasting_set_estimate")
-ok(length(a8a) == 1L && el_dia(evaluar(a8a[[1]][[3]])),
-   "A8: the rates job (app.R) dates the rate the 10th")
+fecha_a8 <- function(dato) eval(a8a[[1]][[3]], list(shared = shared, res = list(date_today = dato)), globalenv())
+ok(length(a8a) == 1L && el_dia(fecha_a8(NULL)) && el_dia(fecha_a8(DIA + 1L)),
+   "A8: the rates job (app.R) dates a rate with no day, or the server's 11th, the 10th")
 
 # A2 / A3: the Flujo's FX date (the assignment and the button's label).
 asignaciones <- Filter(function(e) identical(e[[2]], quote(rv$fx_dates[[cur_]])) && !length(all.vars(e[[3]])),   # the default, not the date picked

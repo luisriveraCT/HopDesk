@@ -2,7 +2,8 @@
 # app's process. The sign-in's variable rates come from the market cache the
 # background child fills (tasas_variables_desde_cache(), R/pasivos_rates.R);
 # only the Refrescar button (a person who asked) goes to the sources.
-#   1. the pure reader: the newest value per metric, NA when missing
+#   1. the pure reader: the newest value per metric with its day (T192),
+#      NA when missing
 #   2. app.R: the sign-in (session$onFlushed) calls it with desde_cache = TRUE,
 #      and that branch has no network call (.fetch_*) in it
 # Counter-test: on 4d50322d the sign-in calls .refresh_variable_rates() with
@@ -22,16 +23,19 @@ for (e in parse("R/pasivos_rates.R", keep.source = FALSE, encoding = "UTF-8"))
 t <- data.frame(fecha = as.Date(c("2026-11-28", "2026-12-01", "2026-11-30", "2026-12-01")),
                 metric_id = c("sofr", "sofr", "tiie28", "cetes28"), valor = c(4.31, 4.29, 7.52, 7.10))
 v <- tryCatch(tasas_variables_desde_cache(t), error = function(e) NULL)   # on 4d50322d: missing -> the checks fail, not crash
-ok("1.1 la más reciente de cada métrica, con su nombre", identical(names(v), c("sofr", "tiie28")) &&
-     isTRUE(all.equal(unname(v), c(4.29, 7.52))))
+# T192: each metric answers what .fetch_*() answers, list(today, date_today).
+hoy_de <- function(x) vapply(x, function(r) r$today, numeric(1))
+ok("1.1 la más reciente de cada métrica, con su nombre y su día (T192)", identical(names(v), c("sofr", "tiie28")) &&
+     isTRUE(all.equal(unname(hoy_de(v)), c(4.29, 7.52))) &&
+     identical(v$sofr$date_today, as.Date("2026-12-01")) && identical(v$tiie28$date_today, as.Date("2026-11-30")))
 ok("1.2 sin la métrica en el caché: NA (no se escribe nada para ella)",
-   is.na(tasas_variables_desde_cache(t[t$metric_id != "tiie28", ])[["tiie28"]]))
+   is.na(tasas_variables_desde_cache(t[t$metric_id != "tiie28", ])[["tiie28"]]$today))
 ok("1.3 caché vacío, NULL o sin columnas: todo NA, sin error",
-   all(is.na(tasas_variables_desde_cache(NULL))) && all(is.na(tasas_variables_desde_cache(t[0, ]))) &&
-     all(is.na(tasas_variables_desde_cache(data.frame(x = 1)))))
-ok("1.4 un valor que no es número no gana",
+   all(is.na(hoy_de(tasas_variables_desde_cache(NULL)))) && all(is.na(hoy_de(tasas_variables_desde_cache(t[0, ])))) &&
+     all(is.na(hoy_de(tasas_variables_desde_cache(data.frame(x = 1))))))
+ok("1.4 un valor que no es número no gana (ni su día)",
    identical(tasas_variables_desde_cache(data.frame(fecha = as.Date(c("2026-12-01", "2026-11-30")),
-     metric_id = "sofr", valor = c("n/d", "4.3")))[["sofr"]], 4.3))
+     metric_id = "sofr", valor = c("n/d", "4.3")))[["sofr"]], list(today = 4.3, date_today = as.Date("2026-11-30"))))
 
 # ── 2. app.R ─────────────────────────────────────────────────────────────────
 src <- paste(readLines("app.R", encoding = "UTF-8"), collapse = "\n")
@@ -45,8 +49,8 @@ fin <- regexpr("for (job in jobs) {", substring(src, ini), fixed = TRUE)
 rama <- substring(src, ini, ini + fin)
 ok("2.3 la rama del caché no va a la red (.fetch_*) y usa tasas_variables_desde_cache()",
    ini > 0 && fin > 0 && !grepl(".fetch_", rama, fixed = TRUE) && grepl("tasas_variables_desde_cache(mercado_cache()$tasas)", rama, fixed = TRUE))
-ok("2.5 el caché y la red llegan al MISMO guardado (forecasting_set_estimate(job$metric, ...), uno solo: T131 A8)",
-   grepl("forecasting_set_estimate(job$metric, hoy_cliente(shared), rate", src, fixed = TRUE) &&
+ok("2.5 el caché y la red llegan al MISMO guardado (forecasting_set_estimate(job$metric, ...), uno solo: T131 A8, T192)",
+   grepl("forecasting_set_estimate(job$metric, tasa_fecha_estimacion(res$date_today, hoy_cliente(shared)), rate", src, fixed = TRUE) &&
      !grepl("forecasting_set_estimate(m,", src, fixed = TRUE))
 ok("2.4 el botón Refrescar sigue preguntando a las fuentes",
    grepl("observeEvent(input$btn_refresh, {\n    removeModal()\n    .refresh_variable_rates()", gsub("\r", "", src), fixed = TRUE))
