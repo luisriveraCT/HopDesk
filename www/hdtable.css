@@ -424,3 +424,25 @@ table.hdt-tabla { border-collapse: separate; border-spacing: 0; width: 100%; fon
 .hdt th.hdt-cas-th .hdt-cas-todos { margin-right: 0.35rem; vertical-align: -2px; }
 .hdt .hdt-cas-n { display: block; font-weight: 400; font-size: 0.72rem; color: var(--hdt-muted); }
 .hdt input.hdt-cas, .hdt input.hdt-cas-grupo, .hdt input.hdt-cas-todos { cursor: pointer; width: 1rem; height: 1rem; accent-color: var(--hdt-accent); }
+
+/* VERSIÓN MÓVIL F1 (hdtable.js: esMovil, aplicarZoom, gestosMovil). The
+   zoom's − % + exist only on a phone; on a laptop nothing below applies. */
+.hdt-zoom { display: none; }
+@media (max-width: 768px) {
+  .hdt { font-size: 1rem; }
+  /* The table's own zoom: its text, and with it rows and columns (the
+     window-mode row height is in em). Headers keep their size relative. */
+  .hdt .hdt-tabla { font-size: calc(1rem * var(--hdt-zoom, 1)); }
+  .hdt .hdt-tabla th { font-size: .93em; }
+  /* Two fingers on the table are the table's zoom, not the page's; one
+     finger still scrolls both ways. */
+  .hdt-scroll { touch-action: pan-x pan-y; }
+  .hdt-zoom { display: inline-flex; gap: 4px; align-items: center; }
+  .hdt-zoom .hdt-btn { min-width: 44px; justify-content: center; }
+  .hdt-zoom-pct { font-variant-numeric: tabular-nums; }
+  /* 44 px targets in the bar; the search takes its own line. */
+  .hdt-btn, .hdt-ficha, .hdt-buscar { min-height: 44px; font-size: .95rem; }
+  .hdt-btn, .hdt-ficha { display: inline-flex; align-items: center; }
+  .hdt-buscar { min-width: 0; flex: 1 1 100%; }
+  .hdt-barra { gap: 8px; }
+}
