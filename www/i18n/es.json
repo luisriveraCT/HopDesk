@@ -1,4 +1,6 @@
 {
+  "niveles.encabezado.titulo": "Gestión de Usuarios",
+  "niveles.encabezado.subtitulo": "Cuentas, niveles y permisos del sistema",
   "niveles.usuarios.ya_no_esta": "Esa cuenta ya no está en la lista; no se cambió nada.",
   "niveles.usuarios.aviso.contrasena_actualizada": "Contraseña actualizada. Bienvenido.",
   "niveles.usuarios.aviso.nombre_mostrar_obligatorio": "El nombre para mostrar es obligatorio.",

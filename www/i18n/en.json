@@ -1,4 +1,6 @@
 {
+  "niveles.encabezado.titulo": "User management",
+  "niveles.encabezado.subtitulo": "Accounts, levels and permissions",
   "niveles.usuarios.ya_no_esta": "That account is no longer in the list; nothing was changed.",
   "niveles.usuarios.aviso.contrasena_actualizada": "Password updated. Welcome.",
   "niveles.usuarios.aviso.nombre_mostrar_obligatorio": "The display name is required.",

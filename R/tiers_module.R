@@ -56,9 +56,8 @@ tiersUI <- function(id) {
       class = "tiers-header",
       icon("users-gear", class = "fa-2x"),
       div(
-        tags$h4(class = "mb-0 fw-bold", "Gesti\u00f3n de Usuarios"),
-        tags$p(class = "mb-0 small opacity-75",
-               "Cuentas, tiers y permisos granulares del sistema")
+        tags$h4(class = "mb-0 fw-bold", tr("niveles.encabezado.titulo")),
+        tags$p(class = "mb-0 small opacity-75", tr("niveles.encabezado.subtitulo"))
       ),
       uiOutput(ns("header_badge"))
     ),
