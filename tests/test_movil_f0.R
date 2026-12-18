@@ -52,8 +52,10 @@ for (k in c("comun.movil.mas_acciones", "comun.movil.notas_mes"))
 
 # ── 3. The Agenda's date ────────────────────────────────────────────────────
 options(hopdesk.sin_s3 = TRUE)   # only the UI is built: no S3
+source("tests/helpers/aislar_global.R")   # own instance lock, no network: before global.R loads
 source("tests/helpers/cargar_r.R")
 suppressWarnings(suppressMessages(cargar_r(".", renv = globalenv())))
+stopifnot("global.R se cargó con red hacia AWS" = aislar_global_sin_red())
 hoy_en <- function(...) as.Date("2026-12-18")   # the day the "Dec" was seen
 html <- as.character(pagarHoyUI("ph"))
 fecha <- regmatches(html, regexpr("<strong>[^<]*2026</strong>", html))
