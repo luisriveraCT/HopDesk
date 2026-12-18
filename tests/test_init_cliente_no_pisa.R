@@ -127,9 +127,11 @@ test_that("5 the approval's notice for each class, and both keys in es and en", 
   # The approval (tiers_module.R) turns initialize_client_folder()'s error into
   # init_cliente_aviso(e), shown with the client's id.
   src <- paste(deparse(parse("R/tiers_module.R", keep.source = FALSE)), collapse = "\n")
-  expect_match(src, "initialize_client_folder(row$client_id_proposed", fixed = TRUE)
-  expect_match(src, "init_cliente_aviso(e)", fixed = TRUE)
-  expect_match(src, "tr(init_aviso, cliente = row$client_id_proposed)", fixed = TRUE)
+  # [CAMBIA] 2026-12-18: the review stops through .solic_revision()'s cortar(),
+  # which shows tr(clave, cliente = ...) and logs the stop.
+  expect_match(src, "initialize_client_folder(cliente, created_by = reviewer)", fixed = TRUE)
+  expect_match(src, "v$cortar(init_cliente_aviso(init_error)", fixed = TRUE)
+  expect_match(src, "cliente = cliente)", fixed = TRUE)
 })
 
 s3_memoria_restaurar()

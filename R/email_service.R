@@ -804,3 +804,69 @@ notify_limit_change_to_principals <- function(client_id, client_name,
     invisible(FALSE)
   })
 }
+
+# ── Avisos al personal de HopDesk: altas de clientes y de cuentas ────────────
+# Luis, 2026-12-18: una solicitud de cliente nueva, un cliente aprobado (su
+# carpeta creada) y una cuenta nueva en cualquier cliente avisan por correo a
+# quien tiene can_manage_invites (como «Solicitar usuarios»). Nunca detienen
+# la acción que avisan: un envío fallido queda en la cola de correos
+# (send_email) y la bitácora de hd-admin guarda una línea con el resultado.
+# tipo: "solicitud", "aprobado" o "cuenta". datos: lista con nombre de los
+# campos a mostrar (cliente, nombre, id, contacto, limite, usuario, nivel,
+# por, via); los vacíos no salen.
+STAFF_ALTA_TIPOS   <- c("solicitud", "aprobado", "cuenta")
+STAFF_ALTA_CAMPOS  <- c("cliente", "nombre", "id", "contacto", "limite", "usuario", "nivel", "por", "via")
+
+email_staff_alta_html <- function(tipo, datos, tema = NULL, idioma = NULL) {
+  stopifnot(tipo %in% STAFF_ALTA_TIPOS, all(names(datos) %in% STAFF_ALTA_CAMPOS))
+  datos <- Filter(function(v) length(v) && !is.na(v[1]) && nzchar(as.character(v[1])), datos)
+  filas <- vapply(names(datos), function(k) sprintf(
+    '<tr><td style="padding:7px 10px;border:1px solid {{borde}};color:{{texto-2}};white-space:nowrap;">%s</td><td style="padding:7px 10px;border:1px solid {{borde}};">%s</td></tr>',
+    .email_t(paste0("staff_alta.campo.", k), idioma), .email_esc(as.character(datos[[k]][1]))), "")
+  cuerpo <- sprintf(
+    '<p style="margin:0 0 12px;font-size:18px;font-weight:bold;">%s</p><p style="margin:0 0 18px;">%s</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%%;">%s</table>',
+    .email_t(paste0("staff_alta.", tipo, ".titulo"), idioma),
+    .email_t(paste0("staff_alta.", tipo, ".texto"), idioma, cliente = as.character(datos$cliente %||% "")),
+    paste(filas, collapse = ""))
+  # A request, or a client just approved: a button straight to Usuarios >
+  # Clientes (?ir=solicitudes, tiers_ir_a()). Without the app's address, none.
+  if (tipo %in% c("solicitud", "aprobado")) {
+    base <- tryCatch(app_public_url(NULL), error = function(e) "")
+    if (nzchar(base %||% "")) {
+      url <- paste0(sub("/?$", "/", base), "?ir=solicitudes")
+      cuerpo <- paste0(cuerpo, .email_button(url, tr("niveles.correo.staff_alta.boton", idioma = idioma %||% hd_idioma())),
+                       .email_fallback_url(url, idioma))
+    }
+  }
+  .email_shell(cuerpo, preheader = tr(paste0("niveles.correo.staff_alta.", tipo, ".titulo"), idioma = idioma %||% hd_idioma()),
+               footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma)
+}
+
+# Sends the notice and leaves ONE line in hd-admin's log (aviso_staff_correo:
+# how many were sent, how many failed). Never throws; returns the number sent.
+# quien / casa: the account behind the action and its home, for the log line.
+avisar_staff_alta <- function(tipo, datos, quien = "sistema", casa = NULL) {
+  tryCatch({
+    destinos <- hd_staff_emails_with_perm("can_manage_invites")
+    if (!length(destinos)) {
+      message("[CLIENTS] aviso al staff '", tipo, "': nadie con can_manage_invites y correo")
+    }
+    asunto <- tr(paste0("niveles.correo.staff_alta.", tipo, ".asunto"), cliente = as.character(datos$cliente %||% ""))
+    html   <- if (length(destinos)) email_staff_alta_html(tipo, datos) else ""
+    res    <- lapply(destinos, function(a) tryCatch(send_email(a, asunto, html), error = function(e) structure(FALSE, error = conditionMessage(e))))
+    ok     <- vapply(res, isTRUE, logical(1))
+    errores <- unique(vapply(res[!ok], email_error_of, ""))
+    if (exists("log_action", mode = "function"))
+      log_action(user = quien, module = "clientes", action = "aviso_staff_correo",
+                 description = sprintf("Aviso al staff (%s) de '%s': %d enviado(s), %d fallido(s)",
+                                       tipo, as.character(datos$cliente %||% ""), sum(ok), sum(!ok)),
+                 target_id = as.character(datos$cliente %||% NA_character_),
+                 metadata = list(tipo = tipo, destinatarios = length(destinos), enviados = sum(ok),
+                                 fallidos = sum(!ok), errores = if (length(errores)) errores else NULL),
+                 client_id = "hd-admin", viewer_home_client_id = casa)
+    invisible(sum(ok))
+  }, error = function(e) {
+    message("[CLIENTS] aviso al staff '", tipo, "' falló: ", conditionMessage(e))
+    invisible(0L)
+  })
+}
