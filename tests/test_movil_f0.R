@@ -31,7 +31,8 @@ ok("one @media (max-width: 768px) block", pos_media > 0 &&
 fuera <- substr(sin_coment, 1L, pos_media - 1L)
 reglas_fuera <- trimws(regmatches(fuera, gregexpr("[^{}]+\\{[^}]*\\}", fuera))[[1]])
 ok("outside the @media: only the rule that hides the phone-only pieces",
-   length(reglas_fuera) == 1L && grepl("^\\.cb-mas, \\.hd-solo-movil \\{ display: none !important; \\}$", reglas_fuera))
+   length(reglas_fuera) == 1L &&   # F2 adds the band's ⋯ and the filters' summary to it
+     grepl("^\\.cb-mas, \\.hd-solo-movil, \\.hd-band-mas, \\.hd-resumen-filtros \\{ display: none !important; \\}$", reglas_fuera))
 ok("no colour written in the sheet (theme roles only)",
    !grepl("#[0-9a-fA-F]{3,8}\\b|rgba?\\(|hsla?\\(", sin_coment))
 ok("the table engine (.hdt) is not styled here (front T, F1)", !grepl("\\.hdt", sin_coment))

@@ -93,7 +93,8 @@ CONOCIDOS <- list(
   "www/requisiciones_paste.js" = c("clave" = "avisar(): its callers pass literals of this same file"),
   "www/login_guardia.js" = c("k" = "wrapper", "FALTA[nombre]" = "FALTA: literals of this same file (cuentas.entrar.falta_*, b.4)",
                              "AVISO[p.tipo]" = "AVISO: literals of this same file (T162 sign-in notices, b.4)"),
-  "R/ui_components.R" = c("k" = "wrapper"))
+  "R/ui_components.R" = c("k" = "wrapper"),
+  "www/hd_barra_movil.js" = c("k" = "wrapper"))
 js <- setdiff(list.files("www", pattern = "[.]js$", full.names = TRUE), "www/i18n.js")
 rs <- c(setdiff(list.files("R", pattern = "[.]R$", full.names = TRUE), "R/i18n.R"), "app.R")   # i18n.R: the definitions and their docs
 sin_base <- character(); desconocidas <- character(); n_lit <- 0L
