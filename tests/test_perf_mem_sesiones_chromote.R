@@ -20,10 +20,14 @@
 #      shiny timer is pending for a closed session;
 #   3. memory comes back: after 1 session opened and closed (R1) and after 3
 #      more (R2), both measured 70 s after closing, R2 - R1 < LIMITE_MB;
+#      and it is back already 10 s after closing, not only at 70 s
+#      (PERF-MEM-b): +10 s minus +70 s < LIMITE_10S_MB, for 1 and for 3;
 #   4. no "Warning: Error in" / "Execution halted" in the app's output.
 # Mutants (ARR_RAIZ=<checkout with the change undone>): without the
 # re-enclosing, 2 fails on "marco"; with Panorama's reactiveTimer back, 2
-# fails on "cerradas".
+# fails on "cerradas"; with app.R's T144 gc() made inside server() again
+# (PERF-MEM-b: it kept its own session alive while it ran), 3c and 3d fail
+# by ~42 MB.
 #
 # Credentials from the environment (.Renviron.local), never the repo:
 #   HOPDESK_TEST_CLIENTE_USER / HOPDESK_TEST_CLIENTE_PASS
@@ -41,6 +45,7 @@ if (!all(nzchar(cred))) {
   quit(status = 2L)
 }
 LIMITE_MB <- as.numeric(Sys.getenv("PERFMEM_LIMITE_MB", "20"))
+LIMITE_10S_MB <- as.numeric(Sys.getenv("PERFMEM_LIMITE_10S_MB", "10"))
 ESPERA_CIERRE_S <- 70     # longest short timer is Panorama's 60 s: anything it held is gone by then
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
@@ -139,6 +144,8 @@ tryCatch({
   ok("2b closed: no shiny timer pending for the closed session", identical(e1c$cerradas, 0L))
   Sys.sleep(ESPERA_CIERRE_S - 10)
   r1 <- estado(); mostrar(sprintf("cerrada, +%d s (R1)", ESPERA_CIERRE_S), r1)
+  ok(sprintf("3c closed: memory already back at +10 s: %.1f - %.1f = %.1f MB < %.0f MB",
+             e1c$vivo, r1$vivo, e1c$vivo - r1$vivo, LIMITE_10S_MB), e1c$vivo - r1$vivo < LIMITE_10S_MB)
 
   # ── 3 more, then all closed: memory must come back to R1 ─────────────────
   ses <- list(entrar(), entrar(), entrar())
@@ -152,6 +159,8 @@ tryCatch({
   ok("2d three closed: no shiny timer pending for a closed session", identical(e3c$cerradas, 0L))
   Sys.sleep(ESPERA_CIERRE_S - 10)
   r2 <- estado(); mostrar(sprintf("las 3 cerradas, +%d s (R2)", ESPERA_CIERRE_S), r2)
+  ok(sprintf("3d three closed: memory already back at +10 s: %.1f - %.1f = %.1f MB < %.0f MB",
+             e3c$vivo, r2$vivo, e3c$vivo - r2$vivo, LIMITE_10S_MB), e3c$vivo - r2$vivo < LIMITE_10S_MB)
   ok(sprintf("3b memory comes back: R2 - R1 = %.1f MB < %.0f MB (base %.1f, R1 %.1f, R2 %.1f)",
              r2$vivo - r1$vivo, LIMITE_MB, e0$vivo, r1$vivo, r2$vivo), r2$vivo - r1$vivo < LIMITE_MB)
   e <- errores()
