@@ -299,6 +299,29 @@ pagarHoyUI <- function(id) {
   if (is.null(foto)) list(error = "sin_cuenta") else list(foto = foto)
 }
 
+# Abonos etapa 1: the saldo_erp_ref an abono keeps when it is confirmed -- the
+# larger of what the ERP owed when it was sent (the Agenda row) and what it
+# owes now, so a payment the ERP recorded in between is still seen as a drop.
+# NA when neither is known (the abono then weighs in full, as before).
+.ph_abono_saldo_ref <- function(shared, abono_rows, ledger) {
+  enviado <- suppressWarnings(as.numeric(abono_rows$saldo_erp_ref %||% rep(NA_real_, nrow(abono_rows))))
+  raw <- tryCatch(shared$sap_data()[[ledger]], error = function(e) NULL)
+  ahora <- rep(NA_real_, nrow(abono_rows))
+  if (is.data.frame(raw) && nrow(raw) && all(c("Empresa", "Moneda", "Documento", "Saldo vencido") %in% names(raw))) {
+    fc <- "Fecha de contabilización"
+    for (i in seq_len(nrow(abono_rows))) {
+      m <- raw$Empresa %in% abono_rows$Empresa[i] & raw$Moneda %in% abono_rows$Moneda[i] &
+           trimws(as.character(raw$Documento)) %in% trimws(as.character(abono_rows$Documento[i]))
+      f <- abono_rows$fecha_factura[i]
+      if (!is.na(f) && fc %in% names(raw)) m <- m & as.Date(raw[[fc]]) %in% as.Date(f)
+      if (sum(m) == 1L) ahora[i] <- suppressWarnings(as.numeric(raw[["Saldo vencido"]][m]))
+    }
+  }
+  r <- pmax(enviado, ahora, na.rm = TRUE)
+  r[is.na(enviado) & is.na(ahora)] <- NA_real_
+  r
+}
+
 .ph_confirmar_ap <- function(shared, emp, cur, rows, cuenta_sel, fecha_pago, .parte_ap,
                              .ph_fallido, .link_counter, extra = NULL) {
   # T72-F: every write of this action leaves a staff-only "/parte" trace once
@@ -475,7 +498,9 @@ pagarHoyUI <- function(id) {
       notas       = "",
       created_by  = shared$current_user(),
       created_at  = Sys.time(),
-      status      = "active"
+      status      = "active",
+      fecha_factura = as.Date(abono_rows$fecha_factura %||% rep(as.Date(NA), nrow(abono_rows))),   # abonos etapa 1
+      saldo_erp_ref = .ph_abono_saldo_ref(shared, abono_rows, "AP")
     )
     # Added on S3's whole current table (CM19); the session's copy
     # changes only once it is saved.
@@ -2539,7 +2564,9 @@ pagarHoyServer <- function(id, shared) {
             notas       = "",
             created_by  = shared$current_user(),
             created_at  = Sys.time(),
-            status      = "active"
+            status      = "active",
+            fecha_factura = as.Date(abono_rows$fecha_factura %||% rep(as.Date(NA), nrow(abono_rows))),   # abonos etapa 1
+            saldo_erp_ref = .ph_abono_saldo_ref(shared, abono_rows, "AR")
           )
           # Added on S3's whole current table (CM19); the session's copy
           # changes only once it is saved.

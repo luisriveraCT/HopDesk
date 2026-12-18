@@ -199,16 +199,11 @@ intercoServer <- function(id, shared) {
         # casing as the invoice they were staged from. A fully-netted invoice
         # (balance rounds to 0) is intentionally NOT removed here — it stays
         # visible at $0 until it's actually run through "Confirmar".
+        # Abonos etapa 1: the same rule as build_ledger_df(), only what the
+        # ERP has not recorded yet (abonos_por_reflejar(), data_pipeline.R).
         if (amt_col %in% names(df)) {
-          ab_sum <- active_abonos_summary(abonos_raw) |>
-            dplyr::filter(.data$ledger == !!ledger)
-          if (nrow(ab_sum) > 0) {
-            ab_key    <- paste(ab_sum$Empresa, ab_sum$Moneda, ab_sum$Documento)
-            ab_lookup <- setNames(ab_sum$abono_total, ab_key)
-            df_key    <- paste(df$Empresa, df$Moneda, df$Documento)
-            abono_total <- dplyr::coalesce(unname(ab_lookup[df_key]), 0)
-            df[[amt_col]] <- pmax(0, df[[amt_col]] - abono_total)
-          }
+          ab <- abonos_por_reflejar(df, abonos_raw, ledger, col_saldo = amt_col)
+          df[[amt_col]] <- pmax(0, df[[amt_col]] - ab$abono_por_reflejar)
         }
 
         # ── Exclude invoices already confirmed via "Confirmar" in Agenda de

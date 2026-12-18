@@ -68,6 +68,16 @@ abono_facturas <- function(df_src, abonos, ledger, desde, hasta, empresa = "", m
   sale <- function(motivo) { attr(vacia, "motivo") <- motivo; vacia }
   if (is.null(df_src) || !nrow(df_src)) return(sale("tablas.abono.sin_sap"))
 
+  # Abonos etapa 1: the same rule as build_ledger_df() (abonos_por_reflejar(),
+  # data_pipeline.R), on the whole ledger before the filters, so "one invoice
+  # of that document" means the same here as there. SaldoERP (the ERP's own
+  # balance) and the posting date travel to the Agenda row: they become the
+  # abono's saldo_erp_ref and fecha_factura.
+  df_src <- as.data.frame(df_src, check.names = FALSE, stringsAsFactors = FALSE)
+  ab <- abonos_por_reflejar(df_src, abonos, ledger)
+  df_src[[".saldo_erp"]] <- df_src[["Saldo vencido"]]
+  df_src[["Saldo vencido"]] <- pmax(0, df_src[["Saldo vencido"]] - ab$abono_por_reflejar)
+
   df <- df_src |>
     dplyr::filter(`Fecha de vencimiento` >= as.Date(desde), `Fecha de vencimiento` <= as.Date(hasta))
   if (nzchar(empresa %||% "")) df <- df |> dplyr::filter(Empresa == empresa)
@@ -75,13 +85,6 @@ abono_facturas <- function(df_src, abonos, ledger, desde, hasta, empresa = "", m
   df <- df |> dplyr::arrange(`Fecha de vencimiento`)
   if (!nrow(df)) return(sale("tablas.abono.sin_rango"))
 
-  ab_summary <- active_abonos_summary(abonos %||% tibble::tibble()) |>
-    dplyr::filter(.data$ledger == !!ledger)
-  abono_total <- if (nrow(ab_summary))
-    dplyr::coalesce(ab_summary$abono_total[match(paste(df$Empresa, df$Moneda, df$Documento),
-                                                 paste(ab_summary$Empresa, ab_summary$Moneda, ab_summary$Documento))], 0)
-  else rep(0, nrow(df))
-  df[["Saldo vencido"]] <- pmax(0, df[["Saldo vencido"]] - abono_total)
   df <- df[df[["Saldo vencido"]] > 0, , drop = FALSE]
   if (!nrow(df)) return(sale("tablas.abono.sin_saldo"))
 
@@ -95,6 +98,9 @@ abono_facturas <- function(df_src, abonos, ledger, desde, hasta, empresa = "", m
   data.frame(id = id, Parte = col("Parte"), Referencia = ref, Documento = doc, Empresa = col("Empresa"),
              Moneda = col("Moneda"), Vence = as.Date(df[["Fecha de vencimiento"]]),
              Saldo = df[["Saldo vencido"]], Importe = df[["Saldo vencido"]], Codigo = cod,
+             SaldoERP = df[[".saldo_erp"]],
+             FechaFactura = if ("Fecha de contabilización" %in% names(df))
+                              as.Date(df[["Fecha de contabilización"]]) else as.Date(NA),
              stringsAsFactors = FALSE)
 }
 
@@ -226,7 +232,10 @@ setup_abono_browse <- function(input, output, session,
           staged_by = current_user(),
           staged_at = Sys.time(),
           status    = "pending",
-          source    = "manual"
+          source    = "manual",
+          # Abonos etapa 1: the invoice's identity and what the ERP owed now.
+          fecha_factura = accepted$FechaFactura[i],
+          saldo_erp_ref = accepted$SaldoERP[i]
         )
         ph <- upsert_pagar_hoy(ph, new_row, keys = "id")
       }
