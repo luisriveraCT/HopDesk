@@ -60,6 +60,8 @@ fecha <- regmatches(html, regexpr("<strong>[^<]*2026</strong>", html))
 cat(sprintf("      | Agenda: %s\n", if (length(fecha)) fecha else "(sin fecha)"))
 ok("the Agenda says \"18 dic 2026\"", identical(fecha, "<strong>18 dic 2026</strong>"))
 ok("and no English month", !grepl("<strong>[^<]*Dec[^<]*</strong>", html))
+ok("the label \"Fecha:\" comes from the dictionary (tablas.agenda.fecha)",
+   grepl("tr(\"tablas.agenda.fecha\")", leer("R/pagar_hoy_module.R"), fixed = TRUE) && grepl(">Fecha:</span>", html, fixed = TRUE))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 quit(status = if (.fail > 0L) 1L else 0L)

@@ -115,7 +115,7 @@ pagarHoyUI <- function(id) {
     class = "ph-container d-flex flex-column h-100",
     div(class = "ph-summary-bar d-flex align-items-center gap-3 px-3 py-2 border-bottom bg-white",
       div(class = "d-flex align-items-center gap-2",
-        tags$span(class = "text-muted small", "Fecha:"),
+        tags$span(class = "text-muted small", tr("tablas.agenda.fecha")),
         # T131 B1: the client's day, as hoy() below. MÓVIL F0: the dictionary's
         # month (comun.fecha_corta), not the server's locale (%b said "Dec").
         tags$strong(local({

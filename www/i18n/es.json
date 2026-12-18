@@ -576,6 +576,7 @@
   "tablas.agenda.proveedor": "Proveedor",
   "tablas.agenda.cliente": "Cliente",
   "tablas.agenda.cuenta": "Cuenta",
+  "tablas.agenda.fecha": "Fecha:",
   "tablas.agenda.abono": "Abono",
   "tablas.agenda.vencimiento": "Vencimiento",
   "tablas.agenda.vacio_pagos": "Sin pagos en cola",

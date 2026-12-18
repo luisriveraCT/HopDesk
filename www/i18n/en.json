@@ -576,6 +576,7 @@
   "tablas.agenda.proveedor": "Supplier",
   "tablas.agenda.cliente": "Customer",
   "tablas.agenda.cuenta": "Account",
+  "tablas.agenda.fecha": "Date:",
   "tablas.agenda.abono": "Partial",
   "tablas.agenda.vencimiento": "Due date",
   "tablas.agenda.vacio_pagos": "No payments queued",
