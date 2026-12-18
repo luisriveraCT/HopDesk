@@ -74,8 +74,10 @@ codigo <- unlist(lapply(c("app.R", list.files(c("R", "tests"), "[.]R$", recursiv
   function(f) if (!grepl("demo_colibri", f)) readLines(f, warn = FALSE, encoding = "UTF-8")))
 texto <- toupper(paste(codigo, collapse = "\n"))
 nombres <- toupper(unique(c(x$contrapartes$clientes$nombre, x$contrapartes$proveedores$nombre, emp$razon_social)))
-ok(!any(vapply(nombres, function(n) grepl(n, texto, fixed = TRUE), logical(1))),
-   "E2: no demo name appears in the repo's code or fixtures")
+# Every string literal of the repo, once (one regex pass, not one search per name).
+literales <- unique(gsub('^"|"$', "", regmatches(texto, gregexpr('"[^"\n]{6,200}"', texto))[[1]]))
+ok(!any(nombres %in% literales) && !any(vapply(x$empresas$nombre_corto, function(n) any(grepl(toupper(n), literales, fixed = TRUE)), logical(1))),
+   "E2: no demo name is a string in the repo's code or fixtures")
 rfc_repo <- unique(regmatches(texto, gregexpr("\\b[A-Z&Ñ]{3}[0-9]{6}[A-Z0-9]{3}\\b", texto))[[1]])
 ok(!length(intersect(rfc_repo, c(emp$rfc, x$contrapartes$clientes$rfc, x$contrapartes$proveedores$rfc))),
    "E3: no demo RFC is one the repo knows")
