@@ -17,17 +17,46 @@
   if (is.function(f)) isTRUE(f()) else TRUE
 }
 
+# The policy types, in the editor's order (their names: tablas.ajustes.politicas.tipo.<type>).
+.POLITICA_TIPOS <- c("weekdays", "skip_holidays", "last_day", "month_days", "offset_days")
+
 .policy_type_badge <- function(type) {
   cfg <- switch(type,
-    "weekdays"      = list(label = "hábiles", cls = "bg-primary"),
-    "skip_holidays" = list(label = "festivos",  cls = "bg-warning text-dark"),
-    "last_day"      = list(label = "fin mes",   cls = "bg-success"),
-    "month_days"    = list(label = "días", cls = "bg-info text-dark"),
-    "offset_days"   = list(label = "offset",    cls = "bg-secondary"),
+    "weekdays"      = list(label = tr("tablas.ajustes.politicas.etiqueta.weekdays"), cls = "bg-primary"),
+    "skip_holidays" = list(label = tr("tablas.ajustes.politicas.etiqueta.skip_holidays"),  cls = "bg-warning text-dark"),
+    "last_day"      = list(label = tr("tablas.ajustes.politicas.etiqueta.last_day"),   cls = "bg-success"),
+    "month_days"    = list(label = tr("tablas.ajustes.politicas.etiqueta.month_days"), cls = "bg-info text-dark"),
+    "offset_days"   = list(label = tr("tablas.ajustes.politicas.etiqueta.offset_days"),    cls = "bg-secondary"),
     list(label = type, cls = "bg-secondary")
   )
   tags$span(class = paste("badge rounded-pill", cfg$cls), style = "font-size:0.7em;",
             cfg$label)
+}
+
+# A dictionary text with tags in it: tr(clave) with each {nombre} replaced by
+# the tag given for it (strong(), em(), ...), so a sentence with a bold word
+# is still ONE entry per language (the word order differs between them).
+.tr_con_marcas <- function(clave, ...) {
+  marcas <- list(...)
+  txt <- tr(clave)
+  trozos <- regmatches(txt, gregexpr("\\{[a-z_]+\\}|[^{]+|\\{", txt))[[1]]
+  # Glued with no whitespace between the pieces (a tagList would put a line
+  # break, shown as a space: «Pol-1 ?»); the text is escaped, the tags rendered.
+  HTML(paste0(vapply(trozos, function(t) {
+    nm <- sub("^\\{([a-z_]+)\\}$", "\\1", t)
+    if (!identical(nm, t) && nm %in% names(marcas)) as.character(marcas[[nm]]) else htmltools::htmlEscape(t)
+  }, ""), collapse = ""))
+}
+
+# The partner-assignment notice («+2 asignados, -1 removido.»), in the
+# session's language. The activity log keeps its own Spanish text (a record).
+.politicas_msg_asignacion <- function(n_add, n_rem) {
+  paste0(
+    if (n_add > 0L) tr_n("tablas.ajustes.politicas.asignados", n_add) else NULL,
+    if (n_add > 0L && n_rem > 0L) ", " else NULL,
+    if (n_rem > 0L) tr_n("tablas.ajustes.politicas.removidos", n_rem) else NULL,
+    if (n_add == 0L && n_rem == 0L) tr("tablas.ajustes.politicas.sin_cambios") else "."
+  )
 }
 
 .policy_roll_label <- function(dir) {
@@ -52,7 +81,7 @@
   header_actions <- if (identical(active_tab, "reglas"))
     div(class = "ms-auto",
       if (.puede_politicas())
-        actionButton("pol_btn_new", tagList(icon("plus"), " Nueva política"),
+        actionButton("pol_btn_new", tagList(icon("plus"), " ", tr("tablas.ajustes.politicas.nueva")),
                      class = "btn btn-sm btn-outline-primary"))
   else
     div(class = "ms-auto d-flex align-items-center gap-2",
@@ -62,10 +91,10 @@
   header <- div(
     class = "d-flex align-items-center gap-2 mb-2",
     tags$span(class = "fw-semibold small",
-              tagList(icon("calendar-check"), " Políticas de Pago")),
+              tagList(icon("calendar-check"), " ", tr("tablas.ajustes.politicas.titulo"))),
     tags$div(class = "btn-group btn-group-sm",
-      tab_btn("pol_tab_reglas", "Reglas",  "reglas"),
-      tab_btn("pol_tab_socios", "Socios",  "socios")
+      tab_btn("pol_tab_reglas", tr("tablas.ajustes.politicas.pestana.reglas"),  "reglas"),
+      tab_btn("pol_tab_socios", tr("tablas.ajustes.politicas.pestana.socios"),  "socios")
     ),
     header_actions
   )
@@ -89,10 +118,10 @@
     div(
       header,
       div(class = "mb-2",
-        tags$label(class = "form-label small fw-semibold mb-1", "Socio comercial"),
+        tags$label(class = "form-label small fw-semibold mb-1", tr("tablas.ajustes.politicas.socio_comercial")),
         selectizeInput("cmp_partner_sel", NULL, choices = character(0),
           width = "100%",
-          options = list(placeholder = "Buscar proveedor / cliente...", maxOptions = 300))
+          options = list(placeholder = tr("tablas.ajustes.politicas.buscar_socio"), maxOptions = 300))
       ),
       div(id = "cmp_list_section", uiOutput("cmp_assigned_list_ui")),
       shinyjs::hidden(
@@ -100,12 +129,12 @@
           tags$hr(class = "my-2"),
           div(class = "d-flex align-items-center mb-2",
             div(
-              tags$span(class = "small fw-semibold", "Pila de políticas"),
+              tags$span(class = "small fw-semibold", tr("tablas.ajustes.politicas.pila")),
               uiOutput("cmp_editor_title_ui", inline = TRUE)
             ),
             div(class = "ms-auto",
               actionButton("cmp_btn_clear_partner",
-                tagList(icon("xmark"), " Limpiar"),
+                tagList(icon("xmark"), " ", tr("tablas.ajustes.politicas.limpiar")),
                 class = "btn btn-sm btn-outline-secondary py-0 px-2"))
           ),
           uiOutput("cmp_stack_ui"),
@@ -113,29 +142,29 @@
             div(class = "flex-grow-1",
               selectizeInput("cmp_add_sel", NULL, choices = character(0),
                 width = "100%",
-                options = list(placeholder = "Buscar política...", maxOptions = 100))
+                options = list(placeholder = tr("tablas.ajustes.politicas.buscar_politica"), maxOptions = 100))
             ),
             if (.puede_politicas())
-              actionButton("cmp_btn_add", tagList(icon("plus"), " Agregar"),
+              actionButton("cmp_btn_add", tagList(icon("plus"), " ", tr("tablas.ajustes.politicas.agregar")),
                            class = "btn btn-sm btn-outline-primary")
           ),
           tags$hr(class = "my-2"),
           div(class = "row g-2 mb-3",
             div(class = "col-md-6",
               tags$label(class = "form-label small fw-semibold mb-1",
-                         "Aplicar a cuentas por:"),
+                         tr("tablas.ajustes.politicas.aplicar_a")),
               radioButtons("cmp_ledger", NULL, inline = TRUE,
-                choices = c("Pagar" = "AP", "Cobrar" = "AR", "Ambas" = ""),
+                choiceNames = c(tr("tablas.ajustes.politicas.cuentas.ap"), tr("tablas.ajustes.politicas.cuentas.ar"), tr("tablas.ajustes.politicas.cuentas.ambas")), choiceValues = c("AP", "AR", ""),
                 selected = "AP")
             ),
             div(class = "col-md-6",
               tags$label(class = "form-label small fw-semibold mb-1 d-block",
-                         "¿Es intercompañía?"),
+                         tr("tablas.ajustes.politicas.intercompania")),
               uiOutput("cmp_interco_toggle_ui")
             )
           ),
           if (.puede_politicas())
-            actionButton("cmp_btn_save", tagList(icon("floppy-disk"), " Guardar cambios"),
+            actionButton("cmp_btn_save", tagList(icon("floppy-disk"), " ", tr("tablas.ajustes.politicas.guardar_cambios")),
                          class = "btn btn-outline-secondary btn-sm")
         )
       )
@@ -149,9 +178,8 @@
   if (is.null(catalog_df) || !nrow(catalog_df)) {
     return(div(class = "text-center text-muted py-5 small",
       icon("calendar-xmark", style = "font-size:1.8rem; opacity:0.25;"),
-      tags$p(class = "mt-2 mb-0", "No hay políticas configuradas."),
-      tags$p("Crea tu primera política con el botón",
-             em("+ Nueva política"), ".")
+      tags$p(class = "mt-2 mb-0", tr("tablas.ajustes.politicas.lista_vacia")),
+      tags$p(.tr_con_marcas("tablas.ajustes.politicas.lista_vacia_pista", boton = em(paste0("+ ", tr("tablas.ajustes.politicas.nueva")))))
     ))
   }
 
@@ -167,7 +195,7 @@
                  .policy_roll_label(pol$roll_direction)),
       if (editar) tags$button(
         class = "btn btn-sm btn-outline-success py-0 px-2",
-        title = "Asignar a socios",
+        title = tr("tablas.ajustes.politicas.asignar_socios"),
         onclick = sprintf(
           "Shiny.setInputValue('pol_action',{action:'assign',id:'%s',name:'%s',nonce:Math.random()},{priority:'event'})",
           pol_id, pol_name),
@@ -175,7 +203,7 @@
       ),
       tags$button(
         class = "btn btn-sm btn-outline-secondary py-0 px-2",
-        title = "Editar",
+        title = tr("tablas.ajustes.politicas.editar"),
         onclick = sprintf(
           "Shiny.setInputValue('pol_action',{action:'edit',id:'%s',name:'%s',nonce:Math.random()},{priority:'event'})",
           pol_id, pol_name),
@@ -183,7 +211,7 @@
       ),
       if (editar) tags$button(
         class = "btn btn-sm btn-outline-danger py-0 px-2",
-        title = "Eliminar",
+        title = tr("tablas.ajustes.politicas.eliminar"),
         onclick = sprintf(
           "Shiny.setInputValue('pol_action',{action:'delete',id:'%s',name:'%s',nonce:Math.random()},{priority:'event'})",
           pol_id, pol_name),
@@ -199,27 +227,27 @@
 .policy_delete_confirm_modal <- function(pol_name, affected_partners = character()) {
   n <- length(affected_partners)
   body <- tagList(
-    tags$p("¿Eliminar la política ", strong(pol_name), "?"),
+    tags$p(.tr_con_marcas("tablas.ajustes.politicas.borrar_pregunta", politica = strong(pol_name))),
     if (n > 0L)
       tagList(
         tags$p(class = "mb-1",
-               sprintf("Afecta a %d socio%s:", n, if (n == 1L) "" else "s")),
+               tr_n("tablas.ajustes.politicas.borrar_afecta", n)),
         tags$ul(class = "mb-2", lapply(sort(affected_partners), tags$li))
       )
     else
       tags$p(class = "small text-muted mb-1",
-             "Ningún socio tiene esta política asignada."),
+             tr("tablas.ajustes.politicas.borrar_ninguno")),
     tags$p(class = "small text-muted mb-0",
-           "La política se eliminará automáticamente de todos los socios asignados.")
+           tr("tablas.ajustes.politicas.borrar_nota"))
   )
   modalDialog(
-    title = tagList(icon("triangle-exclamation"), " Eliminar política"),
+    title = tagList(icon("triangle-exclamation"), " ", tr("tablas.ajustes.politicas.borrar_titulo")),
     body,
     footer = tagList(
-      actionButton("pol_delete_cancel", "Cancelar",
+      actionButton("pol_delete_cancel", tr("comun.cancelar"),
                    class = "btn btn-secondary btn-sm"),
       actionButton("pol_delete_confirm",
-                   tagList(icon("trash"), " Sí, eliminar"),
+                   tagList(icon("trash"), " ", tr("tablas.ajustes.politicas.borrar_si")),
                    class = "btn btn-danger btn-sm")
     ),
     size = "s", easyClose = FALSE
@@ -237,26 +265,20 @@
 
   tagList(
     tags$h6(class = "fw-semibold mb-3",
-      if (is_new) tagList(icon("plus"), " Nueva política")
-      else        tagList(icon("pen-to-square"), " Editar política")
+      if (is_new) tagList(icon("plus"), " ", tr("tablas.ajustes.politicas.nueva"))
+      else        tagList(icon("pen-to-square"), " ", tr("tablas.ajustes.politicas.editar_titulo"))
     ),
 
     div(class = "row g-2 mb-2",
       div(class = "col-md-6",
-        tags$label(class = "form-label small fw-semibold mb-1", "Nombre"),
+        tags$label(class = "form-label small fw-semibold mb-1", tr("tablas.ajustes.politicas.nombre")),
         textInput(ns("pol_name"), NULL, value = current_name,
-                  placeholder = "Ej: Fin de mes MXN", width = "100%")
+                  placeholder = tr("tablas.ajustes.politicas.nombre_ejemplo"), width = "100%")
       ),
       div(class = "col-md-6",
-        tags$label(class = "form-label small fw-semibold mb-1", "Tipo"),
+        tags$label(class = "form-label small fw-semibold mb-1", tr("tablas.ajustes.politicas.tipo")),
         selectInput(ns("pol_type"), NULL, width = "100%",
-          choices = c(
-            "Días hábiles (Lun–Vie)"   = "weekdays",
-            "Excluir festivos"                         = "skip_holidays",
-            "Último día del mes"        = "last_day",
-            "Días fijos del mes"                  = "month_days",
-            "Desplazamiento en días"              = "offset_days"
-          ),
+          choices = stats::setNames(.POLITICA_TIPOS, vapply(.POLITICA_TIPOS, function(t) tr(paste0("tablas.ajustes.politicas.tipo.", t)), "")),
           selected = current_type
         )
       )
@@ -277,17 +299,17 @@
 
     tags$hr(class = "my-2"),
     tags$label(class = "form-label small fw-semibold d-block mb-1",
-               tagList(icon("eye"), " Vista previa")),
+               tagList(icon("eye"), " ", tr("tablas.ajustes.politicas.vista_previa"))),
     uiOutput(ns("pol_preview_ui")),
 
     tags$hr(class = "my-3"),
     div(class = "d-flex gap-2",
       if (.puede_politicas())
         actionButton(ns("pol_btn_save"),
-          tagList(icon("floppy-disk"), " Guardar"),
+          tagList(icon("floppy-disk"), " ", tr("comun.guardar")),
           class = "btn btn-primary btn-sm"),
       actionButton(ns("pol_btn_cancel"),
-        tagList(icon("xmark"), " Cancelar"),
+        tagList(icon("xmark"), " ", tr("comun.cancelar")),
         class = "btn btn-outline-secondary btn-sm")
     )
   )
@@ -299,10 +321,10 @@
     weekdays = {
       sel <- if (length(params$days)) as.character(as.integer(params$days)) else as.character(1:5)
       div(class = "mb-2",
-        tags$label(class = "form-label small fw-semibold mb-1", "Días permitidos"),
+        tags$label(class = "form-label small fw-semibold mb-1", tr("tablas.ajustes.politicas.dias_permitidos")),
         checkboxGroupInput(ns("pol_param_days"), NULL, inline = TRUE,
           choiceValues = as.character(1:7),
-          choiceNames  = c("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"),
+          choiceNames  = vapply(1:7, function(d) tr(paste0("tablas.ajustes.politicas.dia_corto.", d)), ""),
           selected = sel
         )
       )
@@ -311,13 +333,9 @@
       country <- params$country %||% "MX"
       div(class = "mb-2",
         tags$label(class = "form-label small fw-semibold mb-1",
-                   "Calendario de festivos"),
+                   tr("tablas.ajustes.politicas.calendario_festivos")),
         selectInput(ns("pol_param_country"), NULL, width = "260px",
-          choices = c(
-            "México (LFT + CNBV)"        = "MX",
-            "Estados Unidos (Federal)"         = "US",
-            "Francia"                          = "FR"
-          ),
+          choices = stats::setNames(c("MX", "US", "FR"), vapply(c("MX", "US", "FR"), function(p) tr(paste0("tablas.ajustes.politicas.pais.", tolower(p))), "")),
           selected = toupper(country)
         )
       )
@@ -325,8 +343,7 @@
     last_day = {
       div(class = "alert alert-light small py-2 mb-2",
         icon("circle-info"), " ",
-        "Mueve la fecha al último día calendario del mes. ",
-        "Sin parámetros adicionales."
+        tr("tablas.ajustes.politicas.ultimo_dia_ayuda")
       )
     },
     month_days = {
@@ -337,10 +354,9 @@
       }
       div(class = "mb-2",
         tags$label(class = "form-label small fw-semibold mb-1",
-                   "Días del mes para pago"),
+                   tr("tablas.ajustes.politicas.dias_mes")),
         tags$p(class = "text-muted small mb-1",
-               "Si el mes no tiene ese día (ej. día 31 en febrero), ",
-               "se usa el último día hábil del mes."),
+               tr("tablas.ajustes.politicas.dias_mes_ayuda")),
         div(style = "max-width: 380px;",
           checkboxGroupInput(ns("pol_param_month_days"), NULL, inline = TRUE,
             choiceValues = as.character(1:31),
@@ -361,7 +377,7 @@
                           value = n_val, min = -365L, max = 365L, step = 1L,
                           width = "110px"),
           selectInput(ns("pol_param_unit"), NULL,
-            choices  = c("naturales" = "naturales", "hábiles" = "habiles"),
+            choices  = stats::setNames(c("naturales", "habiles"), c(tr("tablas.ajustes.politicas.unidad.naturales"), tr("tablas.ajustes.politicas.unidad.habiles"))),
             selected = unit_val,
             width    = "120px"),
           tags$span(class = "small text-muted",
@@ -618,26 +634,26 @@
 .cmp_revert_modal <- function(affected_partes) {
   n <- length(affected_partes)
   modalDialog(
-    title = tagList(icon("rotate-left"), " Revertir fechas de política"),
+    title = tagList(icon("rotate-left"), " ", tr("tablas.ajustes.politicas.revertir_titulo")),
     tagList(
-      tags$p("Elimina las fechas calculadas por política. Las facturas volverán a mostrar su fecha SAP original."),
+      tags$p(tr("tablas.ajustes.politicas.revertir_texto")),
       div(class = "mb-2",
         tags$label(class = "form-label small fw-semibold mb-1",
-                   sprintf("Socios con fechas calculadas (%d):", n)),
+                   tr("tablas.ajustes.politicas.revertir_socios", n = n)),
         selectizeInput("cmp_revert_partes_sel", NULL,
           choices  = sort(affected_partes),
           selected = sort(affected_partes),
           multiple = TRUE,
           width    = "100%",
-          options  = list(placeholder = "Seleccionar socios...", maxOptions = 500))
+          options  = list(placeholder = tr("tablas.ajustes.politicas.seleccionar_socios"), maxOptions = 500))
       ),
       tags$p(class = "small text-muted mb-0",
-             "Solo se eliminan las fechas de política. Las asignaciones y las fechas manuales no se modifican.")
+             tr("tablas.ajustes.politicas.revertir_nota"))
     ),
     footer = tagList(
-      actionButton("cmp_revert_cancel2", "Cancelar", class = "btn btn-secondary btn-sm"),
+      actionButton("cmp_revert_cancel2", tr("comun.cancelar"), class = "btn btn-secondary btn-sm"),
       actionButton("cmp_revert_confirm",
-                   tagList(icon("rotate-left"), " Revertir seleccionados"),
+                   tagList(icon("rotate-left"), " ", tr("tablas.ajustes.politicas.revertir_si")),
                    class = "btn btn-warning btn-sm")
     ),
     size = "m", easyClose = FALSE
@@ -649,7 +665,7 @@
   tagList(
     div(class = "d-flex align-items-center gap-2 mb-2",
       tags$h6(class = "fw-semibold mb-0",
-        tagList(icon("share-nodes"), " Asignar política")),
+        tagList(icon("share-nodes"), " ", tr("tablas.ajustes.politicas.asignar_titulo"))),
       div(class = "ms-2",
         .policy_type_badge(pol_type),
         tags$span(class = "ms-1 small", pol_name)
@@ -658,20 +674,18 @@
 
     if (!length(all_partes)) {
       div(class = "alert alert-warning small py-2",
-          icon("triangle-exclamation"), " Sin socios disponibles. ",
-          "Sincroniza SAP o configura socios primero.")
+          icon("triangle-exclamation"), " ", tr("tablas.ajustes.politicas.sin_socios"))
     } else {
       tagList(
         tags$label(class = "form-label small fw-semibold mb-1",
-          sprintf("Socios seleccionados (%d / %d)",
-                  length(preselected), length(all_partes))),
+          tr("tablas.ajustes.politicas.socios_seleccionados", sel = length(preselected), total = length(all_partes))),
         selectizeInput("pol_assign_partners", NULL,
           choices  = setNames(all_partes, all_partes),
           selected = preselected,
           multiple = TRUE,
           width    = "100%",
           options  = list(
-            placeholder  = "Buscar y seleccionar socios...",
+            placeholder  = tr("tablas.ajustes.politicas.buscar_socios"),
             maxOptions   = 400,
             plugins      = list("remove_button")
           )
@@ -682,9 +696,9 @@
     div(class = "row g-2 mb-3 mt-1",
       div(class = "col-md-6",
         tags$label(class = "form-label small fw-semibold mb-1",
-                   "Aplicar a cuentas por:"),
+                   tr("tablas.ajustes.politicas.aplicar_a")),
         radioButtons("pol_assign_ledger", NULL, inline = TRUE,
-          choices  = c("Pagar" = "AP", "Cobrar" = "AR", "Ambas" = ""),
+          choiceNames = c(tr("tablas.ajustes.politicas.cuentas.ap"), tr("tablas.ajustes.politicas.cuentas.ar"), tr("tablas.ajustes.politicas.cuentas.ambas")), choiceValues = c("AP", "AR", ""),
           selected = "AP"
         )
       )
@@ -692,20 +706,16 @@
 
     tags$p(class = "small text-muted mb-3",
       icon("circle-info", class = "me-1"),
-      "Los socios ",
-      strong("marcados"), " tendrán esta política en su pila.",
-      " Los que ya la tienen conservan su configuración actual.",
-      " Los que se ",
-      strong("demarquen"), " la perderán (otras políticas intactas)."
+      .tr_con_marcas("tablas.ajustes.politicas.asignar_ayuda", marcados = strong(tr("tablas.ajustes.politicas.asignar_ayuda_marcados")), demarquen = strong(tr("tablas.ajustes.politicas.asignar_ayuda_demarquen")))
     ),
 
     div(class = "d-flex gap-2",
       if (.puede_politicas())
         actionButton("pol_assign_save",
-          tagList(icon("floppy-disk"), " Guardar asignaciones"),
+          tagList(icon("floppy-disk"), " ", tr("tablas.ajustes.politicas.guardar_asignaciones")),
           class = "btn btn-primary btn-sm"),
       actionButton("pol_assign_cancel",
-        tagList(icon("xmark"), " Cancelar"),
+        tagList(icon("xmark"), " ", tr("comun.cancelar")),
         class = "btn btn-outline-secondary btn-sm")
     )
   )
@@ -1134,19 +1144,21 @@ settings_policies_observer <- function(input, output, session, shared) {
       bump_sync_version("partner_policies_db", client_id = shared$effective_client_id())
       shared$partner_policies_db(pp_new)
       n_add <- length(to_add); n_rem <- length(to_remove)
-      msg <- paste0(
+      # The log keeps its Spanish text (a record); the notice is translated.
+      msg_bitacora <- paste0(
         if (n_add > 0L) sprintf("+%d asignado%s", n_add, if (n_add != 1L) "s" else "") else NULL,
         if (n_add > 0L && n_rem > 0L) ", " else NULL,
         if (n_rem > 0L) sprintf("-%d removido%s", n_rem, if (n_rem != 1L) "s" else "") else NULL,
         if (n_add == 0L && n_rem == 0L) "Sin cambios." else "."
       )
+      msg <- .politicas_msg_asignacion(n_add, n_rem)
       .close_assign()
       showNotification(msg, type = "message", duration = 3)
       log_action(
         user        = user,
         module      = "settings_policies",
         action      = "asignar_politica_socios",
-        description = paste0("Asignación de política ", pol_id, ": ", msg),
+        description = paste0("Asignación de política ", pol_id, ": ", msg_bitacora),
         target_id   = pol_id,
         metadata    = list(policy_id = pol_id, ledger = ledger, added = to_add, removed = to_remove),
         client_id             = tryCatch(shared$effective_client_id(), error = function(e) NULL),
