@@ -84,8 +84,12 @@ estable <- function(id) {
   m0
 }
 
-# ── 1. The day modal, Detalle, 101 invoices ────────────────────────────────
-D <- "ap-detalle-hdt"
+# ── 1. The day modal, 101 invoices, every group open (▼▼) ──────────────────
+# (Detalle, the flat view this measured, is gone since 2026-12-18: Resumen
+# with its groups open shows the same rows.)
+D <- "ap-resumen-hdt"
+abrir_grupos <- function() if (any(startsWith(unlist(ev(sprintf("HDT.estado('%s').lista", D))), "grupo:cerrado")))
+  invisible(ev(sprintf("document.querySelector('#%s .hdt-grupos-todos').click(); 0", D)))
 for (nombres in c("", "1")) {
   que <- if (nzchar(nombres)) "with full company names" else "with initials"
   ok(sprintf("day fixture started (101 invoices, %s)", que),
@@ -93,12 +97,13 @@ for (nombres in c("", "1")) {
               if (nzchar(nombres)) 38973L else 38972L))
   for (v in VENTANAS) {
     ventana(v)
-    invisible(ev("Shiny.setInputValue('abrir_detalle', Math.random(), {priority: 'event'}); 0"))
+    invisible(ev("Shiny.setInputValue('abrir', Math.random(), {priority: 'event'}); 0"))
     espera(function() isTRUE(ev(sprintf("!!document.querySelector('.modal.show') && !!HDT.estado('%s') && HDT.estado('%s').visibles.length > 0", D, D))))
+    abrir_grupos()
     m <- estable(D)
-    contar(m, sprintf("day Detalle %dx%d, %s", v[1], v[2], que))
-    ok(sprintf("day Detalle at %dx%d (%s): >= 16 rows in sight", v[1], v[2], que), m$filas >= 16L)
-    ok(sprintf("day Detalle at %dx%d (%s): no horizontal scroll, one vertical scroll", v[1], v[2], que),
+    contar(m, sprintf("day Resumen ▼▼ %dx%d, %s", v[1], v[2], que))
+    ok(sprintf("day Resumen ▼▼ at %dx%d (%s): >= 16 rows in sight", v[1], v[2], que), m$filas >= 16L)
+    ok(sprintf("day Resumen ▼▼ at %dx%d (%s): no horizontal scroll, one vertical scroll", v[1], v[2], que),
        !isTRUE(m$horizontal) && un_scroll(m))
     if (nzchar(nombres) && identical(v, VENTANAS[[2]]))
       ok("full names in the data show as their initials (the name whole in the bubble)",

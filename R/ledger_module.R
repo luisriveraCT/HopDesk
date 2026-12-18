@@ -835,7 +835,6 @@ ledgerModuleServer <- function(id, config, shared) {
         sel_date = sel_date,
         cur      = cur,
         amt      = amt,
-        audit    = isTRUE(shared$audit_mode()),
         nonce    = runif(1)
       ))
     })
@@ -1912,12 +1911,9 @@ ledgerModuleServer <- function(id, config, shared) {
       amt_pill_class <- if (grepl("vencido", tolower(amt)))
         "modal-day-pill modal-day-pill--saldo" else "modal-day-pill modal-day-pill--abono"
 
-      # Resumen or Detalle, the one last chosen in this session; switching
-      # happens inside the window (dia_ui()).
-      vista <- if (isTRUE(ctx$audit)) "detalle" else "resumen"
       # One header line (T09): the title, the day's pills (the ledger isn't
-      # repeated: it is the title), the view switch and the Agenda total --
-      # no separate rows, no footer that only says "Cerrar".
+      # repeated: it is the title) and the Agenda total -- no separate rows,
+      # no footer that only says "Cerrar".
       context_header <- tagList(
         div(class = "modal-day-header",
           tags$span(class = "modal-day-pill modal-day-pill--date",
@@ -1925,12 +1921,11 @@ ledgerModuleServer <- function(id, config, shared) {
           tags$span(class = "modal-day-pill modal-day-pill--cur", cur),
           tags$span(class = amt_pill_class, amt)
         ),
-        dia_cambio_ui(ns, vista),
         uiOutput(ns("dia_agenda"), inline = TRUE)
       )
       showModal(hd_modal(
         titulo = lbl_type, encabezado = context_header,
-        div(class = "hd-dia", dia_ui(ns, vista, cambio = FALSE))
+        div(class = "hd-dia", dia_ui(ns))
       ))
     }
 
@@ -1951,11 +1946,6 @@ ledgerModuleServer <- function(id, config, shared) {
             tags$span(tr(if (ledger == "AR") "tablas.dia.en_agenda_cobros" else "tablas.dia.en_agenda_pagos")),
             tags$strong(monto_moneda(total, ctx$cur)))
     })
-
-    # The view switch remembers its choice for the next day opened.
-    observeEvent(input$dia_vista, {
-      shared$audit_mode(identical(input$dia_vista, "detalle"))
-    }, ignoreInit = TRUE)
 
     # ── The day's tables (R/dia_module.R) ──────────────────────────────────────
     dia_server(input, output, session, modal_ctx, ledger, shared, manejadores = list(

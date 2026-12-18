@@ -33,9 +33,6 @@ hd_registro <- list(
   escalera_facturas = list(nombre = "Facturas de una celda de la Escalera", clase = "A", archivo = "vencidos_module.R",
     agregar = character(), quitar = character(),
     notas = character()),
-  detalle_dia_detalle = list(nombre = "Detalle del día · vista Detalle", clase = "A", archivo = "ledger_module.R",
-    agregar = character(), quitar = character(),
-    notas = c("Quitar: Cambiar entre Resumen y Detalle cierra y reabre la ventana: Se pierde la posición y la selección; el cambio de vista debería pasar dentro de la misma ventana.", "Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\"")),
   ic_detalle = list(nombre = "Facturas del par intercompany", clase = "A", archivo = "interco_module.R",
     agregar = character(), quitar = character(),
     notas = character()),
@@ -57,8 +54,10 @@ hd_registro <- list(
   provisiones = list(nombre = "Selector de provisiones (Agregar evidencia)", clase = "A", archivo = "requisiciones_module.R",
     agregar = c("casillas", "nav_periodo"), quitar = c("provision", "acc_fila", "agrupar", "expandir", "agregado", "crudos", "excel", "etiquetas"),
     notas = c("Agregar: Ya no es un listado completo: es el selector de “Agregar evidencia a una provisión”: Plan v2: la pestaña Requisiciones no lista provisiones. Esta tabla sólo vive en esa ventana, para corregir provisiones que debieron ser requisiciones.", "Agregar: No muestra provisiones que ya tienen requisición; muestra la etapa como insignia: Así no se crean dos requisiciones para la misma provisión. Se ven Provisionada, En pago y Pagada, porque una ya pagada también puede necesitar evidencia.", "Agregar: Casillas: En una ventana de elegir, las casillas dejan claro qué se va a convertir.", "Agregar: Una sola acción: “Convertir en requisiciones (N)”, con selector de carpeta: Crea una requisición ligada por cada provisión marcada, como si se hubiera creado desde la pestaña.", "Agregar: Navegar por periodo: Buscar por mes, junto con la búsqueda y el filtro por empresa.", "Quitar: Marca de provisión: El ⚡ convierte en pago. Aquí sólo se convierte en requisición; mezclar las dos es justo el accidente que esta ventana corrige.", "Quitar: Acciones por fila: No hay acciones por fila; sólo se eligen y se convierten.", "Quitar: Secciones: Lista plana con búsqueda; es una ventana de elegir.", "Quitar: Filas expandibles: Sin grupos.", "Quitar: Marca “en Agenda”: La insignia de etapa ya lo dice.", "Quitar: Ver datos de origen: Las provisiones nacen en HopDesk; no hay origen SAP.", "Quitar: Exportar lo que ves: Es una ventana para elegir; exportar provisiones ya existe en Pasivos.", "Quitar: Etiquetas Urgente / Importante: No ayudan a elegir qué convertir.")),
+  # 2026-12-18 (Luis): the Detalle view is gone -- Resumen with ▼▼ shows the
+  # same rows, and takes Detalle's sel_todos and excel. Lost: the flat sort.
   detalle_dia_resumen = list(nombre = "Detalle del día · vista Resumen", clase = "B", archivo = "ledger_module.R",
-    agregar = c("columnas_opc", "modo_editar", "crudos"), quitar = character(),
+    agregar = c("columnas_opc", "modo_editar", "crudos", "sel_todos", "excel"), quitar = character(),
     notas = c("Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\", como en las otras donde está esta misma propuesta; las que se necesitan son Documento, Origen y Venc. Original. Algunas ya tienen \"Origen\", la de vista del día detalle pero hay que convertirla a opcional, prendida por defaul. la de colapsae y expandir solo aplicarán en la de la lupa (Facturas) y la de detalle del día resumen (aquí) que es donde pueden haber agrupadas y expanderlas con un solo botón.", "Agregar: Modo edición: Resumen y Detalle son dos vistas del mismo día (decisión de Luis): deben tener las mismas acciones detrás de Editar (etiquetar, mover, restaurar, eliminar). Inventario T05, Dif6.", "Agregar: Ver datos de origen: Resumen y Detalle son dos vistas del mismo día: \"Ver datos SAP\" en las dos (inventario T05, P6).")),
   ic_saldos = list(nombre = "Saldos por empresa y contraparte", clase = "B", archivo = "interco_module.R",
     agregar = character(), quitar = character(),
