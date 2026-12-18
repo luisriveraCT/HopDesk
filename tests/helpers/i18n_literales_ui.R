@@ -83,7 +83,7 @@ i18n_parece_texto <- function(v) {
   if (!length(s_idx)) return(NULL)
   val <- vapply(pd$text[s_idx], function(t) tryCatch(as.character(eval(parse(text = t)))[1], error = function(e) ""), "",
                 USE.NAMES = FALSE)
-  keep <- i18n_parece_texto(val)
+  keep <- i18n_parece_texto(trimws(val))   # " Limpiar" after an icon is text too
   if (!any(keep)) return(NULL)
   s_idx <- s_idx[keep]; val <- val[keep]
 

@@ -8,12 +8,10 @@ R/adjuntos_cfdi.R	Serie	1
 R/adjuntos_cfdi.R	Total	1
 R/adjuntos_cfdi.R	Version	1
 R/adjuntos_s3.R	Type	1
-R/apertura_lecturas.R	(sin llave)	1
 R/apertura_lecturas.R	[CTX] no leídas (T175)	1
 R/apertura_lecturas.R	[LOAD] no leídas (T171)	1
 R/apertura_lecturas.R	[LOAD] no leídas (T188)	1
 R/app_audit.R	HD Staff	1
-R/audit_log_viewer_module.R	(%s pago(s))	2
 R/audit_log_viewer_module.R	(sin módulo)	3
 R/audit_log_viewer_module.R	Abono	1
 R/audit_log_viewer_module.R	Abono:	1
@@ -128,7 +126,7 @@ R/bancos_importadores.R	BanBajío	1
 R/bancos_importadores.R	TXT de Consulta de Movimientos (BajíoNet)	1
 R/bancos_module.R	Abono ($)	1
 R/bancos_module.R	Abrir Configuración	1
-R/bancos_module.R	Agregar	1
+R/bancos_module.R	Agregar	2
 R/bancos_module.R	Agregar movimiento manual	1
 R/bancos_module.R	Cambio	1
 R/bancos_module.R	Cancelar	5
@@ -161,7 +159,7 @@ R/bancos_module.R	Fecha:	1
 R/bancos_module.R	Guardar	1
 R/bancos_module.R	Historial / Papelera	1
 R/bancos_module.R	Historial de confirmaciones	1
-R/bancos_module.R	Importar	1
+R/bancos_module.R	Importar	2
 R/bancos_module.R	Importar TXT	1
 R/bancos_module.R	Importar a esta cuenta:	1
 R/bancos_module.R	Importe:	1
@@ -288,6 +286,7 @@ R/cashflow_export_module.R	Excel	1
 R/cashflow_export_module.R	Excel listo — haga clic en 'Descargar' para guardarlo.	1
 R/cashflow_export_module.R	Exchange Rates Used	3
 R/cashflow_export_module.R	Expected Inflows	1
+R/cashflow_export_module.R	Exportar	2
 R/cashflow_export_module.R	Exportar Flujo de Caja	1
 R/cashflow_export_module.R	FLUJO DE CAJA PROYECTADO	1
 R/cashflow_export_module.R	Facturas marcadas como importantes — prioridad de seguimiento.	1
@@ -444,6 +443,7 @@ R/empresas_module.R	Error	2
 R/empresas_module.R	Esta acción no se puede deshacer desde la interfaz. Tendrás que volver a	1
 R/empresas_module.R	Fuente de credenciales: sin datos todavía en esta sesión.	1
 R/empresas_module.R	Fuente de la última conexión SAP:	1
+R/empresas_module.R	Guardar	1
 R/empresas_module.R	Guardar cambios	1
 R/empresas_module.R	Guardar configuración	1
 R/empresas_module.R	Iniciales	2
@@ -463,7 +463,7 @@ R/empresas_module.R	Probar conexión	1
 R/empresas_module.R	Puedes modificarlas desde el panel de edición — el cambio se propagará automáticamente	1
 R/empresas_module.R	Razones sociales, iniciales y datos de las empresas	1
 R/empresas_module.R	Razón Social	2
-R/empresas_module.R	Restaurar	1
+R/empresas_module.R	Restaurar	2
 R/empresas_module.R	Sin conexiones configuradas todavía.	1
 R/empresas_module.R	Sin probar	1
 R/empresas_module.R	Sí, eliminar	1
@@ -504,6 +504,7 @@ R/forecasting_module.R	1 año	1
 R/forecasting_module.R	180 días	1
 R/forecasting_module.R	30 días	1
 R/forecasting_module.R	90 días	1
+R/forecasting_module.R	Actualizar	1
 R/forecasting_module.R	Actualizar todas las métricas	1
 R/forecasting_module.R	Cancelar	2
 R/forecasting_module.R	Consumidor:	1
@@ -674,6 +675,7 @@ R/ic_mapa_llave.R	Fecha de vencimiento	1
 R/ic_mapa_llave.R	Moneda	1
 R/ic_mapa_llave.R	Parte	1
 R/ic_mapa_llave.R	Saldo vencido	2
+R/interco_module.R	Actualizar	1
 R/interco_module.R	Cerrar detalle	1
 R/interco_module.R	Codigo	2
 R/interco_module.R	Configura los códigos IC en Configuración › Intercompany y recarga los datos SAP.	1
@@ -686,12 +688,14 @@ R/interco_module.R	Empresa	1
 R/interco_module.R	Factura	1
 R/interco_module.R	Fecha de contabilización	1
 R/interco_module.R	Fecha de vencimiento	2
+R/interco_module.R	Intercompany	1
 R/interco_module.R	Mapa IC	1
 R/interco_module.R	Moneda	1
 R/interco_module.R	No hay facturas IC en los snapshots SAP.	1
 R/interco_module.R	Saldo vencido	8
 R/interco_module.R	Saldos abiertos entre empresas del grupo — fuente: snapshots SAP	1
 R/interco_module.R	Saldos por empresa y contraparte	1
+R/interco_module.R	Tabla	1
 R/ledger_module.R	-- error S3:	1
 R/ledger_module.R	Agenda del día (Cobros)	1
 R/ledger_module.R	Agenda del día (Pagos)	1
@@ -757,6 +761,7 @@ R/mercado_datos.R	Tipos de referencia del BCE	1
 R/mercado_datos.R	proceso hijo	1
 R/monedas.R	Moneda	1
 R/notes_handlers.R	(Sin título)	3
+R/notes_handlers.R	Agregar	1
 R/notes_handlers.R	Cancelar	2
 R/notes_handlers.R	Detalle	1
 R/notes_handlers.R	Editar nota	1
@@ -829,7 +834,6 @@ R/pagar_hoy_module.R	↑ Cobros esperados	1
 R/pagar_hoy_module.R	✓ Confirmar cobros	1
 R/pagar_hoy_module.R	✓ Confirmar pagos	1
 R/pagar_hoy_module.R	🗑 Vaciar agenda	1
-R/pagos_audit_viewer_module.R	(%s pago(s))	1
 R/pagos_audit_viewer_module.R	Actualizar	1
 R/pagos_audit_viewer_module.R	Archivo:	2
 R/pagos_audit_viewer_module.R	Cerrar	1
@@ -937,7 +941,6 @@ R/pasivos_table_pivot.R	Fecha de vencimiento	1
 R/pasivos_table_pivot.R	Importe	1
 R/pasivos_table_pivot.R	Sin nombre	1
 R/pasivos_table_pivot.R	manual item	1
-R/pasivos_wizard_module.R	(cotizado en %s)	1
 R/pasivos_wizard_module.R	, the row could not be built:	1
 R/pasivos_wizard_module.R	0% (renta fija)	1
 R/pasivos_wizard_module.R	Amortización	1
@@ -1223,8 +1226,10 @@ R/proveedores_module.R	Falló al reactivar el proveedor	1
 R/proveedores_module.R	Formato A (sin encabezados):	1
 R/proveedores_module.R	Formato B (con encabezados):	1
 R/proveedores_module.R	Formato requerido (clic para expandir)	1
+R/proveedores_module.R	Importar	1
 R/proveedores_module.R	Importar Excel	1
 R/proveedores_module.R	Importar desde Excel	1
+R/proveedores_module.R	Inactivar	2
 R/proveedores_module.R	Inactivar proveedor	1
 R/proveedores_module.R	Inactivar selección	1
 R/proveedores_module.R	Inactivos	2
@@ -1234,6 +1239,7 @@ R/proveedores_module.R	Indefinido	1
 R/proveedores_module.R	Las decisiones de conflicto se aplican al hacer clic en Importar — nada se guarda hasta entonces.	1
 R/proveedores_module.R	Nuevo proveedor	1
 R/proveedores_module.R	Primera fila contiene los nombres de columna. Se detecta automáticamente.	1
+R/proveedores_module.R	Reactivar	1
 R/proveedores_module.R	Reactivar proveedor	1
 R/proveedores_module.R	Resumen final	1
 R/proveedores_module.R	Tipo	1
@@ -1289,6 +1295,7 @@ R/search_module.R	urgente e importante	1
 R/settings/settings_bp.R	Catálogo de Proveedores	1
 R/settings/settings_bp.R	— Alias Bajío + CLABE para generar archivos PPL	1
 R/settings/settings_companies.R	(Sin políticas en catálogo)	1
+R/settings/settings_companies.R	Agregar	1
 R/settings/settings_companies.R	Alcance:	1
 R/settings/settings_companies.R	Ambas	1
 R/settings/settings_companies.R	Aplicar a cuentas por:	1
@@ -1300,12 +1307,15 @@ R/settings/settings_companies.R	Buscar proveedor / cliente...	1
 R/settings/settings_companies.R	Cambios sin aplicar	1
 R/settings/settings_companies.R	Cancelar	1
 R/settings/settings_companies.R	Cobrar	1
+R/settings/settings_companies.R	Confirmar	1
 R/settings/settings_companies.R	Editar	1
 R/settings/settings_companies.R	Guardar cambios	1
+R/settings/settings_companies.R	Limpiar	1
 R/settings/settings_companies.R	Los documentos sin socio asignado no se ven afectados.	1
 R/settings/settings_companies.R	Pagar	1
 R/settings/settings_companies.R	Parte	2
 R/settings/settings_companies.R	Pila de políticas	1
+R/settings/settings_companies.R	Revertir	1
 R/settings/settings_companies.R	Sin fecha previamente modificada	1
 R/settings/settings_companies.R	Sin políticas asignadas.	1
 R/settings/settings_companies.R	Socio comercial	1
@@ -1322,16 +1332,22 @@ R/settings/settings_cuentas.R	Agregar banco	2
 R/settings/settings_cuentas.R	Agregar cuenta	1
 R/settings/settings_cuentas.R	Alias interno	1
 R/settings/settings_cuentas.R	BanBajío	1
-R/settings/settings_cuentas.R	Banco	1
+R/settings/settings_cuentas.R	Banco	2
+R/settings/settings_cuentas.R	Bancos	1
 R/settings/settings_cuentas.R	CLABE interbancaria	1
 R/settings/settings_cuentas.R	Cancelar	2
 R/settings/settings_cuentas.R	Clave CECOBAN	1
+R/settings/settings_cuentas.R	Cuenta	1
 R/settings/settings_cuentas.R	Cuenta origen	2
+R/settings/settings_cuentas.R	Cuentas	1
 R/settings/settings_cuentas.R	Cuentas de Empresa	1
+R/settings/settings_cuentas.R	Desactivar	1
 R/settings/settings_cuentas.R	Editar banco	1
 R/settings/settings_cuentas.R	Editar cuenta bancaria	1
+R/settings/settings_cuentas.R	Eliminar	1
 R/settings/settings_cuentas.R	Empresa	1
 R/settings/settings_cuentas.R	Empresa Modelo SA de CV	1
+R/settings/settings_cuentas.R	Guardar	1
 R/settings/settings_cuentas.R	Guardar cambios	1
 R/settings/settings_cuentas.R	Moneda	1
 R/settings/settings_cuentas.R	Nombre del banco	1
@@ -1525,6 +1541,8 @@ R/settings/settings_hub.R	Configurar Intercompany	1
 R/settings/settings_hub.R	Cuentas de Empresa	1
 R/settings/settings_hub.R	Código de cliente	1
 R/settings/settings_hub.R	Código de proveedor	1
+R/settings/settings_hub.R	Guardar	1
+R/settings/settings_hub.R	Intercompany	1
 R/settings/settings_hub.R	Módulos	1
 R/settings/settings_hub.R	Políticas de Pago	1
 R/settings/settings_hub.R	Prefijo CxC	1
@@ -1590,14 +1608,16 @@ R/tema_registro.R	scripts/generar_temas_css.R. Do not edit by hand.	1
 R/tema_registro.R	www/hd_temas.css: GENERATED from R/tema_registro.R by	1
 R/tiers_module.R	Accesos de Salto	2
 R/tiers_module.R	Acme Corporation S.A. de C.V.	1
-R/tiers_module.R	Actividad	1
+R/tiers_module.R	Actividad	2
 R/tiers_module.R	Activo	1
+R/tiers_module.R	Agregar	2
 R/tiers_module.R	Agregar clientes para %s:	1
 R/tiers_module.R	Agregar contacto	1
 R/tiers_module.R	Aprobar	1
 R/tiers_module.R	Archivos de pago	1
 R/tiers_module.R	Bitácora Global	1
 R/tiers_module.R	Bloquea inmediatamente el acceso de una cuenta.	1
+R/tiers_module.R	Bloquear	2
 R/tiers_module.R	Bloquear cuenta de emergencia	1
 R/tiers_module.R	Buscar cliente…	1
 R/tiers_module.R	Buscar o escribir usuario...	1
@@ -1610,10 +1630,12 @@ R/tiers_module.R	Cargo (opcional)	1
 R/tiers_module.R	Cerrar	2
 R/tiers_module.R	Cliente	1
 R/tiers_module.R	Cliente:	1
+R/tiers_module.R	Clientes	1
 R/tiers_module.R	Clientes:	1
 R/tiers_module.R	Conceder acceso	1
 R/tiers_module.R	Conceder acceso directo	1
 R/tiers_module.R	Config. de Tiers	1
+R/tiers_module.R	Confirmar	1
 R/tiers_module.R	Confirmar cambios	1
 R/tiers_module.R	Confirmar contraseña	2
 R/tiers_module.R	Contacto	1
@@ -1631,6 +1653,7 @@ R/tiers_module.R	Cuentas, tiers y permisos granulares del sistema	1
 R/tiers_module.R	Datos del usuario	1
 R/tiers_module.R	Editando permisos de	1
 R/tiers_module.R	Editar configuración	1
+R/tiers_module.R	Editar — %s	1
 R/tiers_module.R	Ej. Revisar configuración intercompany	1
 R/tiers_module.R	Ej: Ana Martínez	1
 R/tiers_module.R	Ej: María García	1
@@ -1644,6 +1667,7 @@ R/tiers_module.R	Email de contacto	1
 R/tiers_module.R	Email del invitado	1
 R/tiers_module.R	Email no válido.	1
 R/tiers_module.R	Enlace de activación	1
+R/tiers_module.R	Enviar	1
 R/tiers_module.R	Enviar solicitud	2
 R/tiers_module.R	Error al crear la invitación.	1
 R/tiers_module.R	Esta es una cuenta	1
@@ -1654,6 +1678,7 @@ R/tiers_module.R	Guardar cambios	2
 R/tiers_module.R	Historial:	1
 R/tiers_module.R	ID propuesto	1
 R/tiers_module.R	ID propuesto (slug, sin espacios)	1
+R/tiers_module.R	Invitaciones	1
 R/tiers_module.R	Invitaciones pendientes	1
 R/tiers_module.R	Invitación a HopDesk —	1
 R/tiers_module.R	Invitación creada — correo NO enviado	1
@@ -1681,6 +1706,7 @@ R/tiers_module.R	Nombre del cliente	1
 R/tiers_module.R	Nombre para mostrar	2
 R/tiers_module.R	Notas	1
 R/tiers_module.R	Notas (opcional)	1
+R/tiers_module.R	Notificaciones	1
 R/tiers_module.R	Notificaciones del sistema	1
 R/tiers_module.R	Nueva contraseña (vacío = sin cambio)	1
 R/tiers_module.R	Nueva cuenta	5
@@ -1698,6 +1724,7 @@ R/tiers_module.R	Registro de actividad del sistema	1
 R/tiers_module.R	Requiere permiso	1
 R/tiers_module.R	Revisar solicitud	1
 R/tiers_module.R	Se envió un correo a	1
+R/tiers_module.R	Seguridad	1
 R/tiers_module.R	Selecciona las cuentas que se mantendrán activas.	1
 R/tiers_module.R	Selecciona los clientes. El principal asignará la duración por cliente.	1
 R/tiers_module.R	Si el nuevo límite es menor que los usuarios activos, se mostrará un	1
@@ -1719,6 +1746,7 @@ R/tiers_module.R	Tier no permitido.	1
 R/tiers_module.R	Tier vs. Permisos:	1
 R/tiers_module.R	Un JSON vacío significa que el usuario tiene exactamente los permisos de su tier.	1
 R/tiers_module.R	Usuario	1
+R/tiers_module.R	Usuarios	1
 R/tiers_module.R	Usuarios, Empresas y datos se filtrarán por el cliente seleccionado.	1
 R/tiers_module.R	Vas a eliminar permanentemente la cuenta:	1
 R/tiers_module.R	comparte manualmente el enlace de activación:	1
@@ -1770,7 +1798,10 @@ R/visor_documentos.R	Referrer-Policy	1
 app.R	Abono parcial	1
 app.R	Actualizar datos de ERP	1
 app.R	Agenda de Hoy	1
+app.R	Agregar	1
+app.R	Bancos	1
 app.R	Buscar facturas del mes	1
+app.R	Calendario	1
 app.R	Cambio de contraseña requerido	1
 app.R	Cancelar	1
 app.R	Cliente	1
@@ -1783,20 +1814,28 @@ app.R	Cuentas por cobrar	1
 app.R	Cuentas por pagar	1
 app.R	Código de cliente	1
 app.R	Código de proveedor	1
+app.R	Empresas	1
 app.R	Exportar Flujo de Caja	1
-app.R	Intercompany	1
+app.R	Forecasting	1
+app.R	Grupo	1
+app.R	Intercompany	2
 app.R	Invoices	1
 app.R	Notas del mes	1
 app.R	Nueva contraseña	1
 app.R	Pago — CxP	1
 app.R	Pagos programados	1
 app.R	Parte	2
+app.R	Pasivos	1
 app.R	Phase 2 batch	1
 app.R	Proveedor	1
+app.R	Reporte	1
 app.R	Saldo vencido	1
+app.R	Salir	1
 app.R	Sin IC	1
 app.R	Snapshot	1
 app.R	Sólo IC	1
 app.R	Tu contraseña fue asignada por el administrador. Debes establecer una nueva antes de continuar.	1
+app.R	Usuarios	1
+app.R	Vencidos 	1
 app.R	¿Qué tipo de entrada?	1
 app.R	Última actualización:	1
