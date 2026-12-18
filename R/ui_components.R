@@ -226,12 +226,16 @@ app_styles <- function() {
     /* The panel: always laid out (Shiny draws the outputs in it), invisible
        until the menu opens; barra_menu_ui() sets display/visibility inline
        because bslib's own rules beat a stylesheet here. */
+    /* Colours by ROLE, never by the brand palette (--hd-marino, --hd-crema...):
+       those follow the theme only inside .hd-marca, and the navbar is outside
+       it, so the menu stayed in Marca under every theme (Luis, 2026-12-18).
+       Each role is the one Marca's map gives, so Marca looks the same. */
     nav.navbar .navbar-collapse {
       visibility: hidden; pointer-events: none;
       position: absolute !important; top: 100%; left: 12px; z-index: 1050;
       width: 300px; max-width: calc(100vw - 24px);
       max-height: calc(100vh - var(--hd-barra-alto) - 8px); overflow-y: auto;
-      background: var(--hd-blanco); border: 1px solid var(--hd-linea);
+      background: var(--hd-superficie); border: 1px solid var(--hd-primario-suave);
       border-radius: var(--hd-radio-sm); box-shadow: var(--hd-sombra-flotante);
       padding: 6px 0 0;
     }
@@ -243,17 +247,17 @@ app_styles <- function() {
     nav.navbar .navbar-collapse .nav-link,
     nav.navbar .navbar-collapse .dropdown-item {
       width: 100%; justify-content: flex-start;
-      color: var(--hd-tinta) !important; border: 0 !important;
+      color: var(--hd-texto) !important; border: 0 !important;
       padding: 8px 18px !important; border-radius: 0;
     }
     nav.navbar .navbar-collapse .nav-link:hover,
     nav.navbar .navbar-collapse .dropdown-item:hover,
     nav.navbar .navbar-collapse .nav-link:focus-visible,
-    nav.navbar .navbar-collapse .dropdown-item:focus-visible { background: var(--hd-crema); outline: none; }
+    nav.navbar .navbar-collapse .dropdown-item:focus-visible { background: var(--hd-superficie-2); outline: none; }
     nav.navbar .navbar-collapse .nav-link.active,
     nav.navbar .navbar-collapse .dropdown-item.active {
-      color: var(--hd-marino) !important; font-weight: 700;
-      background: var(--hd-oro-velo); box-shadow: inset 3px 0 0 var(--hd-oro);
+      color: var(--hd-encabezado) !important; font-weight: 700;
+      background: color-mix(in srgb, var(--hd-acento) 14%, transparent); box-shadow: inset 3px 0 0 var(--hd-acento);
     }
     /* Grupo's items listed under it, always (the approved drawing; the
        active one may live there and must take the focus). */
@@ -266,9 +270,9 @@ app_styles <- function() {
     nav.navbar .navbar-collapse .dropdown-toggle::after,
     nav.navbar .navbar-collapse .dropdown-toggle .caret { display: none; }
     nav.navbar .navbar-collapse .dropdown-toggle { cursor: default; }
-    /* The user and Salir: a navy foot (their own white text stays readable). */
+    /* The user and Salir: a foot in the bar's colour (their own light text stays readable). */
     nav.navbar .navbar-collapse .bslib-nav-item {
-      background: var(--hd-marino); padding: 6px 14px; margin: 0;
+      background: var(--hd-barra-fondo); padding: 6px 14px; margin: 0;
     }
     nav.navbar .navbar-collapse .bslib-nav-item:has(#navbar_user_badge) { margin-top: 6px; padding-top: 10px; }
     nav.navbar .navbar-collapse .bslib-nav-item:last-child { padding-bottom: 10px; }
