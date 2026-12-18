@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 30L
+HD_TEMAS_CSS_VERSION <- 31L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -137,6 +137,7 @@ HD_TEMAS <- list(
       enlace             = "#0A58CA",
       `barra-fondo`      = "#0A58CA",   # the navbar flatly paints today
       `barra-texto`      = "#FFFFFF",
+      emblema            = "#FFFFFF",   # the Rosa on the bar: gold does not read on the bright blue
       encabezado         = "#1E3A5F",   # 46, document and table headers (COBROS)
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#2A5080",
@@ -221,6 +222,7 @@ HD_TEMAS <- list(
       enlace             = "#1E5B63",
       `barra-fondo`      = "#13213A",
       `barra-texto`      = "#FFFFFF",
+      emblema            = "#C9AE6E",   # the Rosa on the navy bar: gold on navy
       encabezado         = "#13213A",
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#24365A",
@@ -731,6 +733,46 @@ tema_tokens <- function(tema = HD_TEMA_OMISION) {
   leg <- .tema_legado_valores(tema)
   if (length(leg)) names(leg) <- paste0("leg-", names(leg))
   c(.HD_PALETA, .HD_COMUNES, HD_TEMAS[[tema]]$tokens, leg)
+}
+
+# ── The emblem: «A · Rosa» (Luis, 2026-12-18) ───────────────────────────────
+# A faceted compass rose in a graduated bezel; the north point is longer.
+# Drawn with currentColor: the colour is the CSS value `color` (a role, never
+# a hex), set on the <svg> itself. `centro` fills the hub of the full version
+# (the background it sits on). Below 40 px the simple one (no graduation, no
+# diagonal points, a thicker ring), as the design package says. Returns the
+# SVG as a string: the app wraps it in HTML(), the report and
+# scripts/generar_iconos.R paste it. Literal data only (rule 29).
+.HD_ROSA_PUNTA <- function(rot, largo, ancho, op) {
+  d1 <- sprintf("M60 %s 60 60 %s %sZ", largo, 60 - ancho, 60 - ancho)
+  d2 <- sprintf("M60 %s 60 60 %s %sZ", largo, 60 + ancho, 60 - ancho)
+  p <- sprintf('<path d="%s" fill="currentColor"/><path d="%s" fill="currentColor" opacity="%s"/>', d1, d2, op)
+  if (rot == 0) p else sprintf('<g transform="rotate(%d 60 60)">%s</g>', rot, p)
+}
+hd_emblema <- function(tam = 24, simple = tam < 40, color = "var(--hd-emblema)",
+                       centro = "var(--hd-barra-fondo)", clase = "hd-emblema", titulo = NULL,
+                       estilo = NULL) {
+  tam <- as.numeric(tam)[1]
+  aria <- if (is.null(titulo)) 'aria-hidden="true"' else
+    sprintf('role="img" aria-label="%s"', gsub('"', "&quot;", titulo, fixed = TRUE))
+  cuerpo <- if (isTRUE(simple)) paste0(
+    '<circle cx="60" cy="60" r="54" stroke="currentColor" stroke-width="5"/>',
+    .HD_ROSA_PUNTA(0, 8, 11, "0.5"),
+    paste(vapply(c(90L, 180L, 270L), function(r) .HD_ROSA_PUNTA(r, 16, 11, "0.5"), ""), collapse = "")
+  ) else paste0(
+    '<circle cx="60" cy="60" r="56" stroke="currentColor" stroke-width="1.2"/>',
+    '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="4" stroke-dasharray="0.45 4.088" stroke-dashoffset="0.225" transform="rotate(-90 60 60)" opacity="0.55"/>',
+    '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="8" stroke-dasharray="1.4 39.44" stroke-dashoffset="0.7" transform="rotate(-90 60 60)"/>',
+    '<circle cx="60" cy="60" r="46" stroke="currentColor" stroke-width="0.5" opacity="0.5"/>',
+    paste(vapply(c(45L, 135L, 225L, 315L), function(r)
+      sprintf('<g transform="rotate(%d 60 60)"><path d="M60 30 60 60 56 56Z" fill="currentColor" opacity="0.75"/><path d="M60 30 60 60 64 56Z" fill="currentColor" opacity="0.35"/></g>', r), ""),
+      collapse = ""),
+    .HD_ROSA_PUNTA(0, 7, 8, "0.45"),
+    paste(vapply(c(90L, 180L, 270L), function(r) .HD_ROSA_PUNTA(r, 14, 8, "0.45"), ""), collapse = ""),
+    sprintf('<circle cx="60" cy="60" r="3.2" style="fill:%s" stroke="currentColor" stroke-width="1.1"/>', centro)
+  )
+  sprintf('<svg class="%s" width="%s" height="%s" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="color:%s%s" %s>%s</svg>',
+          clase, tam, tam, color, if (is.null(estilo)) "" else paste0(";", estilo), aria, cuerpo)
 }
 
 # ── The documents' typeface (T136) ──────────────────────────────────────────
@@ -1347,6 +1389,33 @@ tema_head <- function() {
     # The Bootstrap bridge: rules only under themes with puente = TRUE.
     htmltools::tags$link(rel = "stylesheet", type = "text/css",
                          href = paste0("hd_tema_bootstrap.css?v=", HD_TEMAS_CSS_VERSION)),
-    htmltools::tags$script(htmltools::HTML(.tema_js()))
+    htmltools::tags$script(htmltools::HTML(.tema_js())),
+    hd_iconos_head()
+  )
+}
+
+# An icon: the Rosa on the bar's navy, in the emblem's colour, both from the
+# theme Marca (the brand's: an icon shows before anyone is known). `radio` is
+# the corner as a share of the side (0 = square, iOS rounds it itself).
+hd_icono_svg <- function(tam, simple = TRUE, radio = 0.25) {
+  tk <- tema_tokens("marca")
+  fondo <- tk[["barra-fondo"]]; oro <- tk[["emblema"]]
+  emb <- hd_emblema(tam * 0.74, simple = simple, color = oro, centro = fondo, clase = "e")
+  emb <- sub("<svg ", sprintf('<svg x="%s" y="%s" ', tam * 0.13, tam * 0.13), emb, fixed = TRUE)
+  sprintf('<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s"><rect width="%s" height="%s" rx="%s" fill="%s"/>%s</svg>',
+          tam, tam, tam, tam, tam, tam, tam * radio, fondo, emb)
+}
+
+# The browser and phone icons (the Rosa on navy, scripts/generar_iconos.R),
+# for every page: the app (through tema_head()), the sign-in page and the
+# pages above secure_app (app.R). The version follows the theme sheet's, so a
+# regenerated icon is not served stale from the browser's cache.
+hd_iconos_head <- function() {
+  v <- HD_TEMAS_CSS_VERSION
+  htmltools::tagList(
+    htmltools::tags$link(rel = "icon", type = "image/svg+xml", href = paste0("favicon.svg?v=", v)),
+    htmltools::tags$link(rel = "icon", type = "image/png", sizes = "32x32", href = paste0("favicon-32.png?v=", v)),
+    htmltools::tags$link(rel = "icon", type = "image/png", sizes = "16x16", href = paste0("favicon-16.png?v=", v)),
+    htmltools::tags$link(rel = "apple-touch-icon", sizes = "180x180", href = paste0("apple-touch-icon.png?v=", v))
   )
 }

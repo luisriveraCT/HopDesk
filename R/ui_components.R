@@ -173,6 +173,9 @@ app_styles <- function() {
       padding-top: 2px;
       padding-bottom: 2px;
     }
+    /* The Rosa beside the name (hd_emblema(), colour = the theme's role emblema) */
+    nav.navbar .navbar-brand { display: inline-flex; align-items: center; gap: 8px; }
+    nav.navbar .navbar-brand .hd-emblema { flex: none; display: block; }
     nav.navbar .nav-link {
       display: inline-flex !important;
       align-items: center;

@@ -1070,8 +1070,12 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   .RPT_ICONOS[[nombre]])
 .rpt_iconos <- function(html) {
   for (n in names(.RPT_ICONOS)) html <- gsub(paste0("[[ico:", n, "]]"), .rpt_icono(n), html, fixed = TRUE)
-  html
+  # The HopDesk seal in the footer's corner: the Rosa, one colour (the design
+  # package's «monocromo» for documents), in the theme's dim text role.
+  gsub("[[emblema]]", .rpt_sello(), html, fixed = TRUE)
 }
+.rpt_sello <- function() hd_emblema(11, color = "{{texto-tenue}}", clase = "rpt-sello",
+                                    estilo = "vertical-align:-0.15em;margin-left:4px")
 
 # =============================================================================
 # .build_pulse_pages() — pages 3 & 4: current week + next week AP/AR pulse
@@ -1316,7 +1320,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   <div class="rpt-footer">
     <span>HopDesk &mdash; [[t:tablas.reporte.doc.titulo]]</span>
     <span>%s</span>
-    <span>[[t:tablas.reporte.doc.pag]] %d &mdash; [[t:tablas.reporte.doc.confidencial]]</span>
+    <span>[[t:tablas.reporte.doc.pag]] %d &mdash; [[t:tablas.reporte.doc.confidencial]] [[emblema]]</span>
   </div>
 </div>',
       he(week_title), he(wk_label), he(gen_label),
@@ -2056,7 +2060,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   <div class="rpt-footer">
     <span>HopDesk &mdash; [[t:tablas.reporte.doc.titulo]]</span>
     <span>%s</span>
-    <span>[[t:tablas.reporte.doc.pag]] 2 &mdash; [[t:tablas.reporte.doc.confidencial]]</span>
+    <span>[[t:tablas.reporte.doc.pag]] 2 &mdash; [[t:tablas.reporte.doc.confidencial]] [[emblema]]</span>
   </div>
 </div>',
     he(period_label), he(period_label), he(gen_label),
@@ -2116,7 +2120,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
   <div class="rpt-footer">
     <span>HopDesk &mdash; [[t:tablas.reporte.doc.titulo]]</span>
     <span>%s</span>
-    <span>[[t:tablas.reporte.doc.pag]] 1 &mdash; [[t:tablas.reporte.doc.confidencial]]</span>
+    <span>[[t:tablas.reporte.doc.pag]] 1 &mdash; [[t:tablas.reporte.doc.confidencial]] [[emblema]]</span>
   </div>
 </div>
 
