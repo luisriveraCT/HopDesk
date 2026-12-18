@@ -63,7 +63,7 @@
   .hd-resumen-filtros {
     display: block !important; width: 100%; min-height: 36px; padding: 8px 14px;
     border: 0; border-bottom: 1px solid var(--hd-borde); background: var(--hd-superficie);
-    color: var(--hd-gris); font-size: .875rem; text-align: left;
+    color: var(--hd-texto-2); font-size: .875rem; text-align: left;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .hd-resumen-filtros[hidden] { display: none !important; }
@@ -79,14 +79,14 @@
     position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
     gap: 12px; padding: 10px 0; background: var(--hd-superficie); border-bottom: 1px solid var(--hd-borde);
   }
-  .hd-hoja-titulo { font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--hd-marino); }
+  .hd-hoja-titulo { font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--hd-encabezado); }
   .hd-hoja-cerrar { width: 44px; height: 44px; font-size: 1.2rem; }
   .hd-hoja-sec { padding: 14px 0 4px; }
   .hd-hoja-sub {
     font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
-    color: var(--hd-gris); margin: 0 0 10px;
+    color: var(--hd-texto-2); margin: 0 0 10px;
   }
-  .hd-hoja-vacio { color: var(--hd-gris); margin: 0; }
+  .hd-hoja-vacio { color: var(--hd-texto-2); margin: 0; }
   html.hd-hoja-abierta, html.hd-hoja-abierta body { overflow: hidden; }
   /* What moved in: laid out for a column of 44 px rows. */
   .hd-hoja .control-bar { display: block; border: 0; box-shadow: none; padding: 0; position: static; }
@@ -96,12 +96,12 @@
   .hd-hoja .cb-zone-controls { display: flex; flex-wrap: wrap; gap: 8px; }
   .hd-hoja .cb-zone-controls > * { flex: 1 1 100%; }
   .hd-hoja .hd-solo-movil, .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { display: flex !important; align-items: center; }
-  .hd-hoja .hd-solo-movil { color: var(--hd-marino); padding: 0; min-height: 44px; }
+  .hd-hoja .hd-solo-movil { color: var(--hd-encabezado); padding: 0; min-height: 44px; }
   /* Drawn for the blue band (light text): on the sheet's white, the band's
      text colour becomes the ink. */
-  .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { --hd-barra-texto: var(--hd-marino); }
+  .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { --hd-barra-texto: var(--hd-encabezado); }
   .hd-hoja #btn_logout { margin: 8px 0 0 !important; opacity: 1 !important; min-width: 44px;
-    color: var(--hd-marino) !important; border-color: var(--hd-borde) !important; background: transparent !important; }
+    color: var(--hd-encabezado) !important; border-color: var(--hd-borde) !important; background: transparent !important; }
 
   /* ── 16 px text and 44 px targets on the page's own controls ───────── */
   body { font-size: 16px; }
