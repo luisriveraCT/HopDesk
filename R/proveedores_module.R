@@ -36,9 +36,9 @@ proveedoresUI <- function(id) {
        })();",
       ns("ui_pintada")))),
     tabsetPanel(id = ns("prov_tabs"),
-      tabPanel("Catálogo activo",  value = "catalogo",  .prov_catalogo_tab(ns)),
-      tabPanel("Importar Excel",   value = "importar",  .prov_importar_tab(ns)),
-      tabPanel("Inactivos",        value = "inactivos", .prov_inactivos_tab(ns))
+      tabPanel(tr("tablas.proveedores.ui.tab_catalogo"), value = "catalogo",  .prov_catalogo_tab(ns)),
+      tabPanel(tr("tablas.proveedores.ui.tab_importar"), value = "importar",  .prov_importar_tab(ns)),
+      tabPanel(tr("tablas.proveedores.ui.tab_inactivos"), value = "inactivos", .prov_inactivos_tab(ns))
     )
   )
 }
@@ -49,7 +49,7 @@ proveedoresUI <- function(id) {
   div(class = "p-3 prov-catalogo", id = ns("catalogo_wrap"),
     # Search, filters, selection and "Inactivar selección" are the table's own.
     div(class = "d-flex align-items-center gap-2 mb-2",
-      actionButton(ns("cat_new"), tagList(icon("plus"), " Nuevo proveedor"),
+      actionButton(ns("cat_new"), tagList(icon("plus"), " ", tr("tablas.proveedores.ui.nuevo")),
                    class = "btn btn-sm btn-outline-primary prov-escribe")
     ),
     hd_table_ui(ns("catalogo"), alto = "auto")
@@ -62,25 +62,25 @@ proveedoresUI <- function(id) {
     # During a review (.hd-importando) it folds into one line: the same
     # controls, without their labels and help (T09).
     div(id = ns("stage1_panel"), class = "prov-eleccion",
-      tags$h6(class = "fw-semibold prov-solo-eleccion", tagList(icon("upload"), " Importar desde Excel")),
+      tags$h6(class = "fw-semibold prov-solo-eleccion", tagList(icon("upload"), " ", tr("tablas.proveedores.ui.importar_titulo"))),
       div(class = "row g-3 align-items-end",
         div(class = "col-md-5 prov-archivo",
-          fileInput(ns("excel_file"), "Archivo Excel (.xlsx / .xls)",
+          fileInput(ns("excel_file"), tr("tablas.proveedores.ui.archivo"),
                     accept = c(".xlsx", ".xls"), width = "100%")
         ),
         div(class = "col-md-3",
-          tags$label("Empresa", class = "form-label small fw-semibold mb-1"),
+          tags$label(tr("tablas.proveedores.ui.empresa"), class = "form-label small fw-semibold mb-1"),
           selectInput(ns("excel_empresa"), NULL,
                       # The session's companies are added by the observe() in proveedoresServer.
-                      choices = c("Todos (todas las empresas)" = "TODOS"),
+                      choices = stats::setNames("TODOS", tr("tablas.proveedores.ui.todas_empresas")),
                       selected = "TODOS",
                       width = "100%")
         ),
         div(class = "col-md-2",
-          tags$label("Tipo", class = "form-label small fw-semibold mb-1"),
+          tags$label(tr("tablas.proveedores.ui.tipo"), class = "form-label small fw-semibold mb-1"),
           shinyWidgets::radioGroupButtons(
             ns("excel_tipo"), NULL,
-            choices = c("Activos" = "activos", "Inactivos" = "inactivos"),
+            choices = stats::setNames(c("activos", "inactivos"), c(tr("tablas.proveedores.ui.activos"), tr("tablas.proveedores.ui.inactivos"))),
             selected = "activos", size = "sm", status = "outline-primary"
           )
         ),
@@ -108,15 +108,15 @@ proveedoresUI <- function(id) {
       ),
       # Collapsed help panel
       div(class = "prov-solo-eleccion", shinyWidgets::panel(
-        heading = tagList(icon("circle-question"), " Formato requerido (clic para expandir)"),
+        heading = tagList(icon("circle-question"), " ", tr("tablas.proveedores.ui.formato.titulo")),
         status  = "default",
         tags$p(class = "small text-muted mb-2",
-          tags$strong("Formato A (sin encabezados): "),
-          "Archivo directo de BanBajío — sin fila de títulos. Columnas leídas por posición."
+          tags$strong(tr("tablas.proveedores.ui.formato.a")), " ",
+          tr("tablas.proveedores.ui.formato.a_texto")
         ),
         tags$p(class = "small text-muted mb-2",
-          tags$strong("Formato B (con encabezados): "),
-          "Primera fila contiene los nombres de columna. Se detecta automáticamente."
+          tags$strong(tr("tablas.proveedores.ui.formato.b")), " ",
+          tr("tablas.proveedores.ui.formato.b_texto")
         ),
         tags$table(class = "table table-sm table-bordered small mb-0",
           tags$thead(tags$tr(
@@ -335,7 +335,7 @@ proveedoresServer <- function(id, shared) {
     observe({
       cmap <- shared$company_map()
       updateSelectInput(session, "excel_empresa",
-                        choices = c("Todos (todas las empresas)" = "TODOS",
+                        choices = c(stats::setNames("TODOS", tr("tablas.proveedores.ui.todas_empresas")),
                                     setNames(names(cmap), unname(cmap))))
     })
 
@@ -773,13 +773,13 @@ proveedoresServer <- function(id, shared) {
       if (!.puede_editar()) return()
       inactivar_id_rv(id)
       showModal(modalDialog(
-        title = tagList(icon("ban"), " Inactivar proveedor"),
+        title = tagList(icon("ban"), " ", tr("tablas.proveedores.ui.inactivar.titulo")),
         size = "s", easyClose = TRUE,
-        "¿Mover a inactivos? Dejará de aparecer en sugerencias y búsquedas.",
+        tr("tablas.proveedores.ui.inactivar.pregunta"),
         footer = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton(ns("prov_confirm_inactivar"),
-                       tagList(icon("ban"), " Inactivar"),
+                       tagList(icon("ban"), " ", tr("tablas.proveedores.ui.inactivar.boton")),
                        class = "btn btn-warning")
         )
       ))
@@ -835,15 +835,15 @@ proveedoresServer <- function(id, shared) {
       bulk_inactivar_ids(as.character(rows_to_move$id))
 
       showModal(modalDialog(
-        title = tagList(icon("ban"), " Inactivar selección"),
+        title = tagList(icon("ban"), " ", tr("tablas.proveedores.ui.inactivar.titulo_sel")),
         size = "s", easyClose = TRUE,
-        tags$p(sprintf("¿Mover %d proveedor(es) a inactivos?", nrow(rows_to_move))),
+        tags$p(tr_n("tablas.proveedores.ui.inactivar.pregunta_sel", nrow(rows_to_move))),
         tags$ul(class = "small mb-0", style = "max-height:240px; overflow-y:auto;",
                 lapply(rows_to_move$nombre, tags$li)),
         footer = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton(ns("bulk_inactivar_confirm"),
-                       tagList(icon("ban"), " Inactivar"),
+                       tagList(icon("ban"), " ", tr("tablas.proveedores.ui.inactivar.boton")),
                        class = "btn btn-warning")
         )
       ))
@@ -1367,9 +1367,9 @@ proveedoresServer <- function(id, shared) {
       div(class = "prov-resumen border-top pt-2 mt-1",
         div(class = "d-flex align-items-center column-gap-3",
          div(class = "d-flex flex-wrap align-items-center column-gap-3 flex-grow-1", style = "min-width: 0;",
-          tags$strong(title = "Las decisiones de conflicto se aplican al hacer clic en Importar — nada se guarda hasta entonces.",
-                      tagList(icon("check-circle"), " Resumen final ", icon("circle-info", class = "text-muted small"))),
-          div(paste0("✅ ", n_listo, " proveedores listos")),
+          tags$strong(title = tr("tablas.proveedores.ui.resumen.nota"),
+                      tagList(icon("check-circle"), " ", tr("tablas.proveedores.ui.resumen.titulo"), " ", icon("circle-info", class = "text-muted small"))),
+          div(paste0("✅ ", tr_n("tablas.proveedores.ui.resumen.listos", n_listo))),
           if (nrow(exist) > 0)
             div(tr("tablas.proveedores.importar.resumen_existentes", n = nrow(exist), resueltos = length(dec)))
           else NULL,
@@ -1378,31 +1378,29 @@ proveedoresServer <- function(id, shared) {
             div(class = "text-danger", tr("tablas.proveedores.importar.resumen_revisar", n = n_rev))
           else NULL,
           if (n_incom > 0)
-            div(paste0("⚠️ ", n_incom,
-                       " incompletos (serán omitidos a menos que marques la opción)"))
+            div(paste0("⚠️ ", tr_n("tablas.proveedores.ui.resumen.incompletos", n_incom)))
           else NULL,
           if (n_dup > 0)
-            div(paste0("\U0001f534 ", n_dup,
-                       " duplicados (serán omitidos a menos que marques la opción)"))
+            div(paste0("\U0001f534 ", tr_n("tablas.proveedores.ui.resumen.duplicados", n_dup)))
           else NULL),
           div(class = "ms-auto d-flex gap-2 flex-shrink-0",
-            actionButton(ns("cancelar_upload"), "Cancelar",
+            actionButton(ns("cancelar_upload"), tr("comun.cancelar"),
                          class = "btn btn-sm btn-outline-secondary"),
             if (conf_pending == 0)
               actionButton(ns("confirmar_upload"),
                            tagList(icon("file-import"),
-                                   paste0(" Importar ", n_to_import, " proveedores →")),
+                                   " ", tr_n("tablas.proveedores.ui.resumen.importar", n_to_import)),
                            class = "btn btn-sm btn-primary")
             else NULL)
         ),
         div(class = "d-flex flex-wrap column-gap-4 prov-resumen-opciones",
         if (n_incom > 0)
-          checkboxInput(ns("incluir_incompletos"), "Incluir incompletos de todas formas",
+          checkboxInput(ns("incluir_incompletos"), tr("tablas.proveedores.ui.resumen.incluir_incompletos"),
                         value = incluir_incompletos_rv())
         else NULL,
         if (n_dup > 0)
           checkboxInput(ns("incluir_duplicados"),
-                        paste0("Incluir duplicados de todas formas (", n_dup, " filas)"),
+                        tr_n("tablas.proveedores.ui.resumen.incluir_duplicados", n_dup),
                         value = incluir_duplicados_rv())
         else NULL,
         if (n_alias > 0)
@@ -1411,7 +1409,7 @@ proveedoresServer <- function(id, shared) {
         else NULL),
         if (conf_pending > 0)
           div(class = "alert alert-warning small mt-2 mb-1",
-              paste0(conf_pending, " conflicto(s) sin resolver. Resuélvelos antes de importar."))
+              tr_n("tablas.proveedores.ui.resumen.conflictos", conf_pending))
         else NULL
       )
     })
@@ -1536,21 +1534,19 @@ proveedoresServer <- function(id, shared) {
       if (!.puede_editar()) return()
       reactivar_id_rv(id)
       showModal(modalDialog(
-        title = tagList(icon("rotate"), " Reactivar proveedor"),
+        title = tagList(icon("rotate"), " ", tr("tablas.proveedores.ui.reactivar.titulo")),
         size = "s", easyClose = TRUE,
         footer = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton(ns("prov_confirm_reactivar"),
-                       tagList(icon("rotate"), " Reactivar"),
+                       tagList(icon("rotate"), " ", tr("tablas.proveedores.ui.reactivar.boton")),
                        class = "btn btn-success")
         ),
-        tags$label("Activo por", class = "form-label fw-semibold"),
+        tags$label(tr("tablas.proveedores.ui.reactivar.activo_por"), class = "form-label fw-semibold"),
         selectInput(ns("prov_reactivar_hasta"), NULL,
-                    choices = c("Indefinido" = "indefinido",
-                                "48 horas"   = "48h",
-                                "1 semana"   = "1s",
-                                "1 mes"      = "1m",
-                                "1 año"      = "1a"),
+                    choices = stats::setNames(c("indefinido", "48h", "1s", "1m", "1a"),
+                      c(tr("tablas.proveedores.ui.reactivar.indefinido"), tr("tablas.proveedores.ui.reactivar.48h"), tr("tablas.proveedores.ui.reactivar.1s"),
+                        tr("tablas.proveedores.ui.reactivar.1m"), tr("tablas.proveedores.ui.reactivar.1a"))),
                     selected = "indefinido", width = "100%")
       ))
     }

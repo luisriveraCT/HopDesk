@@ -130,17 +130,17 @@
   div(
     div(class = "d-flex align-items-center gap-2 mb-2",
       tags$h6(class = "fw-semibold mb-0",
-              tagList(icon("handshake"), " Socios Comerciales")),
+              tagList(icon("handshake"), " ", tr("tablas.ajustes.socios.titulo"))),
       uiOutput("cmp_apply_btn_ui", class = "ms-auto d-flex align-items-center gap-2")
     ),
 
     div(class = "mb-2",
       tags$label(class = "form-label small fw-semibold mb-1",
-                 "Socio comercial"),
+                 tr("tablas.ajustes.socios.socio")),
       selectizeInput("cmp_partner_sel", NULL, choices = character(0),
         width = "100%",
         options = list(
-          placeholder = "Buscar proveedor / cliente...",
+          placeholder = tr("tablas.ajustes.socios.buscar_socio"),
           maxOptions  = 300
         )
       )
@@ -156,12 +156,12 @@
         tags$hr(class = "my-2"),
         div(class = "d-flex align-items-center mb-2",
           div(
-            tags$span(class = "small fw-semibold", "Pila de políticas"),
+            tags$span(class = "small fw-semibold", tr("tablas.ajustes.socios.pila")),
             uiOutput("cmp_editor_title_ui", inline = TRUE)
           ),
           div(class = "ms-auto",
             actionButton("cmp_btn_clear_partner",
-              tagList(icon("xmark"), " Limpiar"),
+              tagList(icon("xmark"), " ", tr("tablas.ajustes.socios.limpiar")),
               class = "btn btn-sm btn-outline-secondary py-0 px-2")
           )
         ),
@@ -172,10 +172,10 @@
           div(class = "flex-grow-1",
             selectizeInput("cmp_add_sel", NULL, choices = character(0),
               width = "100%",
-              options = list(placeholder = "Buscar política...", maxOptions = 100))
+              options = list(placeholder = tr("tablas.ajustes.socios.buscar_politica"), maxOptions = 100))
           ),
           actionButton("cmp_btn_add",
-            tagList(icon("plus"), " Agregar"),
+            tagList(icon("plus"), " ", tr("tablas.ajustes.socios.agregar")),
             class = "btn btn-sm btn-outline-primary")
         ),
 
@@ -183,21 +183,21 @@
         div(class = "row g-2 mb-3",
           div(class = "col-md-6",
             tags$label(class = "form-label small fw-semibold mb-1",
-                       "Aplicar a cuentas por:"),
+                       tr("tablas.ajustes.socios.aplicar_a")),
             radioButtons("cmp_ledger", NULL, inline = TRUE,
-              choices = c("Pagar" = "AP", "Cobrar" = "AR", "Ambas" = ""),
+              choices = stats::setNames(c("AP", "AR", ""), c(tr("tablas.ajustes.socios.pagar"), tr("tablas.ajustes.socios.cobrar"), tr("tablas.ajustes.socios.ambas"))),
               selected = "AP"
             )
           ),
           div(class = "col-md-6",
             tags$label(class = "form-label small fw-semibold mb-1 d-block",
-                       "¿Es intercompañía?"),
+                       tr("tablas.ajustes.socios.es_ic")),
             uiOutput("cmp_interco_toggle_ui")
           )
         ),
 
         actionButton("cmp_btn_save",
-          tagList(icon("floppy-disk"), " Guardar cambios"),
+          tagList(icon("floppy-disk"), " ", tr("tablas.ajustes.socios.guardar")),
           class = "btn btn-outline-secondary btn-sm")
       )
     )
@@ -237,35 +237,31 @@
 
 .cmp_apply_modal <- function(n_interco_partes) {
   modalDialog(
-    title = tagList(icon("wand-magic-sparkles"), " Aplicar políticas de pago"),
+    title = tagList(icon("wand-magic-sparkles"), " ", tr("tablas.ajustes.socios.aplicar.titulo")),
     tagList(
       uiOutput("cmp_apply_count_ui"),
       if (n_interco_partes > 0L)
         div(class = "alert alert-warning small py-2 mb-2",
           icon("triangle-exclamation"), " ",
           strong(n_interco_partes),
-          if (n_interco_partes == 1L) " socio intercompañía será omitido."
-          else                        " socios intercompañía serán omitidos."
+          " ", tr_n("tablas.ajustes.socios.aplicar.ic_omitidos", n_interco_partes)
         )
       else NULL,
       tags$hr(class = "my-2"),
-      tags$p(class = "fw-semibold small mb-2", "Alcance:"),
+      tags$p(class = "fw-semibold small mb-2", tr("tablas.ajustes.socios.aplicar.alcance")),
       radioButtons("cmp_apply_scope", NULL,
-        choices = c(
-          "Solo nuevas — documentos que aún no tienen fecha de política" = "new",
-          "Sin fecha previamente modificada"                             = "skip_manual",
-          "Todos sin excepción"                                          = "all"
-        ),
+        choices = stats::setNames(c("new", "skip_manual", "all"),
+          c(tr("tablas.ajustes.socios.aplicar.solo_nuevas"), tr("tablas.ajustes.socios.aplicar.sin_manual"), tr("tablas.ajustes.socios.aplicar.todos"))),
         selected = "new"
       ),
       tags$p(class = "small text-muted mb-0",
-             "Los documentos sin socio asignado no se ven afectados.")
+             tr("tablas.ajustes.socios.aplicar.sin_socio"))
     ),
     footer = tagList(
-      actionButton("cmp_apply_cancel", "Cancelar",
+      actionButton("cmp_apply_cancel", tr("comun.cancelar"),
                    class = "btn btn-secondary btn-sm"),
       actionButton("cmp_apply_confirm",
-                   tagList(icon("check"), " Confirmar"),
+                   tagList(icon("check"), " ", tr("comun.confirmar")),
                    class = "btn btn-success btn-sm")
     ),
     size = "m", easyClose = FALSE
@@ -305,7 +301,7 @@ settings_companies_observer <- function(input, output, session, shared) {
     pm <- tryCatch(shared$policy_moves_db(), error = function(e) NULL)
     if (!is.null(pm) && nrow(pm) > 0L && .puede_politicas())
       actionButton("cmp_btn_revert",
-                   tagList(icon("rotate-left"), " Revertir"),
+                   tagList(icon("rotate-left"), " ", tr("tablas.ajustes.socios.revertir")),
                    class = "btn btn-sm btn-outline-warning")
     else NULL
   })
@@ -393,9 +389,9 @@ settings_companies_observer <- function(input, output, session, shared) {
       onclick = paste0("Shiny.setInputValue('cmp_interco_click',",
                        "{nonce:Math.random()},{priority:'event'})"),
       if (is_ic)
-        tagList(icon("check"), " Sí")
+        tagList(icon("check"), " ", tr("tablas.ajustes.socios.si"))
       else
-        tagList(icon("xmark"), " No")
+        tagList(icon("xmark"), " ", tr("tablas.ajustes.socios.no"))
     )
   })
 
@@ -405,10 +401,10 @@ settings_companies_observer <- function(input, output, session, shared) {
     tagList(
       if (dirty)
         tags$span(class = "small text-warning fst-italic me-1",
-                  icon("circle-exclamation", class = "me-1"), "Cambios sin aplicar")
+                  icon("circle-exclamation", class = "me-1"), tr("tablas.ajustes.socios.sin_aplicar"))
       else NULL,
       actionButton("cmp_btn_apply",
-        tagList(icon("wand-magic-sparkles"), " Aplicar políticas"),
+        tagList(icon("wand-magic-sparkles"), " ", tr("tablas.ajustes.socios.aplicar.boton")),
         class = if (dirty) "btn btn-sm btn-success" else "btn btn-sm btn-outline-secondary"
       )
     )
@@ -494,7 +490,7 @@ settings_companies_observer <- function(input, output, session, shared) {
     choices <- if (!is.null(catalog) && nrow(catalog)) {
       setNames(catalog$id, catalog$name)
     } else {
-      c("(Sin políticas en catálogo)" = "")
+      stats::setNames("", tr("tablas.ajustes.socios.catalogo_vacio"))
     }
     shinyjs::delay(150, {
       updateSelectizeInput(session, "cmp_add_sel", choices = choices)
@@ -557,7 +553,7 @@ settings_companies_observer <- function(input, output, session, shared) {
     if (is.null(pp) || !nrow(pp)) {
       return(div(class = "text-muted small py-3 text-center fst-italic",
         icon("circle-info", class = "me-1"),
-        "Busca un socio para asignarle políticas."
+        tr("tablas.ajustes.socios.sin_socio")
       ))
     }
 
@@ -583,7 +579,7 @@ settings_companies_observer <- function(input, output, session, shared) {
                              style = "font-size:0.65em;", "IC") else NULL,
         tags$button(
           class   = "btn btn-sm btn-outline-secondary py-0 px-2",
-          title   = "Editar",
+          title   = tr("tablas.ajustes.socios.editar"),
           onclick = sprintf(
             "Shiny.setInputValue('cmp_partner_sel','%s',{priority:'event'})", p_esc),
           icon("pen-to-square")
@@ -616,7 +612,7 @@ settings_companies_observer <- function(input, output, session, shared) {
 
     if (!length(stack)) {
       return(div(class = "text-muted small py-2 fst-italic",
-                 "Sin políticas asignadas."))
+                 tr("tablas.ajustes.socios.sin_politicas")))
     }
 
     id_to_type <- if (!is.null(catalog) && nrow(catalog))

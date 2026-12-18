@@ -217,9 +217,9 @@ empresasUI <- function(id) {
       class = "tiers-header",
       icon("building", class = "fa-2x"),
       div(
-        tags$h4(class = "mb-0 fw-bold", "Empresas del Grupo"),
+        tags$h4(class = "mb-0 fw-bold", tr("tablas.empresas.ui.titulo")),
         tags$p(class = "mb-0 small opacity-75",
-               "Razones sociales, iniciales y datos de las empresas")
+               tr("tablas.empresas.ui.subtitulo"))
       ),
       uiOutput(ns("header_badge"))
     ),
@@ -235,9 +235,9 @@ empresasUI <- function(id) {
             div(
               class = "card-header bg-white py-2 d-flex align-items-center justify-content-between",
               tags$span(class = "fw-semibold",
-                        tagList(icon("building"), " Empresas registradas")),
+                        tagList(icon("building"), " ", tr("tablas.empresas.ui.registradas"))),
               actionButton(ns("btn_new_empresa"),
-                           tagList(icon("circle-plus"), " Nueva empresa"),
+                           tagList(icon("circle-plus"), " ", tr("tablas.empresas.ui.nueva")),
                            class = "btn btn-sm btn-outline-primary")
             ),
 
@@ -248,20 +248,20 @@ empresasUI <- function(id) {
                 class = "card-body border-bottom",
                 style = "background:var(--hd-superficie-2);",
                 tags$h6(class = "fw-semibold mb-3", style = "color:var(--hd-primario);",
-                        tagList(icon("circle-plus"), " Nueva empresa")),
+                        tagList(icon("circle-plus"), " ", tr("tablas.empresas.ui.nueva"))),
                 fluidRow(
                   column(3,
-                    textInput(ns("new_initials"), "Iniciales",
+                    textInput(ns("new_initials"), tr("tablas.empresas.ui.iniciales"),
                               placeholder = tr("tablas.empresas.ej.iniciales"))
                   ),
                   column(9,
-                    textInput(ns("new_razon_social"), "Razón Social",
+                    textInput(ns("new_razon_social"), tr("tablas.empresas.ui.razon_social"),
                               placeholder = tr("tablas.empresas.ej.razon_social"))
                   )
                 ),
                 fluidRow(
                   column(6,
-                    textInput(ns("new_nombre_corto"), "Nombre corto para mostrar",
+                    textInput(ns("new_nombre_corto"), tr("tablas.empresas.ui.nombre_corto_mostrar"),
                               placeholder = tr("tablas.empresas.ej.nombre_corto"))
                   ),
                   column(6,
@@ -271,20 +271,20 @@ empresasUI <- function(id) {
                 ),
                 textAreaInput(
                   ns("new_nombres_alt"),
-                  "Nombres alternativos",
-                  placeholder = "Uno por línea — variaciones del nombre para búsquedas y reportes",
+                  tr("tablas.empresas.ui.nombres_alt"),
+                  placeholder = tr("tablas.empresas.ui.nombres_alt_ayuda"),
                   rows = 2,
                   width = "100%"
                 ),
                 div(
                   class = "d-flex align-items-center justify-content-between mt-2",
-                  checkboxInput(ns("new_activa"), "Empresa activa", value = TRUE),
+                  checkboxInput(ns("new_activa"), tr("tablas.empresas.ui.activa"), value = TRUE),
                   div(
                     class = "d-flex gap-2",
                     actionButton(ns("btn_save_new_empresa"),
-                                 tagList(icon("floppy-disk"), " Crear empresa"),
+                                 tagList(icon("floppy-disk"), " ", tr("tablas.empresas.ui.crear")),
                                  class = "btn btn-primary btn-sm"),
-                    actionButton(ns("btn_cancel_new_empresa"), "Cancelar",
+                    actionButton(ns("btn_cancel_new_empresa"), tr("comun.cancelar"),
                                  class = "btn btn-outline-secondary btn-sm")
                   )
                 )
@@ -303,11 +303,8 @@ empresasUI <- function(id) {
       div(
         class = "alert alert-light border small mt-3",
         icon("circle-info", class = "text-primary"),
-        tags$strong(" Empresas del grupo: "),
-        "Las ", tags$strong("iniciales"), " identifican a cada empresa en todo el sistema. ",
-        "Puedes modificarlas desde el panel de edición — el cambio se propagará automáticamente ",
-        "a cuentas bancarias, proveedores y mapas de intercompañía. ",
-        "Una empresa desactivada queda oculta, pero sus datos históricos se conservan para auditoría."
+        " ", tags$strong(tr("tablas.empresas.ui.nota.titulo")), " ",
+        tr("tablas.empresas.ui.nota.antes"), " ", tags$strong(tr("tablas.empresas.ui.nota.iniciales")), " ", tr("tablas.empresas.ui.nota.despues")
       ),
 
       uiOutput(ns("group_config_section"))
@@ -338,7 +335,7 @@ empresasUI <- function(id) {
         div(
           tags$p(class = "mb-0",
                  style = "font-size:.7rem; opacity:.65; text-transform:uppercase; letter-spacing:.8px;",
-                 "Editando empresa"),
+                 tr("tablas.empresas.ui.editando")),
           tags$h5(class = "mb-0 fw-bold", style = "font-size:1.05rem;",
                   row$nombre_corto %||% row$razon_social %||% row$initials),
           div(
@@ -364,13 +361,13 @@ empresasUI <- function(id) {
             actionButton(ns("btn_reintentar_renombre"), tr("tablas.empresas.reintentar_renombre"),
                          class = "btn btn-warning btn-sm ms-auto")),
 
-      textInput(ns("edit_razon_social"), "Razón Social",
+      textInput(ns("edit_razon_social"), tr("tablas.empresas.ui.razon_social"),
                 value = row$razon_social %||% "", width = "100%"),
 
       fluidRow(
         column(7,
           # CM47: fixed once the company exists (see .nombre_corto_cambia()).
-          shinyjs::disabled(textInput(ns("edit_nombre_corto"), "Nombre corto",
+          shinyjs::disabled(textInput(ns("edit_nombre_corto"), tr("tablas.empresas.ui.nombre_corto"),
                                       value = row$nombre_corto %||% "", width = "100%")),
           tags$small(class = "text-muted d-block mb-2", tr("tablas.empresas.nombre_corto_fijo"))
         ),
@@ -382,16 +379,16 @@ empresasUI <- function(id) {
 
       textAreaInput(
         ns("edit_nombres_alt"),
-        "Nombres alternativos",
+        tr("tablas.empresas.ui.nombres_alt"),
         value       = nombres_alt_text,
-        placeholder = "Uno por línea",
+        placeholder = tr("tablas.empresas.ui.uno_por_linea"),
         rows        = 3,
         width       = "100%"
       ),
 
       fluidRow(
         column(4,
-          textInput(ns("edit_initials"), "Iniciales",
+          textInput(ns("edit_initials"), tr("tablas.empresas.ui.iniciales"),
                     value = row$initials, width = "100%"),
           # The initials this form was drawn with (CM40), sent from the same
           # page as edit_initials: a rename is "edit_initials differs from
@@ -402,7 +399,7 @@ empresasUI <- function(id) {
         ),
         column(8,
           div(class = "mt-4 pt-1",
-              checkboxInput(ns("edit_activa"), "Empresa activa",
+              checkboxInput(ns("edit_activa"), tr("tablas.empresas.ui.activa"),
                             value = isTRUE(row$activa)))
         )
       ),
@@ -410,9 +407,9 @@ empresasUI <- function(id) {
       div(
         class = "d-flex gap-2",
         actionButton(ns("btn_save_edit"),
-                     tagList(icon("floppy-disk"), " Guardar cambios"),
+                     tagList(icon("floppy-disk"), " ", tr("tablas.empresas.ui.guardar")),
                      class = "btn btn-primary btn-sm"),
-        actionButton(ns("btn_cancel_edit"), "Cancelar",
+        actionButton(ns("btn_cancel_edit"), tr("comun.cancelar"),
                      class = "btn btn-outline-secondary btn-sm")
       )
     )
@@ -1151,11 +1148,11 @@ empresasServer <- function(id, shared) {
       } else if (secret) {
         if (identical(field$type, "password")) {
           .erp_no_autofill(passwordInput(input_id, field$label, value = "",
-                        placeholder = if (!is.null(value)) "•••••• (dejar en blanco para no modificar)" else ""),
+                        placeholder = if (!is.null(value)) paste("••••••", tr("tablas.empresas.ui.erp.sin_modificar")) else ""),
                         password = TRUE)
         } else {
           .erp_no_autofill(textInput(input_id, field$label, value = "",
-                    placeholder = if (!is.null(value)) "(dejar en blanco para no modificar)" else ""))
+                    placeholder = if (!is.null(value)) tr("tablas.empresas.ui.erp.sin_modificar") else ""))
         }
       } else {
         .erp_no_autofill(textInput(input_id, field$label, value = if (is.null(value)) "" else as.character(value)))
@@ -1172,17 +1169,16 @@ empresasServer <- function(id, shared) {
       if (!is.null(erp_modal$confirm_delete_id)) {
         target <- if (!is.null(rows) && nrow(rows)) rows[rows$id == erp_modal$confirm_delete_id, , drop = FALSE] else rows[0, ]
         return(tagList(
-          tags$p("Vas a eliminar la conexión:"),
+          tags$p(tr("tablas.empresas.ui.erp.vas_a_eliminar")),
           tags$div(class = "alert alert-warning py-2",
                    tags$strong(if (nrow(target)) target$label[1] else "")),
           tags$p(class = "text-muted small",
                  icon("circle-info", class = "me-1"),
-                 " Esta acción no se puede deshacer desde la interfaz. Tendrás que volver a ",
-                 "capturar las credenciales si la necesitas de nuevo."),
+                 " ", tr("tablas.empresas.ui.erp.no_deshacer")),
           div(class = "d-flex gap-2",
-              actionButton(ns("btn_confirm_erp_delete"), tagList(icon("trash"), " Sí, eliminar"),
+              actionButton(ns("btn_confirm_erp_delete"), tagList(icon("trash"), " ", tr("tablas.empresas.ui.erp.si_eliminar")),
                           class = "btn btn-danger btn-sm"),
-              actionButton(ns("btn_cancel_erp_delete"), "Cancelar", class = "btn btn-outline-secondary btn-sm"))
+              actionButton(ns("btn_cancel_erp_delete"), tr("comun.cancelar"), class = "btn btn-outline-secondary btn-sm"))
         ))
       }
 
@@ -1193,25 +1189,25 @@ empresasServer <- function(id, shared) {
       source_indicator_ui <- if (is.null(src)) {
         tags$p(class = "text-muted small mb-2",
                icon("circle-info", class = "me-1"),
-               "Fuente de credenciales: sin datos todavía en esta sesión.")
+               tr("tablas.empresas.ui.erp.fuente_sin_datos"))
       } else {
-        label <- if (identical(src$source, "store")) "Conexión guardada" else "Variable de entorno (respaldo)"
+        label <- if (identical(src$source, "store")) tr("tablas.empresas.ui.erp.fuente_guardada") else tr("tablas.empresas.ui.erp.fuente_entorno")
         color <- if (identical(src$source, "store")) "success" else "warning"
         tags$p(class = "text-muted small mb-2",
                icon("circle-info", class = "me-1"),
-               "Fuente de la última conexión SAP: ",
+               tr("tablas.empresas.ui.erp.fuente_ultima"), " ",
                tags$span(class = paste0("badge bg-", color), label),
                sprintf(" (%s)", format(src$at, "%H:%M:%S")))
       }
 
       list_ui <- if (is.null(rows) || !nrow(rows)) {
-        tags$p(class = "text-muted small", "Sin conexiones configuradas todavía.")
+        tags$p(class = "text-muted small", tr("tablas.empresas.ui.erp.sin_conexiones"))
       } else {
         tagList(lapply(seq_len(nrow(rows)), function(i) {
           r <- rows[i, ]
           badge <- if (isTRUE(r$last_test_result == "ok")) list(color = "success", text = "OK")
-                   else if (isTRUE(r$last_test_result == "error")) list(color = "danger", text = "Error")
-                   else list(color = "secondary", text = "Sin probar")
+                   else if (isTRUE(r$last_test_result == "error")) list(color = "danger", text = tr("tablas.empresas.ui.erp.error"))
+                   else list(color = "secondary", text = tr("tablas.empresas.ui.erp.sin_probar"))
           div(
             class = "d-flex align-items-center justify-content-between border rounded p-2 mb-2",
             div(
@@ -1221,15 +1217,15 @@ empresasServer <- function(id, shared) {
             ),
             div(
               class = "d-flex gap-1",
-              tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-primary", title = "Editar",
+              tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-primary", title = tr("tablas.empresas.ui.erp.editar"),
                 onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})",
                                   ns("erp_edit_click"), r$id),
                 icon("pen")),
-              tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-secondary", title = "Probar conexión",
+              tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-secondary", title = tr("tablas.empresas.ui.erp.probar"),
                 onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})",
                                   ns("erp_test_click"), r$id),
                 icon("plug")),
-              tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-danger", title = "Eliminar",
+              tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-danger", title = tr("tablas.empresas.ui.erp.eliminar"),
                 onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})",
                                   ns("erp_del_click"), r$id),
                 icon("trash"))
@@ -1245,23 +1241,23 @@ empresasServer <- function(id, shared) {
 
         tagList(
           tags$hr(),
-          tags$h6(class = "fw-semibold", if (!is.null(editing)) "Editar conexión" else "Nueva conexión"),
-          .erp_no_autofill(textInput(ns("erp_label"), "Nombre",
+          tags$h6(class = "fw-semibold", if (!is.null(editing)) tr("tablas.empresas.ui.erp.editar_conexion") else tr("tablas.empresas.ui.erp.nueva_conexion")),
+          .erp_no_autofill(textInput(ns("erp_label"), tr("tablas.empresas.ui.erp.nombre"),
                     value = if (!is.null(editing)) editing$label[1] else "",
                     placeholder = tr("tablas.empresas.ej.conexion_erp"))),
           lapply(erp_connector_config_fields(erp_type), function(f) .erp_render_field("cfg", f, cfg[[f$name]])),
-          tags$p(class = "text-muted small mb-1 mt-2", "Credenciales"),
+          tags$p(class = "text-muted small mb-1 mt-2", tr("tablas.empresas.ui.erp.credenciales")),
           lapply(erp_connector_secret_fields(erp_type), function(f)
             .erp_render_field("secret", f, value = if (!is.null(editing)) TRUE else NULL, secret = TRUE)),
           div(
             class = "d-flex gap-2 mt-2",
-            actionButton(ns("btn_save_erp"), tagList(icon("floppy-disk"), " Guardar"),
+            actionButton(ns("btn_save_erp"), tagList(icon("floppy-disk"), " ", tr("comun.guardar")),
                         class = "btn btn-primary btn-sm"),
-            actionButton(ns("btn_cancel_erp_form"), "Cancelar", class = "btn btn-outline-secondary btn-sm")
+            actionButton(ns("btn_cancel_erp_form"), tr("comun.cancelar"), class = "btn btn-outline-secondary btn-sm")
           )
         )
       } else {
-        actionButton(ns("btn_new_erp"), tagList(icon("circle-plus"), " Nueva conexión"),
+        actionButton(ns("btn_new_erp"), tagList(icon("circle-plus"), " ", tr("tablas.empresas.ui.erp.nueva_conexion")),
                     class = "btn btn-outline-primary btn-sm mt-2")
       }
 
@@ -1274,8 +1270,8 @@ empresasServer <- function(id, shared) {
           tags$hr(),
           actionButton(ns("btn_toggle_deleted"),
                       tagList(icon(if (isTRUE(erp_modal$show_deleted)) "eye-slash" else "eye"),
-                              if (isTRUE(erp_modal$show_deleted)) " Ocultar eliminadas"
-                              else paste0(" Ver eliminadas (", nrow(del_rows), ")")),
+                              " ", if (isTRUE(erp_modal$show_deleted)) tr("tablas.empresas.ui.erp.ocultar_eliminadas")
+                              else tr("tablas.empresas.ui.erp.ver_eliminadas", n = nrow(del_rows))),
                       class = "btn btn-outline-secondary btn-sm"),
           if (isTRUE(erp_modal$show_deleted)) {
             tagList(lapply(seq_len(nrow(del_rows)), function(i) {
@@ -1285,13 +1281,13 @@ empresasServer <- function(id, shared) {
                 style = "opacity: 0.75;",
                 div(
                   tags$strong(r$label), " ",
-                  tags$span(class = "badge bg-secondary", "Eliminada"),
-                  tags$div(class = "text-muted small", paste0("Eliminada: ", r$deleted_at))
+                  tags$span(class = "badge bg-secondary", tr("tablas.empresas.ui.erp.eliminada")),
+                  tags$div(class = "text-muted small", tr("tablas.empresas.ui.erp.eliminada_el", fecha = r$deleted_at))
                 ),
-                tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-success", title = "Restaurar",
+                tags$button(`data-hd-espera` = "auto", class = "btn btn-sm btn-outline-success", title = tr("tablas.empresas.ui.erp.restaurar"),
                   onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})",
                                     ns("erp_restore_click"), r$id),
-                  tagList(icon("rotate-left"), " Restaurar"))
+                  tagList(icon("rotate-left"), " ", tr("tablas.empresas.ui.erp.restaurar")))
               )
             }))
           } else NULL
@@ -1313,9 +1309,9 @@ empresasServer <- function(id, shared) {
       erp_modal$confirm_delete_id <- NULL
       erp_modal$show_deleted      <- FALSE
       showModal(modalDialog(
-        title = tagList(icon("plug"), paste0(" Conexiones ERP — ", ini)),
+        title = tagList(icon("plug"), " ", tr("tablas.empresas.ui.erp.titulo", iniciales = ini)),
         uiOutput(ns("erp_modal_body")),
-        footer = modalButton("Cerrar"),
+        footer = modalButton(tr("comun.cerrar")),
         size = "m", easyClose = TRUE
       ))
     }
@@ -1451,7 +1447,7 @@ empresasServer <- function(id, shared) {
         showNotification(tr("comun.error_guardar"), type = "warning", duration = NULL)
       })
 
-      showNotification(result$message %||% (if (isTRUE(result$ok)) "OK" else "Error"),
+      showNotification(result$message %||% (if (isTRUE(result$ok)) "OK" else tr("tablas.empresas.ui.erp.error")),
                        type = if (isTRUE(result$ok)) "message" else "error", duration = 6)
     })
 
@@ -1543,16 +1539,16 @@ empresasServer <- function(id, shared) {
           div(
             class = "card-header bg-white py-2 d-flex align-items-center gap-2",
             icon("gear", class = "text-primary"),
-            tags$span(class = "fw-semibold", "Configuración del Grupo"),
+            tags$span(class = "fw-semibold", tr("tablas.empresas.ui.grupo.titulo")),
             tags$span(class = "badge bg-primary ms-1 small", "DEV")
           ),
           div(
             class = "card-body",
             fluidRow(
               column(8,
-                tags$label("Nombre del grupo", class = "form-label small fw-semibold"),
+                tags$label(tr("tablas.empresas.ui.grupo.nombre"), class = "form-label small fw-semibold"),
                 tags$p(class = "text-muted small mb-1",
-                       "Aparece en la portada del reporte Word y como prefijo del nombre de archivo."),
+                       tr("tablas.empresas.ui.grupo.nombre_ayuda")),
                 textInput(ns("group_name_input"), NULL,
                           value = if (is.character(cfg$group_name) && length(cfg$group_name) == 1L &&
                                         !is.na(cfg$group_name)) cfg$group_name else "",
@@ -1562,12 +1558,12 @@ empresasServer <- function(id, shared) {
             ),
             fluidRow(
               column(8,
-                tags$label("Logo del grupo", class = "form-label small fw-semibold"),
+                tags$label(tr("tablas.empresas.ui.grupo.logo"), class = "form-label small fw-semibold"),
                 tags$p(class = "text-muted small mb-1",
-                       "PNG o JPG, máx. 2 MB. Aparece en la portada del reporte Word."),
+                       tr("tablas.empresas.ui.grupo.logo_ayuda")),
                 fileInput(ns("group_logo_upload"), NULL,
                           accept = c("image/png", "image/jpeg", ".png", ".jpg", ".jpeg"),
-                          buttonLabel = "Elegir imagen…",
+                          buttonLabel = tr("tablas.empresas.ui.grupo.elegir_imagen"),
                           width = "100%")
               ),
               # T58: the saved logo itself, so one can see which it is (the
@@ -1710,7 +1706,7 @@ empresasServer <- function(id, shared) {
               )
             },
             actionButton(ns("btn_save_group_config"),
-                         tagList(icon("floppy-disk"), " Guardar configuración"),
+                         tagList(icon("floppy-disk"), " ", tr("tablas.empresas.ui.grupo.guardar")),
                          class = "btn btn-sm btn-primary mt-2")
           )
         )
