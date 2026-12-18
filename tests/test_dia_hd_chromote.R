@@ -37,7 +37,7 @@ ev <- function(js) {
   if (!is.null(r$exceptionDetails)) stop("JS: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
   r$result$value
 }
-R <- "ap-resumen-hdt"; D <- "ap-detalle-hdt"
+R <- "ap-resumen-hdt"
 estado <- function(t) ev(sprintf("HDT.estado('%s')", t))
 vis <- function(t) unlist(estado(t)$visibles)
 sel <- function(t) unlist(estado(t)$seleccion)
@@ -66,10 +66,10 @@ abrir <- function(boton = "abrir") {
 invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
 invisible(poll_until(function() isTRUE(ev("!!window.HDT && !!window.Shiny && !!Shiny.setInputValue")), timeout_s = 60))
 Sys.sleep(1)
-ok("a click on the day opens its window, in Resumen (the default view)", abrir() && visible(R) && !visible(D))
+ok("a click on the day opens its window, in Resumen", abrir() && visible(R))
 
 # ── D · data ─────────────────────────────────────────────────────────────────
-ok("D1/D2: the day's 9 invoices, paid one included (locked), in both tables",
+ok("D1/D2: the day's 9 invoices, paid one included (locked)",
    length(c(vis(R), unlist(estado(R)$bloqueadas))) >= 9L && setequal(unlist(estado(R)$bloqueadas), id_de(R, "3006")))
 ok("P7: Resumen shows Empresa, Parte, Referencia, Importe, Etiqueta, Origen (Documento, Venc. original and Movida optional, hidden)",
    identical(titulos(R), c("Empresa", "Parte", "Referencia", "Importe", "Etiqueta", "Origen")))
@@ -169,44 +169,48 @@ k <- n_reg(); clic(barra(R, "crudos"))
 ok("P6: 'Ver datos SAP' in Resumen too, the day's own viewer", poll_until(function() n_reg() > k && identical(ultima(), "crudos"), timeout_s = 8))
 clic(sprintf("document.querySelector('#%s .hdt-editar')", R))
 
-# ── The view switch ─────────────────────────────────────────────────────────
+# ── One view (Luis, 2026-12-18: Detalle is gone) ───────────────────────────
+ok("no Resumen | Detalle switch and no second table in the window",
+   !isTRUE(ev("!!document.querySelector('.hd-dia-cambio')")) && !isTRUE(ev("!!document.getElementById('ap-detalle-hdt')")))
+ok("Resumen has Detalle's select-all and Excel",
+   isTRUE(ev(sprintf("!!document.querySelector('#%s .hdt-todos') && !!document.querySelector('#%s .hdt-excel')", R, R))))
+clic(sprintf("document.querySelector('#%s .hdt-todos')", R))
+ok("select-all marks every open invoice, closed groups' too (8; never the paid one)",
+   length(sel(R)) == 8L && !id_de(R, "3006") %in% sel(R))
+clic(sprintf("document.querySelector('#%s .hdt-todos')", R))
+ok("... and a second click unmarks them", !length(sel(R)))
 invisible(ev("document.querySelector('.modal.show').dataset.marca = 'misma'"))
-clic("document.querySelector('.hd-dia-cambio button[data-vista=detalle]')")
-ok("Dif10: Detalle shows in the same window (not closed and reopened)",
-   visible(D) && !visible(R) && identical(ev("document.querySelector('.modal.show').dataset.marca"), "misma"))
-ok("P7: Detalle shows Documento, Venc. original and Movida too",
-   identical(titulos(D), c("Empresa", "Parte", "Referencia", "Documento", "Venc. original", "Movida", "Importe", "Etiqueta", "Origen")))
-ok("O1: Movida as a pill (BODEGAS: Manual)", identical(ev(sprintf("%s.children[5].textContent", fila(D, id_de(D, "3010")))), "Manual"))
-ok("Detalle is flat: one row per invoice, no groups", !any(startsWith(unlist(estado(D)$lista), "grupo:")))
-ok("D2/confirmar siempre cierra: in Detalle, the paid ERP invoice (3006) shows 0.00 MXN in Importe",
+if (any(startsWith(unlist(estado(R)$lista), "grupo:cerrado")))
+  clic(sprintf("document.querySelector('#%s .hdt-grupos-todos')", R))
+ok("D2/confirmar siempre cierra: the paid ERP invoice (3006) shows 0.00 MXN in Importe",
    identical(ev(sprintf("(function(){ var ths = [].slice.call(document.querySelectorAll('#%s thead th'));
      var j = ths.findIndex(function (th) { return th.firstChild && th.firstChild.textContent === 'Importe'; });
-     var tr = %s; return tr ? tr.children[j].textContent : 'sin fila'; })()", D, fila(D, id_de(D, "3006")))), monto_con_codigo(0)))   # [CAMBIA T55, f7bba3ad]
-k <- n_reg(); clic(barra(D, "agregar_todo"))
+     var tr = %s; return tr ? tr.children[j].textContent : 'sin fila'; })()", R, fila(R, id_de(R, "3006")))), monto_con_codigo(0)))   # [CAMBIA T55, f7bba3ad]
+k <- n_reg(); clic(barra(R, "agregar_todo"))
 ok("Dif2: 'Agregar todo' asks first, then sends every open invoice (never the paid one)",
-   identical(conf_texto(D), "¿Agregar 8 facturas a la Agenda del día?"))
-si(D)
+   identical(conf_texto(R), "¿Agregar 8 facturas a la Agenda del día?"))
+si(R)
 ok("... agregar stage_all [8] (the handler leaves the provision out, as it always did)",
    poll_until(function() n_reg() > k && grepl("^agregar stage_all \\[8\\]", ultima()) && !grepl("3006", ultima()), timeout_s = 8))
-r10 <- id_de(D, "3010")
-clic(fila(D, r10, ".children[2]"))
-clic(sprintf("document.querySelector('#%s .hdt-editar')", D))
-k <- n_reg(); clic(barra(D, "eliminar"))
+r10 <- id_de(R, "3010")
+clic(fila(R, r10, ".children[2]"))
+clic(sprintf("document.querySelector('#%s .hdt-editar')", R))
+k <- n_reg(); clic(barra(R, "eliminar"))
 ok("Dif1: 'Eliminar' asks first in the table (no dialog replacing the window), in Vencidos' words",
-   n_reg() == k && identical(conf_texto(D), "¿Eliminar 1 factura? Se guardará en la papelera.") &&
+   n_reg() == k && identical(conf_texto(R), "¿Eliminar 1 factura? Se guardará en la papelera.") &&
      identical(ev("document.querySelector('.modal.show').dataset.marca"), "misma"))
-si(D)
-ok("... eliminar [1] 3010, and the row goes away where it is: same window, same view (Dif9)",
-   poll_until(function() identical(ultima(), "eliminar [1] 3010") && is.na(id_de(D, "3010")), timeout_s = 8) &&
-     identical(ev("document.querySelector('.modal.show').dataset.marca"), "misma") && visible(D))
+si(R)
+ok("... eliminar [1] 3010, and the row goes away where it is: same window (Dif9)",
+   poll_until(function() identical(ultima(), "eliminar [1] 3010") && is.na(id_de(R, "3010")), timeout_s = 8) &&
+     identical(ev("document.querySelector('.modal.show').dataset.marca"), "misma") && visible(R))
 
-# ── The view is remembered ──────────────────────────────────────────────────
+# ── The next day opens in Resumen ───────────────────────────────────────────
 invisible(ev("document.querySelector('.modal.show [data-dismiss=modal], .modal.show [data-bs-dismiss=modal]').click()"))
 invisible(poll_until(function() !isTRUE(ev("!!document.querySelector('.modal.show')")), timeout_s = 10))
 Sys.sleep(0.5)
 invisible(ev("Shiny.setInputValue('abrir', Math.random(), {priority: 'event'})"))
-ok("the next day opens in the view last chosen (Detalle)",
-   poll_until(function() isTRUE(ev("!!document.querySelector('.modal.show')")) && visible(D) && !visible(R), timeout_s = 20))
+ok("the next day opens in Resumen",
+   poll_until(function() isTRUE(ev("!!document.querySelector('.modal.show')")) && visible(R), timeout_s = 20))
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

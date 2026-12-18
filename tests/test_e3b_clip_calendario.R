@@ -66,7 +66,7 @@ manejadores <- list(agregar = nada, quitar = nada, etiquetar = nada, mover = nad
                     eliminar = nada, editar = nada, crudos = nada)
 modulo <- function(id, ctx, shared) shiny::moduleServer(id, function(input, output, session)
   dia_server(input, output, session, ctx, "AP", shared, manejadores))
-clic <- function(session, id, tabla = "detalle") {
+clic <- function(session, id, tabla = "resumen") {
   G$nonce <- G$nonce + 1L
   args <- setNames(list(list(accion = "adjuntos", ids = id, nonce = G$nonce)), paste0(tabla, "-accion"))
   do.call(session$setInputs, args)
@@ -136,9 +136,9 @@ test_that("a shared without the contract: no clip and no error", {
   })
 })
 
-test_that("Resumen shows the clip too (class B, where it is optional)", {
+test_that("Resumen shows the clip (class B, where it is optional; Detalle is gone)", {
   expect_false("adjuntos" %in% hd_piezas_de("detalle_dia_resumen"))
-  expect_true("adjuntos" %in% hd_piezas_de("detalle_dia_detalle"))
+  expect_false("detalle_dia_detalle" %in% names(hd_registro))
   expect_match(paste(deparse(body(dia_server)), collapse = " "),
                'tabla = "detalle_dia_resumen", piezas = "adjuntos"', fixed = TRUE)
 })
