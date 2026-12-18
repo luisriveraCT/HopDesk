@@ -162,10 +162,10 @@ ok("P4 no client yet: cid=-", grepl(" cid=-$", lineas[1]))
 
 # ── A ───────────────────────────────────────────────────────────────────────
 app <- readLines("app.R", warn = FALSE)
-i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "entrada")', app, fixed = TRUE)
-i_app <- grep('tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "app")', app, fixed = TRUE)
+i_ent <- grep('tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "entrada")', app, fixed = TRUE)
+i_app <- grep('tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")', app, fixed = TRUE)
 i_sec <- grep("^secured_ui <- shinymanager::secure_app\\(", app)
-i_ov  <- grep('tags$script(src = "overlay_init.js?v=12"),', app, fixed = TRUE)
+i_ov  <- grep('tags$script(src = "overlay_init.js?v=13"),', app, fixed = TRUE)
 ok("A1 the sign-in page loads it once, right after its overlay_init.js, inside secure_app()",
    length(i_ent) == 1L && length(i_sec) == 1L && i_ent > i_sec && any(i_ov == i_ent - 1L))
 ok("A2 the app page loads it once, saying data-pagina=app", length(i_app) == 1L && i_app < i_sec)

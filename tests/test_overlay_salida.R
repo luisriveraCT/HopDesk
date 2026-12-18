@@ -360,6 +360,15 @@ ok("3j  the app page watches from the start (the 120 s cap even without the 100 
 manejadores <- regmatches(js_txt, gregexpr("addCustomMessageHandler\\(\\s*'[^']+'\\s*,\\s*function\\s*\\([^)]*\\)", js_txt))[[1]]
 ok(sprintf("3k  every Shiny message handler takes exactly one argument (%d handlers)", length(manejadores)),
    length(manejadores) == 3L && all(grepl("function\\s*\\(\\s*[A-Za-z_$][A-Za-z0-9_$]*\\s*\\)$", manejadores)))
+# VEL-CONEXION: a browser that keeps overlay_init.js v=12 / hd_diagnostico.js
+# v=5 in its cache never sees the notice nor sends conexion=. Every load in
+# app.R asks for at least v=13 / v=6.
+app_txt <- readLines("app.R", warn = FALSE)
+v_de <- function(js) as.integer(sub(sprintf('.*%s\\?v=([0-9]+)".*', gsub(".", "\\.", js, fixed = TRUE)), "\\1",
+                                    grep(sprintf('src = "%s?v=', js), app_txt, value = TRUE, fixed = TRUE)))
+ok("3l  app.R asks for overlay_init.js v>=13 and hd_diagnostico.js v>=6 everywhere (VEL-CONEXION, past the cache)",
+   length(v_de("overlay_init.js")) == 2L && all(v_de("overlay_init.js") >= 13L) &&
+     length(v_de("hd_diagnostico.js")) == 2L && all(v_de("hd_diagnostico.js") >= 6L))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

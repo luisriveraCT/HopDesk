@@ -155,12 +155,12 @@ ui <- bslib::page_navbar(
     tags$link(rel = "stylesheet", type = "text/css", href = "cashflow_preview.css?v=7"),
     tema_head(),   # theme tokens (www/hd_temas.css) + <html data-hd-tema>, R/tema_registro.R
     # T88-1b: the loading overlay on the app page too, in <head> so it paints before the first frame (www/overlay_init.js)
-    tags$head(tags$script(src = "overlay_init.js?v=12", `data-pagina` = "app")),
+    tags$head(tags$script(src = "overlay_init.js?v=13", `data-pagina` = "app")),
     # T107: every button answers the instant it is clicked (www/hd_botones.js;
     # hd_boton(), hd_boton_listo() and HD_BOTONES_SIN_ESPERA in R/ui_components.R).
     tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "hd_botones.css?v=1"),
               tags$script(src = "hd_botones.js?v=1")),
-    tags$head(tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
+    tags$head(tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=7"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
@@ -679,8 +679,8 @@ secured_ui <- shinymanager::secure_app(
 
     # ── Loading overlay (www/overlay_init.js) ────────────────────────────────
     i18n_head_parcial("cuentas.carga."),   # its texts: the sign-in page has no whole dictionary
-    tags$script(src = "overlay_init.js?v=12"),
-    tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "entrada"),   # VEL-TIEMPO: here only the 3 sign-in time marks, kept in sessionStorage
+    tags$script(src = "overlay_init.js?v=13"),
+    tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "entrada"),   # VEL-TIEMPO: here only the 3 sign-in time marks, kept in sessionStorage
 
     .hopdesk_brandmark(tr("cuentas.entrar.subtitulo"))
   ),
