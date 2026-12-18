@@ -262,6 +262,17 @@ HD_TEMAS <- list(
       `sombra-flotante` = "0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06)",   # TEMA7: the old wide shadow, only for what floats over the page (guardian, section 6c)
       foco             = "0 0 0 3px rgba(201, 174, 110, 0.55)",
       `foco-color`     = "#7A5F22"   # gold a 1-2 px outline can carry; TEMA7: >= 4.5 on the darker page (#8A6D2C fell to 4.13)
+    ),
+    # HDA F1: the brand roles in dark mode, for HopDesk Analytics (which has
+    # a dark mode; HopDesk does not yet, F4). Only exported by
+    # tema_tokens_json(); never written to www/. The navy lightened so it reads
+    # on HDA's dark surfaces (>= 7:1 on #1A1A19), the gold unchanged.
+    oscuro = list(
+      primario           = "#8FA6CC",
+      `primario-hover`   = "#A9BCDB",
+      `primario-texto`   = "#0E192C",
+      `primario-suave`   = "#1E2A40",
+      acento             = "#C9AE6E"
     )
   )
 )
@@ -731,6 +742,34 @@ tema_tokens <- function(tema = HD_TEMA_OMISION) {
   leg <- .tema_legado_valores(tema)
   if (length(leg)) names(leg) <- paste0("leg-", names(leg))
   c(.HD_PALETA, .HD_COMUNES, HD_TEMAS[[tema]]$tokens, leg)
+}
+
+# ── HopDesk Analytics (HDA F1) ──────────────────────────────────────────────
+# The brand roles HDA reads, in this order. HDA's own data palette (series,
+# sequential scale, traffic light) is not here: it stays HDA's.
+HD_ROLES_HDA <- c("fondo", "superficie", "superficie-2", "borde", "texto", "texto-2",
+                  "texto-tenue", "primario", "primario-hover", "primario-texto",
+                  "primario-suave", "acento", "acento-texto", "foco-color",
+                  "radio-sm", "sombra", "fuente-texto", "fuente-titulos")
+
+# The one source of HDA's brand values: a JSON with the roles above, light
+# (the theme's tokens) and dark (the theme's `oscuro` list; a role it lacks
+# is left to HDA's own dark value). scripts/generar_tokens_hda.R writes it to
+# HDA's dashboard/estaticos/tokens_hopdesk.json. Same input, same bytes.
+tema_tokens_json <- function(tema = "marca") {
+  if (!tema_valido(tema)) stop("tema_tokens_json: unknown theme ", tema, call. = FALSE)
+  tema <- tolower(trimws(tema))
+  tk <- tema_tokens(tema)
+  falta <- setdiff(HD_ROLES_HDA, names(tk))
+  if (length(falta)) stop("tema_tokens_json: the theme has no ", paste(falta, collapse = ", "), call. = FALSE)
+  os <- HD_TEMAS[[tema]]$oscuro %||% list()
+  os <- os[intersect(HD_ROLES_HDA, names(os))]
+  jsonlite::toJSON(list(
+    version = HD_TEMAS_CSS_VERSION,
+    tema    = tema,
+    claro   = tk[HD_ROLES_HDA],
+    oscuro  = if (length(os)) os else structure(list(), names = character())
+  ), auto_unbox = TRUE, pretty = TRUE)
 }
 
 # ── The documents' typeface (T136) ──────────────────────────────────────────
