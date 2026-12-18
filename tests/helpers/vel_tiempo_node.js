@@ -92,7 +92,7 @@ function pagina(conMarcas, conReloj, conectado) {
   const st = almacen();
   const A = 2000000;
   if (conMarcas) st.setItem('hd-tiempo', JSON.stringify({ a: A - 22000, b: A - 20000, c: A - 14000 }));
-  const enviados = [], socket = { fns: [], quitado: false,
+  const enviados = [], socket = { fns: [], quitado: false, readyState: 1,
     addEventListener: (t, f) => socket.fns.push(f), removeEventListener: () => { socket.quitado = true; } };
   const app = cargar('app', { Shiny: { shinyapp: { $socket: socket } } }).window;
   let ahora = A + 100;
@@ -141,6 +141,16 @@ function pagina(conMarcas, conReloj, conectado) {
   r.x1_conexion = p.enviados.length ? p.enviados[0].conexion : 'sin evento';
   p.ir(200000);
   r.x1_fija = p.t.evento('avance').conexion;
+}
+// VEL-CONEXION, Chrome: Shiny 1.11's isConnected() is only !!$socket, so it
+// says true for a socket stuck in CONNECTING. No mark until it is OPEN.
+{
+  const p = pagina(true, false, () => true);
+  p.socket.readyState = 0;
+  p.ir(500); p.ir(150000);
+  r.x4_sin_marca = p.t.cx === null;
+  p.socket.readyState = 1; p.ir(189300);
+  r.x4_conexion = p.t.evento('avance').conexion;
 }
 {
   // Busy again before 1.5 s of quiet: the quiet starts over.

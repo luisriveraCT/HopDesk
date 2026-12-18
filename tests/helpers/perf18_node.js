@@ -231,7 +231,7 @@ function app(o) {
     getComputedStyle: () => ({ display: 'block' }),
     MutationObserver: function () { this.observe = () => {}; this.disconnect = () => {}; },
     Shiny: { addCustomMessageHandler: (n, f) => { manejadores[n] = f; },
-             shinyapp: { isConnected: () => true } }   // VEL-CONEXION: a connected session (the cap lets go)
+             shinyapp: { isConnected: () => true, $socket: { readyState: 1 } } }   // VEL-CONEXION: a connected session (socket OPEN: the cap lets go)
   };
   vm.runInNewContext(srcO, sb);
   const p = {

@@ -209,6 +209,8 @@ if (nzchar(node)) {
      identical(r$a4_conexion, 0.5))
   ok("X3 ... Shiny connected 189.3 s after the page started: nothing goes before; the first progress says 189.3, and it stays",
      isTRUE(r$x1_nada) && identical(r$x1_conexion, 189.3) && identical(r$x1_fija, 189.3))
+  ok("X4 ... isConnected() true but the socket still CONNECTING (Shiny 1.11: only !!$socket): no mark until it is OPEN",
+     isTRUE(r$x4_sin_marca) && identical(r$x4_conexion, 189.3))
   ok("J17 oculta: false while visible; true once the tab was hidden at some point", identical(r$a4$oculta, FALSE) && isTRUE(r$o1_oculta))
   ok("J18 PERF14: html.hld-entrando covers before the overlay exists: no d with the menu there; d once the class goes",
      isTRUE(r$e1_tapada_sin_d) && isTRUE(r$e1_d))

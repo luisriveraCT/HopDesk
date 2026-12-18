@@ -200,7 +200,9 @@ if (!nzchar(node)) {
 # Luis, prod 2026-12-17 23:52 UTC: the app page started, the Wi-Fi dropped,
 # and the socket reached the server ~189 s later; at 120 s the cover went and
 # left an empty app. Here the whole file runs (DOM ready, section 5d) on a
-# fake page: jQuery's .on, Shiny's handlers and isConnected(), timers that
+# fake page: jQuery's .on, Shiny's handlers, isConnected() always true (Shiny
+# 1.11: only !!$socket, true for a socket that never opens -- Chrome showed it)
+# with the socket's readyState saying the truth, timers that
 # the test runs by hand, fetch, navigator.onLine, location.reload and the
 # window's 'online' event. The dictionary is empty, so hdT() shows the key.
 correr_node_app <- function(lineas) {
@@ -225,7 +227,9 @@ correr_node_app <- function(lineas) {
     "    createElement: function () { return el(''); },",
     "    getElementById: function (k) { return P.els[k] || null; },",
     "    querySelector: function () { return null; }, querySelectorAll: function () { return []; } };",
-    "  var Shiny = { addCustomMessageHandler: function () {}, shinyapp: { isConnected: function () { return P.conectado; } } };",
+    # Shiny 1.11: isConnected() is only !!$socket (true for a socket that never opens); connected = the socket OPEN
+    "  var Shiny = { addCustomMessageHandler: function () {}, shinyapp: { isConnected: function () { return true; },",
+    "    get $socket() { return { readyState: P.conectado ? 1 : 0 }; } } };",
     "  var win = { sessionStorage: ss, HD_I18N: {}, Shiny: Shiny,",
     "    jQuery: function () { return { on: function (ev, f) { (P.jq[ev] = P.jq[ev] || []).push(f); } }; },",
     "    location: { href: 'https://x/', reload: function () { P.recargas++; } },",

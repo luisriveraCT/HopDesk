@@ -33,7 +33,9 @@
      with no server behind it (the laptop's Wi-Fi had dropped; the socket
      reached the server ~189 s after the page started). It says 'sin_conexion'
      and section 5d shows so and retries. Connected = conectadoAt (Shiny's
-     shiny:connected, any message, or isConnected()) or the 100 % (it came
+     shiny:connected, any message, or its socket OPEN -- not isConnected(),
+     which in Shiny 1.11 is only !!$socket, true for a socket that never
+     opens: Chrome, a WebSocket stuck in CONNECTING) or the 100 % (it came
      through the socket). A connection that comes late, after the notice,
      gets its own TOPE_CARGA from that moment. */
   window.hldSalida = {
@@ -165,7 +167,8 @@
   window._hldConectado = function() {
     try {
       var S = window.Shiny || (typeof Shiny !== 'undefined' ? Shiny : null);
-      if (S && S.shinyapp && typeof S.shinyapp.isConnected === 'function' && S.shinyapp.isConnected()) return true;
+      var k = S && S.shinyapp && S.shinyapp.$socket;   /* isConnected() is only !!$socket in Shiny 1.11: a socket that never opened counts */
+      if (k && k.readyState === 1) return true;          /* OPEN, for WebSocket and SockJS alike */
     } catch (e) {}
     var H = window._hld;
     return !!(H && H.salida && (H.salida.conectadoAt || H.salida.pct100At));

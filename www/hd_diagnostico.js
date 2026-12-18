@@ -413,6 +413,12 @@
       /* VEL-CONEXION: the first moment Shiny is connected (its shiny:connected
          when jQuery is already there, else the next look of the poll) */
       var marcarConexion = function () { if (t.cx === null) t.cx = reloj.ahora(); };
+      /* conectado() is Shiny's isConnected(): in 1.11 only !!$socket, true for a
+         socket that never opens. The mark needs it OPEN (Chrome, VEL-CONEXION). */
+      var abierto = function () {
+        try { var k = window.Shiny && window.Shiny.shinyapp && window.Shiny.shinyapp.$socket; return !!k && k.readyState === 1; }
+        catch (e) { return false; }
+      };
       try { if (window.jQuery) window.jQuery(doc).on('shiny:connected', function () { marcarConexion(); }); } catch (e) {}
       var engancharSocket = function () {
         try {
@@ -443,7 +449,7 @@
             t.ocultaMs += Math.max(0, ya - t.ocultaDesde); t.ocultaDesde = null; t.volvio = ya;
             if (t.e !== null && t.vuelta === null) t.vuelta = 0;   /* the data were already there */
           }
-          if (conectado()) { marcarConexion(); engancharSocket(); }
+          if (conectado()) { if (abierto()) marcarConexion(); engancharSocket(); }
           if (!t.avisado && conectado()) { t.avisado = true; enviar(evento('avance')); }   /* a reload before d still leaves its line */
           if (t.d === null && menu() && !cubre()) { t.d = ya; enviar(evento('avance')); }
           if (t.e === null && datos()) {

@@ -55,7 +55,7 @@ function pagina(o) {
     getComputedStyle: function () { return { display: 'block' }; },
     MutationObserver: function (f) { this.observe = function () {}; this.disconnect = function () {}; },
     Shiny: { addCustomMessageHandler: function (n, f) { manejadores[n] = f; },
-             shinyapp: { isConnected: function () { return true; } } }   // VEL-CONEXION: a connected session (the cap lets go)
+             shinyapp: { isConnected: function () { return true; }, $socket: { readyState: 1 } } }   // VEL-CONEXION: a connected session (socket OPEN: the cap lets go)
   };
   vm.runInNewContext(CODIGO, sb);
   return {
