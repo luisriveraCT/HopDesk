@@ -14,6 +14,7 @@ cargar <- function(archivo, nombres) for (e in parse(archivo, keep.source = FALS
   if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) && as.character(e[[2]]) %in% nombres)
     eval(e, envir = globalenv())
 cargar("R/persistence.R", c("active_abonos_summary", "upsert_pagar_hoy"))
+cargar("R/data_pipeline.R", "abonos_por_reflejar")   # abonos etapa 1: the modal nets with it
 cargar("R/ui_components.R", c("moneda_base_sesion", "monedas_para_capturar", "monedas_para_filtrar"))   # T39
 for (f in c("R/zona.R", "R/i18n.R", "R/monedas.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
             "R/staging_browse_module.R")) source(f)

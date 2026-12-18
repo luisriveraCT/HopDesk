@@ -105,10 +105,13 @@ suppressPackageStartupMessages({
     end <- grep('^\\.ab_columnas <- function', txt)
     end <- end[end > start[1]][1] %||% (start[1] + 120)
     block <- paste(sub("#.*$", "", txt[start[1]:end]), collapse = "\n")
-    .chk(grepl("active_abonos_summary\\(\\s*abonos", block), TRUE,
-         "abono_facturas() nets against active_abonos_summary() of the abonos it is given")
-    .chk(grepl('df\\[\\["Saldo vencido"\\]\\]\\s*<-\\s*pmax\\(0,\\s*df\\[\\["Saldo vencido"\\]\\]\\s*-\\s*abono_total\\)', block), TRUE,
-         "Saldo vencido is netted against abono_total using the same pmax(0, ...) rule as build_ledger_df()")
+    # Abonos etapa 1: the modal nets with the one rule build_ledger_df() uses,
+    # abonos_por_reflejar() (it was its own sum of every active abono, which
+    # subtracted an abono the ERP had already recorded a second time: H1).
+    .chk(grepl("abonos_por_reflejar\\(\\s*df_src\\s*,\\s*abonos", block), TRUE,
+         "abono_facturas() nets with abonos_por_reflejar() of the abonos it is given")
+    .chk(grepl('pmax\\(0,\\s*df_src\\[\\["Saldo vencido"\\]\\]\\s*-\\s*ab\\$abono_por_reflejar\\)', block), TRUE,
+         "Saldo vencido is netted against abono_por_reflejar with the same pmax(0, ...) rule as build_ledger_df()")
     .chk(grepl('df\\[df\\[\\["Saldo vencido"\\]\\]\\s*>\\s*0,', block), TRUE,
          "invoices fully covered by confirmed abonos (netted balance <= 0) are dropped from the table")
   }

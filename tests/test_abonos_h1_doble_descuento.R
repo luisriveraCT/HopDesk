@@ -10,8 +10,9 @@
 # Corre todo en memoria con las funciones reales (build_ledger_df,
 # active_abonos_summary, agenda_filas_factura, compute_confirmed_flags), sin S3
 # ni prod. Afirma lo CORRECTO: en d518d675 fallan los checks 2 y 3, y así queda
-# reproducido el H1. Pasará cuando exista el arreglo (etapa 1: el abono pasa a
-# "reflejado" cuando el ERP lo absorbe).
+# reproducido el H1. Con la etapa 1 (abonos_por_reflejar(), data_pipeline.R)
+# pasa 3/0: el abono guarda lo que el ERP debía al mandarlo (saldo_erp_ref =
+# 100,000), y la baja del ERP desde ahí cuenta como el abono ya registrado.
 #
 # Run from project root:  Rscript tests/test_abonos_h1_doble_descuento.R
 # =============================================================================
@@ -53,7 +54,8 @@ erp <- function(saldo) tibble::tibble(
 abono <- function(importe) .normalize(tibble::tibble(
   id = "ab1", ledger = "AP", Empresa = "NCS", Moneda = "MXN", Documento = "5001",
   Parte = "Proveedor A", importe = importe, fecha_abono = as.Date("2026-12-10"),
-  notas = "", created_by = "tester", created_at = Sys.time(), status = "active"), .schema_abonos)
+  notas = "", created_by = "tester", created_at = Sys.time(), status = "active",
+  fecha_factura = as.Date("2026-11-02"), saldo_erp_ref = 100000), .schema_abonos)
 libro <- function(saldo_erp, abonos = NULL)
   build_ledger_df(erp(saldo_erp), "AP", NULL, moves_df = NULL, abonos_df = abonos)
 saldo <- function(d) d$`Saldo vencido`[d$Documento == "5001"][1]

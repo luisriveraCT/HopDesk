@@ -515,6 +515,63 @@ sobrescrituras_por_factura <- function(df, sap_ov, ledger, facturas = NULL) {
   u[nrow(facturas) + seq_along(dk)]
 }
 
+# ── Abonos parciales: what the ERP has not recorded yet (abonos etapa 1) ──────
+# An abono confirmed in HopDesk stays "active"; when the ERP records the same
+# payment its balance (DocTotal - PaidToDate) already drops, and subtracting
+# the abono again took it twice (H1: "el resto" then closed the invoice at $0
+# while the ERP still owed). Each abono keeps what the ERP owed when it was
+# sent (saldo_erp_ref); what the ERP dropped since the OLDEST active abono with
+# a reference counts as abonos already recorded, oldest first:
+#   registrado   = max(0, ref_mas_antiguo - saldo_erp_hoy)
+#   por_reflejar = sum(sin referencia) + max(0, sum(con referencia) - registrado)
+# Nothing is written: if the ERP reverses a payment, the abono weighs again. A
+# drop for another reason (a credit note) is taken as abonos first, so an error
+# shows MORE, never subtracts twice.
+# An abono without saldo_erp_ref (made before this, or its invoice was not in
+# the ledger) weighs in full, as it always did: what the screens showed for
+# it does not change until Luis decides about those (hopdesk_coord
+# tareas/ABONOS_etapa1_paso0.md §7).
+# Identity (H3): an abono with fecha_factura applies only to the invoice with
+# that posting date; one without it only while its document is ONE invoice of
+# `df` (a reused number no longer inherits an old invoice's abonos).
+# Returns, per row of df: abono_total (active abonos of that invoice) and
+# abono_por_reflejar (what to subtract from its ERP balance).
+abonos_por_reflejar <- function(df, abonos, ledger, col_saldo = "Saldo vencido") {
+  n   <- NROW(df)
+  out <- data.frame(abono_total = numeric(n), abono_por_reflejar = numeric(n))
+  if (!n || is.null(abonos) || !is.data.frame(abonos) || !nrow(abonos)) return(out)
+  col <- function(d, nm, def) if (nm %in% names(d)) d[[nm]] else rep(def, nrow(d))
+  ab  <- abonos[col(abonos, "status", NA_character_) %in% "active" &
+                  toupper(col(abonos, "ledger", NA_character_)) %in% toupper(ledger), , drop = FALSE]
+  if (!nrow(ab)) return(out)
+  llave <- function(d) paste(col(d, "Empresa", NA), col(d, "Moneda", NA), trimws(as.character(col(d, "Documento", NA))),
+                             sep = "\r")
+  k_df <- llave(df)
+  k_ab <- llave(ab)
+  fc   <- "Fecha de contabilización"
+  f_df <- if (fc %in% names(df)) as.Date(df[[fc]]) else rep(as.Date(NA), n)
+  s_df <- suppressWarnings(as.numeric(df[[col_saldo]]))
+  unica <- as.vector(table(k_df)[k_df]) == 1L
+  f_ab <- as.Date(col(ab, "fecha_factura", NA))
+  imp  <- suppressWarnings(as.numeric(col(ab, "importe", NA))); imp[is.na(imp)] <- 0
+  ref  <- suppressWarnings(as.numeric(col(ab, "saldo_erp_ref", NA)))
+  orden <- order(as.Date(col(ab, "fecha_abono", NA)), as.numeric(col(ab, "created_at", NA)), na.last = TRUE)
+  for (i in which(k_df %in% k_ab)) {
+    j <- which(k_ab == k_df[i] & ((!is.na(f_ab) & !is.na(f_df[i]) & f_ab == f_df[i]) | (is.na(f_ab) & unica[i])))
+    if (!length(j)) next
+    sin <- j[is.na(ref[j])]
+    con <- j[!is.na(ref[j])]
+    registrado <- 0
+    if (length(con) && !is.na(s_df[i])) {
+      mas_antiguo <- orden[orden %in% con][1]
+      registrado  <- max(0, ref[mas_antiguo] - s_df[i])
+    }
+    out$abono_total[i]        <- sum(imp[j])
+    out$abono_por_reflejar[i] <- sum(imp[sin]) + max(0, sum(imp[con]) - registrado)
+  }
+  out
+}
+
 # ── Main pipeline ──────────────────────────────────────────────────────────────
 # Accepts raw data from any source (SAP API response or legacy RDS).
 # Returns a clean data frame ready for the calendar reactive.
@@ -656,20 +713,16 @@ build_ledger_df <- function(raw_df, ledger, empresa, moves_df, manual_df = NULL,
   # ── Apply abonos parciales ───────────────────────────────────────────────────
   # Always add the three abono columns so downstream code (to_calendar_data,
   # calendar_html) can depend on them unconditionally.
-  ab_summary <- active_abonos_summary(abonos_df) |>
-    dplyr::filter(.data$ledger == !!toupper(ledger))
-
-  if (nrow(ab_summary) > 0) {
+  # Abonos etapa 1: only what the ERP has not recorded yet is subtracted
+  # (abonos_por_reflejar(), above); abono_total stays every active abono.
+  ab <- abonos_por_reflejar(result, abonos_df, ledger)
+  if (any(ab$abono_total > 0)) {
     result <- result |>
-      left_join(
-        ab_summary |> dplyr::select(Empresa, Moneda, Documento, abono_total),
-        by = c("Empresa", "Moneda", "Documento")
-      ) |>
       mutate(
-        abono_total    = replace_na(abono_total, 0),
-        Saldo_original = `Saldo vencido`,
-        `Saldo vencido` = pmax(0, `Saldo vencido` - abono_total),
-        has_abono      = abono_total > 0
+        abono_total        = ab$abono_total,
+        Saldo_original     = `Saldo vencido`,
+        `Saldo vencido`    = pmax(0, `Saldo vencido` - ab$abono_por_reflejar),
+        has_abono          = abono_total > 0
       )
   } else {
     result <- result |>

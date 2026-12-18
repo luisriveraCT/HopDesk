@@ -2396,7 +2396,8 @@ save_interco_v2 <- function(registry, client_id = NULL, base = NULL) {
                                  # NA/blank treated as SAP_B1_ERP_TYPE (see load_pagar_hoy() etc.) --
                                  # historical rows may still literally say "sap"
   confirmed_at = as.POSIXct(character()),
-  fecha_factura = as.Date(character())   # the invoice's posting date (agenda_filas_factura())
+  fecha_factura = as.Date(character()),  # the invoice's posting date (agenda_filas_factura())
+  saldo_erp_ref = numeric()              # abono rows: what the ERP owed when sent (abonos etapa 1)
 )
 
 load_pagar_hoy <- function(client_id = NULL) {
@@ -3714,7 +3715,14 @@ rename_empresa_initials <- function(old_ini, new_ini, client_id = NULL) {
   notas       = character(),
   created_by  = character(),
   created_at  = as.POSIXct(character()),
-  status      = character()          # "active" | "voided"
+  status      = character(),         # "active" | "voided"
+  # Abonos etapa 1 (H1/H3): the invoice's posting date (its identity, as the
+  # confirmations since T52e) and what the ERP owed on it when the abono was
+  # sent / confirmed. What the ERP has dropped since then counts as abonos it
+  # already recorded: abonos_por_reflejar() (R/data_pipeline.R). NA on the
+  # abonos made before this: they weigh in full, as before.
+  fecha_factura = as.Date(character()),
+  saldo_erp_ref = numeric()
 )
 
 # What the screens show: active and voided abonos. A filter for reading only,
