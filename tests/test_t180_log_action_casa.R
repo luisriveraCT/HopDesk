@@ -26,6 +26,7 @@ cargar <- function(archivo, nombres) for (e in parse(archivo, keep.source = FALS
     eval(e, envir = globalenv())
 cargar("R/global.R", "%||%")   # the app's own: NULL, length 0 and NA all fall through
 cargar("R/persistence.R", c("active_abonos_summary", "upsert_pagar_hoy"))
+cargar("R/data_pipeline.R", "abonos_por_reflejar")   # abonos etapa 1: abono_facturas() nets with it
 cargar("R/ui_components.R", c("moneda_base_sesion", "monedas_para_capturar", "monedas_para_filtrar"))
 suppressMessages(for (f in c("R/zona.R", "R/i18n.R", "R/monedas.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R",
                              "R/hd_table.R", "R/staging_browse_module.R", "R/app_audit.R", "R/pasivos_audit.R")) source(f))
