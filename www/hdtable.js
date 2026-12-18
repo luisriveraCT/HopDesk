@@ -43,6 +43,26 @@
     return (isFinite(v) && v >= 0) ? v : HDT_MARGEN_RESPALDO;
   }
 
+  // VERSIÓN MÓVIL F1 (hopdesk_coord/tablas/tareas/MOVIL_paso0.md): on a phone
+  // (the same 768 px as www/hd_movil.css) each table has its own zoom
+  // (--hdt-zoom: pinch on the table, double tap on its header, − % + in its
+  // bar), its first column stays at the left, and its box is almost the
+  // screen's height (not what's left under it: ~200 px). All in the browser,
+  // nothing goes to the server. On a laptop nothing here runs.
+  var HDT_MQ_MOVIL = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
+  function esMovil() { return !!(HDT_MQ_MOVIL && HDT_MQ_MOVIL.matches); }
+  var HDT_ZOOM_MIN = 0.5, HDT_ZOOM_MAX = 2.5;
+  // − and + walk these steps, so five + and five − come back to 100 %.
+  var HDT_ZOOM_PASOS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5];
+  function pasoZoom(z, dir) {
+    var p = HDT_ZOOM_PASOS;
+    if (dir > 0) { for (var i = 0; i < p.length; i++) if (p[i] > z + 0.005) return p[i]; return p[p.length - 1]; }
+    for (var k = p.length - 1; k >= 0; k--) if (p[k] < z - 0.005) return p[k];
+    return p[0];
+  }
+  var HDT_ALTO_MOVIL = 0.85;      // of the window, for a table's box on a phone
+  var HDT_DOBLE_MS = 320, HDT_DOBLE_PX = 30;
+
   var TABLAS = {};        // root element id -> state
   var ULTIMO = {};        // root element id -> last data message received for it
   var observador = null;
@@ -291,6 +311,30 @@
       try { guardada = localStorage.getItem('hdt.densidad.' + st.tabla); } catch (e) {}
       densidad(st, guardada === 'normal' ? 'normal' : 'compacta', false);
     }
+    // MÓVIL F1: − % + of the table's zoom, only on a phone (no node at all on
+    // a laptop). The % says the zoom; a touch fits the table to the width or
+    // goes back to 100 %.
+    if (esMovil()) {
+      var zc = nodo('span', 'hdt-zoom');
+      st.btnZoomMenos = nodo('button', 'hdt-btn hdt-zoom-menos', '−');
+      st.btnZoomPct = nodo('button', 'hdt-btn hdt-zoom-pct', '100 %');
+      st.btnZoomMas = nodo('button', 'hdt-btn hdt-zoom-mas', '+');
+      [st.btnZoomMenos, st.btnZoomPct, st.btnZoomMas].forEach(function (b) { b.type = 'button'; zc.appendChild(b); });
+      st.btnZoomMenos.title = t('tablas.zoom.alejar');
+      st.btnZoomMas.title = t('tablas.zoom.acercar');
+      st.btnZoomPct.title = t('tablas.zoom.ajustar');
+      st.btnZoomMenos.setAttribute('aria-label', st.btnZoomMenos.title);
+      st.btnZoomMas.setAttribute('aria-label', st.btnZoomMas.title);
+      st.btnZoomPct.setAttribute('aria-label', st.btnZoomPct.title);
+      st.btnZoomMenos.addEventListener('click', function () { aplicarZoom(st, pasoZoom(st.zoom, -1), true); });
+      st.btnZoomMas.addEventListener('click', function () { aplicarZoom(st, pasoZoom(st.zoom, 1), true); });
+      st.btnZoomPct.addEventListener('click', function () { alternarAjuste(st); });
+      st.barra.appendChild(zc);
+      var zg = null;
+      try { zg = parseFloat(localStorage.getItem('hdt.zoom.' + st.tabla)); } catch (e) {}
+      st.zoom = 1;
+      aplicarZoom(st, isFinite(zg) && zg > 0 ? zg : 1, false);
+    }
     if (p.excel) {
       // The visible button asks the server to store the view first; the
       // hidden Shiny download link fires only when the server confirms.
@@ -432,6 +476,7 @@
     root.appendChild(st.cuerpo);
 
     eventos(st);
+    if (esMovil()) gestosMovil(st);
     if (st.lnkExcel && window.Shiny && Shiny.bindAll) Shiny.bindAll(st.barra);
     observarVisible(st);
     return st;
@@ -486,7 +531,11 @@
     }
     // On a page: what's left down to the window's bottom, less what the
     // table has under its rows (the footer) and the bottom margin.
-    if (!dlg) {
+    // MÓVIL F1: on a phone the box is almost the screen's height wherever the
+    // table starts (the page scrolls to it): what was left under a table that
+    // starts low was ~200 px.
+    if (!dlg && esMovil()) tope = window.innerHeight * HDT_ALTO_MOVIL;
+    else if (!dlg) {
       var sr = st.scroll.getBoundingClientRect();
       var debajo = st.root.getBoundingClientRect().bottom - sr.bottom;
       tope = Math.min(tope, window.innerHeight - Math.max(0, sr.top) - debajo - margenAbajo());
@@ -1029,6 +1078,93 @@
     if (st.scroll) programarAlto(st, true);
   }
 
+  // ── MÓVIL F1: the table's own zoom ───────────────────────────────────────
+  // --hdt-zoom scales the table's text (and with it the rows and the
+  // columns; hdtable.css, under 768 px). Changing it is CSS only: instant,
+  // nothing goes to the server. `vivo` = in the middle of a pinch: only the
+  // variable and the fixed columns; the full measuring (like a density
+  // change) when the fingers lift.
+  function aplicarZoom(st, z, guardar, vivo) {
+    z = Math.min(HDT_ZOOM_MAX, Math.max(HDT_ZOOM_MIN, Math.round(z * 100) / 100));
+    st.zoom = z;
+    st.root.style.setProperty('--hdt-zoom', String(z));
+    if (st.btnZoomPct) st.btnZoomPct.textContent = Math.round(z * 100) + ' %';
+    if (st.btnZoomMenos) st.btnZoomMenos.disabled = z <= HDT_ZOOM_MIN;
+    if (st.btnZoomMas) st.btnZoomMas.disabled = z >= HDT_ZOOM_MAX;
+    if (st.nFijas) pegarFijas(st);
+    if (vivo) return;
+    if (guardar) { try { localStorage.setItem('hdt.zoom.' + st.tabla, String(z)); } catch (e) {} }
+    st.altoFila = null; st.altoMedido = false; st.anchos = null;
+    if (st.modo === 'ventana') { var top = st.scroll.scrollTop; salirVentana(st); st.modo = null; pintarFilas(st, top); }
+    if (st.scroll) programarAlto(st, true);
+  }
+  // The zoom at which the whole table fits the box's width.
+  function zoomAncho(st) {
+    var w = st.tabla_el ? st.tabla_el.scrollWidth : 0, caja = st.scroll ? st.scroll.clientWidth : 0;
+    return w && caja ? st.zoom * caja / w : 1;
+  }
+  // Fit to the width; if it already fits (or nearly), back to 100 %.
+  function alternarAjuste(st) {
+    var a = Math.max(HDT_ZOOM_MIN, Math.min(1, zoomAncho(st)));   // a table too wide even at the minimum: the minimum
+    aplicarZoom(st, Math.abs(st.zoom - a) < 0.03 ? 1 : a, true);
+  }
+  // Pinch on the table: two fingers zoom it, around the point between them
+  // (the box scrolls so that point stays under the fingers); one finger
+  // scrolls it as always. Double tap on the header: fit / 100 %; the first
+  // tap's sort is undone (the second tap never reaches the click).
+  function gestosMovil(st) {
+    var pinza = null, cuadro = 0;
+    function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+    st.scroll.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 2) return;
+      var r = st.scroll.getBoundingClientRect();
+      pinza = { d0: dist(e.touches) || 1, z0: st.zoom,
+                fx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left,
+                fy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
+    }, { passive: true });
+    st.scroll.addEventListener('touchmove', function (e) {
+      if (!pinza || e.touches.length !== 2) return;
+      var z = pinza.z0 * dist(e.touches) / pinza.d0;
+      if (cuadro) return;
+      cuadro = requestAnimationFrame(function () {
+        cuadro = 0;
+        var antes = st.zoom, sl = st.scroll.scrollLeft, stp = st.scroll.scrollTop;
+        aplicarZoom(st, z, false, true);
+        var k = st.zoom / antes;
+        st.scroll.scrollLeft = (sl + pinza.fx) * k - pinza.fx;
+        st.scroll.scrollTop = (stp + pinza.fy) * k - pinza.fy;
+      });
+    }, { passive: true });
+    function soltar(e) {
+      if (!pinza || e.touches.length >= 2) return;
+      pinza = null;
+      if (cuadro) { cancelAnimationFrame(cuadro); cuadro = 0; }
+      aplicarZoom(st, st.zoom, true);
+    }
+    st.scroll.addEventListener('touchend', soltar, { passive: true });
+    st.scroll.addEventListener('touchcancel', soltar, { passive: true });
+
+    var ultimo = null;
+    st.thead.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return;
+      if (!ultimo || performance.now() - ultimo.t > HDT_DOBLE_MS) st.ordenAntesToque = { col: st.orden.col, dir: st.orden.dir };
+    }, { passive: true });
+    st.thead.addEventListener('touchend', function (e) {
+      if (e.touches.length || e.changedTouches.length !== 1) return;
+      var p = e.changedTouches[0], ahora = performance.now();
+      if (ultimo && ahora - ultimo.t <= HDT_DOBLE_MS &&
+          Math.abs(p.clientX - ultimo.x) < HDT_DOBLE_PX && Math.abs(p.clientY - ultimo.y) < HDT_DOBLE_PX) {
+        e.preventDefault();               // no second click: no second sort
+        ultimo = null;
+        var o = st.ordenAntesToque;
+        if (o && (o.col !== st.orden.col || o.dir !== st.orden.dir)) { st.orden = o; aplicar(st); }
+        alternarAjuste(st);
+        return;
+      }
+      ultimo = { t: ahora, x: p.clientX, y: p.clientY };
+    });
+  }
+
   function cargar(st, msg) {
     var t0 = performance.now();
     var f = msg.filas || {};
@@ -1211,6 +1347,9 @@
       st.posFija[st.ver[st.nFijas]] = st.nFijas;
       st.nFijas++;
     }
+    // MÓVIL F1: on a phone the first column shown stays at the left when the
+    // table scrolls sideways (who / what), with the same machinery.
+    if (!st.nFijas && esMovil() && st.ver.length > 1) { st.posFija[st.ver[0]] = 0; st.nFijas = 1; }
     st.root.classList.toggle('hdt-con-fijas', st.nFijas > 0);
     // Only a matrix pays for matriz() on each cell; any other table, nothing.
     st.matriz = st.nFijas > 0 || (!!st.p.tono_celda && st.ver.some(function (j) { return st.cols[j].destacar; }));
