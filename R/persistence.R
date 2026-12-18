@@ -4060,10 +4060,10 @@ initialize_client_folder <- function(client_id, created_by = "system") {
                                  "the folder already has data in"))
 
   # 3. Only the missing ones; the empty ones already there stay as they are.
+  faltan <- setdiff(names(existe)[!existe], "usuarios.rds")
   # usuarios.rds is checked above (a folder with accounts still stops) but
   # never written: "no file" is a client with no users, which every reader
   # takes; the first account writes it (auth_save_usuarios, alta_inicial).
-  faltan <- setdiff(names(existe)[!existe], "usuarios.rds")
   # AWS1: If-None-Match -- one created meanwhile (a 412) is kept as it is.
   for (a in faltan) tryCatch(
     utils::capture.output(aws.s3::s3saveRDS(iniciales[[a]], object = llave(a), bucket = bucket,

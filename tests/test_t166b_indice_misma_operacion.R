@@ -178,10 +178,13 @@ ok("W2 los rellenos de account_code y client_id no cambian nombres",
    identical(nombres("alfa"), antes) && !anyNA(leer("alfa/usuarios.rds")$account_code) &&
      all(leer("alfa/usuarios.rds")$client_id == "alfa"))
 plantar()
-ok("W3 la carpeta de un cliente nuevo nace sin nombres (su usuarios.rds, vacío)", {
+# [CAMBIA] 2026-12-18: ya no se siembra un usuarios.rds vacío (el lector
+# estricto lo tomaba por lectura fallida y el cliente no podía tener su
+# primera cuenta); sin archivo = sin nombres.
+ok("W3 la carpeta de un cliente nuevo nace sin nombres (sin usuarios.rds)", {
   callado(initialize_client_folder("delta"))
-  d <- leer("delta/usuarios.rds")
-  is.data.frame(d) && !nrow(d)
+  d <- tryCatch(leer("delta/usuarios.rds"), error = function(e) NULL)
+  is.null(d) || (is.data.frame(d) && !nrow(d))
 })
 
 # ── L. A limit change keeps the name (desactivada_por_limite) ────────────────
