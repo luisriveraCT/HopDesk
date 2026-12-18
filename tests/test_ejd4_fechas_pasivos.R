@@ -117,6 +117,14 @@ antes <- en_s3()
 err <- lineas_err(r <- modificar_pasivos_liabilities(CID, function(f) f))
 ok(identical(en_s3(), antes) && !length(err), "C5: a change that changes nothing writes nothing and says nothing")
 
+sembrar()
+escrituras <- 0L
+trace("save_pasivos_liabilities", quote(escrituras <<- escrituras + 1L), print = FALSE, where = globalenv())
+callado(modificar_pasivos_liabilities(CID, function(f) { f$created_at[1] <- NA; f$updated_at[2] <- NA; f }))
+untrace("save_pasivos_liabilities", where = globalenv())
+ok(escrituras == 0L && all(num(en_s3()$created_at) == num(CREADO)),
+   "C6: a change that only dropped dates writes nothing (the guard runs before the identical check)")
+
 # ── D: the stderr line ────────────────────────────────────────────────────────
 sembrar()
 err <- lineas_err(modificar_pasivos_liabilities(CID, function(f) { f$created_at[2] <- NA; f$updated_at[2] <- NA; f$notas[2] <- "u"; f }))

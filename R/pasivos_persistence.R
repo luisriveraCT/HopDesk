@@ -100,6 +100,36 @@ save_pasivos_liabilities <- function(df, client_id = NULL, mapa = NULL) {
   invisible(escrito)
 }
 
+# EJD4: a liability's dates once S3 holds them. created_at never changes and
+# updated_at never goes back to NA, whatever `cambio` did: T22 lost both for
+# every liability (each save wrote NA). Only rows already in `fresco`, by id;
+# never adds or removes a row; a column that comes back keeps S3's class.
+# Each restored date: one stderr line (client, liability, field; never a
+# name or an amount), with cat() so suppressMessages() cannot swallow it.
+.pasivos_fechas_guardadas <- function(fresco, nuevo, client_id) {
+  if (!is.data.frame(fresco) || !nrow(fresco) || !is.data.frame(nuevo) || !nrow(nuevo) ||
+      !"id" %in% names(fresco) || !"id" %in% names(nuevo)) return(nuevo)
+  ids <- as.character(nuevo$id)
+  i <- match(ids, as.character(fresco$id), incomparables = NA)
+  for (campo in intersect(c("created_at", "updated_at"), names(fresco))) {
+    previo <- fresco[[campo]][i]
+    v <- if (campo %in% names(nuevo)) nuevo[[campo]] else rep(NA, nrow(nuevo))
+    if (!inherits(v, "POSIXct"))
+      v <- tryCatch(.pasivos_como_columna(v, fresco[[campo]][0]),
+                    error = function(e) as.POSIXct(rep(NA_real_, length(v))))
+    mal <- !is.na(i) & !is.na(previo) &
+      (is.na(v) | (campo == "created_at" & as.numeric(v) != as.numeric(previo)))
+    mal[is.na(mal)] <- FALSE
+    if (!any(mal)) next
+    v[mal] <- previo[mal]
+    nuevo[[campo]] <- v
+    for (k in which(mal))
+      cat(sprintf("[PASIVOS_FECHA_RESTAURADA] cliente=%s pasivo=%s campo=%s\n",
+                  as.character(client_id %||% "?")[1], ids[k], campo), file = stderr())
+  }
+  nuevo
+}
+
 # Changes the liabilities on S3 as they are now (T22): a strict read (a read
 # that fails stop()s, never an empty table), `cambio(fresco)` applied to it,
 # and a write only if something changed. Returns the table now on S3, as a
@@ -114,7 +144,7 @@ modificar_pasivos_liabilities <- function(client_id, cambio, mapa = NULL) {
   reintentar <- get0(".s3_con_reintento", mode = "function", ifnotfound = function(f, ...) f())
   hecho <- reintentar(function() {
     fresco <- pasivos_liabilities_como_se_leen(.s3_leer_para_escribir(S3_KEYS$pasivos_liabilities, client_id))
-    nuevo <- cambio(fresco)
+    nuevo <- .pasivos_fechas_guardadas(fresco, cambio(fresco), client_id)   # EJD4: dates never lost
     if (identical(nuevo, fresco)) return(list(fresco = fresco, escrito = NULL))
     escrito <- if (is.null(mapa)) save_pasivos_liabilities(nuevo, client_id = client_id)
                else save_pasivos_liabilities(nuevo, client_id = client_id, mapa = mapa)
