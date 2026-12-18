@@ -23,6 +23,7 @@ R/audit_log_viewer_module.R	Actualización en vivo desactivada	1
 R/audit_log_viewer_module.R	Actualización en vivo: activada (cada 20s) — clic para desactivar	1
 R/audit_log_viewer_module.R	Actualización en vivo: desactivada — usa el botón de actualizar, o clic aquí para activarla	1
 R/audit_log_viewer_module.R	Actualizar	1
+R/audit_log_viewer_module.R	Archivo %d de %d — %s (%s)	1
 R/audit_log_viewer_module.R	Archivo:	2
 R/audit_log_viewer_module.R	Archivos generados:	1
 R/audit_log_viewer_module.R	Banco origen:	1
@@ -64,6 +65,7 @@ R/audit_log_viewer_module.R	Instala pagedown primero:	1
 R/audit_log_viewer_module.R	Intercompañía:	1
 R/audit_log_viewer_module.R	Modo de moneda:	1
 R/audit_log_viewer_module.R	Moneda:	2
+R/audit_log_viewer_module.R	Mostrando los primeros %d de %d movimiento(s).	1
 R/audit_log_viewer_module.R	Módulo	1
 R/audit_log_viewer_module.R	Módulo (filtro)	1
 R/audit_log_viewer_module.R	Módulo:	1
@@ -128,6 +130,7 @@ R/bancos_module.R	Abono ($)	1
 R/bancos_module.R	Abrir Configuración	1
 R/bancos_module.R	Agregar	2
 R/bancos_module.R	Agregar movimiento manual	1
+R/bancos_module.R	Archivar %d movimiento(s) eliminados en la papelera de Bancos	1
 R/bancos_module.R	Cambio	1
 R/bancos_module.R	Cancelar	5
 R/bancos_module.R	Cargando...	1
@@ -146,6 +149,7 @@ R/bancos_module.R	Editar	1
 R/bancos_module.R	Editar movimiento manual	1
 R/bancos_module.R	El movimiento bancario vinculado también se eliminará.	1
 R/bancos_module.R	Eliminar	3
+R/bancos_module.R	Eliminar %d movimiento(s)	1
 R/bancos_module.R	Eliminar el movimiento de una confirmación	1
 R/bancos_module.R	Eliminar los	1
 R/bancos_module.R	Eliminar sesión (	1
@@ -226,6 +230,7 @@ R/bancos_module.R	movimiento(s) enviado(s) a papelera	1
 R/bancos_module.R	movimientos detectados	1
 R/bancos_module.R	para auditoría, pero nunca se muestran en otras vistas.	1
 R/bancos_module.R	serán marcados como eliminados.	1
+R/bancos_module.R	¿Eliminar %d movimiento%s?	1
 R/bancos_module.R	¿Eliminar esta confirmación?	1
 R/bancos_module.R	¿Eliminar sesión de importación?	1
 R/bancos_module.R	¿Reasignar	2
@@ -420,6 +425,7 @@ R/dia_module.R	Movida	1
 R/dia_module.R	Parte	2
 R/dia_module.R	Políticas	1
 R/diagnostico_cliente.R	s=%s cid=%s	1
+R/diagnostico_cliente.R	vivas=%d abriendo=%d/max=%d solape=%.1fs bloqueado=%.1fs	1
 R/empresas_module.R	Aparece en la portada del reporte Word y como prefijo del nombre de archivo.	1
 R/empresas_module.R	Cancelar	4
 R/empresas_module.R	Cerrar	1
@@ -696,6 +702,7 @@ R/interco_module.R	Saldo vencido	8
 R/interco_module.R	Saldos abiertos entre empresas del grupo — fuente: snapshots SAP	1
 R/interco_module.R	Saldos por empresa y contraparte	1
 R/interco_module.R	Tabla	1
+R/ledger_module.R	%d factura(s) enviada(s) a papelera (incluye %d provisión(es))	1
 R/ledger_module.R	-- error S3:	1
 R/ledger_module.R	Agenda del día (Cobros)	1
 R/ledger_module.R	Agenda del día (Pagos)	1
@@ -760,6 +767,7 @@ R/mercado_datos.R	Tasas de referencia de mercado	1
 R/mercado_datos.R	Tipos de referencia del BCE	1
 R/mercado_datos.R	proceso hijo	1
 R/monedas.R	Moneda	1
+R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	1
 R/notes_handlers.R	(Sin título)	3
 R/notes_handlers.R	Agregar	1
 R/notes_handlers.R	Cancelar	2
@@ -929,7 +937,9 @@ R/pasivos_module.R	⚠ ¿Deshacer la conversión?	1
 R/pasivos_module.R	⚠ ¿Eliminar definitivamente?	1
 R/pasivos_module.R	🗑 Eliminar definitivamente	1
 R/pasivos_proveedores.R	Date	1
+R/pasivos_rates.R	BANXICO HTTP %d	1
 R/pasivos_rates.R	BANXICO_TOKEN no configurado	1
+R/pasivos_rates.R	FRED HTTP %d	1
 R/pasivos_rates.R	FRED_API_KEY no configurado	1
 R/pasivos_rates.R	Sin datos en respuesta BANXICO	1
 R/pasivos_rates.R	Sin observaciones %s válidas	1
@@ -973,12 +983,14 @@ R/pasivos_wizard_module.R	Nuevo pasivo	1
 R/pasivos_wizard_module.R	Obteniendo tasa de referencia…	1
 R/pasivos_wizard_module.R	Parte	1
 R/pasivos_wizard_module.R	Plazo	1
+R/pasivos_wizard_module.R	Plazo total: %d gracia + %d amortización = %d %s	1
 R/pasivos_wizard_module.R	Por %s (%%)	1
 R/pasivos_wizard_module.R	Principal	1
 R/pasivos_wizard_module.R	Reintentar	1
 R/pasivos_wizard_module.R	Siguiente	1
 R/pasivos_wizard_module.R	Sin cargos iniciales.	1
 R/pasivos_wizard_module.R	Sin fechas añadidas.	1
+R/pasivos_wizard_module.R	Tabla parseada: %d filas, columnas OK.	1
 R/pasivos_wizard_module.R	Tasa	1
 R/pasivos_wizard_module.R	Tasa efectiva anual (EAR). Tasa por período = (1 + rₙ)^(1/n) − 1	1
 R/pasivos_wizard_module.R	edit of a liability already in the Papelera (another session)	1
@@ -1248,6 +1260,7 @@ R/proveedores_module.R	conflicto(s) sin resolver. Resuélvelos antes de importar
 R/proveedores_module.R	duplicados (serán omitidos a menos que marques la opción)	1
 R/proveedores_module.R	incompletos (serán omitidos a menos que marques la opción)	1
 R/proveedores_module.R	proveedores listos	1
+R/proveedores_module.R	¿Mover %d proveedor(es) a inactivos?	1
 R/proveedores_module.R	¿Mover a inactivos? Dejará de aparecer en sugerencias y búsquedas.	1
 R/reporte_module.R	Cliente	1
 R/reporte_module.R	Company	1
@@ -1284,6 +1297,8 @@ R/search_module.R	Código de proveedor	1
 R/search_module.R	Date	1
 R/search_module.R	Documento	3
 R/search_module.R	Empresa	4
+R/search_module.R	FALLO AL GUARDAR (estado parcial): %d factura(s) enviada(s) a papelera -- errores: %s	1
+R/search_module.R	FALLO AL GUARDAR (no se aplico realmente): %d factura(s) etiquetada(s) como %s -- error S3: %s	1
 R/search_module.R	Fecha de contabilización	1
 R/search_module.R	Fecha de vencimiento	2
 R/search_module.R	Importe	2
@@ -1660,6 +1675,7 @@ R/tiers_module.R	Ej: María García	1
 R/tiers_module.R	Ej: Tesorería	1
 R/tiers_module.R	El bloqueo persiste hasta que lo reviertas manualmente.	1
 R/tiers_module.R	El nombre es obligatorio.	1
+R/tiers_module.R	El nuevo límite (%d) es menor que los usuarios activos (%d).	1
 R/tiers_module.R	El tier define el rol base del usuario y sus permisos por defecto.	1
 R/tiers_module.R	Eliminar cuenta	1
 R/tiers_module.R	Email	1
@@ -1691,6 +1707,7 @@ R/tiers_module.R	Las sesiones activas de esa cuenta se terminarán en el siguien
 R/tiers_module.R	Los permisos individuales son	1
 R/tiers_module.R	Límite	1
 R/tiers_module.R	Límite de usuarios	3
+R/tiers_module.R	Manteniendo activos: %d / %d (límite nuevo: %d)	1
 R/tiers_module.R	Marcar leída	1
 R/tiers_module.R	Marcar todas	1
 R/tiers_module.R	Motivo	1
@@ -1736,8 +1753,10 @@ R/tiers_module.R	Sin solicitudes pendientes.	1
 R/tiers_module.R	Solicitado por	1
 R/tiers_module.R	Solicitar acceso temporal	1
 R/tiers_module.R	Solicitar usuarios	1
+R/tiers_module.R	Solicitud de %s resuelta: %d aprobado(s), %d denegado(s).	1
 R/tiers_module.R	Solicitud de nuevo cliente	1
 R/tiers_module.R	Solicitud enviada	1
+R/tiers_module.R	Solicitudes pendientes (%d)	1
 R/tiers_module.R	Solo disponible para cuentas Hopdesk y Principal.	2
 R/tiers_module.R	Sí, eliminar	1
 R/tiers_module.R	Tier	2

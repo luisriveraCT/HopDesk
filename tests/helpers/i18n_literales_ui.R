@@ -68,7 +68,9 @@ i18n_parece_texto <- function(v) {
     grepl("^(btn|form-|text-|d-|col-|row|mb-|mt-|ms-|me-|py-|px-|p-|m-|fw-|small|badge|alert|bg-|fa-|hd-)", v) |
     grepl("^[A-Z0-9_]+$", v) |
     grepl("^https?://|\\.(rds|csv|xlsx|json|js|css|R|png|svg)$", v) |
-    grepl("^%[A-Za-z]|%[YmdHMS]", v) |
+    # A date format ("%d/%m/%Y", "%d de %B"): its % codes and no word of 3+
+    # letters around them ("¿Mover %d proveedores?" is prose).
+    (grepl("^%[A-Za-z]|%[YmdHMS]", v) & !grepl("[[:alpha:]]{3,}", gsub("%[A-Za-z]", "", v))) |
     grepl("^[^ ]*_[^ ]*$", v) | grepl("^[A-Za-z]+[a-z][A-Z][A-Za-z]*$", v) |
     grepl("[0-9](px|rem|em|%)\\b|rgba?\\(|^'|^\\.|system-ui", v)
   prosa <- grepl("[áéíóúñÁÉÍÓÚÑ¿¡]", v) | grepl("[[:alpha:]] +[[:alpha:]]", v) |
