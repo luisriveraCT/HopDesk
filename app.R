@@ -3494,7 +3494,8 @@ server <- function(input, output, session) {
   # sources, as before.
   .refresh_variable_rates <- function(desde_cache = FALSE) {
     jobs <- list(list(fn = .fetch_sofr,   metric = "sofr"),
-                 list(fn = .fetch_tiie28, metric = "tiie28"))
+                 list(fn = .fetch_tiie28, metric = "tiie28"),
+                 list(fn = .fetch_prime,  metric = "prime"))   # PRIME (paso 0 PRIME): antes solo la del día de captura
     cid <- tryCatch(effective_client_id(), error = function(e) NULL)
     # No tenant resolved yet (this fires from session$onFlushed, which can beat
     # the auth observer): skip this round rather than writing public market

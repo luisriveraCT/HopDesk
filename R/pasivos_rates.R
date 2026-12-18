@@ -145,7 +145,7 @@
 # list(today = its value, date_today = its day), and list(today = NA,
 # date_today = NA) when the cache has none. T192: with its day, so it is
 # saved under it (tasa_fecha_estimacion()), not under the day it was read.
-tasas_variables_desde_cache <- function(tasas, metricas = c("sofr", "tiie28")) {
+tasas_variables_desde_cache <- function(tasas, metricas = c("sofr", "tiie28", "prime")) {
   out <- stats::setNames(lapply(metricas, function(m) list(today = NA_real_, date_today = as.Date(NA))), metricas)
   if (!is.data.frame(tasas) || !nrow(tasas) || !all(c("fecha", "metric_id", "valor") %in% names(tasas))) return(out)
   for (m in metricas) {

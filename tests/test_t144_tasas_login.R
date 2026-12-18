@@ -25,8 +25,8 @@ t <- data.frame(fecha = as.Date(c("2026-11-28", "2026-12-01", "2026-11-30", "202
 v <- tryCatch(tasas_variables_desde_cache(t), error = function(e) NULL)   # on 4d50322d: missing -> the checks fail, not crash
 # T192: each metric answers what .fetch_*() answers, list(today, date_today).
 hoy_de <- function(x) vapply(x, function(r) r$today, numeric(1))
-ok("1.1 la más reciente de cada métrica, con su nombre y su día (T192)", identical(names(v), c("sofr", "tiie28")) &&
-     isTRUE(all.equal(unname(hoy_de(v)), c(4.29, 7.52))) &&
+ok("1.1 la más reciente de cada métrica, con su nombre y su día (T192)", identical(names(v), c("sofr", "tiie28", "prime")) && is.na(v$prime$today) &&
+     isTRUE(all.equal(unname(hoy_de(v[c("sofr", "tiie28")])), c(4.29, 7.52))) &&
      identical(v$sofr$date_today, as.Date("2026-12-01")) && identical(v$tiie28$date_today, as.Date("2026-11-30")))
 ok("1.2 sin la métrica en el caché: NA (no se escribe nada para ella)",
    is.na(tasas_variables_desde_cache(t[t$metric_id != "tiie28", ])[["tiie28"]]$today))
