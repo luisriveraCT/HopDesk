@@ -5,8 +5,8 @@
 # change to the Marca theme or its `oscuro` list, and commit the JSON in the
 # HDA repo. Nothing is read from or written to S3.
 #
-# Run from the repo root (the destination is HDA's dashboard/estaticos):
-#   "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" --vanilla scripts/generar_tokens_hda.R <HDA>/dashboard/estaticos/tokens_hopdesk.json
+# Run from the repo root (the destination is HDA's dashboard/; its construir.py reads it at build time):
+#   "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" --vanilla scripts/generar_tokens_hda.R <HDA>/dashboard/tokens_hopdesk.json
 # =============================================================================
 if (!file.exists("R/tema_registro.R")) stop("Run from the repo root.")
 destino <- commandArgs(trailingOnly = TRUE)[1]

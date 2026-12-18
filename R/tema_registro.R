@@ -755,7 +755,7 @@ HD_ROLES_HDA <- c("fondo", "superficie", "superficie-2", "borde", "texto", "text
 # The one source of HDA's brand values: a JSON with the roles above, light
 # (the theme's tokens) and dark (the theme's `oscuro` list; a role it lacks
 # is left to HDA's own dark value). scripts/generar_tokens_hda.R writes it to
-# HDA's dashboard/estaticos/tokens_hopdesk.json. Same input, same bytes.
+# HDA's dashboard/tokens_hopdesk.json. Same input, same bytes.
 tema_tokens_json <- function(tema = "marca") {
   if (!tema_valido(tema)) stop("tema_tokens_json: unknown theme ", tema, call. = FALSE)
   tema <- tolower(trimws(tema))
