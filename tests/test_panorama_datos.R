@@ -104,7 +104,7 @@ aviso <- function(...) {
   tibble::tibble(id = a$id %||% "x", tipo = a$tipo %||% "automatico", clase = a$clase %||% NA_character_,
                  titulo = a$titulo %||% "t", cuerpo = "", severidad = a$severidad %||% "info",
                  niveles = "[]", usuarios = a$usuarios %||% "[]", permiso = NA_character_,
-                 clave = NA_character_, contador = 1L, enlace = a$enlace %||% NA_character_,
+                 clave = a$clave %||% NA_character_, contador = 1L, enlace = a$enlace %||% NA_character_,
                  creado_por = a$por %||% "ana",
                  creado = a$creado %||% as.POSIXct("2026-11-12 10:00", tz = "UTC"),
                  actualizado = a$creado %||% as.POSIXct("2026-11-12 10:00", tz = "UTC"),
@@ -176,7 +176,10 @@ test_that("Clima: neblina manda, luego nublado, medio y despejado", {
   f0 <- panorama_feed(aviso())
   expect_identical(panorama_clima(f0)$clima, "despejado")
   expect_identical(panorama_clima(f0, n_solicitudes = 1)$clima, "medio")
-  expect_identical(panorama_clima(panorama_feed(aviso(severidad = "atencion")))$clima, "medio")
+  # 2026-12-18: only a threshold alert (umbral:) clouds; a system one (T72's
+  # unlogged write) stays in the feed and leaves the Clima as it was.
+  expect_identical(panorama_clima(panorama_feed(aviso(severidad = "atencion", clave = "umbral:cxc_vencidos:sube:NTS:MXN:1")))$clima, "medio")
+  expect_identical(panorama_clima(panorama_feed(aviso(severidad = "atencion", clave = "t72:sin_evento:networks")))$clima, "despejado")
   urg <- panorama_feed(aviso(tipo = "publicado", severidad = "urgente"))
   expect_identical(panorama_clima(urg)$clima, "nublado")
   expect_identical(panorama_clima(urg, sap = list(viejo = TRUE))$clima, "neblina")

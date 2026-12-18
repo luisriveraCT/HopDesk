@@ -487,11 +487,47 @@ panorama_editado <- function(vis, nivel = NULL) {
   !is.na(vis$editado_en) & (is.na(alta) | as.numeric(vis$editado_en) - as.numeric(alta) > 0.5)
 }
 
-panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NULL) {
+# Luis (2026-12-18, «nada se acumula»): live automatic avisos with the same
+# clave are one item -- the newest, with the times they were raised added up
+# (contador) and every id in `ids_grupo`, so discarding it takes them all.
+# avisos_agregar()'s ventana_min starts a new row after its window (T72's
+# sin_evento: one per client per hour, 24 a day), and each was its own item.
+# Anything else, and an automatic aviso without clave, is left as it is.
+panorama_agrupar_por_clave <- function(vis) {
+  vis$ids_grupo <- vis$id
+  if (!nrow(vis) || !"clave" %in% names(vis)) return(vis)
+  cl <- vis$clave
+  junta <- vis$tipo %in% "automatico" & !is.na(cl) & nzchar(cl)
+  if (!any(duplicated(cl[junta]))) return(vis)
+  cuando <- vis$actualizado
+  cuando[is.na(cuando)] <- vis$creado[is.na(cuando)]
+  veces <- suppressWarnings(as.integer(vis$contador %||% rep(1L, nrow(vis))))
+  veces[is.na(veces) | veces < 1L] <- 1L
+  quita <- logical(nrow(vis))
+  for (k in unique(cl[junta][duplicated(cl[junta])])) {
+    g <- which(junta & cl == k)
+    g <- g[order(cuando[g], decreasing = TRUE, na.last = TRUE)]
+    vis$contador[g[1]]  <- sum(veces[g])
+    vis$ids_grupo[g[1]] <- paste(vis$id[g], collapse = ",")
+    quita[g[-1]] <- TRUE
+  }
+  vis[!quita, , drop = FALSE]
+}
+
+# The ids a feed item stands for (its group, panorama_agrupar_por_clave()).
+panorama_ids_de <- function(feed, ids) {
+  if (is.null(feed) || !nrow(feed) || !length(ids)) return(character())
+  g <- if ("ids_grupo" %in% names(feed)) feed$ids_grupo else feed$id
+  g[is.na(g)] <- feed$id[is.na(g)]
+  unique(unlist(strsplit(g[feed$id %in% ids], ",", fixed = TRUE), use.names = FALSE))
+}
+
+panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NULL, agrupar = TRUE) {
   if (is.null(vis) || !nrow(vis)) {
     return(data.frame(id = character(), tipo_feed = character(), nuevo = logical(), editado = logical(),
                       stringsAsFactors = FALSE))
   }
+  if (isTRUE(agrupar)) vis <- panorama_agrupar_por_clave(vis)
   cuando <- vis$actualizado
   cuando[is.na(cuando)] <- vis$creado[is.na(cuando)]
   # T91b: for a tier an edit added, it arrived then (new to them, from then).
@@ -502,6 +538,11 @@ panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NUL
   out <- vis
   out$tipo_feed <- panorama_tipo_feed(vis)
   out$clase_ok  <- avisos_clase(vis)
+  # An automatic aviso without its own link opens what its origin is about.
+  if (!"enlace" %in% names(out)) out$enlace <- NA_character_
+  sin <- is.na(out$enlace) | !nzchar(out$enlace)
+  por_origen <- unname(PANORAMA_ENLACE_POR_ORIGEN[panorama_clima_origen(vis)])
+  out$enlace[sin & !is.na(por_origen)] <- por_origen[sin & !is.na(por_origen)]
   out$cuando    <- cuando
   out$nuevo     <- !is.na(uv) & !is.na(cuando) & cuando > uv
   out$editado   <- panorama_editado(vis, nivel)   # T91b
@@ -717,13 +758,47 @@ panorama_sap_libros_viejos <- function(s, tz = ZONA_OMISION, idioma = hd_idioma(
 #            precedence order: neblina > urgentes > libro_ar/libro_ap >
 #            alertas > recordatorio > solicitudes. The first one is the
 #            cause; panorama_clima_porque() turns them into the sentence.
+# Which automatic avisos speak of Treasury and so weigh on the Clima, by the
+# prefix of their clave -- the field every automatic aviso already carries
+# (Luis, 2026-12-18). The name is the Clima's cause:
+#   alertas        the weekly CxC threshold alerts (avisos_umbrales.R), the
+#                  only ones its "vencidos de CxC" sentence speaks of;
+#   requisiciones  a requisition waiting for this user's approval
+#                  (requisiciones_pendientes_avisos(); avisos_visibles()
+#                  already shows it only to who holds can_approve_requisiciones).
+# Every other automatic aviso is the system's (T72's unlogged write, the
+# activity log's rescue, repeated logins, password resets, the weekly
+# email, the notifications queue): it stays in the feed as an Alerta with
+# its own text, and never clouds the Clima -- not even when urgent.
+PANORAMA_CLIMA_ORIGENES <- c(alertas = "^umbral:", requisiciones = "^reqpend[|][^|]*[|]por_aprobar$")
+
+# The Clima cause each feed row stands for: a name of
+# PANORAMA_CLIMA_ORIGENES, NA for any other automatic aviso, and "persona"
+# for what people publish (never the system's).
+panorama_clima_origen <- function(feed) {
+  n <- NROW(feed)
+  if (!n) return(character())
+  # [[ ]], never $: a frame's $ completes a partial name (tipo -> tipo_feed).
+  cl <- feed[["clave"]] %||% rep(NA_character_, n)
+  cl[is.na(cl)] <- ""
+  out <- rep(NA_character_, n)
+  for (o in names(PANORAMA_CLIMA_ORIGENES))
+    out[is.na(out) & grepl(PANORAMA_CLIMA_ORIGENES[[o]], cl)] <- o
+  tipo <- feed[["tipo"]] %||% rep(NA_character_, n)
+  out[!(tipo %in% "automatico")] <- "persona"
+  out
+}
+
 panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = list(viejo = FALSE),
                            ahora = Sys.time(), tz = ZONA_OMISION) {
-  urg  <- if (nrow(feed)) sum(feed$severidad %in% "urgente") else 0L
+  origen <- panorama_clima_origen(feed)
+  # An urgent aviso clouds only if a person published it or it is Treasury's.
+  urg  <- if (nrow(feed)) sum(feed$severidad %in% "urgente" & !is.na(origen)) else 0L
   # T158: an automatic urgent aviso is named once, as urgent, never again as
   # an alert (Coordinador, 2026-12-09). The level does not change: with an
-  # urgent one it is already "nublado".
-  ale  <- if (nrow(feed)) sum(feed$tipo_feed %in% "ale" & !(feed$severidad %in% "urgente")) else 0L
+  # urgent one it is already "nublado". Only the threshold alerts are alerts.
+  ale  <- if (nrow(feed)) sum(feed$tipo_feed %in% "ale" & origen %in% "alertas" & !(feed$severidad %in% "urgente")) else 0L
+  apr  <- if (nrow(feed)) sum(origen %in% "requisiciones" & !(feed$severidad %in% "urgente")) else 0L
   rec  <- if (nrow(feed)) sum(feed$clase_ok %in% "recordatorio" & !is.na(feed$vence) &
                                  as.numeric(difftime(feed$vence, ahora, units = "hours")) <= 36) else 0L
   n_sol <- as.integer(n_solicitudes)
@@ -738,12 +813,13 @@ panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = lis
   libro_viejo <- panorama_sap_libros_viejos(sap, tz, ahora = ahora)
   viejos <- if (length(libro_viejo)) as.character(sap$viejos) else character(0)
   clima <- if (isTRUE(sap$viejo)) "neblina" else if (urg > 0) "nublado" else
-    if (length(libro_viejo) || ale > 0 || n_sol > 0 || rec > 0) "medio" else "despejado"
+    if (length(libro_viejo) || ale > 0 || apr > 0 || n_sol > 0 || rec > 0) "medio" else "despejado"
   if (isTRUE(sap$viejo)) add("panorama.clima.razon.sap_viejo", "neblina")
   else if (length(libro_viejo)) razones[[1L]] <- c(libro_viejo[[1L]], list(causa = paste0("libro_", tolower(viejos[1L]))))
   else add("panorama.clima.razon.sap_al_dia")
   if (urg > 0) add("panorama.clima.razon.urgentes", "urgentes", n = urg) else add("panorama.clima.razon.sin_urgentes")
   if (ale > 0) add("panorama.clima.razon.alertas", "alertas", n = ale)
+  else if (apr > 0) add("panorama.clima.razon.requisiciones", "requisiciones", n = apr)
   else if (rec > 0) add("panorama.clima.razon.recordatorio", "recordatorio")
   else if (n_sol > 0) add("panorama.clima.razon.solicitudes", "solicitudes", n = n_sol)
   else add("panorama.clima.razon.sin_alertas")
@@ -754,6 +830,7 @@ panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = lis
   if (urg > 0) causa("urgentes", n = as.integer(urg))
   for (l in viejos) causa(paste0("libro_", tolower(l)), ts = sap$libros[[l]])
   if (ale > 0) causa("alertas", n = as.integer(ale))
+  if (apr > 0) causa("requisiciones", n = as.integer(apr))
   if (rec > 0) causa("recordatorio", n = as.integer(rec))
   if (n_sol > 0) causa("solicitudes", n = n_sol)
   # The reason that stands for the cause goes first, marked: the list and
@@ -763,7 +840,7 @@ panorama_clima <- function(feed, n_solicitudes = 0L, n_pagos_hoy = 0L, sap = lis
   orden <- order(!vapply(razones, `[[`, logical(1), "manda"))   # stable: the rest keep their order
   list(clima = clima, pendientes = pend, urgentes = as.integer(urg),
        razones = utils::head(razones[orden], 3), causas = causas,
-       alertas = as.integer(ale), recordatorios = as.integer(rec), ahora = ahora, tz = tz)
+       alertas = as.integer(ale), requisiciones = as.integer(apr), recordatorios = as.integer(rec), ahora = ahora, tz = tz)
 }
 
 # T158: why the Clima is what it is, in whole sentences, one dictionary
@@ -904,11 +981,36 @@ notas_enlace_mes <- function(enlace) {
   as.Date(sprintf("%s-%02d-01", m[2], mes))
 }
 
-# Where an aviso may send its reader: a tab value, or a public note's month
-# (T81, NOTA:<year>-<month>, notas_enlace()). Anything else is no link.
+# Luis (2026-12-18): a link takes its reader to the exact place, not only to
+# the tab. A destino is a tab value plus the view inside it; for now the
+# Calendar's ledger (its Cobros / Pagos pill, input cal_ledger_toggle in
+# app.R, which a tier with a fixed Calendar ignores). The id is what a card
+# or an aviso carries as its enlace; its label is panorama.destino.<id in
+# lower case>, in the dictionary.
+PANORAMA_DESTINOS <- list(
+  CAL_AR = list(tab = "CAL", ledger = "AR"),
+  CAL_AP = list(tab = "CAL", ledger = "AP"))
+
+# The destino of an enlace: list(tab, ledger = NULL). A plain tab value is
+# its own tab.
+panorama_destino <- function(enlace) {
+  d <- PANORAMA_DESTINOS[[enlace]]
+  if (!is.null(d)) return(d)
+  list(tab = enlace, ledger = NULL)
+}
+
+# What an automatic aviso without its own enlace opens, by its Clima origin
+# (panorama_clima_origen()): a threshold alert is about the CxC overdue, so
+# it opens Vencidos; a requisition waiting, Requisiciones.
+PANORAMA_ENLACE_POR_ORIGEN <- c(alertas = "VEN", requisiciones = "REQ")
+
+# Where an aviso may send its reader: a tab value, a destino of
+# PANORAMA_DESTINOS, or a public note's month (T81, NOTA:<year>-<month>,
+# notas_enlace()). Anything else is no link.
 panorama_enlace_ok <- function(enlace) {
   is.character(enlace) && length(enlace) == 1L && !is.na(enlace) &&
-    (grepl("^[A-Z]{2,6}$", enlace) || grepl("^NOTA:[0-9]{4}-(0[1-9]|1[0-2])$", enlace))
+    (grepl("^[A-Z]{2,6}$", enlace) || enlace %in% names(PANORAMA_DESTINOS) ||
+       grepl("^NOTA:[0-9]{4}-(0[1-9]|1[0-2])$", enlace))
 }
 
 # Checks the form and returns list(ok = TRUE, aviso = <for avisos_agregar or
@@ -1013,7 +1115,7 @@ panorama_historial <- function(vis, usuario, ultima_visita = NULL, descartados_s
                       stringsAsFactors = FALSE, check.names = FALSE)
   if (is.null(vis) || !nrow(vis)) return(vacia)
   u <- tolower(trimws(usuario %||% ""))
-  f <- panorama_feed(vis, ultima_visita, usuario = u, nivel = nivel)
+  f <- panorama_feed(vis, ultima_visita, usuario = u, nivel = nivel, agrupar = FALSE)   # the history shows each one
   n <- nrow(f)
   col <- function(k, v = NA) if (k %in% names(f)) f[[k]] else rep(v, n)
   textos <- function(x, fn) vapply(x, fn, character(1), USE.NAMES = FALSE)
