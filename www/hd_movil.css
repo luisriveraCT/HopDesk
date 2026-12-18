@@ -48,6 +48,13 @@
     position: absolute !important; left: 0; width: 100%; height: 1px; overflow: hidden;
     visibility: hidden; pointer-events: none;
   }
+  /* «Menú en este teléfono» (R/movil_pestanas.R): an entry the person hid
+     leaves the panel the same way. Only a class on its li (www/hd_barra_movil.js);
+     the inline display stays menu_js_pintar()'s. Outside this query: nothing. */
+  nav.navbar .navbar-collapse li.hd-tel-oculta {
+    position: absolute !important; left: 0; width: 100%; height: 1px; overflow: hidden;
+    visibility: hidden; pointer-events: none;
+  }
   /* ⋯ at the band's right end, drawn like ☰ (.hd-menu-btn, R/ui_components.R);
      38 px tall: the band is 43 (--hd-barra-alto). */
   nav.navbar .navbar-header { flex: 1 1 auto; }
@@ -102,6 +109,15 @@
   .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { --hd-barra-texto: var(--hd-encabezado); }
   .hd-hoja #btn_logout { margin: 8px 0 0 !important; opacity: 1 !important; min-width: 44px;
     color: var(--hd-encabezado) !important; border-color: var(--hd-borde) !important; background: transparent !important; }
+  /* «Menú en este teléfono», in «Tu cuenta». */
+  .hd-tel { margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hd-borde); }
+  .hd-tel [hidden] { display: none !important; }
+  .hd-tel-titulo { font-size: 1rem; font-weight: 700; margin: 0 0 4px; color: var(--hd-texto); }
+  .hd-tel-ayuda, .hd-tel-visita { font-size: .875rem; color: var(--hd-texto-2); margin: 0 0 8px; }
+  .hd-tel-fila { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; padding-left: 0; }
+  .hd-tel-fila .form-check-input { width: 2.6em; height: 1.4em; margin: 0 0 0 0; flex: 0 0 auto; float: none; }
+  .hd-tel-fila .form-check-label { color: var(--hd-texto); flex: 1 1 auto; }
+  .hd-tel-defecto { margin-top: 8px; }
 
   /* ── 16 px text and 44 px targets on the page's own controls ───────── */
   body { font-size: 16px; }

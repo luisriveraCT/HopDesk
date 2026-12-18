@@ -12,7 +12,12 @@
    tab, the window getting wider than 768 px, pagehide. The sheet lives in the
    empty <nav id="hd-movil"> app.R puts at the end of the page, outside any
    uiOutput. On a laptop nothing here shows: the ⋯ and the summary are hidden
-   by www/hd_movil.css outside its media query, and the sheet never opens. */
+   by www/hd_movil.css outside its media query, and the sheet never opens.
+   «Menú en este teléfono» (MOVIL_F2_pestanas_paso0.md), in «Tu cuenta»: one
+   switch per ☰ entry the session may see. The server (R/movil_pestanas.R)
+   says which hide; here they only get the class .hd-tel-oculta on their li,
+   which hd_movil.css hides at <= 768 px. The entries' display stays
+   menu_js_pintar()'s alone (T87-M8). */
 (function () {
   'use strict';
   if (window.__hdBarraMovil) return;           // once per page, also after a reconnect
@@ -26,6 +31,7 @@
   var CUENTA = ['nav.navbar a.hd-solo-movil', '#navbar_user_badge', '#btn_logout'];
 
   var hoja = null, boton = null, resumen = null, abierta = false, mudados = [], pend = false;
+  var tel = null;   // the server's last word: {ocultas, opciones, todas, guarda}
 
   function el(tag, cls, txt) {
     var e = document.createElement(tag);
@@ -74,6 +80,7 @@
       sec.appendChild(el('h3', 'hd-hoja-sub'));
       sec.appendChild(el('div', 'hd-hoja-cuerpo'));
       if (nombre === 'filtros') { var v = el('p', 'hd-hoja-vacio'); v.hidden = true; sec.appendChild(v); }
+      if (nombre === 'cuenta') sec.appendChild(construirMenuTel());
       hoja.appendChild(sec);
     });
     host.appendChild(hoja);
@@ -110,7 +117,95 @@
     hoja.querySelector('[data-sec="filtros"] .hd-hoja-sub').textContent = t('comun.movil.filtros');
     hoja.querySelector('[data-sec="cuenta"] .hd-hoja-sub').textContent = t('comun.movil.cuenta');
     hoja.querySelector('.hd-hoja-vacio').textContent = t('comun.movil.sin_filtros');
+    hoja.querySelector('.hd-tel-titulo').textContent = t('comun.movil.menu_tel');
+    hoja.querySelector('.hd-tel-ayuda').textContent = t('comun.movil.menu_tel_ayuda');
+    hoja.querySelector('.hd-tel-visita').textContent = t('comun.movil.menu_tel_visita');
+    hoja.querySelector('.hd-tel-defecto').textContent = t('comun.movil.menu_tel_defecto');
     if (resumen) resumen.setAttribute('aria-label', t('comun.movil.resumen'));
+  }
+
+  // ── Menú en este teléfono ───────────────────────────────────────────────
+  function construirMenuTel() {
+    var caja = el('div', 'hd-tel');
+    caja.appendChild(el('h4', 'hd-tel-titulo'));
+    caja.appendChild(el('p', 'hd-tel-ayuda'));
+    var lista = el('div', 'hd-tel-lista');
+    lista.setAttribute('role', 'group');
+    caja.appendChild(lista);
+    var vis = el('p', 'hd-tel-visita'); vis.hidden = true;
+    caja.appendChild(vis);
+    var def = el('button', 'btn btn-sm btn-outline-secondary hd-tel-defecto');
+    def.type = 'button';
+    def.addEventListener('click', function () {
+      if (window.Shiny && window.Shiny.setInputValue)
+        window.Shiny.setInputValue('hd_tel_defecto', Date.now(), { priority: 'event' });
+    });
+    caja.appendChild(def);
+    caja.hidden = true;   // until the server has spoken
+    return caja;
+  }
+  function enlaceMenu(cod) { return document.querySelector('nav.navbar a[data-value="' + cod + '"]'); }
+
+  // The classes on the entries' li (never their display).
+  function aplicarTel() {
+    if (!tel) return;
+    tel.todas.forEach(function (cod) {
+      var a = enlaceMenu(cod), li = a && a.closest('li');
+      if (li) li.classList.toggle('hd-tel-oculta', tel.ocultas.indexOf(cod) >= 0);
+    });
+    pintarMenuTel();
+  }
+
+  function pintarMenuTel() {
+    if (!hoja || !tel) return;
+    var caja = hoja.querySelector('.hd-tel'), lista = caja.querySelector('.hd-tel-lista');
+    lista.textContent = '';
+    var encendidas = tel.opciones.filter(function (c) { return tel.ocultas.indexOf(c) < 0; });
+    tel.opciones.forEach(function (cod) {
+      var a = enlaceMenu(cod);
+      var fila = el('div', 'form-check form-switch hd-tel-fila');
+      var inp = el('input', 'form-check-input');
+      inp.type = 'checkbox';
+      inp.id = 'hd-tel-' + cod;
+      inp.setAttribute('role', 'switch');
+      inp.setAttribute('data-shiny-no-bind-input', '');   // never a Shiny input of its own
+      inp.setAttribute('data-cod', cod);
+      inp.checked = tel.ocultas.indexOf(cod) < 0;
+      // The last one on stays on: the phone always keeps a screen.
+      inp.disabled = !tel.guarda || (inp.checked && encendidas.length <= 1);
+      inp.addEventListener('change', cambioTel);
+      var lab = el('label', 'form-check-label', a ? a.textContent.trim() : cod);
+      lab.setAttribute('for', inp.id);
+      fila.appendChild(inp); fila.appendChild(lab);
+      lista.appendChild(fila);
+    });
+    caja.querySelector('.hd-tel-visita').hidden = !!tel.guarda;
+    caja.querySelector('.hd-tel-defecto').hidden = !tel.guarda;
+    caja.hidden = !tel.opciones.length;
+  }
+
+  function cambioTel() {
+    if (!tel || !tel.guarda) return;
+    var apagadas = Array.prototype.filter.call(hoja.querySelectorAll('.hd-tel-lista input'), function (i) { return !i.checked; })
+      .map(function (i) { return i.getAttribute('data-cod'); });
+    // What this session cannot offer keeps its saved state.
+    var otras = tel.ocultas.filter(function (c) { return tel.opciones.indexOf(c) < 0; });
+    tel.ocultas = tel.todas.filter(function (c) { return otras.indexOf(c) >= 0 || apagadas.indexOf(c) >= 0; });
+    aplicarTel();
+    if (window.Shiny && window.Shiny.setInputValue)
+      window.Shiny.setInputValue('hd_tel_ocultas', tel.ocultas.join(','), { priority: 'event' });
+  }
+
+  function recibirTel(msg) {
+    var lista = function (x) { return Array.isArray(x) ? x : (x == null ? [] : [x]); };
+    tel = { ocultas: lista(msg.ocultas), opciones: lista(msg.opciones), todas: lista(msg.todas), guarda: !!msg.guarda };
+    aplicarTel();
+  }
+  var telRegistrado = false;
+  function registrarTel() {
+    if (telRegistrado || !window.Shiny || !window.Shiny.addCustomMessageHandler) return;
+    window.Shiny.addCustomMessageHandler('hd_tel_pestanas', recibirTel);
+    telRegistrado = true;
   }
 
   // ── Moving, never cloning ───────────────────────────────────────────────
@@ -197,6 +292,7 @@
   }
 
   function iniciar() {
+    registrarTel();
     if (!construir()) return;
     if (MQ) {
       var cambio = function () { if (!movil()) cerrar(); };
@@ -205,6 +301,7 @@
     window.addEventListener('pagehide', cerrar);
     if (window.jQuery) {
       window.jQuery(document).one('shiny:connected', rotular);
+      window.jQuery(document).one('shiny:connected', registrarTel);
       // Another tab of the band, or a modal (an action button's dialog): the nodes go home first.
       window.jQuery(document).on('shown.bs.tab', function (e) { if (window.jQuery(e.target).closest('nav.navbar').length) cerrar(); });
       window.jQuery(document).on('show.bs.modal', cerrar);
