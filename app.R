@@ -1365,7 +1365,12 @@ server <- function(input, output, session) {
     # process up to the container's 1 GB. Measured on dev (login, 4 reloads,
     # 3 sessions, all closed): peak 887 -> 758 MB. A second later, once the
     # session is torn down; it never fails the session's end.
-    later::later(function() tryCatch(invisible(gc()), error = function(e) NULL), delay = 1)
+    # PERF-MEM-b: the function is made in globalenv, NOT here -- made here, it
+    # kept server()'s frame (and so this session) alive while it ran, and its
+    # gc() could not collect the very session it was for (~42 MB held until
+    # some later gc, 10-70 s). Two passes: the session has objects with
+    # finalizers, which the first pass runs and the second frees.
+    later::later(local(function() tryCatch({ gc(); invisible(gc()) }, error = function(e) NULL), envir = globalenv()), delay = 1)
   })
 
   # ── Emergency lock: terminate active sessions of locked accounts ─────────────
