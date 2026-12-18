@@ -62,7 +62,7 @@ for (e in parse("R/auth.R"))
                                   "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
                                   # T166b: the save's index rule (alta reserved, baja given back, no rename)
                                   "usuarios_cambios_nombre", "usuarios_altas_en_indice",
-                                  "usuarios_conservar_limite"))
+                                  "usuarios_conservar_limite", ".usuarios_vacio_legitimo"))
     eval(e, env)
 env$`%||%` <- `%||%`
 env$.s3_bucket <- function() "fake-bucket"
@@ -73,6 +73,16 @@ env$auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)   
 bajas_indice <- character()
 env$unregister_username <- function(username, home_folder = NULL) { bajas_indice <<- c(bajas_indice, username); invisible(TRUE) }
 env$.migrate_legacy_passwords <- function(raw, cid) raw   # password hashing is not under test
+# The hd-admin index: acme's live accounts are active there (the T166b rule).
+# idx_extra: names a case reserves; failing_idx: a failed index read.
+idx_extra <- data.frame(username = character(), home_folder = character(), active = logical())
+failing_idx <- FALSE
+env$modificar_indice_huellas <- function(...) invisible(TRUE)   # T179 fingerprints: not under test
+env$.read_username_index <- function() {
+  if (failing_idx) stop("simulated index read failure")
+  rbind(data.frame(username = c("ana", "beto", "caro"), home_folder = "acme", active = TRUE,
+                   stringsAsFactors = FALSE), idx_extra)
+}
 
 usuarios <- data.frame(
   id = paste0("u", 1:4), account_code = sprintf("U%04d", 1:4),
@@ -95,8 +105,26 @@ ok("a client with no file yet gets an empty table (not an error)",
    is.data.frame(r2 <- env$auth_load_usuarios("nuevo")) && nrow(r2) == 0L)
 
 reset(); assign("acme/usuarios.rds", usuarios[0, ], envir = store)
-ok("an EMPTY read of a file that exists stop()s",
+ok("an EMPTY read of a file that exists stop()s (acme's accounts are in the index)",
    inherits(tryCatch(env$auth_load_usuarios("acme"), error = function(e) e), "error"))
+ok("... and saving on it, with only a new account, is refused: nothing written",
+   inherits(tryCatch(env$auth_save_usuarios(transform(usuarios[1, ], username = "zoe"), "acme"),
+                     error = function(e) e), "error") && writes == 0L)
+# 2026-12-18: initialize_client_folder() seeded an EMPTY usuarios.rds, so a
+# new client (no account in the index) could never get its first user.
+reset(); assign("nuevo/usuarios.rds", usuarios[0, ], envir = store)
+ok("an EMPTY seed of a client with no indexed account reads as no users",
+   is.data.frame(r3 <- env$auth_load_usuarios("nuevo")) && nrow(r3) == 0L)
+idx_extra <- data.frame(username = "zoe", home_folder = "nuevo", active = TRUE, stringsAsFactors = FALSE)
+primera <- transform(usuarios[1, ], username = "zoe", client_id = "nuevo")
+ok("... and its first account (reserved in the index) saves over the seed",
+   isTRUE(env$auth_save_usuarios(primera, "nuevo")) && writes == 1L &&
+     identical(get("nuevo/usuarios.rds", envir = store)$username, "zoe"))
+idx_extra <- idx_extra[0, ]
+assign("nuevo/usuarios.rds", usuarios[0, ], envir = store); failing_idx <- TRUE
+ok("an EMPTY seed whose index cannot be read stop()s (fail closed)",
+   inherits(tryCatch(env$auth_load_usuarios("nuevo"), error = function(e) e), "error"))
+failing_idx <- FALSE
 
 # 2. The invitation's shape: read, then save the table plus the new account
 invitacion <- function() {
