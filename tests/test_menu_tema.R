@@ -41,13 +41,13 @@ for (t in names(HD_TEMAS)) {
 
 # 3 Marca: each role is the palette value it replaced (the menu looked right there).
 antes <- c(superficie = "blanco", `primario-suave` = "linea", texto = "tinta", `superficie-2` = "crema",
-           encabezado = "marino", `barra-fondo` = "marino", acento = "oro")
+           primario = "marino", `barra-fondo` = "marino", `menu-acento` = "oro")
 mk <- tema_tokens("marca")
 ok("3a en Marca cada rol vale lo mismo que el nombre de paleta que sustituye",
    all(vapply(names(antes), function(r) identical(toupper(mk[[r]]), toupper(.HD_PALETA[[antes[[r]]]])), logical(1))))
 ok("3b el velo del activo: el 14 % del acento, como el oro-velo de antes",
-   grepl("color-mix(in srgb, var(--hd-acento) 14%, transparent)", cuerpo, fixed = TRUE) &&
-   identical(.HD_PALETA[["oro-velo"]], "rgba(201, 174, 110, 0.14)") && identical(toupper(mk[["acento"]]), "#C9AE6E"))
+   grepl("color-mix(in srgb, var(--hd-menu-acento) 14%, transparent)", cuerpo, fixed = TRUE) &&
+   identical(.HD_PALETA[["oro-velo"]], "rgba(201, 174, 110, 0.14)") && identical(toupper(mk[["menu-acento"]]), "#C9AE6E"))
 ok("3c los roles que usa el menú son justo esos (nada se quedó fuera)",
    setequal(setdiff(otros, c("sombra-flotante", "radio-sm")), names(antes)))
 
@@ -55,11 +55,13 @@ ok("3c los roles que usa el menú son justo esos (nada se quedó fuera)",
 for (t in names(HD_TEMAS)) {
   tk <- tema_tokens(t)
   ok(sprintf("4 %s: texto y activo sobre el panel, y el pie del usuario, se leen (>= 4.5)", t),
-     tema_pasa_aa(tk[["texto"]], tk[["superficie"]]) && tema_pasa_aa(tk[["encabezado"]], tk[["superficie"]]) &&
+     tema_pasa_aa(tk[["texto"]], tk[["superficie"]]) && tema_pasa_aa(tk[["primario"]], tk[["superficie"]]) &&
+     tema_pasa_aa(tk[["primario"]], tema_mezcla("menu-acento", 14, t, sobre = tk[["superficie"]])) &&
      tema_pasa_aa(tk[["texto"]], tk[["superficie-2"]]) && tema_pasa_aa(tk[["barra-texto"]], tk[["barra-fondo"]]))
 }
-ok("4b en Clásico el pie del menú es su barra azul, no el marino de Marca",
-   !identical(toupper(tema_tokens("clasico")[["barra-fondo"]]), toupper(.HD_PALETA[["marino"]])))
+ok("4b en Clásico el menú es azul de Clásico: pie, texto activo y raya, nada del marino ni del oro de Marca",
+   { tc <- tema_tokens("clasico"); all(vapply(c("barra-fondo", "primario", "menu-acento"), function(r)
+     !toupper(tc[[r]]) %in% toupper(c(.HD_PALETA[["marino"]], .HD_PALETA[["oro"]], tc[["acento"]], tc[["encabezado"]])), logical(1))) })
 
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

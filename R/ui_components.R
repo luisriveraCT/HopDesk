@@ -229,7 +229,8 @@ app_styles <- function() {
     /* Colours by ROLE, never by the brand palette (--hd-marino, --hd-crema...):
        those follow the theme only inside .hd-marca, and the navbar is outside
        it, so the menu stayed in Marca under every theme (Luis, 2026-12-18).
-       Each role is the one Marca's map gives, so Marca looks the same. */
+       In Marca each role has the value the palette had (the same look); in
+       Clásico they are its own blue (Luis saw Marca's gold and navy there). */
     nav.navbar .navbar-collapse {
       visibility: hidden; pointer-events: none;
       position: absolute !important; top: 100%; left: 12px; z-index: 1050;
@@ -256,8 +257,8 @@ app_styles <- function() {
     nav.navbar .navbar-collapse .dropdown-item:focus-visible { background: var(--hd-superficie-2); outline: none; }
     nav.navbar .navbar-collapse .nav-link.active,
     nav.navbar .navbar-collapse .dropdown-item.active {
-      color: var(--hd-encabezado) !important; font-weight: 700;
-      background: color-mix(in srgb, var(--hd-acento) 14%, transparent); box-shadow: inset 3px 0 0 var(--hd-acento);
+      color: var(--hd-primario) !important; font-weight: 700;
+      background: color-mix(in srgb, var(--hd-menu-acento) 14%, transparent); box-shadow: inset 3px 0 0 var(--hd-menu-acento);
     }
     /* Grupo's items listed under it, always (the approved drawing; the
        active one may live there and must take the focus). */
@@ -484,6 +485,17 @@ app_styles <- function() {
        and Intercompany's boxes carry Bootstrap's p-0 (padding 0 !important),
        which erased a padding-bottom (measured: Bancos' end stayed under it). */
     :root { --hd-notas-reserva: 56px; }
+    /* One scrollbar, the tab's (Luis, 2026-12-18: a second one on the page,
+       \"llena de nada\"). Bootstrap's .visually-hidden spans are position:
+       absolute; with no positioned box inside the tab's scroller they took
+       the page as their containing block, escaped its clipping and stretched
+       the page (Panorama at 1293 px: 1899 px of nothing). Fixed, they add
+       nothing to any scroll area; they stay 1 px and clipped, so screen
+       readers still read them. Only them: a positioned scroller would move
+       every popover that places itself in page coordinates. */
+    .tab-pane > .overflow-auto .visually-hidden:not(:focus):not(:focus-within) {
+      position: fixed !important; top: 0; left: 0;
+    }
     .tab-pane > .overflow-auto:not(:has(.pan-cinta))::after,
     .ph-company-panel::after,
     .hd-scroll-pestana::after {

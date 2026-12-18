@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 31L
+HD_TEMAS_CSS_VERSION <- 32L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -138,6 +138,7 @@ HD_TEMAS <- list(
       `barra-fondo`      = "#0A58CA",   # the navbar flatly paints today
       `barra-texto`      = "#FFFFFF",
       emblema            = "#FFFFFF",   # the Rosa on the bar: gold does not read on the bright blue
+      `menu-acento`      = "#0A58CA",   # the ☰ menu's active item: its bar and a 14 % veil (Clásico's blue)
       encabezado         = "#1E3A5F",   # 46, document and table headers (COBROS)
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#2A5080",
@@ -223,6 +224,7 @@ HD_TEMAS <- list(
       `barra-fondo`      = "#13213A",
       `barra-texto`      = "#FFFFFF",
       emblema            = "#C9AE6E",   # the Rosa on the navy bar: gold on navy
+      `menu-acento`      = "#C9AE6E",   # the ☰ menu's active item: its bar and a 14 % veil (Marca's gold)
       encabezado         = "#13213A",
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#24365A",
