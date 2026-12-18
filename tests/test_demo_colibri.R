@@ -89,7 +89,7 @@ for (e2 in parse("R/global.R"))
 guion <- parse("scripts/demo_colibri.R")
 for (e2 in guion)
   if (is.call(e2) && identical(e2[[1]], as.name("<-")) && as.character(e2[[2]])[1] %in% c("DC_DEMOS", "DC_LLAVES_DATOS")) eval(e2)
-ok(identical(DC_DEMOS, "colibri") && identical(DC_CLIENTE, "colibri"), "F1: the white list is the demo alone")
+ok(identical(DC_DEMOS, "grupo-colibri") && identical(DC_CLIENTE, "grupo-colibri"), "F1: the white list is the demo alone")
 prohibidas <- c("usuarios.rds", "empresas.rds", "grupos.rds", "app_audit.rds", "client_registry.rds",
                 "username_index.rds", "erp_connections.rds", "contacts.rds", "group_config.rds")
 ok(!any(DC_LLAVES_DATOS %in% prohibidas) && !any(grepl("/", DC_LLAVES_DATOS)),

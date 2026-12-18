@@ -1,6 +1,6 @@
 # =============================================================================
 # scripts/demo_colibri.R
-# DEMO «Grupo Colibrí» (client_id "colibri"): writes the synthetic client of
+# DEMO «Grupo Colibrí» (client_id "grupo-colibri"): writes the synthetic client of
 # scripts/demo_colibri_datos.R with the app's own writers -- strict read and
 # If-Match (modificar_tabla_completa, modificar_pasivos_liabilities, the
 # Pasivos refresh), each write with its Actividad event -- never with a bare
@@ -33,7 +33,7 @@ if (!MODO %in% c("identidad", "datos", "reiniciar", "refrescar")) stop("modo des
 if (!file.exists(RENV)) stop("no existe el archivo de entorno")
 if (!file.exists("R/persistence.R")) stop("corre desde la raíz del repo")
 
-DC_DEMOS <- c("colibri")   # the only client ids this script may write or delete
+DC_DEMOS <- c("grupo-colibri")   # the only client ids this script may write or delete
 Sys.unsetenv(c("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION", "S3_BUCKET", "HOPDESK_PRODUCTION"))
 readRenviron(RENV)
 B <- Sys.getenv("S3_BUCKET")

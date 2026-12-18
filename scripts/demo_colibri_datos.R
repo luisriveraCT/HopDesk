@@ -18,7 +18,7 @@
 # Used by scripts/demo_colibri.R (writes) and tests/test_demo_colibri.R.
 # =============================================================================
 
-DC_CLIENTE <- "colibri"
+DC_CLIENTE <- "grupo-colibri"   # the client id Luis requested in prod (2026-12-18)
 
 # Ids are built from stable parts (dc-<table>-<key>), never uuid::UUIDgenerate(),
 # which the seed does not fix.
