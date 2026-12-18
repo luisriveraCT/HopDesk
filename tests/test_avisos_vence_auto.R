@@ -81,6 +81,27 @@ ok("4b leer no reescribe el archivo (sigue sin vence)", all(is.na(crudo(CID2)$ve
 ok("4c avisos_leer da el vence efectivo: actualizado + 7 días",
    isTRUE(all.equal(as.numeric(avisos_leer(CID2)$vence[2]), as.numeric(RELOJ - 2 * DIA + 7 * DIA))))
 
+# 6 (Integrador): T82's cuenta| with repetir = FALSE -- an expired aviso with
+# that clave is still in the file, so the same account never warns again.
+CID4 <- "c4"
+RELOJ <- as.POSIXct("2026-12-18 10:00:00", tz = "UTC")
+idc <- avisos_agregar(CID4, list(tipo = "automatico", titulo = "Cuenta nueva", niveles = niveles_staff(),
+                                 clave = "cuenta|U0001", repetir = FALSE))
+RELOJ <- RELOJ + 30 * DIA                                   # long expired by its default vence
+ok("6 vencida por la omisión, la misma cuenta con repetir = FALSE no crea otro aviso (mismo id, 1 fila)",
+   identical(avisos_agregar(CID4, list(tipo = "automatico", titulo = "Cuenta nueva", niveles = niveles_staff(),
+                                       clave = "cuenta|U0001", repetir = FALSE)), idc) && nrow(crudo(CID4)) == 1L &&
+     !nrow(avisos_visibles(CID4, staff)))
+
+# 7 (Integrador): a writer that re-reads with avisos_leer() and saves the whole
+# table writes the default vence it read: actualizado + 7 days, never now + 7.
+CID5 <- "c5"
+assign(paste0(CID5, "/", .AVISOS_KEY), viejo, envir = .mem)
+.s3_write(avisos_leer(CID5), .AVISOS_KEY, client_id = CID5)
+r <- crudo(CID5)
+ok("7 releído con avisos_leer() y guardado: los viejos quedan con actualizado + 7 días (no ahora + 7); el publicado sin vence",
+   isTRUE(all.equal(as.numeric(r$vence[1:2]), as.numeric(r$actualizado[1:2] + 7 * DIA))) && is.na(r$vence[3]))
+
 # 5: T72's alarm, one per hour for 8 days (a new row after each 60-minute window).
 CID3 <- "c3"
 RELOJ <- as.POSIXct("2026-12-01 00:00:00", tz = "UTC")
