@@ -165,6 +165,7 @@ ui <- bslib::page_navbar(
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=7"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
     tags$script(src = "panorama.js?v=3"),   # T158: the Clima's why tooltip
+    tags$link(rel = "stylesheet", type = "text/css", href = "hd_movil.css?v=1"),   # MÓVIL F0: a phone (<= 768 px) lays every tab out at its own width
     # Hide shinymanager's default floating session/logout widget (uses .mfb-* classes)
     tags$style(HTML("[id*=shinymanager],[class*=shinymanager],[class*=mfb-]{display:none!important}")),
     # T87-M8: every menu entry is born hidden, in every deployment; the first
@@ -309,6 +310,11 @@ ui <- bslib::page_navbar(
             selected = "exclude", size = "sm", status = "outline-secondary"
           )
         ),
+        # MÓVIL F0: on a phone the actions hide behind this "⋯" (www/hd_movil.css)
+        tags$button(type = "button", class = "btn btn-outline-secondary btn-sm cb-mas",
+                    title = tr("comun.movil.mas_acciones"), `aria-label` = tr("comun.movil.mas_acciones"),
+                    onclick = "this.closest('.control-bar').classList.toggle('hd-cb-abierta')",
+                    "⋯"),
         # Right zone — action buttons
         div(class = "cb-zone-actions d-flex align-items-center gap-2",
           actionButton("btn_export",    icon("file-export"),       label = NULL,
@@ -454,6 +460,15 @@ ui <- bslib::page_navbar(
     )
   ),
   bslib::nav_spacer(),
+  # MÓVIL F0: on a phone "Notas del mes" is a menu entry instead of the
+  # floating button (hidden there, www/hd_movil.css); it opens the same panel.
+  bslib::nav_item(
+    tags$a(class = "nav-link hd-solo-movil", href = "#", role = "button",
+           onclick = paste0("var c = document.querySelector('.navbar-collapse.show');",
+                            " if (c) bootstrap.Collapse.getOrCreateInstance(c).hide();",
+                            " document.getElementById('toggle_notes').click(); return false;"),
+           icon("sticky-note"), " ", tr("comun.movil.notas_mes"))
+  ),
   bslib::nav_item(
     uiOutput("navbar_user_badge")
   ),
