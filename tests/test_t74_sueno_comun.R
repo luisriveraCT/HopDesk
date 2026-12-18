@@ -119,7 +119,9 @@ ok("B5 nothing pending: no-op", { for (k in ls(.audit_pending)) .audit_pending[[
 # ── Part C: app.R wiring ──────────────────────────────────────────────────────
 cat("\nPart C: app.R calls it on session end\n")
 app <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
-bloque <- regmatches(app, regexpr("session\\$onSessionEnded\\(function\\(\\) \\{[^}]*\\}\\)", app))
+# The block runs to its own closing "  })" (two spaces: server()'s level), not
+# to the first "}": the gc() line inside it (PERF-MEM-b) has a { } of its own.
+bloque <- regmatches(app, regexpr("session\\$onSessionEnded\\(function\\(\\) \\{[\\s\\S]*?\\n  \\}\\)", app, perl = TRUE))
 ok("C1 onSessionEnded calls .log_logout_once() then .audit_flush_ahora()",
    length(bloque) == 1L && grepl(".log_logout_once\\(\\)[\\s\\S]*\\.audit_flush_ahora\\(\\)", bloque, perl = TRUE))
 
