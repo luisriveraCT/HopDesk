@@ -126,29 +126,23 @@ R/bancos_formatos.R	Movimientos	1
 R/bancos_formatos.R	Todas	1
 R/bancos_importadores.R	BanBajío	1
 R/bancos_importadores.R	TXT de Consulta de Movimientos (BajíoNet)	1
-R/bancos_module.R	Abono	3
 R/bancos_module.R	Abono ($)	1
 R/bancos_module.R	Abrir Configuración	1
 R/bancos_module.R	Agregar	1
 R/bancos_module.R	Agregar movimiento manual	1
-R/bancos_module.R	Alias	1
-R/bancos_module.R	Banco	1
 R/bancos_module.R	Cambio	1
 R/bancos_module.R	Cancelar	5
 R/bancos_module.R	Cargando...	1
-R/bancos_module.R	Cargo	3
 R/bancos_module.R	Cargo ($)	1
 R/bancos_module.R	Comisión	1
-R/bancos_module.R	Concepto	2
+R/bancos_module.R	Concepto	1
 R/bancos_module.R	Confirmación bancaria movida a papelera	1
 R/bancos_module.R	Confirmar reasignación	1
-R/bancos_module.R	Cuenta	2
+R/bancos_module.R	Cuenta	1
 R/bancos_module.R	Cuenta actual:	1
 R/bancos_module.R	Cuentas	1
-R/bancos_module.R	Descripcion	1
 R/bancos_module.R	Descripción...	1
 R/bancos_module.R	Deshacer abono parcial	1
-R/bancos_module.R	Documento	1
 R/bancos_module.R	Domiciliación	1
 R/bancos_module.R	Editar	1
 R/bancos_module.R	Editar movimiento manual	1
@@ -157,12 +151,11 @@ R/bancos_module.R	Eliminar	3
 R/bancos_module.R	Eliminar el movimiento de una confirmación	1
 R/bancos_module.R	Eliminar los	1
 R/bancos_module.R	Eliminar sesión (	1
-R/bancos_module.R	Empresa	5
 R/bancos_module.R	Empresa detectada en el archivo	1
 R/bancos_module.R	Esta acción actualiza cuenta_id en todos los movimientos de esta sesión.	1
 R/bancos_module.R	Esta acción envía los movimientos a la papelera.	1
 R/bancos_module.R	Esta acción moverá la confirmación a la papelera.	1
-R/bancos_module.R	Fecha	5
+R/bancos_module.R	Fecha	1
 R/bancos_module.R	Fecha de vencimiento	1
 R/bancos_module.R	Fecha:	1
 R/bancos_module.R	Guardar	1
@@ -171,7 +164,6 @@ R/bancos_module.R	Historial de confirmaciones	1
 R/bancos_module.R	Importar	1
 R/bancos_module.R	Importar TXT	1
 R/bancos_module.R	Importar a esta cuenta:	1
-R/bancos_module.R	Importe	2
 R/bancos_module.R	Importe:	1
 R/bancos_module.R	Ingresos sin cuenta	2
 R/bancos_module.R	Inicio — Fin	1
@@ -182,7 +174,6 @@ R/bancos_module.R	Los registros se conservan en papelera para auditoría.	1
 R/bancos_module.R	Manual	1
 R/bancos_module.R	Mes actual	1
 R/bancos_module.R	Mes anterior	1
-R/bancos_module.R	Moneda	4
 R/bancos_module.R	Mover una confirmación a la papelera	1
 R/bancos_module.R	Movimiento manual %s: %s %s por $%s	1
 R/bancos_module.R	Movimiento manual restaurado:	1
@@ -193,11 +184,9 @@ R/bancos_module.R	No se puede deshacer automáticamente.	1
 R/bancos_module.R	Nombre...	1
 R/bancos_module.R	Notas (opcional)	1
 R/bancos_module.R	Nómina	1
-R/bancos_module.R	Origen	2
 R/bancos_module.R	Otro	1
 R/bancos_module.R	Papelera	1
 R/bancos_module.R	Para agregar, editar o desactivar cuentas usa el módulo	1
-R/bancos_module.R	Parte	4
 R/bancos_module.R	Parte (beneficiario/ordenante)	1
 R/bancos_module.R	Parte:	1
 R/bancos_module.R	Plazo	1
@@ -205,14 +194,12 @@ R/bancos_module.R	Rango...	1
 R/bancos_module.R	Reasignar	2
 R/bancos_module.R	Reasignar a:	1
 R/bancos_module.R	Reasignar cuenta	1
-R/bancos_module.R	Recibo	1
 R/bancos_module.R	Registrar la restauración en la papelera de Bancos	1
 R/bancos_module.R	Regresar la provisión al deshacer la confirmación	1
 R/bancos_module.R	Restaurar un movimiento manual eliminado	1
 R/bancos_module.R	Revivir la provisión al borrar su confirmación	1
 R/bancos_module.R	SPEI Enviado	1
 R/bancos_module.R	SPEI Recibido	1
-R/bancos_module.R	Saldo	1
 R/bancos_module.R	Seleccionar...	1
 R/bancos_module.R	Sesión de importación:	1
 R/bancos_module.R	Sin comisiones	1
@@ -221,7 +208,7 @@ R/bancos_module.R	Sin otras cuentas activas	1
 R/bancos_module.R	Sin sesiones	1
 R/bancos_module.R	Sin sesiones de importación	1
 R/bancos_module.R	Subir archivo TXT de BanBajío	1
-R/bancos_module.R	Tipo	6
+R/bancos_module.R	Tipo	1
 R/bancos_module.R	Todas	1
 R/bancos_module.R	Todas las cuentas	3
 R/bancos_module.R	Todo el historial	1
@@ -383,12 +370,8 @@ R/cashflow_export_module.R	exit status %s, no file, no message	1
 R/cashflow_export_module.R	que considera movimientos manuales, políticas de pago y fechas SAP originales	1
 R/cashflow_export_module.R	y no constituyen compromisos formales. La información es confidencial.	1
 R/cashflow_export_module.R	¿Desea continuar esperando o cancelar la exportación?	1
-R/cashflow_preview_module.R	Contraparte	1
-R/cashflow_preview_module.R	Dia0	1
-R/cashflow_preview_module.R	Etiqueta	1
-R/cashflow_preview_module.R	Moneda	2
+R/cashflow_preview_module.R	Moneda	1
 R/cashflow_preview_module.R	Tipo	1
-R/cashflow_preview_module.R	Total	1
 R/cashflow_preview_module.R	dd MMM	1
 R/data_pipeline.R	Cliente	1
 R/data_pipeline.R	Codigo	11
@@ -425,9 +408,8 @@ R/data_pipeline.R	Socio de negocios	1
 R/data_pipeline.R	Tipo	1
 R/data_pipeline.R	Vendor	1
 R/data_pipeline.R	no agenda	1
-R/dia_module.R	Documento	4
-R/dia_module.R	Empresa	6
-R/dia_module.R	Etiqueta	2
+R/dia_module.R	Documento	3
+R/dia_module.R	Empresa	5
 R/dia_module.R	Factura	1
 R/dia_module.R	Falso	1
 R/dia_module.R	Fecha de contabilización	2
@@ -435,11 +417,9 @@ R/dia_module.R	Importe	1
 R/dia_module.R	ImporteVer.aprox	1
 R/dia_module.R	Manual	1
 R/dia_module.R	Moneda	5
-R/dia_module.R	Movida	2
-R/dia_module.R	Origen	2
-R/dia_module.R	Parte	3
+R/dia_module.R	Movida	1
+R/dia_module.R	Parte	2
 R/dia_module.R	Políticas	1
-R/dia_module.R	Referencia	1
 R/diagnostico_cliente.R	s=%s cid=%s	1
 R/empresas_module.R	Aparece en la portada del reporte Word y como prefijo del nombre de archivo.	1
 R/empresas_module.R	Cancelar	4
@@ -697,30 +677,21 @@ R/ic_mapa_llave.R	Saldo vencido	2
 R/interco_module.R	Cerrar detalle	1
 R/interco_module.R	Codigo	2
 R/interco_module.R	Configura los códigos IC en Configuración › Intercompany y recarga los datos SAP.	1
-R/interco_module.R	Contab	1
 R/interco_module.R	CxC Intercompany (cobros)	1
 R/interco_module.R	CxP Intercompany (pagos)	1
 R/interco_module.R	Código de cliente	3
 R/interco_module.R	Código de proveedor	3
-R/interco_module.R	Dias	1
-R/interco_module.R	Documento	3
-R/interco_module.R	Empresa	2
-R/interco_module.R	Factura	2
-R/interco_module.R	Facturas	1
+R/interco_module.R	Documento	2
+R/interco_module.R	Empresa	1
+R/interco_module.R	Factura	1
 R/interco_module.R	Fecha de contabilización	1
 R/interco_module.R	Fecha de vencimiento	2
-R/interco_module.R	Ledger	1
 R/interco_module.R	Mapa IC	1
-R/interco_module.R	Moneda	3
+R/interco_module.R	Moneda	1
 R/interco_module.R	No hay facturas IC en los snapshots SAP.	1
-R/interco_module.R	Parte	1
-R/interco_module.R	Saldo	1
 R/interco_module.R	Saldo vencido	8
 R/interco_module.R	Saldos abiertos entre empresas del grupo — fuente: snapshots SAP	1
 R/interco_module.R	Saldos por empresa y contraparte	1
-R/interco_module.R	Total	1
-R/interco_module.R	Tramo	1
-R/interco_module.R	Vence	1
 R/ledger_module.R	-- error S3:	1
 R/ledger_module.R	Agenda del día (Cobros)	1
 R/ledger_module.R	Agenda del día (Pagos)	1
@@ -799,7 +770,6 @@ R/notes_handlers.R	Nueva nota	1
 R/notes_handlers.R	Título	1
 R/notes_handlers.R	¿Eliminar "	1
 R/pagar_hoy_module.R	Abrir mapa intercompany para	1
-R/pagar_hoy_module.R	Archivo	1
 R/pagar_hoy_module.R	Archivo de pagos (	1
 R/pagar_hoy_module.R	Archivo de pagos —	1
 R/pagar_hoy_module.R	Archivo de pagos:	1
@@ -808,33 +778,27 @@ R/pagar_hoy_module.R	Buscar en catálogo activo	1
 R/pagar_hoy_module.R	Cancelar	4
 R/pagar_hoy_module.R	Cargar saldos de Bancos	1
 R/pagar_hoy_module.R	Cerrar	1
-R/pagar_hoy_module.R	Cliente	1
 R/pagar_hoy_module.R	Cobros ya confirmados - tachados en tabla, esperando cierre SAP	1
 R/pagar_hoy_module.R	Codigo	3
 R/pagar_hoy_module.R	Confirmar cobros —	1
 R/pagar_hoy_module.R	Confirmar pagos —	1
-R/pagar_hoy_module.R	Cuenta	1
 R/pagar_hoy_module.R	Cuenta bancaria	2
 R/pagar_hoy_module.R	Cuenta origen:	1
 R/pagar_hoy_module.R	Desvincular	2
-R/pagar_hoy_module.R	Documento	10
-R/pagar_hoy_module.R	Empresa	7
+R/pagar_hoy_module.R	Documento	8
+R/pagar_hoy_module.R	Empresa	6
 R/pagar_hoy_module.R	Esto quitará todos los pagos y cobros de la agenda de hoy.	1
 R/pagar_hoy_module.R	Factura	2
 R/pagar_hoy_module.R	Fecha de cobro	1
 R/pagar_hoy_module.R	Fecha de contabilización	2
 R/pagar_hoy_module.R	Fecha de pago	1
-R/pagar_hoy_module.R	Importe	3
 R/pagar_hoy_module.R	Ledger	1
 R/pagar_hoy_module.R	Mapa IC	1
-R/pagar_hoy_module.R	Moneda	10
+R/pagar_hoy_module.R	Moneda	9
 R/pagar_hoy_module.R	Nombre, alias, RFC, No. Cuenta...	1
 R/pagar_hoy_module.R	Pagos ya confirmados - tachados en tabla, esperando cierre SAP	1
-R/pagar_hoy_module.R	Parte	1
 R/pagar_hoy_module.R	Posición neta:	1
 R/pagar_hoy_module.R	Posición proyectada	1
-R/pagar_hoy_module.R	Proveedor	1
-R/pagar_hoy_module.R	Referencia	2
 R/pagar_hoy_module.R	Saldo apertura	2
 R/pagar_hoy_module.R	Saldo vencido	2
 R/pagar_hoy_module.R	Se EXCLUIRÁN (sin alias/CLABE en catálogo):	1
@@ -849,9 +813,7 @@ R/pagar_hoy_module.R	Sin sugerencias automáticas para este proveedor.	1
 R/pagar_hoy_module.R	Solo lectura	2
 R/pagar_hoy_module.R	Sugerencias automáticas (	1
 R/pagar_hoy_module.R	Sí, vaciar	1
-R/pagar_hoy_module.R	Tipo	2
 R/pagar_hoy_module.R	Todos los proveedores encontrados	1
-R/pagar_hoy_module.R	Vencimiento	2
 R/pagar_hoy_module.R	Vinculación disponible para administradores.	1
 R/pagar_hoy_module.R	Vincular	2
 R/pagar_hoy_module.R	Vincular proveedor:	1
@@ -924,18 +886,7 @@ R/pasivos_calendar_glue.R	Empresa	1
 R/pasivos_calendar_glue.R	Falso	1
 R/pasivos_calendar_glue.R	Importe	1
 R/pasivos_calendar_glue.R	Moneda	1
-R/pasivos_deuda.R	Acreedor	1
-R/pasivos_deuda.R	Concepto	1
-R/pasivos_deuda.R	Efectivo	1
-R/pasivos_deuda.R	Grupo	1
-R/pasivos_deuda.R	Int12	1
-R/pasivos_deuda.R	Moneda	2
-R/pasivos_deuda.R	Nominal	1
-R/pasivos_deuda.R	Pasivo	1
-R/pasivos_deuda.R	Plazo	1
-R/pasivos_deuda.R	Saldo	1
-R/pasivos_deuda.R	Tipo	1
-R/pasivos_deuda.R	Total	1
+R/pasivos_deuda.R	Moneda	1
 R/pasivos_module.R	Cancelar	4
 R/pasivos_module.R	Cerrar	1
 R/pasivos_module.R	Convertir provisión a comprobante	1
@@ -980,22 +931,10 @@ R/pasivos_rates.R	Sin datos en respuesta BANXICO	1
 R/pasivos_rates.R	Sin observaciones %s válidas	1
 R/pasivos_rates.R	Sin observaciones en respuesta FRED	1
 R/pasivos_rates.R	Sin observaciones válidas	1
-R/pasivos_table_module.R	Categoria	1
-R/pasivos_table_module.R	Empresa	1
-R/pasivos_table_module.R	Estado	1
-R/pasivos_table_module.R	Fecha	1
-R/pasivos_table_module.R	Importe	1
-R/pasivos_table_module.R	Moneda	2
-R/pasivos_table_module.R	Pasivo	1
-R/pasivos_table_module.R	Subcategoria	1
-R/pasivos_table_module.R	Tipo	1
 R/pasivos_table_pivot.R	All	1
 R/pasivos_table_pivot.R	Cargo inicial	1
-R/pasivos_table_pivot.R	Empresa	1
 R/pasivos_table_pivot.R	Fecha de vencimiento	1
 R/pasivos_table_pivot.R	Importe	1
-R/pasivos_table_pivot.R	Parte	1
-R/pasivos_table_pivot.R	Pasivo	1
 R/pasivos_table_pivot.R	Sin nombre	1
 R/pasivos_table_pivot.R	manual item	1
 R/pasivos_wizard_module.R	(cotizado en %s)	1
@@ -1338,18 +1277,16 @@ R/search_module.R	Código de cliente	1
 R/search_module.R	Código de proveedor	1
 R/search_module.R	Date	1
 R/search_module.R	Documento	3
-R/search_module.R	Empresa	5
-R/search_module.R	Fecha	1
+R/search_module.R	Empresa	4
 R/search_module.R	Fecha de contabilización	1
 R/search_module.R	Fecha de vencimiento	2
 R/search_module.R	Importe	2
-R/search_module.R	Ledger	4
-R/search_module.R	Moneda	3
+R/search_module.R	Ledger	3
+R/search_module.R	Moneda	2
 R/search_module.R	Parte	1
 R/search_module.R	sin etiqueta	1
 R/search_module.R	urgente e importante	1
 R/settings/settings_bp.R	Catálogo de Proveedores	1
-R/settings/settings_bp.R	Empresa	1
 R/settings/settings_bp.R	— Alias Bajío + CLABE para generar archivos PPL	1
 R/settings/settings_companies.R	(Sin políticas en catálogo)	1
 R/settings/settings_companies.R	Alcance:	1
@@ -1393,10 +1330,10 @@ R/settings/settings_cuentas.R	Cuenta origen	2
 R/settings/settings_cuentas.R	Cuentas de Empresa	1
 R/settings/settings_cuentas.R	Editar banco	1
 R/settings/settings_cuentas.R	Editar cuenta bancaria	1
-R/settings/settings_cuentas.R	Empresa	2
+R/settings/settings_cuentas.R	Empresa	1
 R/settings/settings_cuentas.R	Empresa Modelo SA de CV	1
 R/settings/settings_cuentas.R	Guardar cambios	1
-R/settings/settings_cuentas.R	Moneda	2
+R/settings/settings_cuentas.R	Moneda	1
 R/settings/settings_cuentas.R	Nombre del banco	1
 R/settings/settings_cuentas.R	Nueva cuenta bancaria	1
 R/settings/settings_cuentas.R	Número de cuenta	1
@@ -1588,7 +1525,6 @@ R/settings/settings_hub.R	Configurar Intercompany	1
 R/settings/settings_hub.R	Cuentas de Empresa	1
 R/settings/settings_hub.R	Código de cliente	1
 R/settings/settings_hub.R	Código de proveedor	1
-R/settings/settings_hub.R	Empresa	1
 R/settings/settings_hub.R	Módulos	1
 R/settings/settings_hub.R	Políticas de Pago	1
 R/settings/settings_hub.R	Prefijo CxC	1
@@ -1611,18 +1547,14 @@ R/settings/settings_sincro.R	Cada usuario conservará una copia de la Agenda act
 R/settings/settings_sincro.R	Cancelar	2
 R/settings/settings_sincro.R	Cuando está activa, todos los usuarios ven y editan la misma Agenda de hoy en tiempo real.	1
 R/settings/settings_sincro.R	Desactivar sincronización	1
-R/settings/settings_sincro.R	Empresa	1
-R/settings/settings_sincro.R	Importe	1
 R/settings/settings_sincro.R	Inactiva	1
 R/settings/settings_sincro.R	Los datos dejarán de compartirse entre cuentas.	1
-R/settings/settings_sincro.R	Moneda	1
 R/settings/settings_sincro.R	No se pudo cargar la lista de usuarios para copiarles la agenda.	1
 R/settings/settings_sincro.R	No se pudo copiar la agenda a:	1
 R/settings/settings_sincro.R	No se pudo guardar la agenda compartida:	1
 R/settings/settings_sincro.R	No se pudo guardar la configuración de la sincronización:	2
 R/settings/settings_sincro.R	No se pudo leer la agenda compartida:	1
 R/settings/settings_sincro.R	No se pudo leer la agenda de '	1
-R/settings/settings_sincro.R	Parte	1
 R/settings/settings_sincro.R	Selecciona cuya Agenda de hoy se usará como punto de partida. Todos los usuarios sincronizarán con esa versión.	1
 R/settings/settings_sincro.R	Sincronización activa	1
 R/settings/settings_sincro.R	Sincronización inactiva	1
@@ -1631,17 +1563,14 @@ R/settings/settings_sincro.R	Sí, desactivar	1
 R/settings/settings_sincro.R	y podrá editarla de forma independiente. Esta acción no afecta los datos registrados.	1
 R/staging_browse_module.R	Código de cliente	1
 R/staging_browse_module.R	Código de proveedor	1
-R/staging_browse_module.R	Documento	2
-R/staging_browse_module.R	Empresa	4
+R/staging_browse_module.R	Documento	1
+R/staging_browse_module.R	Empresa	3
 R/staging_browse_module.R	Factura	1
 R/staging_browse_module.R	Fecha de contabilización	1
-R/staging_browse_module.R	Importe	1
-R/staging_browse_module.R	Moneda	3
-R/staging_browse_module.R	Parte	3
-R/staging_browse_module.R	Referencia	1
-R/staging_browse_module.R	Saldo	2
+R/staging_browse_module.R	Moneda	2
+R/staging_browse_module.R	Parte	2
+R/staging_browse_module.R	Saldo	1
 R/staging_browse_module.R	Saldo vencido	6
-R/staging_browse_module.R	Vence	1
 R/sync_bus.R	s=%s cid=%s	1
 R/tema_registro.R	: the brand variables point at the theme's roles (TEMA 6-10)	1
 R/tema_registro.R	Can only shrink (tests/test_temas_guardian.R).	1
@@ -1800,16 +1729,11 @@ R/tiers_module.R	panel para desactivar cuentas antes de confirmar.	1
 R/tiers_module.R	pero hay que compartirlo a mano. Ver docs/EMAIL_SERVICE_RUNBOOK.md.	1
 R/tiers_module.R	que se aplican encima del tier.	1
 R/tiers_module.R	— buscar cliente —	1
-R/treasury_map_module.R	Contab	1
-R/treasury_map_module.R	Dias	1
-R/treasury_map_module.R	Documento	2
-R/treasury_map_module.R	Factura	4
+R/treasury_map_module.R	Documento	1
+R/treasury_map_module.R	Factura	3
 R/treasury_map_module.R	Fecha de vencimiento	2
-R/treasury_map_module.R	Moneda	4
-R/treasury_map_module.R	Saldo	1
+R/treasury_map_module.R	Moneda	3
 R/treasury_map_module.R	Saldo vencido	6
-R/treasury_map_module.R	Tramo	1
-R/treasury_map_module.R	Vence	1
 R/ui_components.R	(Sin título)	1
 R/ui_components.R	Cancelar	1
 R/ui_components.R	Detalle	1
@@ -1823,29 +1747,23 @@ R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo
 R/ui_components.R	note-item mb-1 p-2 border rounded	1
 R/ui_components.R	— Sin notas para este mes —	1
 R/ui_components.R	🌍 Pública	1
-R/vencidos_module.R	Clase	1
 R/vencidos_module.R	Cobro	2
-R/vencidos_module.R	Contraparte	1
 R/vencidos_module.R	Código de cliente	2
 R/vencidos_module.R	Código de proveedor	2
-R/vencidos_module.R	Documento	5
-R/vencidos_module.R	Empresa	8
-R/vencidos_module.R	Etiqueta	2
+R/vencidos_module.R	Documento	4
+R/vencidos_module.R	Empresa	7
 R/vencidos_module.R	Factura	1
-R/vencidos_module.R	Fecha	4
+R/vencidos_module.R	Fecha	3
 R/vencidos_module.R	Fecha de contabilización	2
 R/vencidos_module.R	Fecha de vencimiento	2
 R/vencidos_module.R	Importe	2
 R/vencidos_module.R	ImporteVer.aprox	1
 R/vencidos_module.R	Ledger	8
-R/vencidos_module.R	Moneda	6
-R/vencidos_module.R	Origen	1
+R/vencidos_module.R	Moneda	3
 R/vencidos_module.R	Pago	2
-R/vencidos_module.R	Parte	3
-R/vencidos_module.R	Referencia	1
+R/vencidos_module.R	Parte	2
 R/vencidos_module.R	Saldo vencido	2
-R/vencidos_module.R	Tipo	4
-R/vencidos_module.R	Total	1
+R/vencidos_module.R	Tipo	3
 R/visor_documentos.R	Cache-Control	2
 R/visor_documentos.R	Content-Disposition	1
 R/visor_documentos.R	Referrer-Policy	1

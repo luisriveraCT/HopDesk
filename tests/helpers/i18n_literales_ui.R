@@ -37,7 +37,7 @@ I18N_NO_UI_ARGUMENTOS <- c("description", "action", "module", "class", "style", 
   "`data-bs-toggle`", "`data-bs-target`", "for", "name", "accept", "column", "col", "align",
   "priority", "domain", "status", "estado", "moneda", "currency", "ledger", "tipo", "kind",
   "filter", "select", "orderby", "notas", "motivo", "border", "fontName", "numFmt", "halign", "by",
-  "sel", "sans", "serif", "mono", "foco", "sombra")
+  "sel", "sans", "serif", "mono", "foco", "sombra", "campo")
 I18N_UI_LLAMADAS <- c("div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "em", "small", "a", "li",
   "label", "button", "tagList", "actionButton", "actionLink", "textInput", "textAreaInput", "numericInput",
   "selectInput", "selectizeInput", "radioButtons", "checkboxInput", "checkboxGroupInput", "dateInput",
@@ -51,6 +51,10 @@ I18N_UI_LLAMADAS <- c("div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "s
 I18N_UI_ARGUMENTOS <- c("label", "title", "placeholder", "choices", "choiceNames", "nombre", "titulo", "texto",
   "header", "footer", "aviso", "msg", "mensaje", "ayuda", "pista", "tooltip", "caption", "subtitulo")
 I18N_DICC_ARGUMENTOS <- c("es", "en")
+# hd_table's column builders (R/hd_columnas.R): the first argument is the data
+# column's name, never shown (the header comes from the `titulo` key).
+I18N_COLUMNAS <- c("col_texto", "col_dinero", "col_numero", "col_fecha", "col_fecha_hora", "col_insignia",
+  "col_empresa", "col_opcion", "col_casilla", "col_etiqueta")
 
 # Does a string look like text for a person (and not a key, id, CSS, regex...)?
 i18n_parece_texto <- function(v) {
@@ -119,6 +123,14 @@ i18n_parece_texto <- function(v) {
     vetada <- vetada | (es_llamada & lp %in% I18N_NO_UI_LLAMADAS)
     en_ui  <- en_ui  | (es_llamada & lp %in% I18N_UI_LLAMADAS)
     nodo <- p
+  }
+  # A column's name: the string is the first positional argument of col_*().
+  e <- pidx[s_idx]; cl <- pidx[e]
+  cand <- which(!is.na(cl) & llamada[cl] %in% I18N_COLUMNAS & is.na(argumento_de[e]))
+  for (i in cand) {
+    hijos <- which(pd$parent == pd$id[cl[i]] & pd$token == "expr")
+    hijos <- hijos[order(pd$line1[hijos], pd$col1[hijos])]
+    if (length(hijos) >= 2L && hijos[2L] == e[i]) vetada[i] <- TRUE   # [1] is the function's name
   }
   arg[is.na(arg)] <- ""
   queda <- !vetada & !arg %in% I18N_NO_UI_ARGUMENTOS
