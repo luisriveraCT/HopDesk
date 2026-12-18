@@ -24,7 +24,8 @@
 #     the team's activity and cannot be switched off): HopDesk's staff in
 #     hd-admin's Panorama; the client's Dev only for its own accounts, never
 #     for a staff account and never naming HopDesk's tiers or permissions.
-# password_resets.rds only grows (rows change state, none is removed).
+# password_resets.rds only grows (rows change state, none is removed);
+# a row's correo_hash is cleared once it is more than an hour old.
 # =============================================================================
 
 RESET_MINUTOS <- 60L
@@ -39,7 +40,7 @@ RESET_LIMITES <- list(correo_hora = 3L, cuenta_dia = 5L, global_15 = 30L, invali
   cuenta_id   = character(),   # the account's id (its user name if it has none)
   client_id   = character(),
   username    = character(),
-  correo_hash = character(),   # sha256 of the e-mail, lowercase: counts requests without keeping it
+  correo_hash = character(),   # correo_huella() (HMAC) of the e-mail, lowercase: the per-e-mail limit; NA after 1 h
   creado      = character(),   # ISO UTC
   expira      = character(),
   usado       = character(),
@@ -305,6 +306,9 @@ reset_solicitar <- function(correo, ahora = Sys.time(), base_url = app_public_ur
   motivo <- NULL; con_token <- logical(nrow(vivas)); repetidas <- logical(nrow(vivas))
   t_hora <- ahora - 3600; t_dia <- ahora - 86400
   r <- tryCatch(.reset_modificar(function(df) {
+    # The fingerprint only serves .reset_limite()'s last hour: older ones
+    # (and the plain sha256 ones from before T133) are cleared.
+    df$correo_hash[!((.reset_de_iso(df$creado) >= t_hora) %in% TRUE)] <- NA_character_
     fila_sol <- data.frame(id = uuid::UUIDgenerate(), tipo = "solicitud", token_hash = NA_character_,
                            cuenta_id = NA_character_, client_id = NA_character_, username = NA_character_,
                            correo_hash = ch, creado = .reset_iso(ahora), expira = NA_character_,
