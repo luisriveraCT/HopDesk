@@ -6,39 +6,9 @@
 # Registry: shared$interco_v2()  →  which CardCodes are IC per empresa/ledger.
 # =============================================================================
 
-# ── PERF13: which rows carry one of their company's IC codes ────────────────
-# The rule .filter_ic() (below) applies, one row per element of ini / codigos:
-# a row is IC when its company's initials (ini) are not NA nor "", and its
-# code -- NA taken as "" (R/global.R's %||%), trimmed, upper case -- is one of
-# ic_codes[[ini]][[slot]] (slot "ar" / "ap"). It was an mapply() per row,
-# about 2 s of every opening in the lab (VEL_esperas); now the code column is
-# normalized once and each company's rows are matched with one %in%: the
-# loop runs over the distinct initials, not over the rows. The result is the
-# mapply's, names included (its USE.NAMES rule), so identical() holds:
-# tests/test_perf13_vector.R keeps the mapply as its oracle.
-ic_es_codigo_ic <- function(ini, codigos, ic_codes, slot) {
-  n <- length(ini)
-  if (n == 0L) return(mapply(function(i, c) FALSE, ini, codigos))   # what the mapply gives for no rows
-  cod <- base::trimws(codigos)
-  cod[is.na(codigos)] <- ""
-  cod <- base::toupper(cod)
-  valido <- !is.na(ini) & base::nzchar(ini)
-  keep <- logical(n)
-  for (u in base::unique(ini[valido])) {
-    fila <- which(valido & ini == u)
-    keep[fila] <- cod[fila] %in% (ic_codes[[u]][[slot]] %||% character())
-  }
-  # mapply's names: those of ini, or ini itself when it is an unnamed character
-  # vector; then simplify2array(), as mapply does.
-  nombres <- names(ini)
-  if (is.null(nombres) && is.character(ini)) nombres <- ini
-  r <- as.list(keep)
-  if (!is.null(nombres)) names(r) <- nombres
-  simplify2array(r, higher = FALSE)
-}
-
-# PENDIENTES 347: each company's full CardCodes per ledger, for .load_ic_data()
-# below and app.R's manual-entry supplier match. Only codes the registry
+# PENDIENTES 347: each company's full CardCodes per ledger, for app.R's
+# manual-entry supplier match (until T195 also for .load_ic_data() below,
+# which now asks the one IC rule of every screen). Only codes the registry
 # really has, with the guard build_ic_fullcodes() (R/data_pipeline.R) uses:
 # paste0("C", character()) is "C", so every company without codes used to get
 # the set {"C"} ({"P"} in AP). That made .filter_ic()'s has_any_codes TRUE for
@@ -161,8 +131,27 @@ intercoServer <- function(id, shared) {
       papelera_raw <- isolate(shared$papelera_rv())         %||% tibble::tibble()
       abonos_raw   <- isolate(shared$abonos_db())           %||% tibble::tibble()
 
-      # Full CardCode sets per empresa, per ledger (empty without codes)
-      ic_codes <- ic_codigos_por_empresa(reg, names(cmap))
+      # T195 (Luis, 2026-12-17): which rows are IC, by the one rule every
+      # screen uses -- apply_ic_filter() (R/data_pipeline.R; T47/T90): the
+      # registry's codes of the whole group and its RFCs, plus the companies'
+      # identity (a group company's RFC or razón social). Until T195 this view
+      # asked only each row's own company's codes: a client without a
+      # registry saw it empty, while the Calendar, Panorama and Vencidos took
+      # that IC out of their flows. Once per snapshot: the open and the paid
+      # lists of a ledger share it.
+      ic_rfcs  <- unique(toupper(trimws(unname(reg$rfcs %||% character()))))
+      ic_rfcs  <- ic_rfcs[nzchar(ic_rfcs)]
+      empresas <- isolate(ic_empresas_de(shared))
+      .es_ic <- function(df, ledger) {
+        if (is.null(df) || !is.data.frame(df) || !nrow(df)) return(logical())
+        code_col <- if (ledger == "AR") "C\u00f3digo de cliente" else "C\u00f3digo de proveedor"
+        if (!code_col %in% names(df)) return(rep(FALSE, nrow(df)))
+        df$.fila_ic <- seq_len(nrow(df))
+        ic <- apply_ic_filter(df, mode = "only", code_col = code_col,
+                              ic_codes = build_ic_fullcodes(reg, ledger), ic_rfcs = ic_rfcs,
+                              cmap = cmap, empresas = empresas)
+        df$.fila_ic %in% ic$.fila_ic
+      }
 
       # Use sap_data() from shared — it is updated by the context-switch observer
       # when a staff member jumps to a client, so it always reflects the active context.
@@ -176,20 +165,17 @@ intercoServer <- function(id, shared) {
       # (2026-11-04): what comes from the ERP is never removed from a view;
       # confirmed, it stays locked at $0. The invoice lists show them; the
       # totals, the matrix and the Mapa's graph count only the open ones.
-      .filter_ic <- function(df, ledger, pagadas = FALSE) {
+      .filter_ic <- function(df, ledger, es_ic, pagadas = FALSE) {
         if (is.null(df) || !is.data.frame(df) || nrow(df) == 0) return(NULL)
         code_col <- if (ledger == "AR") "C\u00f3digo de cliente" else "C\u00f3digo de proveedor"
         if (!"Empresa" %in% names(df) || !code_col %in% names(df)) return(NULL)
 
-        slot    <- if (ledger == "AR") "ar" else "ap"
         df$.ini <- inv_map[df$Empresa]
 
-        # A row is IC when its code is one of its company's registered codes
-        # (PERF13: was an mapply per row); no codes, no IC rows. PENDIENTES
-        # 347: the old name fallback (Parte against the exact short name) is
-        # gone -- it never ran (see ic_codigos_por_empresa()), and the rule
-        # that replaced it everywhere else is the T47/T90 identity.
-        keep <- ic_es_codigo_ic(df$.ini, df[[code_col]], ic_codes, slot)
+        # A row is IC by the one rule (.es_ic() above, T195), in the books of
+        # a company of the group: one outside the company map has no place in
+        # the matrix.
+        keep <- es_ic & !is.na(df$.ini) & nzchar(df$.ini)
 
         # Restrict to companies currently toggled on via the toolbar pills —
         # filters on the owning company (Empresa), mirroring the Empresa %in%
@@ -249,11 +235,13 @@ intercoServer <- function(id, shared) {
         out
       }
 
+      ic_ar <- .es_ic(snap_ar, "AR")
+      ic_ap <- .es_ic(snap_ap, "AP")
       list(
-        ar = .filter_ic(snap_ar, "AR"),
-        ap = .filter_ic(snap_ap, "AP"),
-        ar_pagadas = .filter_ic(snap_ar, "AR", pagadas = TRUE),
-        ap_pagadas = .filter_ic(snap_ap, "AP", pagadas = TRUE)
+        ar = .filter_ic(snap_ar, "AR", ic_ar),
+        ap = .filter_ic(snap_ap, "AP", ic_ap),
+        ar_pagadas = .filter_ic(snap_ar, "AR", ic_ar, pagadas = TRUE),
+        ap_pagadas = .filter_ic(snap_ap, "AP", ic_ap, pagadas = TRUE)
       )
     }
 

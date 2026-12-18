@@ -1,22 +1,21 @@
 # =============================================================================
 # tests/test_perf13_vector.R
 # PERF13. Two functions that took ~3 s of every opening in the lab
-# (VEL_esperas_resultado.md, Rprof) are vectorized, and the rule is hard: the
+# (VEL_esperas_resultado.md, Rprof) were vectorized, and the rule is hard: the
 # result must be identical() to the code they replace, kept below VERBATIM as
 # the oracle (from master 2b66c5f6):
-#   - ic_es_codigo_ic() (R/interco_module.R) against .filter_ic()'s mapply per
-#     row: the logical keep, names included;
 #   - dedupe_invoices() (R/data_pipeline.R) against its summarise() +
 #     slice_head() version: the whole result (columns, types, order, NA,
-#     class) AND its [DEDUPE] messages;
-# on hand-written edge cases and 300 random scenarios each (NA, "", spaces,
-# tabs, case, IC codes of another company, factor and numeric codes, named
-# and unnamed initials; exact copies and near copies, NA/NaN/0/-0 balances,
-# missing key columns, C-locale order, accents, data.frame and tibble).
-# Mutants of the new code (no trimws, no toupper, NA as "NA", another
-# company's codes, names dropped; dedupe keeping the wrong copy, out of group
-# order, NA counted as a balance, copies flagged without different balances)
-# must each fail somewhere.
+#     class) AND its [DEDUPE] messages, on hand-written edge cases and 300
+#     random scenarios (exact copies and near copies, NA/NaN/0/-0 balances,
+#     missing key columns, C-locale order, accents, data.frame and tibble);
+#   - .filter_ic() (R/interco_module.R) walks no row by row (no mapply()).
+#     Its vectorized helper ic_es_codigo_ic() and its oracle left with T195
+#     (2026-12-17): Intercompany now asks the one IC rule of every screen,
+#     apply_ic_filter() (tests/test_t195_interco_regla_unica.R).
+# Mutants of dedupe (keeping the wrong copy, out of group order, NA counted as
+# a balance, copies flagged without different balances) must each fail
+# somewhere.
 # Run from project root:  Rscript --vanilla tests/test_perf13_vector.R
 # =============================================================================
 cat("=== test_perf13_vector ===\n\n")
@@ -44,18 +43,10 @@ cargar <- function(archivo, nombres) {
   }
   textos
 }
-TXT <- c(cargar("R/interco_module.R", "ic_es_codigo_ic"), cargar("R/data_pipeline.R", "dedupe_invoices"))
-ok("the two functions load", is.function(ic_es_codigo_ic) && is.function(dedupe_invoices) && length(TXT) == 2L)
+TXT <- cargar("R/data_pipeline.R", "dedupe_invoices")
+ok("the function loads", is.function(dedupe_invoices) && length(TXT) == 1L)
 
-# ── The oracles: master 2b66c5f6, verbatim ──────────────────────────────────
-# .filter_ic()'s keep (R/interco_module.R:153-156), as a function of its free
-# variables.
-.ic_keep_mapply <- function(ini_vec, code_vec, ic_codes, slot) {
-          mapply(function(ini, code) {
-            if (is.na(ini) || !nzchar(ini %||% "")) return(FALSE)
-            toupper(trimws(code %||% "")) %in% (ic_codes[[ini]][[slot]] %||% character())
-          }, ini_vec, code_vec)
-}
+# ── The oracle: master 2b66c5f6, verbatim ───────────────────────────────────
 .dedupe_dplyr <- function(df) {
   has_doc <- !is.na(df$Documento) & nzchar(df$Documento)
   # A snapshot may lack them (NA: keyed as before); taken out again below.
@@ -91,83 +82,6 @@ con_mensajes <- function(expr) {
     error = function(e) structure(list(conditionMessage(e)), class = "error_perf13"))
   list(valor = val, mensajes = msgs)
 }
-
-# ── Scenarios: ic_es_codigo_ic ──────────────────────────────────────────────
-INIS  <- c("NRS", "NLM", "NWG", "HUB", "TRK")
-POOL  <- c("C001", "C002", "C010", "P001", "P002", "P777", "123", "45", "C 001", "CÑ01", "c001x")
-OTROS <- c("C999", "PROV1", "X", "P0001")
-gen_ic_codes <- function() {
-  inis <- sample(INIS, sample(1:5, 1))
-  r <- lapply(inis, function(i) {
-    elegir <- function() {
-      v <- sample(POOL, sample(0:4, 1), replace = TRUE)
-      # A registry prefix "" with a code NA or "" gives "NA" / "" (paste0).
-      if (runif(1) < 0.2) v <- c(v, sample(c("", "NA"), 1))
-      v
-    }
-    list(ar = elegir(), ap = elegir())
-  })
-  names(r) <- inis
-  r
-}
-gen_ic <- function() {
-  icc <- gen_ic_codes()
-  n <- if (runif(1) < 0.3) sample(1:5, 1) else sample(6:400, 1)
-  ini <- sample(c(names(icc), "ZZZ", NA, ""), n, replace = TRUE)
-  if (runif(1) < 0.6) names(ini) <- sample(c("Networks SA", "Hub SA", NA), n, replace = TRUE)   # inv_map[df$Empresa]
-  cod <- sample(c(unlist(icc, use.names = FALSE), POOL, OTROS), n, replace = TRUE)
-  d <- runif(n)
-  i <- which(d < 0.15); cod[i] <- tolower(cod[i])
-  i <- which(d >= 0.15 & d < 0.30)
-  cod[i] <- paste0(sample(c(" ", "  ", "\t", "\n "), length(i), TRUE), cod[i], sample(c("", " ", "\t", "\r\n"), length(i), TRUE))
-  cod[d >= 0.30 & d < 0.37] <- NA
-  cod[d >= 0.37 & d < 0.42] <- ""
-  cod[d >= 0.42 & d < 0.45] <- "NA"
-  t <- runif(1)
-  cod <- if (t < 0.10) factor(cod) else if (t < 0.15) suppressWarnings(as.numeric(cod)) else cod
-  list(ini = ini, cod = cod, icc = icc, slot = sample(c("ar", "ap"), 1))
-}
-ICC_A <- list(NRS = list(ar = c("C001", "C002"), ap = c("P001")), NLM = list(ar = c("C010"), ap = character()),
-              HUB = list(ar = c("", "NA"), ap = c("123")))
-IC_MANO <- list(
-  uno_normalizado   = list(ini = "NRS", cod = " c001\t", icc = ICC_A, slot = "ar"),
-  ini_na_y_vacia    = list(ini = c(NA, "", "NRS"), cod = c("C001", "C001", "C001"), icc = ICC_A, slot = "ar"),
-  todo_na           = list(ini = c(NA_character_, NA_character_), cod = c(NA_character_, NA_character_), icc = ICC_A, slot = "ar"),
-  cod_na_con_vacio  = list(ini = c("HUB", "HUB", "HUB"), cod = c(NA, "", "na"), icc = ICC_A, slot = "ar"),
-  codigo_de_otra    = list(ini = c("NLM", "NRS"), cod = c("C001", "C010"), icc = ICC_A, slot = "ar"),
-  sin_filas         = list(ini = character(), cod = character(), icc = ICC_A, slot = "ar"),
-  ini_ausente       = list(ini = c("ZZZ", "NRS"), cod = c("C001", "C001"), icc = ICC_A, slot = "ar"),
-  ranura_vacia      = list(ini = c("NLM", "NLM"), cod = c("P001", ""), icc = ICC_A, slot = "ap"),
-  ap_contra_ar      = list(ini = c("NRS", "NRS"), cod = c("P001", "C001"), icc = ICC_A, slot = "ap"),
-  factor            = list(ini = c("NRS", "NRS", "NRS"), cod = factor(c(" c002", NA, "C001")), icc = ICC_A, slot = "ar"),
-  numerico          = list(ini = c("HUB", "HUB"), cod = c(123, NA), icc = ICC_A, slot = "ap"),
-  ini_con_nombres   = list(ini = c(`Networks SA` = "NRS", `NA` = NA, Hub = "HUB"), cod = c("C001", "C001", "NA"), icc = ICC_A, slot = "ar"),
-  nombres_na        = list(ini = setNames(c("NRS", NA), c("Networks SA", NA)), cod = c("C002", "C002"), icc = ICC_A, slot = "ar"),
-  espacio_interno   = list(ini = c("NRS", "NRS"), cod = c("C 001", "C001 "), icc = ICC_A, slot = "ar"))
-
-set.seed(1313)
-IC_AZAR <- replicate(300, gen_ic(), simplify = FALSE)
-IC_TODOS <- c(IC_MANO, IC_AZAR)
-IC_ORACULO <- lapply(IC_TODOS, function(s) con_mensajes(.ic_keep_mapply(s$ini, s$cod, s$icc, s$slot)))
-ic_difiere <- function(f, casos = seq_along(IC_TODOS)) {
-  for (k in casos) {
-    s <- IC_TODOS[[k]]
-    if (!identical(IC_ORACULO[[k]], con_mensajes(f(s$ini, s$cod, s$icc, s$slot)))) return(k)
-  }
-  0L
-}
-for (nm in names(IC_MANO)) {
-  k <- match(nm, names(IC_TODOS))
-  ok(sprintf("ic_es_codigo_ic: %s, identical() to the mapply", nm), ic_difiere(ic_es_codigo_ic, k) == 0L)
-}
-k <- ic_difiere(ic_es_codigo_ic, length(IC_MANO) + seq_along(IC_AZAR))
-ok(sprintf("ic_es_codigo_ic: 300 random scenarios identical() to the mapply%s", if (k) paste0(" (first difference: #", k - length(IC_MANO), ")") else ""),
-   k == 0L)
-ok("the random scenarios do reach every case (IC rows, non-IC rows, NA codes, factor, numeric, named)",
-   sum(vapply(IC_ORACULO, function(o) sum(o$valor %in% TRUE), 0)) > 500 &&
-     sum(vapply(IC_ORACULO, function(o) sum(o$valor %in% FALSE), 0)) > 5000 &&
-     any(vapply(IC_AZAR, function(s) is.factor(s$cod), TRUE)) && any(vapply(IC_AZAR, function(s) is.numeric(s$cod), TRUE)) &&
-     any(vapply(IC_AZAR, function(s) !is.null(names(s$ini)), TRUE)) && any(vapply(IC_AZAR, function(s) anyNA(s$cod), TRUE)))
 
 # ── Scenarios: dedupe_invoices ──────────────────────────────────────────────
 FC <- "Fecha de contabilización"
@@ -264,8 +178,8 @@ ok("the random scenarios do reach every case (copies collapsed, [DEDUPE] lines, 
 mod <- readLines("R/interco_module.R", warn = FALSE, encoding = "UTF-8")
 ini_f <- grep("^\\s*\\.filter_ic <- function", mod); fin_f <- grep("out\\$Ledger\\s*<- ledger", mod)
 cuerpo <- if (length(ini_f) == 1L && length(fin_f) == 1L && fin_f > ini_f) mod[ini_f:fin_f] else character()
-ok(".filter_ic() calls ic_es_codigo_ic() and has no mapply() left",
-   length(cuerpo) > 0L && any(grepl("ic_es_codigo_ic(df$.ini, df[[code_col]], ic_codes, slot)", cuerpo, fixed = TRUE)) &&
+ok(".filter_ic() takes the IC rows of the one rule (.es_ic(), T195) and has no mapply() left",
+   length(cuerpo) > 0L && any(grepl("keep <- es_ic & ", cuerpo, fixed = TRUE)) &&
      !any(grepl("mapply(", cuerpo, fixed = TRUE)))
 ok("dedupe_invoices() has no summarise() nor slice_head() left",
    !any(grepl("summarise|slice_head", deparse(body(dedupe_invoices)))))
@@ -276,15 +190,6 @@ mutante <- function(texto, de, a) {
   if (n != 1L) stop("mutant anchor found ", n, " times: ", de)
   eval(parse(text = sub(de, a, texto, fixed = TRUE), keep.source = FALSE)[[1]][[3]], globalenv())
 }
-MUT_IC <- list(
-  `without trimws`            = c("cod <- base::trimws(codigos)", "cod <- as.character(codigos)"),
-  `without toupper`           = c("cod <- base::toupper(cod)", "cod <- cod"),
-  `NA code read as "NA"`      = c("cod[is.na(codigos)] <- \"\"", "cod[is.na(codigos)] <- \"NA\""),
-  `another company's codes`   = c("(ic_codes[[u]][[slot]] %||% character())", "unlist(lapply(ic_codes, `[[`, slot))"),
-  `mapply's names dropped`    = c("if (!is.null(nombres)) names(r) <- nombres", "NULL"))
-for (nm in names(MUT_IC))
-  ok(sprintf("mutant caught -- ic_es_codigo_ic %s", nm),
-     ic_difiere(mutante(TXT$ic_es_codigo_ic, MUT_IC[[nm]][1], MUT_IC[[nm]][2])) > 0L)
 MUT_DD <- list(
   `keeps the wrong copy (the last)`       = c("orden[cumsum(n_fil) - n_fil + 1L][n_fil > 0L]", "orden[cumsum(n_fil)][n_fil > 0L]"),
   `out of group order`                    = c("orden[cumsum(n_fil) - n_fil + 1L][n_fil > 0L]", "sort(orden[cumsum(n_fil) - n_fil + 1L][n_fil > 0L])"),
