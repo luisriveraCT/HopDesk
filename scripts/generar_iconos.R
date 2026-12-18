@@ -27,11 +27,13 @@ escribir(icono_svg(32, TRUE, 0.25), "www/favicon.svg")
 
 if (!identical(Sys.getenv("ICONOS_SOLO_SVG"), "1")) {
   suppressPackageStartupMessages(library(chromote))
-  b <- ChromoteSession$new()
-  on.exit(try(b$close(), silent = TRUE), add = TRUE)
-  invisible(b$Emulation$setDefaultBackgroundColorOverride(color = list(r = 0, g = 0, b = 0, a = 0)))
+  # One fresh tab per icon, a 200 px viewport and a clip at the icon's size:
+  # a 16 px viewport, or a second navigation in the same tab, detaches Chrome.
   png <- function(svg, tam, destino) {
-    invisible(b$Emulation$setDeviceMetricsOverride(width = tam, height = tam, deviceScaleFactor = 1, mobile = FALSE))
+    b <- ChromoteSession$new()
+    on.exit(try(b$close(), silent = TRUE), add = TRUE)
+    invisible(b$Emulation$setDefaultBackgroundColorOverride(color = list(r = 0, g = 0, b = 0, a = 0)))
+    invisible(b$Emulation$setDeviceMetricsOverride(width = 200L, height = 200L, deviceScaleFactor = 1, mobile = FALSE))
     html <- paste0('<!DOCTYPE html><html><body style="margin:0;background:transparent">', svg, '</body></html>')
     invisible(b$Page$navigate(paste0("data:text/html;base64,", jsonlite::base64_enc(charToRaw(html))), wait_ = TRUE))
     r <- b$Page$captureScreenshot(format = "png", clip = list(x = 0, y = 0, width = tam, height = tam, scale = 1))

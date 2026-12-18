@@ -46,6 +46,11 @@ ok("1h estilo extra, en el mismo atributo style",
    lengths(regmatches(x <- hd_emblema(11, estilo = "margin:0"), gregexpr("style=", x))) == 1L &&
    grepl('style="color:var(--hd-emblema);margin:0"', x, fixed = TRUE))
 
+acc <- hd_emblema(64, color = "var(--hd-acceso-oro)", centro = "var(--hd-superficie)", clase = "hd-emblema-acceso")
+ok("1i como la usa el acceso: sin hex, y todo color sale de var(--hd-*) o de currentColor",
+   sin_hex(acc) && all(grepl("^(var\\(--hd-[a-z0-9-]+\\)|currentColor|none)$",
+     sub("^(fill|stroke|color)[=:]\"?", "", regmatches(acc, gregexpr("(fill|stroke|color)(=\"|:)[^\";]+", acc))[[1]]))))
+
 # ── 2 the role ───────────────────────────────────────────────────────────────
 for (t in names(HD_TEMAS)) {
   tk <- tema_tokens(t)

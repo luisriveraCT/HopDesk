@@ -142,7 +142,8 @@ HD_PESTANAS_FINANCIERAS <- c("PAN", "CAL", "VEN", "PH", "BNC", "IC", "PSV", "REQ
 
 # ── UI ─────────────────────────────────────────────────────────────────────────
 ui <- bslib::page_navbar(
-  title    = "HopDesk",
+  title    = tagList(HTML(hd_emblema(22)), "HopDesk"),   # the Rosa in the theme's role `emblema`
+  window_title = "HopDesk",
   theme    = hd_bs_tema(),   # PERF5: precompiled (www/hd_bs) or hd_bs_theme(), decided once per process
   fillable = TRUE,
   id       = "nav",
@@ -163,7 +164,7 @@ ui <- bslib::page_navbar(
     tags$head(tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
-    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=8"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
+    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=9"),   # emblema Rosa: big figures lining + tabular; TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
     tags$script(src = "panorama.js?v=3"),   # T158: the Clima's why tooltip
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_movil.css?v=1"),   # MÓVIL F0: a phone (<= 768 px) lays every tab out at its own width
     # Hide shinymanager's default floating session/logout widget (uses .mfb-* classes)
@@ -489,40 +490,10 @@ ui <- bslib::page_navbar(
     tags$div(
       style = "text-align:center; padding: 2px 0 4px;",
 
-      # ── Precision instrument mark (compass / astrolabe reticle) ──────────────
-      HTML('
-        <svg width="52" height="52" viewBox="0 0 60 60" fill="none"
-             xmlns="http://www.w3.org/2000/svg"
-             style="display:block; margin:0 auto 10px; opacity:0.92;">
-          <!-- outer dashed ring -->
-          <circle cx="30" cy="30" r="26" style="stroke:var(--hd-acceso-oro)" stroke-width="0.7"
-                  stroke-dasharray="3.2 2.6" opacity="0.6"/>
-          <!-- inner ring -->
-          <circle cx="30" cy="30" r="18" style="stroke:var(--hd-acceso-oro)" stroke-width="0.45"
-                  opacity="0.28"/>
-          <!-- cardinal crosshair lines -->
-          <line x1="30" y1="2"  x2="30" y2="9"  style="stroke:var(--hd-acceso-oro)" stroke-width="1.1"/>
-          <line x1="30" y1="51" x2="30" y2="58" style="stroke:var(--hd-acceso-oro)" stroke-width="1.1"/>
-          <line x1="2"  y1="30" x2="9"  y2="30" style="stroke:var(--hd-acceso-oro)" stroke-width="1.1"/>
-          <line x1="51" y1="30" x2="58" y2="30" style="stroke:var(--hd-acceso-oro)" stroke-width="1.1"/>
-          <!-- 45-degree secondary marks -->
-          <line x1="10" y1="10" x2="14.5" y2="14.5" style="stroke:var(--hd-acceso-oro)"
-                stroke-width="0.6" opacity="0.4"/>
-          <line x1="45.5" y1="45.5" x2="50" y2="50" style="stroke:var(--hd-acceso-oro)"
-                stroke-width="0.6" opacity="0.4"/>
-          <line x1="50" y1="10" x2="45.5" y2="14.5" style="stroke:var(--hd-acceso-oro)"
-                stroke-width="0.6" opacity="0.4"/>
-          <line x1="10" y1="50" x2="14.5" y2="45.5" style="stroke:var(--hd-acceso-oro)"
-                stroke-width="0.6" opacity="0.4"/>
-          <!-- center diamond -->
-          <rect x="26.5" y="26.5" width="7" height="7"
-                transform="rotate(45 30 30)"
-                stroke-width="0.75"
-                style="stroke:var(--hd-acceso-oro); fill:color-mix(in srgb, var(--hd-acceso-oro) 9%, transparent)"/>
-          <!-- center dot -->
-          <circle cx="30" cy="30" r="1.7" style="fill:var(--hd-acceso-oro)"/>
-        </svg>
-      '),
+      # ── The emblem: «A · Rosa» (R/tema_registro.R, hd_emblema()) ─────────────
+      tags$div(style = "display:flex; justify-content:center; margin:0 0 10px;",
+               HTML(hd_emblema(64, color = "var(--hd-acceso-oro)",
+                               centro = "var(--hd-superficie)", clase = "hd-emblema-acceso"))),
 
       # Brand name
       tags$div(
@@ -709,7 +680,7 @@ secured_ui <- shinymanager::secure_app(
       paste0("\u00a9 ", format(Sys.Date(), "%Y"), " HopDesk")
     )
   ),
-  head_auth = tags$style(HTML("
+  head_auth = tagList(hd_iconos_head(), tags$style(HTML("
     /* ── HopDesk login skin ───────────────────────────────────────── */
 
     /* Breathing room at top (replaces the removed 70px hardcoded spacer) */
@@ -776,7 +747,7 @@ secured_ui <- shinymanager::secure_app(
       margin-top: 14px !important;
       margin-bottom: 8px !important;
     }
-  ")),
+  "))),
   enable_admin     = FALSE,
   theme = hd_bs_tema()   # PERF5: the same decision as the app page
 )
@@ -805,6 +776,7 @@ secured_ui <- shinymanager::secure_app(
     tags$link(rel = "stylesheet", type = "text/css", href = paste0("hd_temas.css?v=", HD_TEMAS_CSS_VERSION)),   # TEMA: acceso-* (one sheet; this page is above secure_app)
     tags$head(
       tags$title(titulo),
+      hd_iconos_head(),   # the Rosa icons (R/tema_registro.R)
       # The address carries a one-time token (?invite=, ?reset=): no
       # Referer leaves this page, and it loads nothing from a third party.
       tags$meta(name = "referrer", content = "no-referrer"),
