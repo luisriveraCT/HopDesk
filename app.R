@@ -163,7 +163,7 @@ ui <- bslib::page_navbar(
     tags$head(tags$script(src = "hd_diagnostico.js?v=5", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
-    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=7"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
+    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=8"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
     tags$script(src = "panorama.js?v=3"),   # T158: the Clima's why tooltip
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_movil.css?v=1"),   # MÓVIL F0: a phone (<= 768 px) lays every tab out at its own width
     # Hide shinymanager's default floating session/logout widget (uses .mfb-* classes)
