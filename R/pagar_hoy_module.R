@@ -115,8 +115,14 @@ pagarHoyUI <- function(id) {
     class = "ph-container d-flex flex-column h-100",
     div(class = "ph-summary-bar d-flex align-items-center gap-3 px-3 py-2 border-bottom bg-white",
       div(class = "d-flex align-items-center gap-2",
-        tags$span(class = "text-muted small", "Fecha:"),
-        tags$strong(format(hoy_en(), "%d %b %Y"))   # T131 B1: the client's day, as hoy() below
+        tags$span(class = "text-muted small", tr("tablas.agenda.fecha")),
+        # T131 B1: the client's day, as hoy() below. MÓVIL F0: the dictionary's
+        # month (comun.fecha_corta), not the server's locale (%b said "Dec").
+        tags$strong(local({
+          d <- as.POSIXlt(hoy_en())
+          tr("comun.fecha_corta", dia = sprintf("%02d", d$mday), mes = tr(paste0("comun.mes.", d$mon + 1L)),
+             anio = as.character(d$year + 1900L))
+        }))
       ),
       div(class = "vr"),
       uiOutput(ns("global_total_ui")),

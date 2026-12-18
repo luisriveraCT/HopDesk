@@ -68,8 +68,11 @@ ok(identical(Sys.Date(), as.Date("2026-11-11")) && identical(hoy_en(), DIA) && i
 el_dia <- function(x) identical(as.Date(x), DIA)
 
 # B1: the Agenda's «Fecha:», in pagarHoyUI().
-b1 <- Filter(function(e) identical(e[[3]], "%d %b %Y"), llamadas("R/pagar_hoy_module.R", "format"))
-ok(length(b1) >= 1L && el_dia(evaluar(b1[[1]][[2]])), "B1: the Agenda reads «Fecha: 10 nov»")
+# MÓVIL F0: the date is spelled with the dictionary (comun.fecha_corta) from
+# as.POSIXlt(hoy_en()); the day is that call's (was format(hoy_en(), "%d %b %Y")).
+b1 <- Filter(function(e) length(e) == 2L && is.call(e[[2]]) && identical(e[[2]][[1]], as.name("hoy_en")),
+             llamadas("R/pagar_hoy_module.R", "as.POSIXlt"))
+ok(length(b1) >= 1L && el_dia(as.Date(evaluar(b1[[1]]))), "B1: the Agenda reads «Fecha: 10 nov»")
 
 # B2 / B3: the report.
 rv <- Filter(function(e) "hasta" %in% names(e), llamadas("R/reporte_module.R", "reactiveValues"))
