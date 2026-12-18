@@ -23,6 +23,10 @@
 .AVISOS_KEY_VIEJA <- "avisos.rds"
 .PREFERENCIAS_KEY <- "preferencias.rds"
 AVISOS_TIPOS      <- c("publicado", "automatico", "personal")
+# Luis (2026-12-18, «nada se acumula»): an automatic aviso raised without its
+# own vence expires this many days after it was last raised. Before, T72's
+# sin_evento alarm (one per client per hour, no vence) piled up for good.
+AVISOS_VENCE_AUTO_DIAS <- 7L
 # What a person publishes (B, Luis 2026-11-12): each has its own tone and tag
 # in Panorama. A solicitud also goes to named people (Mis solicitudes). Rows
 # written before the column existed read as NA: a publicado with no clase is
@@ -134,7 +138,20 @@ avisos_leer <- function(client_id) {
   # because a read of the new one failed: that would show stale avisos.
   if (is.null(x) && identical(.s3_existe(.AVISOS_KEY, cid), FALSE))
     x <- .s3_read_with(.AVISOS_KEY_VIEJA, client_id = cid)
-  .normalizar(x, .schema_avisos)
+  .vence_por_omision(.normalizar(x, .schema_avisos))
+}
+
+# The stored automatic avisos written before AVISOS_VENCE_AUTO_DIAS, without
+# vence, read as expiring that many days after they were last raised. Only
+# what is read from avisos.rds: an aviso computed on read (the requisitions
+# waiting, the weekly-email and queue watchers) carries its own rule.
+.vence_por_omision <- function(df) {
+  if (!NROW(df)) return(df)
+  ult <- df$actualizado
+  ult[is.na(ult)] <- df$creado[is.na(ult)]
+  sin <- df$tipo %in% "automatico" & is.na(df$vence) & !is.na(ult)
+  df$vence[sin] <- ult[sin] + AVISOS_VENCE_AUTO_DIAS * 86400
+  df
 }
 
 .vigente <- function(df, ahora = .ahora()) {
@@ -286,6 +303,9 @@ avisos_agregar <- function(client_id, aviso, por = "sistema") {
         df$cuerpo[i]      <- aviso$cuerpo %||% df$cuerpo[i]
         df$hechos[i]      <- .json(character())   # news again: nobody has it done
         df$descartados[i] <- NA_character_        # T95: nor discarded (NA = nobody, as rows from before T95)
+        # Raised again without its own vence: the default runs from now.
+        if (identical(df$tipo[i], "automatico") && is.null(aviso$vence))
+          df$vence[i] <- ahora + AVISOS_VENCE_AUTO_DIAS * 86400
         id_final <<- df$id[i]
         return(df)
       }
@@ -298,7 +318,8 @@ avisos_agregar <- function(client_id, aviso, por = "sistema") {
       permiso = aviso$permiso %||% NA_character_, clave = clave, contador = 1L,
       enlace = aviso$enlace %||% NA_character_, creado_por = por,
       creado = ahora, actualizado = ahora,
-      vence = as.POSIXct(aviso$vence %||% NA, tz = "UTC"),
+      vence = as.POSIXct(aviso$vence %||% (if (tipo == "automatico") ahora + AVISOS_VENCE_AUTO_DIAS * 86400 else NA),
+                         tz = "UTC"),
       retirado = FALSE, retirado_por = NA_character_,
       retirado_en = as.POSIXct(NA, tz = "UTC"), hechos = .json(character()))
     dplyr::bind_rows(df, fila)

@@ -82,7 +82,9 @@ test_that("1: sin repetir (y con repetir = TRUE) avisos_agregar es el de master;
   expect_true(length(src) > 0)
   .tomar(paste(src, collapse = "\n"), "avisos_agregar", maestro)
   environment(maestro$avisos_agregar) <- globalenv()
-  sin_tiempo <- function(df) df[, setdiff(names(df), c("id", "creado", "actualizado"))]
+  # vence too (2026-12-18): an automatic aviso without one now gets the
+  # default (AVISOS_VENCE_AUTO_DIAS, tests/test_avisos_vence_auto.R), a time.
+  sin_tiempo <- function(df) df[, setdiff(names(df), c("id", "creado", "actualizado", "vence"))]
   correr <- function(f, extra) { reiniciar()
     a <- c(list(tipo = "automatico", titulo = "x", clave = "k1", niveles = niveles_cliente()), extra)
     f(CID, a); f(CID, a); sin_tiempo(avisos()) }
@@ -90,6 +92,7 @@ test_that("1: sin repetir (y con repetir = TRUE) avisos_agregar es el de master;
   expect_identical(correr(avisos_agregar, list()), m)
   expect_identical(correr(avisos_agregar, list(repetir = TRUE)), m)
   expect_identical(m$contador, 2L)
+  expect_false(any(is.na(avisos()$vence)))   # and it has a vence now
 
   reiniciar()
   a <- list(tipo = "personal", usuarios = "ana", titulo = "t", clave = "k2", repetir = FALSE)
