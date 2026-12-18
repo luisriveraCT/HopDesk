@@ -112,9 +112,11 @@ linea <- function(k, fn = "s3saveRDS") sprintf("[ARRANQUE] escritura omitida %s 
 mercado <- c("hd-admin/mercado/bce.rds", "hd-admin/mercado/tasas.rds", "hd-admin/fx/banxico_divisas.rds", "hd-admin/fx/banxico_fix.rds")
 vistas <- c("networks/sync_versions.rds", "hd-admin/sync_versions.rds", "networks/forecasting_metrics.rds",
             "hd-admin/forecasting_sources.rds", "networks/forecasting_subscriptions.rds", "networks/app_audit.rds",
-            "networks/pagos_generados.rds", "networks/preferencias.rds")
+            "networks/pagos_generados.rds", "networks/preferencias.rds",
+            # 2026-12-18: the Pasivos refresh, once dev has networks' pasivos (EJD4 rehearsal)
+            "networks/pasivos_provisions.rds", "networks/pasivos_audit.rds")
 ok("4 ACEPTADAS_T15: cada patrón con su motivo, y ninguno de mercado o FX (PEND164)",
-   length(t$ACEPTADAS_T15) == 5L && all(nzchar(trimws(t$ACEPTADAS_T15))) &&
+   length(t$ACEPTADAS_T15) == 6L && all(nzchar(trimws(t$ACEPTADAS_T15))) &&
      !any(grepl("mercado|fx", names(t$ACEPTADAS_T15), fixed = FALSE)))
 ok("5 las escrituras que la T15 vio (rama y base, 2026-12-09) están aceptadas, también por put_object; las de mercado y FX ya no",
    identical(t$t15_no_aceptadas(c(linea(vistas), linea("hd-admin/forecasting_metrics.rds", "put_object"), "otra línea")), character(0)) &&
@@ -122,6 +124,11 @@ ok("5 las escrituras que la T15 vio (rama y base, 2026-12-09) están aceptadas, 
 ok("6 mutante: una escritura nueva que nadie previó NO está aceptada (la T15 falla y la nombra)",
    identical(t$t15_no_aceptadas(c(linea("networks/bancos_movimientos.rds"), linea("networks/app_audit.rds"))), "networks/bancos_movimientos.rds") &&
      identical(t$t15_no_aceptadas(linea("networks/fx/otra.rds")), "networks/fx/otra.rds"))
+ok("6b mutante: de Pasivos solo se aceptan provisions y audit; liabilities, modifiers o un parecido no",
+   identical(unname(t$t15_no_aceptadas(linea(c("networks/pasivos_liabilities.rds", "networks/pasivos_modifiers.rds",
+                                                "networks/pasivos_provisions.rds.bak", "networks/x/pasivos_audit.rds")))),
+             c("networks/pasivos_liabilities.rds", "networks/pasivos_modifiers.rds",
+               "networks/pasivos_provisions.rds.bak", "networks/x/pasivos_audit.rds")))
 txt15 <- paste(readLines(T15, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 ok("7 la T15 hace fallar la sesión si hay escrituras no aceptadas (ok() sobre t15_no_aceptadas(escrituras))",
    grepl("fuera <- t15_no_aceptadas(escrituras)", txt15, fixed = TRUE) && grepl("!length(fuera))", txt15, fixed = TRUE))
