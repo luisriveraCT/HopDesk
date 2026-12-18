@@ -71,8 +71,16 @@ if (!nzchar(node)) {
     idle_antes     = list(s = list(pct100At = 10000, temaAt = 8000, busy = FALSE, idleAt = 5000, pestanaLista = TRUE, menuListo = TRUE), t = 11000),
     idle_antes_ok  = list(s = list(pct100At = 10000, temaAt = 8000, busy = FALSE, idleAt = 5000, pestanaLista = TRUE, menuListo = TRUE), t = 11500),
     ocupada_tope   = list(s = list(pct100At = 10000, temaAt = 8000, busy = TRUE, idleAt = 9000, pestanaLista = FALSE, menuListo = TRUE), t = 40000),
-    sin_100_carga  = list(s = list(cargaAt = 1000, busy = TRUE), t = 120999),
-    sin_100_tope   = list(s = list(cargaAt = 1000, busy = TRUE), t = 121000),
+    sin_100_carga  = list(s = list(cargaAt = 1000, conectadoAt = 2000, busy = TRUE), t = 120999),
+    sin_100_tope   = list(s = list(cargaAt = 1000, conectadoAt = 2000, busy = TRUE), t = 121000),
+    # VEL-CONEXION: Shiny never connected (Luis, prod 2026-12-17: the Wi-Fi down)
+    nunca_antes    = list(s = list(cargaAt = 1000, busy = FALSE), t = 120999),
+    nunca_tope     = list(s = list(cargaAt = 1000, busy = FALSE), t = 121000),
+    nunca_mucho    = list(s = list(cargaAt = 1000, sinConexionAt = 121000, busy = FALSE), t = 900000),
+    con_100_sin_cx = list(s = list(cargaAt = 1000, pct100At = 15000, temaAt = 8000, busy = FALSE, idleAt = 15000, pestanaLista = TRUE, menuListo = TRUE), t = 16500),
+    tarde_antes    = list(s = list(cargaAt = 1000, sinConexionAt = 121000, conectadoAt = 190000, busy = TRUE), t = 309999),
+    tarde_tope     = list(s = list(cargaAt = 1000, sinConexionAt = 121000, conectadoAt = 190000, busy = TRUE), t = 310000),
+    tarde_quitar   = list(s = list(cargaAt = 1000, sinConexionAt = 121000, conectadoAt = 190000, pct100At = 200000, temaAt = 195000, busy = FALSE, idleAt = 200000, pestanaLista = TRUE, menuListo = TRUE), t = 201500),
     nada           = list(s = NULL, t = 5000),
     sin_menu       = list(s = list(pct100At = 10000, temaAt = 8000, busy = FALSE, idleAt = 10000, pestanaLista = TRUE, menuListo = FALSE), t = 20000),
     sin_menu_tope  = list(s = list(pct100At = 10000, temaAt = 8000, busy = FALSE, idleAt = 10000, pestanaLista = TRUE, menuListo = FALSE), t = 40000))
@@ -125,6 +133,12 @@ if (!nzchar(node)) {
   ok("1i  busy and empty at the cap: it goes anyway", identical(r$ocupada_tope, "tope"))
   ok("1j  no 100 % ever (a session that breaks): it goes 120 s after the page loaded, not before",
      identical(r$sin_100_carga, "esperar") && identical(r$sin_100_tope, "tope"))
+  ok("1r  VEL-CONEXION: Shiny never connected: it waits up to 120 s, then 'sin_conexion' (never 'tope': the cover stays), also long after",
+     identical(r$nunca_antes, "esperar") && identical(r$nunca_tope, "sin_conexion") && identical(r$nunca_mucho, "sin_conexion"))
+  ok("1s  ... the 100 % counts as connected (it came through the socket) even without the connected mark",
+     identical(r$con_100_sin_cx, "quitar"))
+  ok("1t  ... a connection that comes late, after the notice, gets its own 120 s from that moment, and goes normally when ready",
+     identical(r$tarde_antes, "esperar") && identical(r$tarde_tope, "tope") && identical(r$tarde_quitar, "quitar"))
   ok("1k  no state at all: it waits", identical(r$nada, "esperar"))
   ok("1n  everything ready but the menu has no entry showing: it waits; at the cap it goes anyway (T88-1c)",
      identical(r$sin_menu, "esperar") && identical(r$sin_menu_tope, "tope"))
@@ -182,6 +196,126 @@ if (!nzchar(node)) {
   ok("2l  loaded twice on one page: the second load does nothing (no second cover, no second cap)", isTRUE(r$una_vez))
 }
 
+# ── 4. VEL-CONEXION: the app page with Shiny never connected ──────────────────
+# Luis, prod 2026-12-17 23:52 UTC: the app page started, the Wi-Fi dropped,
+# and the socket reached the server ~189 s later; at 120 s the cover went and
+# left an empty app. Here the whole file runs (DOM ready, section 5d) on a
+# fake page: jQuery's .on, Shiny's handlers and isConnected(), timers that
+# the test runs by hand, fetch, navigator.onLine, location.reload and the
+# window's 'online' event. The dictionary is empty, so hdT() shows the key.
+correr_node_app <- function(lineas) {
+  js <- tempfile(fileext = ".js")
+  writeLines(c(
+    "var vm = require('vm'), fs = require('fs');",
+    sprintf("var CODIGO = fs.readFileSync(%s, 'utf8');", jsonlite::toJSON(ruta_js, auto_unbox = TRUE)),
+    "function app(o) {",
+    "  o = o || {};",
+    "  var P = { t: 1000, conectado: !!o.conectado, recargas: 0, fetches: 0, timers: [], ints: [], jq: {}, win_ev: {}, els: {} };",
+    "  var m = new Map(Object.entries(o.ss || {}));",
+    "  var ss = { getItem: function (k) { return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(k, String(v)); },",
+    "             removeItem: function (k) { m.delete(k); } };",
+    "  function el(id) { var c = {}; return { id: id, style: {}, children: [], textContent: '', innerHTML: '',",
+    "    classList: { add: function (x) { c[x] = 1; }, remove: function (x) { delete c[x]; }, contains: function (x) { return !!c[x]; } },",
+    "    appendChild: function () {} }; }",
+    "  ['hld-msg', 'hld-msgsub', 'hld-bar', 'hld-pct'].forEach(function (k) { P.els[k] = el(k); });",
+    "  var doc = { readyState: 'complete', visibilityState: 'visible', addEventListener: function () {}, dispatchEvent: function () {},",
+    "    currentScript: { getAttribute: function (a) { return a === 'data-pagina' ? 'app' : null; } },",
+    "    documentElement: el('html'), head: { appendChild: function () {} },",
+    "    body: { appendChild: function (e) { if (e.id) P.els[e.id] = e; } },",
+    "    createElement: function () { return el(''); },",
+    "    getElementById: function (k) { return P.els[k] || null; },",
+    "    querySelector: function () { return null; }, querySelectorAll: function () { return []; } };",
+    "  var Shiny = { addCustomMessageHandler: function () {}, shinyapp: { isConnected: function () { return P.conectado; } } };",
+    "  var win = { sessionStorage: ss, HD_I18N: {}, Shiny: Shiny,",
+    "    jQuery: function () { return { on: function (ev, f) { (P.jq[ev] = P.jq[ev] || []).push(f); } }; },",
+    "    location: { href: 'https://x/', reload: function () { P.recargas++; } },",
+    "    navigator: { onLine: o.onLine !== false },",
+    "    fetch: function () { P.fetches++; return { then: function (bien, mal) { if (o.servidor) bien({ ok: true }); else mal(new Error('red')); } }; },",
+    "    addEventListener: function (ev, f) { (P.win_ev[ev] = P.win_ev[ev] || []).push(f); } };",
+    "  var sb = { window: win, document: doc, Shiny: Shiny, JSON: JSON, Math: Math, Number: Number, String: String,",
+    "    console: { error: function () {} }, Event: function (n) { this.type = n; },",
+    "    Date: { now: function () { return P.t; } },",
+    "    getComputedStyle: function () { return { display: 'block' }; }, requestAnimationFrame: function (f) { f(); },",
+    # a short timeout (the message fade, a look soon) runs at once; a long one (the 120 s cap) waits for the test
+    "    setTimeout: function (f, ms) { if (ms <= 2000) f(); else P.timers.push({ f: f, ms: ms }); },",
+    "    setInterval: function (f, ms) { P.ints.push({ f: f, ms: ms, vivo: true }); return P.ints.length; },",
+    "    clearInterval: function (id) { if (id && P.ints[id - 1]) P.ints[id - 1].vivo = false; } };",
+    "  vm.runInNewContext(CODIGO, sb);",
+    "  P.win = win; P.ss = m; P.H = win._hld;",
+    "  P.tope = function () { P.t = 1000 + 120000; P.timers.filter(function (x) { return x.ms === 120000; }).forEach(function (x) { x.f(); }); };",
+    "  P.cada = function (ms) { P.ints.filter(function (x) { return x.vivo && x.ms === ms; }).forEach(function (x) { x.f(); }); };",
+    "  P.vivo = function (ms) { return P.ints.some(function (x) { return x.vivo && x.ms === ms; }); };",
+    "  P.jqDisparar = function (ev) { (P.jq[ev] || []).forEach(function (f) { f({}); }); };",
+    "  P.online = function () { (P.win_ev.online || []).forEach(function (f) { f({}); }); };",
+    "  P.cubierta = function () { var ov = P.els['hopdesk-loading']; return !!ov && !ov.classList.contains('hld-fadeout'); };",
+    "  P.titulo = function () { return P.els['hld-msg'].textContent; };",
+    "  P.detalle = function () { return P.els['hld-msgsub'].textContent; };",
+    "  return P;",
+    "}",
+    lineas), js)
+  jsonlite::fromJSON(paste(system2(node, js, stdout = TRUE), collapse = ""), simplifyVector = FALSE)
+}
+
+if (nzchar(node)) {
+  r <- correr_node_app(c(
+    "var r = {}, p;",
+    # a: never connected, the 120 s cap: the cover stays and says so, nothing decided
+    "p = app(); p.tope();",
+    "r.a = { cubre: p.cubierta(), titulo: p.titulo(), detalle: p.detalle(), motivo: p.H.salida.motivo || null,",
+    "        sin: !!p.H.salida.sinConexionAt, reintento: p.vivo(15000), mensajes: p.vivo(11000), recargas: p.recargas };",
+    # a2: the watcher (every 250 ms) reaches the same verdict on its own
+    "p = app(); p.t = 121000; p.cada(250);",
+    "r.a2 = { cubre: p.cubierta(), sin: !!p.H.salida.sinConexionAt, motivo: p.H.salida.motivo || null };",
+    # b: the server answers the look: one reload, counted
+    "p = app({ servidor: true }); p.tope(); p.cada(15000);",
+    "r.b = { recargas: p.recargas, cuenta: p.ss.get('hld-reintentos'), fetches: p.fetches };",
+    # c: already 3 reloads in a row: no 4th; it says what to do and stops asking
+    "p = app({ servidor: true, ss: { 'hld-reintentos': '3' } }); p.tope(); p.cada(15000);",
+    "r.c = { recargas: p.recargas, detalle: p.detalle(), reintento: p.vivo(15000), cubre: p.cubierta() };",
+    # d: no network: no request, no reload
+    "p = app({ servidor: true, onLine: false }); p.tope(); p.cada(15000);",
+    "r.d = { fetches: p.fetches, recargas: p.recargas };",
+    # e: the server does not answer: no reload, it keeps asking
+    "p = app({ servidor: false }); p.tope(); p.cada(15000);",
+    "r.e = { fetches: p.fetches, recargas: p.recargas, reintento: p.vivo(15000) };",
+    # f: the network comes back (online) before Shiny connects, even before the cap: reload
+    "p = app(); p.t = 85000; p.online();",
+    "r.f = { recargas: p.recargas, cuenta: p.ss.get('hld-reintentos') };",
+    # g: connected: 'online' does nothing, the count is dropped
+    "p = app({ ss: { 'hld-reintentos': '2' } }); p.jqDisparar('shiny:connected'); p.online();",
+    "r.g = { recargas: p.recargas, cuenta: p.ss.has('hld-reintentos'), cx: p.H.salida.conectadoAt };",
+    # h: a late connection after the notice: messages again, retries off, its own 120 s
+    "p = app(); p.tope(); p.t = 190000; p.jqDisparar('shiny:connected');",
+    "r.h = { reintento: p.vivo(15000), mensajes: p.vivo(11000), cubre: p.cubierta(), cx: p.H.salida.conectadoAt };",
+    "p.t = 309999; p.cada(250); r.h.antes = p.cubierta();",
+    "p.t = 310000; p.cada(250); r.h.tope = !p.cubierta() && p.H.salida.motivo === 'tope';",
+    # i: connected normally: the cap lets the page go as before
+    "p = app({ conectado: true }); p.tope();",
+    "r.i = { cubre: p.cubierta(), soltada: p.H.salida.soltada || null, sin: !!p.H.salida.sinConexionAt };",
+    "console.log(JSON.stringify(r));"))
+  ok("4a  never connected, at the 120 s cap: the cover stays and says «sin conexión», nothing decided, it keeps asking",
+     isTRUE(r$a$cubre) && identical(r$a$titulo, "cuentas.carga.sin_conexion.titulo") &&
+       identical(r$a$detalle, "cuentas.carga.sin_conexion.detalle") && is.null(r$a$motivo) && isTRUE(r$a$sin) &&
+       isTRUE(r$a$reintento) && identical(r$a$mensajes, FALSE) && identical(r$a$recargas, 0L))
+  ok("4a2 ... the 250 ms watcher reaches the same verdict on its own", isTRUE(r$a2$cubre) && isTRUE(r$a2$sin) && is.null(r$a2$motivo))
+  ok("4b  the server answers the look (every 15 s): the page reloads once, counted", identical(r$b$recargas, 1L) &&
+       identical(r$b$cuenta, "1") && identical(r$b$fetches, 1L))
+  ok("4c  after 3 reloads in a row: no 4th; it says to check the network and reload, and stops asking (no loop)",
+     identical(r$c$recargas, 0L) && identical(r$c$detalle, "cuentas.carga.sin_conexion.agotado") &&
+       identical(r$c$reintento, FALSE) && isTRUE(r$c$cubre))
+  ok("4d  no network (navigator.onLine false): no request, no reload", identical(r$d$fetches, 0L) && identical(r$d$recargas, 0L))
+  ok("4e  the server does not answer: no reload, it keeps asking", identical(r$e$fetches, 1L) && identical(r$e$recargas, 0L) &&
+       isTRUE(r$e$reintento))
+  ok("4f  the network comes back ('online') before Shiny connects, even before the cap: the page reloads",
+     identical(r$f$recargas, 1L) && identical(r$f$cuenta, "1"))
+  ok("4g  once connected: 'online' reloads nothing and the count is dropped",
+     identical(r$g$recargas, 0L) && identical(r$g$cuenta, FALSE) && !is.null(r$g$cx))
+  ok("4h  a late connection after the notice: the loading messages again, retries off, cover up; it goes at its own 120 s",
+     identical(r$h$reintento, FALSE) && isTRUE(r$h$mensajes) && isTRUE(r$h$cubre) && isTRUE(r$h$antes) && isTRUE(r$h$tope))
+  ok("4i  connected normally: the cap lets the page go as before (soltada = tope), no notice",
+     identical(r$i$cubre, FALSE) && identical(r$i$soltada, "tope") && identical(r$i$sin, FALSE))
+}
+
 # ── 3. The wiring (text) ───────────────────────────────────────────────────────
 ok("3a  no fixed 30 s timer is left: 30000 appears only as the cap",
    lengths(regmatches(js_txt, gregexpr("\\b30000\\b", js_txt))) == 1L && grepl("TOPE: 30000", js_txt, fixed = TRUE))
@@ -207,9 +341,9 @@ ok("3e2 a hidden output (display:none up to the tab) does not count, either way;
      grepl("if (!_oculto(outs[j], pane) && (outs[j].children.length", js_txt, fixed = TRUE) &&
      grepl("if (getComputedStyle(h).display === 'none') return true;", js_txt, fixed = TRUE) &&
      !grepl("_visible(", js_txt, fixed = TRUE))
-ok("3f  every sessionStorage touch is inside a try (3 of them)",
-   lengths(regmatches(js_txt, gregexpr("try \\{ (v = JSON\\.parse\\()?window\\.sessionStorage\\.", js_txt))) == 3L &&
-     lengths(regmatches(js_txt, gregexpr("sessionStorage\\.", js_txt))) == 3L)
+ok("3f  every sessionStorage touch is inside a try (6 of them: the mark's 3 and VEL-CONEXION's reload count, 3)",
+   lengths(regmatches(js_txt, gregexpr("try \\{ (v = JSON\\.parse\\(|return Number\\()?window\\.sessionStorage\\.", js_txt))) == 6L &&
+     lengths(regmatches(js_txt, gregexpr("sessionStorage\\.", js_txt))) == 6L)
 ok("3g  whatever throws in the DOM-ready part or in the watcher uncovers the page",
    grepl("_iniciar\\(\\);\\s*\\} catch \\(e\\) \\{[^}]*_hldSoltar\\('error'\\)", js_txt) &&
      grepl("_quitar\\(v\\);\\s*\\} catch \\(e\\) \\{[^}]*_hldSoltar\\('error'\\)", js_txt))

@@ -27,16 +27,30 @@
          session).
      TOPE ms after the 100 % it goes anyway; TOPE_CARGA ms after the page
      loaded too (a session that breaks never sends the 100 %). Pure (state
-     and a clock in, a verdict out) for tests/test_overlay_salida.R. */
+     and a clock in, a verdict out) for tests/test_overlay_salida.R.
+     VEL-CONEXION (Luis, prod 2026-12-17 23:52 UTC): at TOPE_CARGA with Shiny
+     never connected, the cover does NOT go -- going showed an empty app
+     with no server behind it (the laptop's Wi-Fi had dropped; the socket
+     reached the server ~189 s after the page started). It says 'sin_conexion'
+     and section 5d shows so and retries. Connected = conectadoAt (Shiny's
+     shiny:connected, any message, or isConnected()) or the 100 % (it came
+     through the socket). A connection that comes late, after the notice,
+     gets its own TOPE_CARGA from that moment. */
   window.hldSalida = {
     SILENCIO: 1500,
     TOPE: 30000,
     TOPE_CARGA: 120000,
-    /* s: {cargaAt, pct100At, temaAt, busy, idleAt, pestanaLista, menuListo};
-       times in ms. 'esperar' | 'quitar' | 'tope' */
+    REINTENTO: 15000,       /* VEL-CONEXION: a look at the server every 15 s while not connected */
+    REINTENTOS_MAX: 3,      /* ... and at most 3 reloads in a row from it (no reload loop) */
+    /* s: {cargaAt, conectadoAt, sinConexionAt, pct100At, temaAt, busy, idleAt,
+       pestanaLista, menuListo}; times in ms.
+       'esperar' | 'quitar' | 'tope' | 'sin_conexion' */
     decidir: function(s, ahora) {
       if (!s) return 'esperar';
-      if (s.cargaAt && ahora - s.cargaAt >= this.TOPE_CARGA) return 'tope';
+      var conectado = !!(s.conectadoAt || s.pct100At);
+      if (s.cargaAt && !conectado && ahora - s.cargaAt >= this.TOPE_CARGA) return 'sin_conexion';
+      var base = (s.sinConexionAt && s.conectadoAt) ? s.conectadoAt : s.cargaAt;
+      if (base && ahora - base >= this.TOPE_CARGA) return 'tope';
       if (!s.pct100At) return 'esperar';
       if (ahora - s.pct100At >= this.TOPE) return 'tope';
       if (!s.temaAt || s.busy || !s.pestanaLista || !s.menuListo) return 'esperar';
@@ -144,8 +158,25 @@
       'html.hld-entrando body>*:not(#hopdesk-loading){visibility:hidden!important;}';
     (document.head || document.documentElement).appendChild(_tapa);
   }
+  /* The safety cap, whatever happens to the rest of this file. VEL-CONEXION:
+     with Shiny never connected and section 5d up, it shows the notice
+     instead (5d's own watcher keeps retrying); without 5d (the DOM-ready
+     part broke) it lets the page go as before. */
+  window._hldConectado = function() {
+    try {
+      var S = window.Shiny || (typeof Shiny !== 'undefined' ? Shiny : null);
+      if (S && S.shinyapp && typeof S.shinyapp.isConnected === 'function' && S.shinyapp.isConnected()) return true;
+    } catch (e) {}
+    var H = window._hld;
+    return !!(H && H.salida && (H.salida.conectadoAt || H.salida.pct100At));
+  };
   if (_esApp) {
-    setTimeout(function() { window._hldSoltar('tope_carga'); }, window.hldSalida.TOPE_CARGA);
+    setTimeout(function() {
+      if (!window._hldConectado() && typeof window._hldSinConexion === 'function') {
+        try { window._hldSinConexion(); return; } catch (e) {}
+      }
+      window._hldSoltar('tope_carga');
+    }, window.hldSalida.TOPE_CARGA);
   }
 
   function _cuandoListo(f) {
@@ -181,7 +212,9 @@
     /* 1a -- What section 0 needs: the theme message and Shiny's busy/idle.
        A listener on shiny:message, not a second hdTema handler (that would
        replace R/tema_registro.R's). */
+    $(document).on('shiny:connected', function() { _alConectar(); });
     $(document).on('shiny:message', function(e) {
+      if (!H.salida.conectadoAt) _alConectar();   /* a message came: the socket is up */
       var c = e.message && e.message.custom;
       if (c && c.hdTema) { H.salida.temaAt = Date.now(); _revisarLuego(50); }   /* PERF18: the theme may be the last thing missing */
     });
@@ -386,11 +419,13 @@
     function _revisarSalida() {
       if (!H.salidaT || H.salida.motivo) return;   /* not watching, or already decided */
       try {
+        if (!H.salida.conectadoAt && window._hldConectado()) _alConectar();
         H.salida.pestanaLista = _pestanaLista();
         H.salida.menuListo = window.hldSalida.menuListo(
           document.querySelectorAll('.navbar a[data-value]'), function(e) { return getComputedStyle(e); });
         var v = window.hldSalida.decidir(H.salida, Date.now());
-        if (v !== 'esperar') _quitar(v);
+        if (v === 'sin_conexion') window._hldSinConexion();   /* VEL-CONEXION: stays, says so, keeps watching */
+        else if (v !== 'esperar') _quitar(v);
       } catch (e) {
         window._hldError = String((e && e.stack) || e); if (window.console) console.error('[overlay] ', e);
         window._hldSoltar('error');
@@ -411,6 +446,72 @@
         } else _revisarSalida();
       } catch (e) {}
     });
+
+    /* 5d -- VEL-CONEXION: Shiny never connected. At TOPE_CARGA (the watcher's
+       'sin_conexion', or the safety cap of section 0c) the cover stays and
+       says so, the loading messages stop, and every REINTENTO ms it asks the
+       server for this page (HEAD, no cache): when it answers, the page
+       reloads, at most REINTENTOS_MAX times in a row (counted across the
+       reloads in sessionStorage; dropped once Shiny connects). The browser's
+       'online' event (the network back) reloads too, at any moment before
+       Shiny connects. A connection that comes by itself, late, goes on as
+       usual: the loading messages again, and its own TOPE_CARGA. */
+    var REINT_CLAVE = 'hld-reintentos';
+    function _reintentosLeer() {
+      try { return Number(window.sessionStorage.getItem(REINT_CLAVE)) || 0; } catch (e) { return 0; }
+    }
+    function _reintentosPoner(n) {
+      try { window.sessionStorage.setItem(REINT_CLAVE, String(n)); } catch (e) {}
+    }
+    function _reintentosBorrar() {
+      try { window.sessionStorage.removeItem(REINT_CLAVE); } catch (e) {}
+    }
+    function _recargar() {
+      if (H.salida.conectadoAt || H.salida.motivo) return;
+      var n = _reintentosLeer();
+      if (n >= window.hldSalida.REINTENTOS_MAX) {   /* no reload loop: say what to do and stop asking */
+        if (H.reintentoT) { clearInterval(H.reintentoT); H.reintentoT = null; }
+        _setMsg({ h: hdT('cuentas.carga.sin_conexion.titulo'), s: hdT('cuentas.carga.sin_conexion.agotado') });
+        return;
+      }
+      _reintentosPoner(n + 1);
+      try { window.location.reload(); } catch (e) {}
+    }
+    function _sondear() {
+      if (H.salida.conectadoAt || H.salida.motivo) {
+        if (H.reintentoT) { clearInterval(H.reintentoT); H.reintentoT = null; }
+        return;
+      }
+      if (window.navigator && window.navigator.onLine === false) return;   /* no network: wait for 'online' */
+      if (typeof window.fetch !== 'function') { _recargar(); return; }
+      try {
+        window.fetch(window.location.href, { method: 'HEAD', cache: 'no-store' })
+          .then(function(r) { if (r && r.ok) _recargar(); }, function() {});
+      } catch (e) {}
+    }
+    function _alConectar() {
+      if (!H.salida.conectadoAt) H.salida.conectadoAt = Date.now();
+      _reintentosBorrar();
+      if (H.reintentoT) { clearInterval(H.reintentoT); H.reintentoT = null; }
+      /* connected after the notice: back to the loading messages */
+      if (H.salida.sinConexionAt && !H.salida.motivo && !H.msgT && !H.creepT) _startAnim();
+    }
+    window._hldSinConexion = function() {
+      if (H.salida.sinConexionAt || H.salida.motivo || H.salida.conectadoAt) return;
+      H.salida.sinConexionAt = Date.now();
+      if (H.msgT)   { clearInterval(H.msgT);   H.msgT   = null; }
+      if (H.creepT) { clearInterval(H.creepT); H.creepT = null; }
+      _setMsg({ h: hdT('cuentas.carga.sin_conexion.titulo'), s: hdT('cuentas.carga.sin_conexion.detalle') });
+      _vigilarSalida();   /* the watcher sees a late connection */
+      if (!H.reintentoT) H.reintentoT = setInterval(_sondear, window.hldSalida.REINTENTO);
+    };
+    if (_esApp && typeof window.addEventListener === 'function') {
+      try {
+        window.addEventListener('online', function() {
+          if (!H.salida.conectadoAt) _recargar();
+        });
+      } catch (e) {}
+    }
 
     /* 5c -- The app page: the cover is already up (section 0c); show the
        overlay from where the sign-in page left the bar (8 % without a mark:

@@ -71,7 +71,7 @@ function cargar(pagina, extra) {
 }
 
 // ── A: the app page ─────────────────────────────────────────────────────────
-function pagina(conMarcas, conReloj) {
+function pagina(conMarcas, conReloj, conectado) {
   const s = { menu: false, overlay: true, fade: false, datos: false, recalc: false, busy: false, entrando: false };
   const html = { classList: { contains: (c) => (c === 'shiny-busy' && s.busy) || (c === 'hld-entrando' && s.entrando) } };
   const root = { parentElement: null, closest: () => null };
@@ -96,7 +96,7 @@ function pagina(conMarcas, conReloj) {
     addEventListener: (t, f) => socket.fns.push(f), removeEventListener: () => { socket.quitado = true; } };
   const app = cargar('app', { Shiny: { shinyapp: { $socket: socket } } }).window;
   let ahora = A + 100;
-  const t = app.hdTiempo.app((ev) => enviados.push(ev), () => true,
+  const t = app.hdTiempo.app((ev) => enviados.push(ev), conectado || (() => true),
     { reloj: { origen: A, ahora: () => ahora }, doc, almacen: st, sin_reloj: !conReloj,
       estilo: () => ({ display: 'block', visibility: 'visible' }) });
   const ir = (ms) => { ahora = A + ms; t.paso(); };
@@ -127,6 +127,20 @@ function pagina(conMarcas, conReloj) {
   r.a5_socket_soltado = p.socket.quitado;
   p.ir(95000);
   r.a6_una_vez = p.enviados.length === 3;
+  r.a4_conexion = f.conexion;                              // VEL-CONEXION: connected at the first look, 0.5 s
+}
+// VEL-CONEXION: Shiny connects 189.3 s after the app page started (Luis,
+// prod 2026-12-17 23:52 UTC: the Wi-Fi had dropped). Nothing goes before;
+// the first progress, at the connection, says conexion=189.3.
+{
+  let cx = false;
+  const p = pagina(true, false, () => cx);
+  p.ir(60000); p.ir(150000);
+  r.x1_nada = p.t.cx === null && p.enviados.length === 0;
+  cx = true; p.ir(189300);
+  r.x1_conexion = p.enviados.length ? p.enviados[0].conexion : 'sin evento';
+  p.ir(200000);
+  r.x1_fija = p.t.evento('avance').conexion;
 }
 {
   // Busy again before 1.5 s of quiet: the quiet starts over.

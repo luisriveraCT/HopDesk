@@ -15,6 +15,7 @@
 #      "-" from a browser before PERF18); the opening ends with the data
 #   N  only numbers and known words in the line (no user data)
 #   A  app.R: the 2 lines (sign-in page and app page)
+#   X  VEL-CONEXION: conexion= (app page start -> Shiny connected), R and node
 #   J  the browser side with node (tests/helpers/vel_tiempo_node.js); the
 #      250 ms poll stops once the line goes or at 5 min
 # Run from project root:  Rscript tests/test_vel_tiempo.R
@@ -48,7 +49,7 @@ ev <- function(fase = "final", ...) {
 }
 manda <- function(s, e) s$setInputs(hd_diag = e)
 UTC_RE <- "utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z"
-LINEA <- "^\\[TIEMPO\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) oculta_s=(-|[0-9.]+s) vuelta=(-|nunca|[0-9.]+s) soltada=(cuadros|directa|tope|error|-) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
+LINEA <- "^\\[TIEMPO\\] utc=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z entrada=(-|[0-9.]+s) escribir=(-|[0-9.]+s) recarga=(-|[0-9.]+s) app=(-|[0-9.]+s) datos=(nunca|[0-9.]+s) quieta=(nunca|[0-9.]+s) kb_datos=(-|[0-9]+) kb_quieta=(-|[0-9]+) total=(-|[0-9.]+s) desde=(clic|pagina) proceso_nuevo=(si|no) proceso=[0-9]+s motivo=(quitar|tope|error|-) oculta=(si|no|-) oculta_s=(-|[0-9.]+s) vuelta=(-|nunca|[0-9.]+s) soltada=(cuadros|directa|tope|error|-) conexion=(-|[0-9.]+s) s=(-|[0-9]+) cid=(-|[a-z0-9-]+)( cierre=si)?$"
 
 .diag_proceso$primera <- NULL
 # ── T ───────────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ l <- correr(function(s) manda(s, ev()))
 ok("T1 the final event: one [TIEMPO] line", length(l) == 1L && startsWith(l, "[TIEMPO] "))
 ok("T2 ... with every field, seconds with 1 decimal, s= and cid=",
    grepl("entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic", l, fixed = TRUE) &&
-     grepl("motivo=quitar oculta=no oculta_s=- vuelta=- soltada=- s=6 cid=", l, fixed = TRUE))
+     grepl("motivo=quitar oculta=no oculta_s=- vuelta=- soltada=- conexion=- s=6 cid=", l, fixed = TRUE))
 ok("T3 ... and nothing else in it (N1: only numbers and known words)", grepl(LINEA, l))
 
 # PERF14: the line's own time, right after the tag, in UTC (this laptop is
@@ -108,7 +109,7 @@ ok("V4 boundaries: 0 and 3600 s go, kb rounded", grepl("app=0.0s", correr(functi
 # ── H (PERF18) ──────────────────────────────────────────────────────────────
 l <- correr(function(s) manda(s, ev(oculta = TRUE, oculta_s = 95.24, vuelta = 0.36, soltada = "directa")))
 ok("H1 the three PERF18 fields, after oculta=: oculta_s and vuelta in seconds, soltada as sent",
-   length(l) == 1L && grepl(" oculta=si oculta_s=95.2s vuelta=0.4s soltada=directa s=6 cid=", l, fixed = TRUE) && grepl(LINEA, l))
+   length(l) == 1L && grepl(" oculta=si oculta_s=95.2s vuelta=0.4s soltada=directa conexion=- s=6 cid=", l, fixed = TRUE) && grepl(LINEA, l))
 l <- correr(function(s) manda(s, ev(oculta = TRUE, oculta_s = 300, soltada = "directa")))
 l2 <- correr(function(s) manda(s, ev(oculta = FALSE, oculta_s = 0, soltada = "cuadros")))
 ok("H2 hidden and no vuelta: nunca (not back in time); never hidden: vuelta=-",
@@ -120,6 +121,14 @@ ok("H3 a browser with the code before PERF18 (no oculta_s): oculta_s=- vuelta=- 
 l <- correr(function(s) manda(s, ev(oculta = TRUE, oculta_s = -1, vuelta = 4000, soltada = "<b>")))
 ok("H4 out of range or unknown -> '-' (vuelta out of range with oculta_s missing: '-')",
    grepl(" oculta_s=- vuelta=- soltada=- ", l, fixed = TRUE) && grepl(LINEA, l))
+# VEL-CONEXION: conexion = seconds from the app page's start to Shiny connected
+# (Luis, prod 2026-12-17: ~189 s with the Wi-Fi down; the server then took 14 s).
+l  <- correr(function(s) manda(s, ev(soltada = "tope", conexion = 189.34)))
+l2 <- correr(function(s) manda(s, ev(conexion = 4000)))
+l3 <- correr(function(s) manda(s, ev(conexion = "189")))
+ok("X1 VEL-CONEXION: conexion in seconds, right after soltada=; out of range or not a number -> '-'",
+   length(l) == 1L && grepl(" soltada=tope conexion=189.3s s=6 cid=", l, fixed = TRUE) && grepl(LINEA, l) &&
+     grepl(" conexion=- s=6 ", l2, fixed = TRUE) && grepl(" conexion=- s=6 ", l3, fixed = TRUE))
 # The register of openings: a hidden tab sends a progress with datos and
 # quieta, and keeps its final for the return -- the opening ends there.
 abierta <- function(f) {
@@ -195,7 +204,11 @@ if (nzchar(node)) {
   ok("J10 kb: characters on the socket up to e and up to the START of the quiet (lengths only)",
      identical(a4$kb_datos, 1000L) && identical(a4$kb_quieta, 1000L))
   ok("J11 the event carries only the known fields (no content, no names)",
-     identical(r$a4_claves, "app,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,oculta,oculta_s,quieta,recarga,soltada,tipo,total,vuelta"))
+     identical(r$a4_claves, "app,conexion,datos,desde,entrada,escribir,fase,kb_datos,kb_quieta,motivo,oculta,oculta_s,quieta,recarga,soltada,tipo,total,vuelta"))
+  ok("X2 VEL-CONEXION: connected at the first look of the poll: conexion = 0.5 s from the app page's start",
+     identical(r$a4_conexion, 0.5))
+  ok("X3 ... Shiny connected 189.3 s after the page started: nothing goes before; the first progress says 189.3, and it stays",
+     isTRUE(r$x1_nada) && identical(r$x1_conexion, 189.3) && identical(r$x1_fija, 189.3))
   ok("J17 oculta: false while visible; true once the tab was hidden at some point", identical(r$a4$oculta, FALSE) && isTRUE(r$o1_oculta))
   ok("J18 PERF14: html.hld-entrando covers before the overlay exists: no d with the menu there; d once the class goes",
      isTRUE(r$e1_tapada_sin_d) && isTRUE(r$e1_d))

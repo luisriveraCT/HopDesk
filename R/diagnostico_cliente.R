@@ -22,7 +22,7 @@
 # (www/hd_diagnostico.js, section T) and written as ONE line per session:
 #   [TIEMPO] utc=2026-12-10T15:08:16.797Z entrada=2.1s escribir=6.0s recarga=14.2s app=41.0s datos=97.3s
 #     quieta=118.4s kb_datos=2310 kb_quieta=2950 total=123.5s desde=clic
-#     proceso_nuevo=si proceso=12s motivo=quitar oculta=no oculta_s=0.0s vuelta=- soltada=cuadros
+#     proceso_nuevo=si proceso=12s motivo=quitar oculta=no oculta_s=0.0s vuelta=- soltada=cuadros conexion=1.2s
 #     s=6 cid=acme [cierre=si]
 # oculta=si: the tab was in the background at some point (document.visibilityState);
 # Chrome slows its timers there, so before PERF18 those numbers were inflated.
@@ -33,6 +33,10 @@
 # 5 minutes); soltada = how the loading overlay went (cuadros | directa |
 # tope | error). A browser with the code before PERF18 sends none of the
 # three: oculta_s=- vuelta=- soltada=- (tablas/scripts/vel_prod.R: medida=v1).
+# conexion (VEL-CONEXION) = seconds from the app page's start to Shiny
+# connected (whatever desde says); "-" from a browser before it. It tells the
+# network from the server: on 2026-12-17 the socket took ~189 s (Wi-Fi down)
+# and the server then took 14 s.
 # utc= (PERF14): when R wrote the line, UTC with milliseconds (.diag_utc()).
 # Seconds from the click on "Entrar" (desde=clic) or, without the sign-in
 # marks, from the app page's start (desde=pagina). "nunca" = it never came
@@ -236,7 +240,7 @@ DIAG_TIEMPO_SOLTADA <- c("cuadros", "directa", "tope", "error")   # PERF18: over
   v <- list(fase = fase, desde = desde, motivo = motivo,
             oculta = if (is.logical(oculta) && length(oculta) == 1L && !is.na(oculta)) oculta else NULL,
             soltada = soltada)
-  for (k in c(DIAG_TIEMPO_CAMPOS, "total", "oculta_s", "vuelta")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_S)
+  for (k in c(DIAG_TIEMPO_CAMPOS, "total", "oculta_s", "vuelta", "conexion")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_S)
   for (k in c("kb_datos", "kb_quieta")) v[[k]] <- .diag_num(ev[[k]], DIAG_TIEMPO_MAX_KB)
   v
 }
@@ -251,12 +255,12 @@ DIAG_TIEMPO_SOLTADA <- c("cuadros", "directa", "tope", "error")   # PERF18: over
   # about the return); hidden and no vuelta = not back in time
   vuelta <- if (!is.null(v$vuelta)) sprintf("%.1fs", v$vuelta) else
     if (!is.null(v$oculta_s) && isTRUE(v$oculta)) "nunca" else "-"
-  sprintf("[TIEMPO] utc=%s entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s oculta_s=%s vuelta=%s soltada=%s%s%s",
+  sprintf("[TIEMPO] utc=%s entrada=%s escribir=%s recarga=%s app=%s datos=%s quieta=%s kb_datos=%s kb_quieta=%s total=%s desde=%s proceso_nuevo=%s proceso=%ds motivo=%s oculta=%s oculta_s=%s vuelta=%s soltada=%s conexion=%s%s%s",
           .diag_utc(), s("entrada"), s("escribir"), s("recarga"), s("app"), nunca("datos"), nunca("quieta"),
           kb("kb_datos"), kb("kb_quieta"), s("total"), v$desde,
           if (isTRUE(cuenta$proceso_nuevo)) "si" else "no", as.integer(round(cuenta$proceso_s)),
           if (is.null(v$motivo)) "-" else v$motivo, if (is.null(v$oculta)) "-" else if (v$oculta) "si" else "no",
-          s("oculta_s"), vuelta, if (is.null(v$soltada)) "-" else v$soltada,
+          s("oculta_s"), vuelta, if (is.null(v$soltada)) "-" else v$soltada, s("conexion"),
           .diag_sfx(sesion_n, cliente), if (cierre) " cierre=si" else "")
 }
 
