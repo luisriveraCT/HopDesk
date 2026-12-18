@@ -109,6 +109,7 @@ source("R/cashflow_preview_module.R")
 source("R/diagnostico_cliente.R")   # VEL-CLIC: the browser's clicks and JS errors, one line each in the log
 source("R/perfil_apertura.R")   # PERF19a: [PERFIL], where R spends an opening (off: HOPDESK_PERFIL_APERTURA=0)
 source("R/tema_registro.R")   # TEMA: hd_bs_theme(), tema_head() (used by ui below)
+source("R/movil_pestanas.R")   # MÓVIL F2: the ☰ entries a phone shows, per person
 # bancos_parser.R / bancos_persistence.R / bancos_module.R sourced in global.R
 
 diag_linea_version()   # PERF14: "[VERSION] utc=… <hash>" once per process, if the deploy wrote VERSION (R/diagnostico_cliente.R)
@@ -165,8 +166,8 @@ ui <- bslib::page_navbar(
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=7"),   # TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
     tags$script(src = "panorama.js?v=3"),   # T158: the Clima's why tooltip
-    tags$link(rel = "stylesheet", type = "text/css", href = "hd_movil.css?v=2"),   # MÓVIL F0: a phone (<= 768 px) lays every tab out at its own width
-    tags$script(src = "hd_barra_movil.js?v=1"),   # MÓVIL F2: on a phone the band keeps ☰ and ⋯; ⋯ opens a sheet with the rest (moves nodes, never clones)
+    tags$link(rel = "stylesheet", type = "text/css", href = "hd_movil.css?v=3"),   # MÓVIL F0: a phone (<= 768 px) lays every tab out at its own width
+    tags$script(src = "hd_barra_movil.js?v=2"),   # MÓVIL F2: on a phone the band keeps ☰ and ⋯; ⋯ opens a sheet with the rest (moves nodes, never clones)
     # Hide shinymanager's default floating session/logout widget (uses .mfb-* classes)
     tags$style(HTML("[id*=shinymanager],[class*=shinymanager],[class*=mfb-]{display:none!important}")),
     # T87-M8: every menu entry is born hidden, in every deployment; the first
@@ -2461,6 +2462,10 @@ server <- function(input, output, session) {
     if (guardado) tema_usuario_rv(valor)
     else showNotification(tr("comun.tema.no_guardado"), type = "error", duration = 8)
   }, ignoreInit = TRUE)
+
+  # MÓVIL F2: which ☰ entries a phone shows, the person's choice like «Mi tema»
+  # (only a class; the menu's one painter stays menu_js_pintar(); R/movil_pestanas.R).
+  movil_pestanas_servidor(input, session, menu_vis, current_user_info, home_client_id, jump_client_id, tema_cargado)
 
   # Only a staff session inside a client may switch, and only to a client tier.
   observeEvent(input$ver_como, {
