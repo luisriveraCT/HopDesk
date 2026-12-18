@@ -1,0 +1,341 @@
+# =============================================================================
+# R/sesion_pase.R
+# Sesión persistente: the "session pass" (pase de sesión).
+#
+# Why: shinymanager keeps its tokens in this R process's memory. shinyapps
+# stops the process 60 s after its last connection closes (Idle Timeout, 60 s
+# at most), and a phone closes the websocket of a page in the background: the
+# user comes back after a minute and the ?token= no longer exists -- the
+# sign-in form again (reportes/VEL_sesion_persistente_paso0.md).
+#
+# What: after a sign-in WITH the password, the browser gets a signed pass in a
+# cookie (HttpOnly; Secure; SameSite=Strict -- JavaScript never sees it). When
+# a page arrives without a live shinymanager token, ui() checks the pass and,
+# if it holds, mints a shinymanager token with shinymanager's own API (.tok:
+# generate + add, exactly what its sign-in does) and answers 302 to
+# ?token=... with a NEW pass (rotation). shinymanager's validation is not
+# touched (Integrador, 2026-12-18).
+#
+# Rules (Integrador, 2026-12-18; OK of Luis, same day):
+#   - the pass carries IDENTITY only: user, home folder, jti, the password
+#     moment (pwd_at) and when it was issued. Never a tier or permissions:
+#     each use reads the account again (auth_entrada(): active account,
+#     active client; the emergency lock; the password change, T133);
+#   - lifetime: 12 h since its last use (sliding) and 24 h since the password
+#     was typed (absolute). PASE_DESLIZANTE_S / PASE_ABSOLUTO_S;
+#   - rotation: every use issues a new jti and marks the old one replaced. A
+#     replaced jti that comes back after PASE_GRACIA_S (two tabs opening at
+#     once get that much) is a stolen copy: every pass of that user is
+#     revoked;
+#   - revocation: deleting the user's rows. "Salir" revokes them; a password
+#     change or reset (pwd_at older than password_changed_at), a deactivated
+#     account, an archived client and the emergency lock are checked on each
+#     use, so they need no write;
+#   - fail closed: ANY read that fails (the pass table, the account, the
+#     lock) is an invalid pass -- the sign-in form, never "not revoked";
+#   - never restores a "jump" or a "view as": the pass knows only the home;
+#   - the secret is HOPDESK_PASE_KEY (never in the repo, never printed).
+#     Without it the whole feature is off: nothing is issued or accepted;
+#   - log_action on every entry by pass, never the pass itself;
+#   - ?invite=, ?reset=, ?olvide= and the sign-in page do not change.
+#
+# Storage: hd-admin/sesion_pases.rds, one row per live or replaced jti. The
+# user is stored as an HMAC fingerprint (as login_intentos.R), never as text.
+# Writes are conditional PUTs of their own (If-Match, 3 tries), never
+# .s3_write(): its offline queue would replay a revoked pass.
+# =============================================================================
+
+PASE_KEY_ENV      <- "HOPDESK_PASE_KEY"
+PASE_COOKIE       <- "hd_pase"
+PASE_TABLA_KEY    <- "sesion_pases.rds"
+PASE_DESLIZANTE_S <- 12 * 3600
+PASE_ABSOLUTO_S   <- 24 * 3600
+PASE_GRACIA_S     <- 120
+PASE_CODIGO_S     <- 60
+
+.pase_mem <- new.env(parent = emptyenv())
+.pase_mem$codigos  <- list()   # one-time ?emitir= codes: code -> list(info, at)
+.pase_mem$emitidos <- character()   # shinymanager tokens whose pass was already issued
+
+# The secret, or NULL (feature off). Never printed.
+.pase_llave <- function() {
+  k <- Sys.getenv(PASE_KEY_ENV, "")
+  if (nzchar(k)) k else NULL
+}
+sesion_pase_activo <- function() !is.null(.pase_llave())
+
+.pase_utc <- function(x) format(as.POSIXct(x, tz = "UTC"), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+.pase_leer_utc <- function(x) {
+  x <- as.character(x %||% NA_character_)[1]
+  if (is.na(x) || !nzchar(x)) return(as.POSIXct(NA, tz = "UTC"))
+  as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+}
+.pase_b64 <- function(s) gsub("=+$", "", chartr("+/", "-_", openssl::base64_encode(charToRaw(enc2utf8(s)))))
+.pase_unb64 <- function(s) {
+  s <- chartr("-_", "+/", s)
+  s <- paste0(s, strrep("=", (4L - nchar(s) %% 4L) %% 4L))
+  rawToChar(openssl::base64_decode(s))
+}
+.pase_hmac <- function(texto, llave) as.character(openssl::sha256(enc2utf8(texto), key = llave))
+
+# The user's fingerprint for the table (never the name as text).
+.pase_huella <- function(usuario, llave) {
+  .pase_hmac(paste0("usuario|", tolower(trimws(as.character(usuario)))), llave)
+}
+
+# ── The pass itself ──────────────────────────────────────────────────────────
+# campos: list(u, casa, jti, pwd_at, emitido) -- all text, the times ISO UTC.
+pase_firmar <- function(campos, llave) {
+  cuerpo <- paste(campos$u, campos$casa, campos$jti, campos$pwd_at, campos$emitido, sep = "|")
+  datos  <- .pase_b64(cuerpo)
+  paste0(datos, ".", .pase_hmac(datos, llave))
+}
+
+# The pass's fields if its signature holds and it is inside both lifetimes at
+# `ahora`; NULL otherwise. Constant work for any bad input; never stop()s.
+pase_verificar <- function(texto, llave, ahora = Sys.time()) tryCatch({
+  if (!is.character(texto) || length(texto) != 1L || is.na(texto) || nchar(texto) > 2048L) return(NULL)
+  partes <- strsplit(texto, ".", fixed = TRUE)[[1]]
+  if (length(partes) != 2L) return(NULL)
+  esperada <- .pase_hmac(partes[1], llave)
+  # constant-time comparison of the two hex strings
+  a <- utf8ToInt(esperada); b <- utf8ToInt(partes[2])
+  if (length(a) != length(b) || sum(bitwXor(a, b)) != 0L) return(NULL)
+  v <- strsplit(.pase_unb64(partes[1]), "|", fixed = TRUE)[[1]]
+  if (length(v) != 5L) return(NULL)
+  campos <- list(u = v[1], casa = v[2], jti = v[3], pwd_at = v[4], emitido = v[5])
+  pwd <- .pase_leer_utc(campos$pwd_at); emi <- .pase_leer_utc(campos$emitido)
+  if (is.na(pwd) || is.na(emi) || !nzchar(campos$u) || !nzchar(campos$jti)) return(NULL)
+  ahora <- as.POSIXct(ahora, tz = "UTC")
+  if (as.numeric(difftime(ahora, pwd, units = "secs")) > PASE_ABSOLUTO_S) return(NULL)
+  if (as.numeric(difftime(ahora, emi, units = "secs")) > PASE_DESLIZANTE_S) return(NULL)
+  if (emi > ahora + 300) return(NULL)   # issued "in the future": not ours
+  campos
+}, error = function(e) NULL)
+
+.pase_jti <- function() paste(as.character(openssl::rand_bytes(16)), collapse = "")
+
+# The cookie's Set-Cookie value. No Path: the browser takes the page's own
+# directory (/Hopdesk on shinyapps, / locally), so the pass never reaches the
+# account's other apps on the same domain (prueba de humo, 2026-12-18).
+pase_cookie_valor <- function(texto, max_age) {
+  sprintf("%s=%s; HttpOnly; Secure; SameSite=Strict; Max-Age=%d", PASE_COOKIE, texto, as.integer(max(0, max_age)))
+}
+pase_cookie_borrar <- function() sprintf("%s=; HttpOnly; Secure; SameSite=Strict; Max-Age=0", PASE_COOKIE)
+
+# The pass text in a Cookie header ("" when none).
+pase_de_cookie <- function(cabecera) {
+  if (!is.character(cabecera) || length(cabecera) != 1L || is.na(cabecera)) return("")
+  for (p in strsplit(cabecera, ";", fixed = TRUE)[[1]]) {
+    kv <- trimws(p)
+    if (startsWith(kv, paste0(PASE_COOKIE, "="))) return(substring(kv, nchar(PASE_COOKIE) + 2L))
+  }
+  ""
+}
+
+# ── The table (hd-admin/sesion_pases.rds) ────────────────────────────────────
+.pase_tabla_schema <- function() data.frame(
+  huella = character(), jti = character(), emitido = character(),
+  reemplazado = character(), stringsAsFactors = FALSE)
+
+.pase_completar <- function(raw) {
+  s <- .pase_tabla_schema()
+  if (!is.data.frame(raw) || !nrow(raw)) return(s)
+  for (cl in setdiff(names(s), names(raw))) raw[[cl]] <- NA_character_
+  raw <- raw[, names(s), drop = FALSE]
+  for (cl in names(s)) raw[[cl]] <- as.character(raw[[cl]])
+  raw
+}
+
+# Rows of jtis issued more than the absolute lifetime ago go away.
+.pase_limpiar <- function(tabla, ahora) {
+  emi <- as.POSIXct(tabla$emitido, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  tabla[!is.na(emi) & as.numeric(difftime(ahora, emi, units = "secs")) <= PASE_ABSOLUTO_S, , drop = FALSE]
+}
+
+# The table as S3 has it now, or NULL when the read failed (fail closed). A
+# 404 (no table yet) is an empty table.
+.pase_tabla_leer <- function() {
+  op <- get0(".s3_escritura_op", mode = "environment")
+  if (!is.null(op)) { previo <- op$sin_previa; op$sin_previa <- TRUE; on.exit(op$sin_previa <- previo, add = TRUE) }
+  raw <- tryCatch(suppressMessages(.s3_leer_para_escribir(PASE_TABLA_KEY, .HD_ADMIN_CID)), error = function(e) e)
+  if (inherits(raw, "error")) {
+    message("[PASE] table unreadable: pass refused (fail closed): ", conditionMessage(raw))
+    return(NULL)
+  }
+  .pase_completar(raw)
+}
+
+# cambio(tabla) -> tabla on S3's current table, conditional PUT of its own; a
+# 412 (or a 404 under If-Match) reads again, up to 3 times. TRUE when written
+# (or nothing to change), FALSE on any failure.
+.pase_tabla_modificar <- function(cambio) tryCatch({
+  full_key <- .s3_key(PASE_TABLA_KEY, client_id = .HD_ADMIN_CID)
+  for (i in 1:3) {
+    cerrar <- s3_op_abrir()
+    r <- tryCatch({
+      tabla <- .pase_completar(.s3_leer_para_escribir(PASE_TABLA_KEY, .HD_ADMIN_CID))
+      nueva <- cambio(tabla)
+      if (identical(nueva, tabla)) "igual" else {
+        cab <- s3_condicion_cabeceras(full_key)
+        w <- tryCatch(aws.s3::s3saveRDS(nueva, object = full_key, bucket = .s3_bucket(), headers = cab),
+                      error = function(e) e)
+        if (inherits(w, "error")) { if (isTRUE(s3_es_412(w, cab))) "conflicto" else stop(w) } else "escrita"
+      }
+    }, finally = cerrar())
+    if (!identical(r, "conflicto")) return(TRUE)
+    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/3)", PASE_TABLA_KEY, i))
+  }
+  message("[PASE] 3 conflicts in a row: nothing written")
+  FALSE
+}, error = function(e) { message("[PASE] table write failed: ", conditionMessage(e)); FALSE })
+
+# ── The account, read again on every use ─────────────────────────────────────
+# The account's row (one, in its home folder) when it may still sign in, NULL
+# otherwise -- also when any read failed. `piezas` lets the tests replace the
+# readers; app code passes nothing.
+.pase_cuenta <- function(campos, piezas = list()) tryCatch({
+  entrada <- piezas$entrada %||% auth_entrada
+  lock_f  <- piezas$lock %||% read_emergency_lock
+  ruta <- entrada(campos$u)
+  if (!identical(ruta$estado, "ok")) return(NULL)
+  filas <- ruta$filas
+  if (!is.data.frame(filas) || nrow(filas) != 1L) return(NULL)
+  if (!identical(tolower(as.character(filas$client_id)), tolower(campos$casa))) return(NULL)
+  lock <- lock_f()
+  if (is.null(lock)) return(NULL)   # unverifiable lock: fail closed (CM14)
+  if (is.data.frame(lock) && nrow(lock) && any(tolower(lock$username) == tolower(campos$u))) return(NULL)
+  # T133: a password changed (or reset) after the pass's password moment.
+  if ("password_changed_at" %in% names(filas) && isTRUE(sesion_vieja(campos$pwd_at, filas$password_changed_at)))
+    return(NULL)
+  filas
+}, error = function(e) NULL)
+
+# ── Issuing (after a sign-in with the password) ──────────────────────────────
+# A one-time code for this session's ?emitir= fetch. info: the token's
+# user_info (user, client_id, login_at). NULL when the feature is off.
+sesion_pase_codigo <- function(info, token, ahora = Sys.time()) {
+  if (!sesion_pase_activo() || is.null(info$user) || is.null(info$client_id)) return(NULL)
+  if (isTRUE(info$hd_via_pase) || token %in% .pase_mem$emitidos) return(NULL)
+  .pase_mem$emitidos <- c(utils::tail(.pase_mem$emitidos, 499L), token)
+  cod <- .pase_jti()
+  vivos <- Filter(function(x) as.numeric(difftime(ahora, x$at, units = "secs")) <= PASE_CODIGO_S, .pase_mem$codigos)
+  vivos[[cod]] <- list(info = info, at = ahora)
+  .pase_mem$codigos <- vivos
+  cod
+}
+
+.pase_respuesta <- function(location, cookie) {
+  shiny::httpResponse(302L, content_type = "text/plain", content = "",
+                      headers = list(Location = location, `Set-Cookie` = cookie, `Cache-Control` = "no-store"))
+}
+
+# ?emitir=<code> (a fetch from the signed-in page): 204 with the pass's
+# cookie, once. Any problem: 204 with no cookie (the code is spent either way).
+sesion_pase_emitir <- function(codigo, ahora = Sys.time(), modificar = .pase_tabla_modificar) {
+  llave <- .pase_llave()
+  e <- .pase_mem$codigos[[codigo]]
+  if (!is.null(e)) .pase_mem$codigos[[codigo]] <- NULL
+  nada <- shiny::httpResponse(204L, content_type = "text/plain", content = "", headers = list(`Cache-Control` = "no-store"))
+  if (is.null(llave) || is.null(e) || as.numeric(difftime(ahora, e$at, units = "secs")) > PASE_CODIGO_S) return(nada)
+  pwd_at <- as.character(e$info$login_at %||% .pase_utc(ahora))
+  campos <- list(u = tolower(trimws(e$info$user)), casa = tolower(trimws(e$info$client_id)),
+                 jti = .pase_jti(), pwd_at = pwd_at, emitido = .pase_utc(ahora))
+  h <- .pase_huella(campos$u, llave)
+  ok <- modificar(function(t) rbind(.pase_limpiar(t, ahora),
+                                    data.frame(huella = h, jti = campos$jti, emitido = campos$emitido,
+                                               reemplazado = NA_character_, stringsAsFactors = FALSE)))
+  if (!isTRUE(ok)) return(nada)
+  restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(pwd_at), units = "secs"))
+  message("[PASE] issued after a sign-in with the password")
+  shiny::httpResponse(204L, content_type = "text/plain", content = "",
+                      headers = list(`Set-Cookie` = pase_cookie_valor(pase_firmar(campos, llave), restante),
+                                     `Cache-Control` = "no-store"))
+}
+
+# ── Entering with the pass (ui(), page without a live token) ─────────────────
+# list(estado, campos, nuevo): estado "ok" (rotated: nuevo is the new pass's
+# fields), "robo" (a replaced jti after the grace: all revoked) or "no".
+pase_decidir <- function(texto, ahora = Sys.time(), piezas = list()) {
+  llave <- .pase_llave()
+  if (is.null(llave)) return(list(estado = "no"))
+  campos <- pase_verificar(texto, llave, ahora)
+  if (is.null(campos)) return(list(estado = "no"))
+  leer      <- piezas$leer %||% .pase_tabla_leer
+  modificar <- piezas$modificar %||% .pase_tabla_modificar
+  tabla <- leer()
+  if (is.null(tabla)) return(list(estado = "no"))
+  h <- .pase_huella(campos$u, llave)
+  fila <- tabla[tabla$huella == h & tabla$jti == campos$jti, , drop = FALSE]
+  if (nrow(fila) != 1L) return(list(estado = "no"))   # revoked, expired or never ours
+  if (!is.na(fila$reemplazado)) {
+    edad <- as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), .pase_leer_utc(fila$reemplazado), units = "secs"))
+    if (is.na(edad) || edad > PASE_GRACIA_S) {
+      modificar(function(t) t[t$huella != h, , drop = FALSE])
+      message("[PASE] a replaced pass came back: every pass of that user revoked")
+      return(list(estado = "robo"))
+    }
+  }
+  filas <- .pase_cuenta(campos, piezas)
+  if (is.null(filas)) return(list(estado = "no"))
+  nuevo <- campos
+  nuevo$jti <- .pase_jti(); nuevo$emitido <- .pase_utc(ahora)
+  ok <- modificar(function(t) {
+    t <- .pase_limpiar(t, ahora)
+    if (!any(t$huella == h & t$jti == campos$jti)) return(t)   # revoked meanwhile: nothing new
+    t$reemplazado[t$huella == h & t$jti == campos$jti & is.na(t$reemplazado)] <- .pase_utc(ahora)
+    rbind(t, data.frame(huella = h, jti = nuevo$jti, emitido = nuevo$emitido,
+                        reemplazado = NA_character_, stringsAsFactors = FALSE))
+  })
+  if (!isTRUE(ok)) return(list(estado = "no"))
+  list(estado = "ok", campos = campos, nuevo = nuevo, filas = filas)
+}
+
+# ui()'s hook: an httpResponse (302 to ?token=... with the new pass) when the
+# request's pass lets it in; NULL to go on to secure_app as always. `registro`
+# is shinymanager's .tok (the tests pass their own).
+sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), registro = NULL) {
+  if (!sesion_pase_activo()) return(NULL)
+  texto <- pase_de_cookie(request$HTTP_COOKIE %||% "")
+  if (!nzchar(texto)) return(NULL)
+  d <- tryCatch(pase_decidir(texto, ahora, piezas), error = function(e) list(estado = "no"))
+  # A stolen copy: the cookie goes too. Any other "no" (expired, revoked, a
+  # read that failed): the sign-in form as always; the cookie is left alone
+  # (it dies with its Max-Age, and the next sign-in replaces it).
+  if (identical(d$estado, "robo")) return(.pase_respuesta("./", pase_cookie_borrar()))
+  if (!identical(d$estado, "ok")) return(NULL)
+  llave <- .pase_llave()
+  if (is.null(registro)) registro <- shinymanager:::.tok
+  fila <- d$filas[1, , drop = FALSE]
+  info <- as.list(fila[, setdiff(names(fila), "password"), drop = FALSE])
+  info$user        <- d$campos$u
+  info$login_at    <- d$campos$pwd_at        # T133 keeps working on the PASSWORD moment
+  info$hd_via_pase <- TRUE
+  token <- registro$generate(info$user)
+  registro$add(token, info)
+  restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(d$campos$pwd_at), units = "secs"))
+  tryCatch(log_action(user = info$user, module = "acceso", action = "entrar_con_pase",
+                      description = "Entró con la sesión guardada en este dispositivo",
+                      client_id = info$client_id, viewer_home_client_id = info$client_id),
+           error = function(e) message("[PASE] log_action failed: ", conditionMessage(e)))
+  message("[PASE] entered with the pass (rotated)")
+  .pase_respuesta(sprintf("./?token=\"%s\"&language=\"es\"", token),
+                  pase_cookie_valor(pase_firmar(d$nuevo, llave), restante))
+}
+
+# "Salir": every pass of the user goes (all devices). FALSE when the write
+# failed (the cookie is cleared anyway by ?salir_pase=).
+sesion_pase_revocar <- function(usuario, modificar = .pase_tabla_modificar) {
+  llave <- .pase_llave()
+  if (is.null(llave) || is.null(usuario) || !nzchar(usuario)) return(FALSE)
+  h <- .pase_huella(usuario, llave)
+  ok <- modificar(function(t) t[t$huella != h, , drop = FALSE])
+  message(sprintf("[PASE] revoked at sign-out: %s", if (isTRUE(ok)) "ok" else "WRITE FAILED"))
+  isTRUE(ok)
+}
+
+# ?salir_pase=1: clears the cookie (the server rows go in sesion_pase_revocar()).
+sesion_pase_borrar_respuesta <- function() {
+  shiny::httpResponse(204L, content_type = "text/plain", content = "",
+                      headers = list(`Set-Cookie` = pase_cookie_borrar(), `Cache-Control` = "no-store"))
+}
