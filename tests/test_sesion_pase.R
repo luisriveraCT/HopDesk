@@ -92,13 +92,19 @@ ok("1j el pase no lleva nivel ni permisos (solo 5 campos de identidad y fechas)"
   length(v) == 5L && !any(grepl("finance|tier|admin", v)) })
 
 cat("-- 2. cookie --\n")
-ok("2a Set-Cookie: HttpOnly, Secure, SameSite=Strict, Max-Age, y SIN Path", {
-  v <- pase_cookie_valor("abc", 3600)
-  grepl("HttpOnly", v) && grepl("Secure", v) && grepl("SameSite=Strict", v) && grepl("Max-Age=3600", v) && !grepl("Path", v, ignore.case = TRUE) })
+ok("2a Set-Cookie: Path de la app, HttpOnly, Secure, SameSite=Lax, Max-Age", {
+  v <- pase_cookie_valor("abc", 3600, "/Hopdesk/")
+  grepl("Path=/Hopdesk/;", v, fixed = TRUE) && grepl("HttpOnly", v) && grepl("Secure", v) && grepl("SameSite=Lax", v) && grepl("Max-Age=3600", v) })
 ok("2b se lee entre otras cookies (la de afinidad de shinyapps)",
    identical(pase_de_cookie("session=aXAt%3d; hd_pase=AAA.BBB; otra=1"), "AAA.BBB"))
 ok("2c sin cookie, NULL o NA: \"\"", all(vapply(list("session=1", NULL, NA_character_, ""), function(x) identical(pase_de_cookie(x), ""), logical(1))))
-ok("2d borrar: Max-Age=0", grepl("Max-Age=0", pase_cookie_borrar()))
+ok("2d borrar: Max-Age=0, con el mismo Path", { v <- pase_cookie_borrar("/Hopdesk/"); grepl("Max-Age=0", v) && grepl("Path=/Hopdesk/;", v, fixed = TRUE) })
+SHA <- function(f) list(HTTP_X_REDX_FRONTEND_NAME = f)
+ok("2e ruta en shinyapps: X-Redx-Frontend-Name da /Hopdesk/", identical(pase_ruta(SHA("1weh8r-luis-rivera.shinyapps.io/Hopdesk/")), "/Hopdesk/"))
+ok("2f ruta SIN la barra final (/Hopdesk): igual /Hopdesk/, nunca /", identical(pase_ruta(SHA("1weh8r-luis-rivera.shinyapps.io/Hopdesk")), "/Hopdesk/"))
+ok("2g sin la cabecera (local, o un host propio como la EC2): /", identical(pase_ruta(list(PATH_INFO = "/")), "/"))
+ok("2h cabecera rara (solo el host, comillas, punto y coma, ..): NULL, no se pone cookie",
+   all(vapply(c("host.io", "host.io/", "host.io/a;b/", "host.io/a b/", "host.io/\"x\"/"), function(f) is.null(pase_ruta(SHA(f))), logical(1))))
 
 cat("-- 3. decidir: rotación, revocación, robo, falla cerrada --\n")
 reiniciar(); p <- emitir_pase()
@@ -143,7 +149,8 @@ ok("4i contraseña cambiada ANTES del pase: entra", { CUENTA$ruta <- list(estado
 
 cat("-- 5. entrar (el gancho de ui()) --\n")
 reiniciar(); cuenta_normal(); p <- emitir_pase(); reg <- Registro(); LOG <- list()
-req <- list(HTTP_COOKIE = paste0("session=x; hd_pase=", p$texto), QUERY_STRING = "")
+req <- list(HTTP_COOKIE = paste0("session=x; hd_pase=", p$texto), QUERY_STRING = "",
+            HTTP_X_REDX_FRONTEND_NAME = "1weh8r-luis-rivera.shinyapps.io/Hopdesk/")
 r <- sesion_pase_entrar(req, T0 + 60, PZ, reg)
 ok("5a responde 302 a ./?token=\"...\" (el formato de shinymanager)",
    identical(r$status, 302L) && grepl('^\\./\\?token="tok-1"&language="es"$', r$headers$Location))
@@ -159,6 +166,11 @@ ok("5f Max-Age = lo que queda de las 24 h", grepl(sprintf("Max-Age=%d", as.integ
 ok("5g log_action de la entrada, sin el pase", length(LOG) == 1L && identical(LOG[[1]]$action, "entrar_con_pase") &&
    !any(grepl(p$campos$jti, unlist(LOG[[1]]), fixed = TRUE)) && identical(LOG[[1]]$viewer_home_client_id, "networks"))
 ok("5h Cache-Control: no-store", identical(r$headers$`Cache-Control`, "no-store"))
+ok("5h2 el pase rotado lleva Path=/Hopdesk/ y SameSite=Lax", grepl("Path=/Hopdesk/;", r$headers$`Set-Cookie`, fixed = TRUE) && grepl("SameSite=Lax", r$headers$`Set-Cookie`))
+reiniciar(); cuenta_normal(); p2 <- emitir_pase()
+ok("5h3 cabecera de ruta rara: NULL, sin token y sin rotar", { g <- Registro()
+  is.null(sesion_pase_entrar(list(HTTP_COOKIE = paste0("hd_pase=", p2$texto), HTTP_X_REDX_FRONTEND_NAME = "host.io/a;b/"), T0 + 60, PZ, g)) &&
+    !length(g$tokens) && nrow(MEM$t) == 1L })
 ok("5i sin cookie: NULL (sigue el formulario de siempre)", is.null(sesion_pase_entrar(list(HTTP_COOKIE = "session=x"), T0, PZ, Registro())))
 ok("5j pase inválido: NULL, sin token nuevo", { g <- Registro(); is.null(sesion_pase_entrar(list(HTTP_COOKIE = "hd_pase=zzz.yyy"), T0, PZ, g)) && !length(g$tokens) })
 reiniciar(); cuenta_normal(); p <- emitir_pase(); invisible(pase_decidir(p$texto, T0 + 60, PZ))
@@ -170,21 +182,29 @@ ok("5l sin HOPDESK_PASE_KEY: NULL aunque traiga cookie", is.null(sesion_pase_ent
 Sys.setenv(HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas")
 
 cat("-- 6. emitir (tras entrar CON contraseña) --\n")
+REQ <- SHA("1weh8r-luis-rivera.shinyapps.io/Hopdesk/")
 reiniciar(); .pase_mem$codigos <- list(); .pase_mem$emitidos <- character()
 inf <- list(user = "Ana", client_id = "networks", login_at = utc(T0))
 cod <- sesion_pase_codigo(inf, "tok-A", T0)
 ok("6a código de un solo uso", is.character(cod) && nchar(cod) == 32L)
 ok("6b mismo token otra vez (una recarga): sin código", is.null(sesion_pase_codigo(inf, "tok-A", T0)))
 ok("6c entrada POR pase: sin código (la rotación ya va en el 302)", is.null(sesion_pase_codigo(c(inf, hd_via_pase = TRUE), "tok-B", T0)))
-r <- sesion_pase_emitir(cod, T0 + 5, mod_f)
-ok("6d ?emitir= pone la cookie y agrega la fila", grepl("^hd_pase=", r$headers$`Set-Cookie` %||% "") && nrow(MEM$t) == 1L)
+r <- sesion_pase_emitir(cod, REQ, T0 + 5, mod_f)
+ok("6d ?emitir= pone la cookie con Path=/Hopdesk/ y agrega la fila",
+   grepl("^hd_pase=", r$headers$`Set-Cookie` %||% "") && grepl("Path=/Hopdesk/;", r$headers$`Set-Cookie`, fixed = TRUE) && nrow(MEM$t) == 1L)
 ok("6e el pase emitido es válido y su usuario va en minúsculas", identical(pase_verificar(sub("^hd_pase=([^;]+);.*$", "\\1", r$headers$`Set-Cookie`), LL, T0 + 10)$u, "ana"))
-ok("6f el código ya se gastó", is.null(sesion_pase_emitir(cod, T0 + 6, mod_f)$headers$`Set-Cookie`))
+ok("6f el código ya se gastó", is.null(sesion_pase_emitir(cod, REQ, T0 + 6, mod_f)$headers$`Set-Cookie`))
 cod2 <- sesion_pase_codigo(inf, "tok-C", T0)
-ok("6g código vencido (más de 60 s): sin cookie", is.null(sesion_pase_emitir(cod2, T0 + PASE_CODIGO_S + 5, mod_f)$headers$`Set-Cookie`))
+ok("6g código vencido (más de 60 s): sin cookie", is.null(sesion_pase_emitir(cod2, REQ, T0 + PASE_CODIGO_S + 5, mod_f)$headers$`Set-Cookie`))
 cod3 <- sesion_pase_codigo(inf, "tok-D", T0); MEM$falla_escribir <- TRUE
-ok("6h la fila no se pudo escribir: sin cookie (nunca un pase que no está en la tabla)", is.null(sesion_pase_emitir(cod3, T0 + 1, mod_f)$headers$`Set-Cookie`))
-ok("6i código inventado: sin cookie", is.null(sesion_pase_emitir("inventado", T0, mod_f)$headers$`Set-Cookie`))
+ok("6h la fila no se pudo escribir: sin cookie (nunca un pase que no está en la tabla)", is.null(sesion_pase_emitir(cod3, REQ, T0 + 1, mod_f)$headers$`Set-Cookie`))
+ok("6i código inventado: sin cookie", is.null(sesion_pase_emitir("inventado", REQ, T0, mod_f)$headers$`Set-Cookie`))
+MEM$falla_escribir <- FALSE; cod4 <- sesion_pase_codigo(inf, "tok-F", T0)
+ok("6k cabecera de ruta rara: sin cookie y sin fila", { n0 <- nrow(MEM$t)
+  is.null(sesion_pase_emitir(cod4, SHA("host.io/a;b/"), T0 + 1, mod_f)$headers$`Set-Cookie`) && nrow(MEM$t) == n0 })
+ok("6l el código solo puede ser hex de 32 (va dentro de un runjs)", { .pase_jti_real <- .pase_jti
+  .pase_jti <<- function() "x');alert(1);//aaaaaaaaaaaaaaaaaaaa"
+  r <- is.null(sesion_pase_codigo(inf, "tok-G", T0)); .pase_jti <<- .pase_jti_real; r })
 Sys.setenv(HOPDESK_PASE_KEY = "")
 ok("6j sin HOPDESK_PASE_KEY: sin código", is.null(sesion_pase_codigo(inf, "tok-E", T0)))
 Sys.setenv(HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas")
@@ -195,7 +215,7 @@ ok("7a Salir borra TODOS los pases del usuario (todos sus dispositivos) y no los
    isTRUE(sesion_pase_revocar("ANA ", mod_f)) && !any(MEM$t$huella == .pase_huella("ana", LL)) && any(MEM$t$huella == .pase_huella("luis", LL)))
 ok("7b después de Salir, el pase no entra", identical(pase_decidir(a$texto, T0 + 60, PZ)$estado, "no"))
 ok("7c escritura fallida: FALSE (se dice)", { MEM$falla_escribir <- TRUE; identical(sesion_pase_revocar("luis", mod_f), FALSE) })
-ok("7d ?salir_pase=: borra la cookie", grepl("Max-Age=0", sesion_pase_borrar_respuesta()$headers$`Set-Cookie`))
+ok("7d ?salir_pase=: borra la cookie", grepl("Max-Age=0", sesion_pase_borrar_respuesta(REQ)$headers$`Set-Cookie`))
 ok("7e la tabla guarda huellas, nunca el nombre", !any(grepl("ana|luis", unlist(MEM$t), ignore.case = TRUE)))
 
 cat("-- 8. app.R --\n")
@@ -208,6 +228,8 @@ ok("8b en ui(): ?invite= y ?reset= van ANTES del pase (no cambian)",
 ok("8c en ui(): el pase solo sin token vivo (tok_sesion_vigente) y antes de secured_ui",
    pos("tok_sesion_vigente") > 0 && pos("tok_sesion_vigente") < pos("sesion_pase_entrar(request)") && pos("sesion_pase_entrar(request)") < pos("secured_ui(request)"))
 ok("8d Salir revoca los pases", grepl("observeEvent\\(input\\$btn_logout, \\{[\\s\\S]{0,200}sesion_pase_revocar", src, perl = TRUE))
+ok("8f el observe de la emisión lee su bandera con isolate()", grepl("isTRUE(isolate(pase_pedido()))", src, fixed = TRUE))
+ok("8g runjs del código solo con hex de 32", grepl('grepl("^[0-9a-f]{32}$", cod)', src, fixed = TRUE))
 ok("8e la emisión va después de la puerta (nunca en la página de entrada)",
    regexpr("if (.es_puerta) {", src, fixed = TRUE)[1] < regexpr("sesion_pase_codigo(", src, fixed = TRUE)[1])
 

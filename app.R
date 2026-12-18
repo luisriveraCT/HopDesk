@@ -850,8 +850,8 @@ ui <- function(request) {
   # clear it, and a page with no live shinymanager token but a good pass is
   # answered 302 to ?token=... (a token minted with shinymanager's own API).
   # All three do nothing while HOPDESK_PASE_KEY is not set.
-  if (nzchar(query[["emitir"]] %||% "")) return(sesion_pase_emitir(query[["emitir"]]))
-  if (nzchar(query[["salir_pase"]] %||% "")) return(sesion_pase_borrar_respuesta())
+  if (nzchar(query[["emitir"]] %||% "")) return(sesion_pase_emitir(query[["emitir"]], request))
+  if (nzchar(query[["salir_pase"]] %||% "")) return(sesion_pase_borrar_respuesta(request))
   if (!tok_sesion_vigente(gsub("\"", "", query[["token"]] %||% ""))) {
     entrar <- tryCatch(sesion_pase_entrar(request), error = function(e) {
       message("[PASE] entry failed: ", conditionMessage(e)); NULL })
@@ -1338,14 +1338,14 @@ server <- function(input, output, session) {
   pase_pedido <- reactiveVal(FALSE)
   observe({
     info <- current_user_info()
-    if (isTRUE(pase_pedido()) || is.null(info) || identical(info$user, "unknown")) return()
+    if (isTRUE(isolate(pase_pedido())) || is.null(info) || identical(info$user, "unknown")) return()
     pase_pedido(TRUE)
     tok <- .t148_token_inicio
     via <- isTRUE(tryCatch(shinymanager:::.tok$get(tok)$hd_via_pase, error = function(e) FALSE))
     cod <- tryCatch(sesion_pase_codigo(list(user = info$user, client_id = info$client_id,
                                             login_at = isolate(res_auth$login_at), hd_via_pase = via), tok),
                     error = function(e) NULL)
-    if (!is.null(cod))
+    if (is.character(cod) && grepl("^[0-9a-f]{32}$", cod))
       shinyjs::runjs(sprintf("fetch('./?emitir=%s',{credentials:'same-origin',cache:'no-store'});", cod))
   })
 

@@ -9,7 +9,8 @@
 # sign-in form again (reportes/VEL_sesion_persistente_paso0.md).
 #
 # What: after a sign-in WITH the password, the browser gets a signed pass in a
-# cookie (HttpOnly; Secure; SameSite=Strict -- JavaScript never sees it). When
+# cookie (HttpOnly; Secure; SameSite=Lax; Path = the app's -- JavaScript
+# never sees it). When
 # a page arrives without a live shinymanager token, ui() checks the pass and,
 # if it holds, mints a shinymanager token with shinymanager's own API (.tok:
 # generate + add, exactly what its sign-in does) and answers 302 to
@@ -115,13 +116,35 @@ pase_verificar <- function(texto, llave, ahora = Sys.time()) tryCatch({
 
 .pase_jti <- function() paste(as.character(openssl::rand_bytes(16)), collapse = "")
 
-# The cookie's Set-Cookie value. No Path: the browser takes the page's own
-# directory (/Hopdesk on shinyapps, / locally), so the pass never reaches the
-# account's other apps on the same domain (prueba de humo, 2026-12-18).
-pase_cookie_valor <- function(texto, max_age) {
-  sprintf("%s=%s; HttpOnly; Secure; SameSite=Strict; Max-Age=%d", PASE_COOKIE, texto, as.integer(max(0, max_age)))
+# SameSite=Lax, not Strict (Integrador, 2026-12-18): with Strict, a link
+# from another site (the weekly email) reaches ui() without the cookie and
+# always shows the sign-in form. A cross-site GET of ui() gives a third party
+# nothing: it cannot read the answer, and at most rotates the victim's jti.
+# HttpOnly and Secure stay.
+PASE_SAMESITE <- "Lax"
+
+# The app's own path for the cookie's Path, from the request ui() gets.
+# shinyapps.io strips the app's prefix (PATH_INFO "/", SCRIPT_NAME "") and
+# says it only in X-Redx-Frontend-Name ("<account>.shinyapps.io/Hopdesk/",
+# read on shinyapps 2026-12-18). All the account's apps share that domain:
+# Path=/ would hand the pass to every one of them. Without that header (local,
+# or a host of its own such as the EC2: one subdomain per app) it is "/".
+# A header that does not look like a plain path: NULL -- no cookie is set.
+pase_ruta <- function(request) {
+  f <- tryCatch(request$HTTP_X_REDX_FRONTEND_NAME, error = function(e) NULL)
+  if (is.null(f) || !is.character(f) || length(f) != 1L || is.na(f) || !nzchar(f)) return("/")
+  r <- sub("^[^/]*", "", f)
+  if (!endsWith(r, "/")) r <- paste0(r, "/")
+  if (!grepl("^/([A-Za-z0-9._~-]+/)+$", r)) return(NULL)
+  r
 }
-pase_cookie_borrar <- function() sprintf("%s=; HttpOnly; Secure; SameSite=Strict; Max-Age=0", PASE_COOKIE)
+
+# The cookie's Set-Cookie value, with the app's Path (pase_ruta()).
+pase_cookie_valor <- function(texto, max_age, ruta) {
+  sprintf("%s=%s; Path=%s; HttpOnly; Secure; SameSite=%s; Max-Age=%d",
+          PASE_COOKIE, texto, ruta, PASE_SAMESITE, as.integer(max(0, max_age)))
+}
+pase_cookie_borrar <- function(ruta) sprintf("%s=; Path=%s; HttpOnly; Secure; SameSite=%s; Max-Age=0", PASE_COOKIE, ruta, PASE_SAMESITE)
 
 # The pass text in a Cookie header ("" when none).
 pase_de_cookie <- function(cabecera) {
@@ -220,6 +243,7 @@ sesion_pase_codigo <- function(info, token, ahora = Sys.time()) {
   .pase_mem$emitidos <- c(utils::tail(.pase_mem$emitidos, 499L), token)
   cod <- .pase_jti()
   vivos <- Filter(function(x) as.numeric(difftime(ahora, x$at, units = "secs")) <= PASE_CODIGO_S, .pase_mem$codigos)
+  if (!grepl("^[0-9a-f]{32}$", cod)) return(NULL)   # it goes into a runjs(): only hex, always
   vivos[[cod]] <- list(info = info, at = ahora)
   .pase_mem$codigos <- vivos
   cod
@@ -232,12 +256,13 @@ sesion_pase_codigo <- function(info, token, ahora = Sys.time()) {
 
 # ?emitir=<code> (a fetch from the signed-in page): 204 with the pass's
 # cookie, once. Any problem: 204 with no cookie (the code is spent either way).
-sesion_pase_emitir <- function(codigo, ahora = Sys.time(), modificar = .pase_tabla_modificar) {
+sesion_pase_emitir <- function(codigo, request, ahora = Sys.time(), modificar = .pase_tabla_modificar) {
   llave <- .pase_llave()
+  ruta  <- pase_ruta(request)
   e <- .pase_mem$codigos[[codigo]]
   if (!is.null(e)) .pase_mem$codigos[[codigo]] <- NULL
   nada <- shiny::httpResponse(204L, content_type = "text/plain", content = "", headers = list(`Cache-Control` = "no-store"))
-  if (is.null(llave) || is.null(e) || as.numeric(difftime(ahora, e$at, units = "secs")) > PASE_CODIGO_S) return(nada)
+  if (is.null(llave) || is.null(ruta) || is.null(e) || as.numeric(difftime(ahora, e$at, units = "secs")) > PASE_CODIGO_S) return(nada)
   pwd_at <- as.character(e$info$login_at %||% .pase_utc(ahora))
   campos <- list(u = tolower(trimws(e$info$user)), casa = tolower(trimws(e$info$client_id)),
                  jti = .pase_jti(), pwd_at = pwd_at, emitido = .pase_utc(ahora))
@@ -249,7 +274,7 @@ sesion_pase_emitir <- function(codigo, ahora = Sys.time(), modificar = .pase_tab
   restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(pwd_at), units = "secs"))
   message("[PASE] issued after a sign-in with the password")
   shiny::httpResponse(204L, content_type = "text/plain", content = "",
-                      headers = list(`Set-Cookie` = pase_cookie_valor(pase_firmar(campos, llave), restante),
+                      headers = list(`Set-Cookie` = pase_cookie_valor(pase_firmar(campos, llave), restante, ruta),
                                      `Cache-Control` = "no-store"))
 }
 
@@ -298,11 +323,13 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
   if (!sesion_pase_activo()) return(NULL)
   texto <- pase_de_cookie(request$HTTP_COOKIE %||% "")
   if (!nzchar(texto)) return(NULL)
+  ruta <- pase_ruta(request)
+  if (is.null(ruta)) return(NULL)
   d <- tryCatch(pase_decidir(texto, ahora, piezas), error = function(e) list(estado = "no"))
   # A stolen copy: the cookie goes too. Any other "no" (expired, revoked, a
   # read that failed): the sign-in form as always; the cookie is left alone
   # (it dies with its Max-Age, and the next sign-in replaces it).
-  if (identical(d$estado, "robo")) return(.pase_respuesta("./", pase_cookie_borrar()))
+  if (identical(d$estado, "robo")) return(.pase_respuesta("./", pase_cookie_borrar(ruta)))
   if (!identical(d$estado, "ok")) return(NULL)
   llave <- .pase_llave()
   if (is.null(registro)) registro <- shinymanager:::.tok
@@ -320,7 +347,7 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
            error = function(e) message("[PASE] log_action failed: ", conditionMessage(e)))
   message("[PASE] entered with the pass (rotated)")
   .pase_respuesta(sprintf("./?token=\"%s\"&language=\"es\"", token),
-                  pase_cookie_valor(pase_firmar(d$nuevo, llave), restante))
+                  pase_cookie_valor(pase_firmar(d$nuevo, llave), restante, ruta))
 }
 
 # "Salir": every pass of the user goes (all devices). FALSE when the write
@@ -335,7 +362,20 @@ sesion_pase_revocar <- function(usuario, modificar = .pase_tabla_modificar) {
 }
 
 # ?salir_pase=1: clears the cookie (the server rows go in sesion_pase_revocar()).
-sesion_pase_borrar_respuesta <- function() {
+sesion_pase_borrar_respuesta <- function(request) {
+  ruta <- pase_ruta(request) %||% "/"
   shiny::httpResponse(204L, content_type = "text/plain", content = "",
-                      headers = list(`Set-Cookie` = pase_cookie_borrar(), `Cache-Control` = "no-store"))
+                      headers = list(`Set-Cookie` = pase_cookie_borrar(ruta), `Cache-Control` = "no-store"))
+}
+
+# ── Asking for the password again (Permisos) ─────────────────────────────────
+# TRUE when `password` is the signed-in user's, by the sign-in's own check
+# (auth_check_credentials(): the attempt limit, the emergency lock, the
+# folder routing). `verificar` lets the tests pass their own. Never logs the
+# password.
+sesion_reautenticar <- function(usuario, password, verificar = NULL) {
+  if (!is.character(usuario) || length(usuario) != 1L || !nzchar(trimws(usuario))) return(FALSE)
+  if (is.null(verificar)) verificar <- auth_check_credentials()
+  r <- tryCatch(verificar(usuario, password), error = function(e) list(result = FALSE))
+  isTRUE(r$result) && identical(tolower(trimws(as.character(r$user_info$user %||% ""))), tolower(trimws(usuario)))
 }

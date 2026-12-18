@@ -1438,9 +1438,42 @@ tiersServer <- function(id, shared) {
       }
     })
 
+    # Sesión persistente (Luis, 2026-12-18): unlocking asks for the password
+    # again (a session may have come in by its pass, with no password typed
+    # in hours). Locking again never asks. sesion_reautenticar()
+    # (R/sesion_pase.R) is the sign-in's own check: the attempt limit, the
+    # emergency lock and the folder routing included.
+    cfg_reauth_error <- reactiveVal(FALSE)
     observeEvent(input$btn_toggle_lock, {
       if (!isTRUE(puede_editar())) return()
-      tier_config_locked(!tier_config_locked())
+      if (!isTRUE(tier_config_locked())) { tier_config_locked(TRUE); return() }
+      cfg_reauth_error(FALSE)
+      showModal(modalDialog(
+        title = tr("niveles.config.reauth.titulo"),
+        tags$p(tr("niveles.config.reauth.texto")),
+        passwordInput(ns("cfg_reauth_pwd"), tr("niveles.config.reauth.campo"), width = "100%"),
+        uiOutput(ns("cfg_reauth_error")),
+        footer = tagList(modalButton(tr("niveles.config.reauth.cancelar")),
+                         actionButton(ns("btn_cfg_reauth_ok"), tr("niveles.config.reauth.confirmar"),
+                                      class = "btn btn-primary")),
+        easyClose = TRUE))
+    })
+    output$cfg_reauth_error <- renderUI({
+      if (isTRUE(cfg_reauth_error()))
+        tags$div(class = "text-danger small mt-2", tr("niveles.config.reauth.incorrecta"))
+    })
+    observeEvent(input$btn_cfg_reauth_ok, {
+      if (!isTRUE(puede_editar())) return()
+      pwd <- isolate(input$cfg_reauth_pwd) %||% ""
+      updateTextInput(session, "cfg_reauth_pwd", value = "")
+      usuario <- tryCatch(shared$current_user(), error = function(e) NULL) %||% ""
+      if (isTRUE(tryCatch(sesion_reautenticar(usuario, pwd), error = function(e) FALSE))) {
+        cfg_reauth_error(FALSE)
+        removeModal()
+        tier_config_locked(FALSE)
+      } else {
+        cfg_reauth_error(TRUE)
+      }
     })
 
     # ── Tier config (S3) ──────────────────────────────────────────────────────
