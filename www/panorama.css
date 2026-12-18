@@ -233,7 +233,8 @@
   border-radius: var(--hd-radio-md);
 }
 .hd-panorama .pan-hoy-tarjeta:hover { border-color: var(--hd-oro); }
-.hd-panorama .pan-cifra { font-family: var(--hd-serif); font-size: 30px; color: var(--hd-marino); margin: 6px 0 2px; }
+.hd-panorama .pan-cifra { font-family: var(--hd-serif); font-size: 30px; color: var(--hd-marino); margin: 6px 0 2px;
+  font-variant-numeric: lining-nums tabular-nums; }   /* the design package: figures that line up, mosaic to mosaic */
 .hd-panorama .pan-hoy-tarjeta--vacia .pan-cifra { color: var(--hd-niebla); }
 .hd-panorama .pan-cifra-otras { font-size: 13px; color: var(--hd-pizarra); margin-bottom: 4px; }
 /* T46b: what the figure is, then where the card leads, on a line of its own. */
