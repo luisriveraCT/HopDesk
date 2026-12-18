@@ -87,7 +87,9 @@ ACEPTADAS_T15 <- c(
   "^[^/]+/pagos_generados\\.rds$" =
     "el archivo de pago que genera la T15 al exportar desde el Calendario",
   "^[^/]+/preferencias\\.rds$" =
-    "la última visita a Panorama (prefs_guardar)")
+    "la última visita a Panorama (prefs_guardar)",
+  "^[^/]+/pasivos_(provisions|audit)\\.rds$" =
+    "el refresco diario de Pasivos escribe cuando el horizonte avanza (dev tiene los pasivos de networks desde el ensayo de la EJD4, 2026-12-18)")
 # ARR_MODO = vacio ONLY (the empty tenant), on top of ACEPTADAS_T15. PERF11
 # (2026-12-10, Coordinador's counter-proof): with the harness empty for the
 # GET and the HEAD alike (43038cb7), base bbd3c908 and the PERF11 branch both
