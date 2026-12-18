@@ -49,12 +49,22 @@ viejo <- new.env(parent = globalenv())
 src <- system2("git", c("show", "c119d720:R/settings/settings_policies.R"), stdout = TRUE)
 eval(parse(text = src, keep.source = FALSE), viejo)
 pol <- list(name = "Viernes", type = "month_days", roll_direction = "backward", params = list(days = c(10L, 25L)))
+# Luis (2026-12-18, tests/test_politicas_adelantar.R): adelantar = una fecha
+# anterior, atrasar = una posterior. Solo esas palabras cambian respecto a
+# c119d720; el resto del HTML (ids, valores, orden) tiene que ser igual.
+palabras_nuevas <- function(x) {
+  for (par in list(c("Adelantar (siguiente válido)", "Atrasar (siguiente día válido)"),
+                   c("Retroceder (válido anterior)", "Adelantar (día válido anterior)"),
+                   c("(positivo = adelantar, negativo = retrasar)", "(positivo = atrasar, negativo = adelantar)")))
+    x <- gsub(par[1], par[2], x, fixed = TRUE)
+  x
+}
 ok("A.1 the editor form renders exactly as before (new and edit)",
-   identical(html(.policy_editor_form()), html(viejo$.policy_editor_form())) &&
-     identical(html(.policy_editor_form(pol, FALSE)), html(viejo$.policy_editor_form(pol, FALSE))))
+   identical(html(.policy_editor_form()), palabras_nuevas(html(viejo$.policy_editor_form()))) &&
+     identical(html(.policy_editor_form(pol, FALSE)), palabras_nuevas(html(viejo$.policy_editor_form(pol, FALSE)))))
 tipos <- c("weekdays", "skip_holidays", "last_day", "month_days", "offset_days")
 ok("A.2 every type's sub-form renders exactly as before",
-   all(vapply(tipos, function(t) identical(html(.policy_params_ui(t)), html(viejo$.policy_params_ui(t))), logical(1))))
+   all(vapply(tipos, function(t) identical(html(.policy_params_ui(t)), palabras_nuevas(html(viejo$.policy_params_ui(t)))), logical(1))))
 ok("A.3 the preview calendar renders exactly as before",
    identical(html(.policy_cal_preview_render("weekdays", list(days = 1:5), "forward", list(), 0L, "2026-12-03")),
              html(viejo$.policy_cal_preview_render("weekdays", list(days = 1:5), "forward", list(), 0L, "2026-12-03"))))

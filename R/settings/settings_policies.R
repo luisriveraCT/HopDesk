@@ -31,7 +31,8 @@
 }
 
 .policy_roll_label <- function(dir) {
-  if (identical(dir, "backward")) "Retroceder" else "Adelantar"
+  # Luis (2026-12-18): adelantar = una fecha anterior, atrasar = una posterior.
+  if (identical(dir, "backward")) tr("tablas.ajustes.politicas.mover_adelantar") else tr("tablas.ajustes.politicas.mover_atrasar")
 }
 
 # ── Main panel shell ──────────────────────────────────────────────────────────
@@ -265,12 +266,11 @@
 
     div(id = ns("pol_roll_dir_section"),
       tags$label(class = "form-label small fw-semibold d-block mb-1",
-                 "Cuando cae en día no válido"),
+                 tr("tablas.ajustes.politicas.dia_no_valido")),
       radioButtons(ns("pol_roll_direction"), NULL, inline = TRUE,
-        choices = c(
-          "Adelantar (siguiente válido)"  = "forward",
-          "Retroceder (válido anterior)"  = "backward"
-        ),
+        choiceNames  = c(tr("tablas.ajustes.politicas.mover_atrasar_opcion"),
+                         tr("tablas.ajustes.politicas.mover_adelantar_opcion")),
+        choiceValues = c("forward", "backward"),
         selected = current_roll
       )
     ),
@@ -355,7 +355,7 @@
       unit_val <- params$unit %||% "naturales"
       div(class = "mb-2",
         tags$label(class = "form-label small fw-semibold mb-1",
-                   "Días a desplazar"),
+                   tr("tablas.ajustes.politicas.dias_desplazar")),
         div(class = "d-flex align-items-center gap-2 flex-wrap",
           hd_numero_input(ns("pol_param_n"), NULL, formato = "entero",
                           value = n_val, min = -365L, max = 365L, step = 1L,
@@ -365,7 +365,7 @@
             selected = unit_val,
             width    = "120px"),
           tags$span(class = "small text-muted",
-                    "(positivo = adelantar, negativo = retrasar)")
+                    tr("tablas.ajustes.politicas.desplazar_signo"))
         )
       )
     },
