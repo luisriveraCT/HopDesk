@@ -30,6 +30,17 @@ s <- .schema_group_config()
 ok("1a schema has req_recordar_dias = NA_integer_", identical(s[["req_recordar_dias"]], NA_integer_))
 ok("1b schema has panorama_antes_max = NA_integer_", identical(s[["panorama_antes_max"]], NA_integer_))
 
+# 1c. cfg$x matches partially: no field of the schema may be a prefix of
+# another (cfg$tema would read opciones_tema's sibling, cfg$req_recordar a
+# later req_recordar_dias_x...). Watched for the whole schema.
+nm <- names(s)
+pref <- unlist(lapply(nm, function(a) { o <- setdiff(nm, a); o[startsWith(o, a)] }))
+# The one pair that predates this guard (T138): req_aprobacion is always
+# there (.group_config_completar), so cfg$req_aprobacion is exact. Nothing new.
+pref <- setdiff(pref, "req_aprobacion_desde")
+ok("1c no field of group_config is a prefix of another (save T138's pair)", !length(pref))
+if (length(pref)) cat("   prefijos:", pref, "\n")
+
 # 2. an older file
 viejo <- list(group_name = "Grupo Acme", moneda_base = "MXN")
 c2 <- .group_config_completar(viejo)
