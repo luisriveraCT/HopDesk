@@ -1,4 +1,9 @@
 {
+  "niveles.cupo.boton.nueva": "Nueva cuenta",
+  "niveles.cupo.boton.enviada": "Solicitud enviada",
+  "niveles.cupo.boton.solicitar": "Solicitar usuarios",
+  "niveles.cupo.barra": "{usadas} de {tope} lugares usados",
+  "niveles.cupo.lleno": "No quedan lugares: para crear otra cuenta, pide más con «Solicitar usuarios» o desactiva una.",
   "niveles.correo.staff_alta.boton": "Abrir Solicitudes",
   "niveles.correo.staff_alta.via.nueva": "«Nueva cuenta» en Usuarios",
   "niveles.correo.staff_alta.via.invitacion": "Invitación aceptada",

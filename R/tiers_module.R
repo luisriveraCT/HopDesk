@@ -70,6 +70,23 @@ tiersUI <- function(id) {
   )
 }
 
+# The client's seats (PENDIENTES:289, Luis 2026-12-18: who creates accounts
+# sees how many the client has and how many are left). usadas: accounts not
+# deleted -- the rule update_client_user_count() writes to the registry (an
+# inactive account keeps its seat). tope: the registry's max_users. NULL when
+# there is no limit to show (hd-admin, no registry row, no limit).
+tiers_cupo <- function(usuarios, registro, cid) {
+  if (is.null(cid) || !nzchar(cid %||% "") || identical(cid, "hd-admin")) return(NULL)
+  if (!is.data.frame(registro) || !is.data.frame(usuarios)) return(NULL)
+  fila <- registro[registro$client_id %in% cid, , drop = FALSE]
+  if (nrow(fila) != 1L) return(NULL)
+  tope <- suppressWarnings(as.integer(fila$max_users[1]))
+  if (is.na(tope) || tope < 1L) return(NULL)
+  borrada <- if ("deleted" %in% names(usuarios)) usuarios$deleted %in% TRUE else rep(FALSE, nrow(usuarios))
+  usadas <- sum(!borrada)
+  list(usadas = usadas, tope = tope, quedan = max(0L, tope - usadas))
+}
+
 # ?ir=<destino> of the address (the staff e-mails' link): the destino, or NULL.
 # Only names known here; anything else is NULL.
 TIERS_DESTINOS <- c("solicitudes")
@@ -102,6 +119,7 @@ tiers_ir_a <- function(url_search) {
                 tags$span(class = "fw-semibold", tagList(icon("users"), " Cuentas del sistema")),
                 uiOutput(ns("new_user_btn_ui"))
               ),
+              uiOutput(ns("cupo_ui")),   # the client's seats (tiers_cupo)
               # Create form (hidden by default)
               shinyjs::hidden(
                 div(
@@ -109,7 +127,7 @@ tiers_ir_a <- function(url_search) {
                   class = "card-body border-bottom",
                   style = "background:var(--hd-leg-superficie-2-f8f9ff);",
                   tags$h6(class = "fw-semibold mb-3", style = "color:var(--hd-primario);",
-                          tagList(icon("user-plus"), " Nueva cuenta")),
+                          tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva"))),
                   fluidRow(
                     column(6,
                       textInput(ns("new_display_name"), "Nombre para mostrar",
@@ -2242,6 +2260,36 @@ tiersServer <- function(id, shared) {
     tiers_bloqueadas_server("bloq", shared, permitido = is_principal,
                             refresh = security_lock_refresh, actividad = activity_refresh)
 
+    # The client's seats, from the accounts as they are now (not the
+    # registry's current_users, which follows them after each save).
+    cupo_rv <- reactive({
+      cid <- current_client_id()
+      if (!nzchar(cid %||% "") || identical(cid, "hd-admin")) return(NULL)
+      clients_refresh()
+      # A failed read (its req) must not take the button with it: no strip,
+      # and the button falls back to the registry.
+      u <- tryCatch(all_usuarios_rv(), error = function(e) NULL)
+      tiers_cupo(u, tryCatch(read_client_registry(), error = function(e) NULL), cid)
+    })
+    output$cupo_ui <- renderUI({
+      if (!isTRUE(puede_editar())) return(NULL)   # who may create accounts
+      c <- cupo_rv()
+      if (is.null(c)) return(NULL)
+      nivel <- if (c$quedan <= 0L) "danger" else if (c$quedan <= 2L) "warning" else "primary"
+      pct <- min(100, round(100 * c$usadas / c$tope))
+      div(class = "card-body py-2 border-bottom hd-cupo",
+        div(class = "d-flex flex-wrap gap-3 small mb-1",
+          tags$span(tr("niveles.correo.limite.activos"), ": ", tags$strong(c$usadas)),
+          tags$span(tr("niveles.correo.limite.limite"), ": ", tags$strong(c$tope)),
+          tags$span(tr("niveles.correo.limite.disponibles"), ": ",
+                    tags$strong(class = paste0("text-", nivel), c$quedan))),
+        div(class = "progress", style = "height:6px;", role = "progressbar",
+            `aria-valuenow` = c$usadas, `aria-valuemin` = 0, `aria-valuemax` = c$tope,
+            `aria-label` = tr("niveles.cupo.barra", usadas = c$usadas, tope = c$tope),
+            div(class = paste0("progress-bar bg-", nivel), style = sprintf("width:%d%%;", pct))),
+        if (c$quedan <= 0L) tags$p(class = "small text-danger mb-0 mt-1", tr("niveles.cupo.lleno")))
+    })
+
     # ── New-user button: dynamic based on client's remaining user slots ────────
     output$new_user_btn_ui <- renderUI({
       if (!isTRUE(puede_editar())) return(NULL)   # T167: only who may create
@@ -2251,7 +2299,7 @@ tiersServer <- function(id, shared) {
       # hd-admin has no user-limit concept — always show normal button
       if (!nzchar(cid) || cid == "hd-admin") {
         return(actionButton(ns("btn_new_user"),
-                            tagList(icon("user-plus"), " Nueva cuenta"),
+                            tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                             class = "btn btn-sm btn-outline-primary"))
       }
 
@@ -2264,36 +2312,36 @@ tiersServer <- function(id, shared) {
       # If registry entry missing, fall back to normal button
       if (is.null(row) || !nrow(row)) {
         return(actionButton(ns("btn_new_user"),
-                            tagList(icon("user-plus"), " Nueva cuenta"),
+                            tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                             class = "btn btn-sm btn-outline-primary"))
       }
 
-      cur <- as.integer(row$current_users[1])
-      max <- as.integer(row$max_users[1])
-      rem <- max - cur
+      # The same seats the strip shows (cupo_rv): the accounts as they are now.
+      c <- cupo_rv()
+      rem <- if (is.null(c)) as.integer(row$max_users[1]) - as.integer(row$current_users[1]) else c$quedan
 
       if (rem <= 0) {
         # At capacity: show "Solicitar usuarios" (or "Solicitud enviada" if already sent)
         if (isTRUE(solicitar_usuarios_sent())) {
           tags$span(class = "btn btn-sm btn-secondary disabled",
-                    tagList(icon("check"), " Solicitud enviada"))
+                    tagList(icon("check"), " ", tr("niveles.cupo.boton.enviada")))
         } else {
           actionButton(ns("btn_solicitar_usuarios"),
-                       tagList(icon("hand-paper"), " Solicitar usuarios"),
+                       tagList(icon("hand-paper"), " ", tr("niveles.cupo.boton.solicitar")),
                        class = "btn btn-sm btn-warning")
         }
       } else if (rem <= 2) {
         # Warning zone: normal button with an amber badge showing slots left
         tagList(
           actionButton(ns("btn_new_user"),
-                       tagList(icon("user-plus"), " Nueva cuenta"),
+                       tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                        class = "btn btn-sm btn-outline-warning"),
           tags$span(class = "badge bg-warning text-dark ms-1",
                     tagList(icon("triangle-exclamation"), " ", rem))
         )
       } else {
         actionButton(ns("btn_new_user"),
-                     tagList(icon("user-plus"), " Nueva cuenta"),
+                     tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                      class = "btn btn-sm btn-outline-primary")
       }
     })

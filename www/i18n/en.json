@@ -1,4 +1,9 @@
 {
+  "niveles.cupo.boton.nueva": "New account",
+  "niveles.cupo.boton.enviada": "Request sent",
+  "niveles.cupo.boton.solicitar": "Request users",
+  "niveles.cupo.barra": "{usadas} of {tope} seats used",
+  "niveles.cupo.lleno": "No seats left: to create another account, ask for more with «Request users» or deactivate one.",
   "niveles.correo.staff_alta.boton": "Open requests",
   "niveles.correo.staff_alta.via.nueva": "«New account» in Users",
   "niveles.correo.staff_alta.via.invitacion": "Invitation accepted",
