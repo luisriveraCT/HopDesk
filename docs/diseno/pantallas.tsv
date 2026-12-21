@@ -166,4 +166,5 @@ correo.lunes	Correo del lunes (la semana)	correo		R/avisos_correos.R	correo:corr
 correo.password_reset	Correo: restablecer contraseña (invitado)	correo		R/email_service.R	correo:email_password_reset_html				pendiente	
 correo.reset	Correo: restablecer contraseña	correo		R/auth_reset.R	correo:email_reset_html				pendiente	
 correo.solicitud_usuarios	Correo: solicitud de más usuarios	correo		R/email_service.R	correo:email_user_request_html				pendiente	
+correo.staff_alta	Correo al staff: solicitud de cliente, alta aprobada o cuenta nueva	correo		R/email_service.R	correo:email_staff_alta_html				pendiente	Un solo diseño para los tres tipos (STAFF_ALTA_TIPOS)
 correo.viernes	Correo del viernes (lo que pasó)	correo		R/avisos_correos.R	correo:correo_viernes_html				pendiente	
