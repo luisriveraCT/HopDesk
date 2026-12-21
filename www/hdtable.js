@@ -1907,6 +1907,17 @@
       }
       var comun = u.filas.every(function (i) { return m[i] === m[i0]; });
       if (j === st.grupoColVis) {
+        // Without the checkbox column, the group's own box marks it (bug of
+        // 2026-12-21: a click on the name marked the whole group unseen);
+        // the rest of the row only opens and closes it.
+        if (st.p.sel_grupo && !st.p.casillas) {
+          var cg = nodo('input', 'hdt-cbx hdt-cbx-grupo');
+          cg.type = 'checkbox';
+          cg.disabled = !libres.length;
+          cg.title = t('tablas.grupos.marcar');
+          cg.setAttribute('aria-label', cg.title);
+          td.appendChild(cg);
+        }
         var b = nodo('button', 'hdt-grupo-abrir', u.abierto ? '▼' : '\u25b6\ufe0e');
         b.type = 'button';
         b.title = t('tablas.grupos.abrir');
@@ -1914,6 +1925,10 @@
         b.setAttribute('aria-expanded', u.abierto ? 'true' : 'false');
         td.appendChild(b);
         td.appendChild(nodo('span', 'hdt-grupo-n', FMT_N.format(libres.length)));
+        // How many of its rows are marked, seen with the group closed too.
+        var nm = nodo('span', 'hdt-grupo-marcadas');
+        nm.hidden = true;
+        td.appendChild(nm);
         if (st.grupoTit) td.appendChild(nodo('span', 'hdt-grupo-titulo', st.grupoTit[i0] || ''));
         else if (comun) pintarCelda(st, td, j, i0);
       } else if (st.sumas && st.sumas.indexOf(j) >= 0) {
@@ -1934,6 +1949,7 @@
     var tonoG = tonoEtiqueta(st, fuerte);
     if (tonoG) tr.classList.add('hdt-et-' + tonoG);
     if (st.accFila.length) tr.appendChild(botonesGrupo(st, u));
+    pintarSelGrupo(st, u, tr);
     return tr;
   }
 
@@ -2020,11 +2036,11 @@
     else enviarAccion(st, g.accion, ids, null, 'grupo');
   }
 
-  // ▶/▼ only opens or closes. The rest of the row marks or unmarks every
-  // row of the group (sel_grupo; with checkboxes, only its checkbox does,
-  // and the rest of the row opens it); without sel_grupo it opens too.
+  // The group's checkbox (sel_grupo) marks or unmarks every free row of the
+  // group; the rest of the row, ▶/▼ included, only opens or closes it
+  // (2026-12-21: a click on the name used to mark the group unseen).
   function clicGrupo(st, u, e) {
-    var marca = st.p.sel_grupo && (st.p.casillas ? !!e.target.closest('input.hdt-cbx-grupo') : !e.target.closest('button.hdt-grupo-abrir'));
+    var marca = st.p.sel_grupo && !!e.target.closest('input.hdt-cbx-grupo');
     if (!marca) {
       st.gExcepto[u.clave] = !st.gExcepto[u.clave];
       aplicar(st);
@@ -2278,6 +2294,24 @@
     return st.vis.filter(function (i) { return !st.bloq[i]; });
   }
 
+  // A group's row: all its free rows marked, or only some (half), and how
+  // many, also on a row born later (trGrupo) or with the group closed.
+  function pintarSelGrupo(st, u, tr) {
+    var libres = u.filas.filter(function (i) { return !st.bloq[i]; });
+    var n = libres.filter(function (i) { return st.sel.has(st.ids[i]); }).length;
+    var todas = n > 0 && n === libres.length;
+    tr.classList.toggle('hdt-sel', todas);
+    tr.classList.toggle('hdt-sel-parcial', n > 0 && !todas);
+    var cb = tr.querySelector('input.hdt-cbx-grupo');
+    if (cb) { cb.checked = todas; cb.indeterminate = n > 0 && !todas; }
+    var nm = tr.querySelector('.hdt-grupo-marcadas');
+    if (nm) {
+      nm.hidden = n === 0;
+      nm.textContent = n ? '\u2713 ' + FMT_N.format(n) : '';
+      nm.title = n ? tn('tablas.grupos.marcadas', n, { n: FMT_N.format(n) }) : '';
+    }
+  }
+
   function pintarSel(st) {
     // Only rows already built; the rest are born with their state (fila()).
     for (var k = 0; k < st.vis.length; k++) {
@@ -2288,15 +2322,7 @@
       if (st.p.casillas) tr.firstChild.firstChild.checked = on;
     }
     // Groups: all their free rows marked, or only some (half).
-    st.grupos.forEach(function (u) {
-      if (!u.tr) return;
-      var libres = u.filas.filter(function (i) { return !st.bloq[i]; });
-      var n = libres.filter(function (i) { return st.sel.has(st.ids[i]); }).length;
-      var todas = n > 0 && n === libres.length;
-      u.tr.classList.toggle('hdt-sel', todas);
-      u.tr.classList.toggle('hdt-sel-parcial', n > 0 && !todas);
-      if (st.p.casillas) { var cb = u.tr.firstChild.firstChild; cb.checked = todas; cb.indeterminate = n > 0 && !todas; }
-    });
+    st.grupos.forEach(function (u) { if (u.tr) pintarSelGrupo(st, u, u.tr); });
     var sel = seleccionables(st), todos = sel.length > 0 && sel.every(function (i) { return st.sel.has(st.ids[i]); });
     if (st.btnTodos) {
       st.btnTodos.textContent = t(todos ? 'tablas.deseleccionar' : 'tablas.seleccionar_todos');
