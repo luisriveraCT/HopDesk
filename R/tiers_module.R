@@ -56,9 +56,8 @@ tiersUI <- function(id) {
       class = "tiers-header",
       icon("users-gear", class = "fa-2x"),
       div(
-        tags$h4(class = "mb-0 fw-bold", "Gesti\u00f3n de Usuarios"),
-        tags$p(class = "mb-0 small opacity-75",
-               "Cuentas, tiers y permisos granulares del sistema")
+        tags$h4(class = "mb-0 fw-bold", tr("niveles.encabezado.titulo")),
+        tags$p(class = "mb-0 small opacity-75", tr("niveles.encabezado.subtitulo"))
       ),
       uiOutput(ns("header_badge"))
     ),
@@ -69,6 +68,16 @@ tiersUI <- function(id) {
     # locked, genuinely absent. See .tiers_all_panels()/tiers_visible_tab_keys().
     uiOutput(ns("main_tabs_ui"))
   )
+}
+
+# ?ir=<destino> of the address (the staff e-mails' link): the destino, or NULL.
+# Only names known here; anything else is NULL.
+TIERS_DESTINOS <- c("solicitudes")
+# The theme a client approved from Usuarios starts with (Luis, F0 decision 3).
+TEMA_CLIENTE_NUEVO <- "marca"
+tiers_ir_a <- function(url_search) {
+  ir <- tryCatch(shiny::parseQueryString(url_search %||% "")$ir, error = function(e) NULL)
+  if (is.character(ir) && length(ir) == 1L && ir %in% TIERS_DESTINOS) ir else NULL
 }
 
 # All 9 Usuarios/Grupo sub-tabs, keyed by the same tab keys
@@ -1264,8 +1273,12 @@ tiersServer <- function(id, shared) {
       if (!isTRUE(req_authorized())) return()
       visible <- tiers_visible_tab_keys(isTRUE(info$is_staff))
       panels  <- .tiers_all_panels(ns)[visible]
+      # ?ir=solicitudes (the staff e-mails' link, 2026-12-18): who reviews
+      # client requests opens on Clientes, where the pending ones are.
+      seleccion <- if (identical(tiers_ir_a(isolate(session$clientData$url_search)), "solicitudes") &&
+                       "clients" %in% visible && isTRUE(is_principal())) "clients" else NULL
       built_tabs_ui(do.call(bslib::navset_pill, c(
-        list(id = ns("main_tab")),
+        list(id = ns("main_tab"), selected = seleccion),
         unname(panels),
         list(bslib::nav_spacer(), bslib::nav_item(uiOutput(ns("cfg_lock_btn"))))
       )))
@@ -2362,7 +2375,7 @@ tiersServer <- function(id, shared) {
         # ── Toolbar ──────────────────────────────────────────────────────────
         div(class = "d-flex gap-2 mb-3",
           actionButton(ns("btn_new_client_req"),
-                       tagList(icon("plus"), " Nueva solicitud"),
+                       tagList(icon("plus"), " ", tr("niveles.solicitudes.boton.nueva")),
                        class = "btn btn-primary btn-sm"),
           actionButton(ns("btn_clients_refresh"),
                        tagList(icon("arrows-rotate")),
@@ -2398,21 +2411,21 @@ tiersServer <- function(id, shared) {
       req(is_hopdesk() || is_principal())
       ns <- session$ns
       showModal(modalDialog(
-        title  = tagList(icon("building-user"), " Solicitud de nuevo cliente"),
+        title  = tagList(icon("building-user"), " ", tr("niveles.solicitudes.modal.titulo_nueva")),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("btn_submit_client_req"), "Enviar solicitud",
+          modalButton(tr("niveles.solicitudes.modal.cancelar")),
+          actionButton(ns("btn_submit_client_req"), tr("niveles.solicitudes.modal.enviar"),
                        class = "btn btn-primary")
         ),
         size = "m",
-        textInput(ns("req_client_id"), "ID propuesto (slug, sin espacios)",
+        textInput(ns("req_client_id"), tr("niveles.solicitudes.modal.id"),
                   placeholder = "acme-corp"),
-        textInput(ns("req_display_name"), "Nombre completo del cliente",
+        textInput(ns("req_display_name"), tr("niveles.solicitudes.modal.nombre"),
                   placeholder = "Acme Corporation S.A. de C.V."),
-        textInput(ns("req_contact_email"), "Correo de contacto",
+        textInput(ns("req_contact_email"), tr("niveles.solicitudes.modal.contacto"),
                   placeholder = "admin@acmecorp.com"),
-        hd_numero_input(ns("req_max_users"), "Límite de usuarios", formato = "entero", value = 5, min = 1, max = 500),
-        textAreaInput(ns("req_notes"), "Notas (opcional)", rows = 2)
+        hd_numero_input(ns("req_max_users"), tr("niveles.clientes.limite_usuarios"), formato = "entero", value = 5, min = 1, max = 500),
+        textAreaInput(ns("req_notes"), tr("niveles.solicitudes.modal.notas"), rows = 2)
       ))
     }, ignoreInit = TRUE)
 
@@ -2470,11 +2483,13 @@ tiersServer <- function(id, shared) {
 
       # On S3's current requests (CM13); the pending check runs again there.
       dup <- FALSE
+      quien <- shared$current_user() %||% "unknown"
+      casa  <- tryCatch(shared$home_client_id(), error = function(e) NULL)
       saved <- tryCatch({
         modificar_client_requests(function(r) {
           if (any(r$client_id_proposed == cid_prop & r$status == "pending")) { dup <<- TRUE; return(r) }
           .hd_admin_agregar(r, new_req)
-        }); TRUE
+        }, evento = evento_parte_de("solicitud_nuevo_cliente", "clientes", quien, casa)); TRUE
       }, error = function(e) { message("[CLIENTS] request save failed: ", e$message); FALSE })
 
       if (!saved) {
@@ -2489,15 +2504,20 @@ tiersServer <- function(id, shared) {
       requests_refresh(requests_refresh() + 1L)
       showNotification(tr("niveles.solicitudes.aviso.enviada", id = cid_prop),
                        type = "message", duration = 4)
-      log_action(user        = shared$current_user(),
+      message(sprintf("[CLIENTS] Solicitud de cliente '%s' guardada por %s", cid_prop, quien))
+      log_action(user        = quien,
                  module      = "clientes",
                  action      = "solicitud_nuevo_cliente",
                  description = paste0("Solicitud para '", cid_prop, "' (", dname, ")"),
                  target_id   = cid_prop,
                  s3_key      = "hd-admin/client_requests.rds",
+                 metadata    = list(cliente = cid_prop, nombre = dname, contacto = email,
+                                    limite = max_u, solicitud = new_req$id),
                  client_id             = "hd-admin",
-                 viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL))
+                 viewer_home_client_id = casa)
       activity_refresh(activity_refresh() + 1L)
+      avisar_staff_alta("solicitud", list(cliente = dname, id = cid_prop, contacto = email,
+                                          limite = max_u, por = quien), quien = quien, casa = casa)
     }, ignoreInit = TRUE)
 
     # ── Review request modal (principal only) ─────────────────────────────────
@@ -2515,69 +2535,125 @@ tiersServer <- function(id, shared) {
       ns <- session$ns
 
       showModal(modalDialog(
-        title  = tagList(icon("magnifying-glass"), " Revisar solicitud"),
+        title  = tagList(icon("magnifying-glass"), " ", tr("niveles.solicitudes.modal.titulo_revisar")),
         footer = tagList(
-          modalButton("Cerrar"),
-          actionButton(ns("btn_reject_req"),  "Rechazar",  class = "btn btn-outline-danger"),
-          actionButton(ns("btn_approve_req"), "Aprobar",   class = "btn btn-success")
+          modalButton(tr("niveles.solicitudes.modal.cerrar")),
+          actionButton(ns("btn_reject_req"),  tr("niveles.solicitudes.modal.rechazar"), class = "btn btn-outline-danger"),
+          actionButton(ns("btn_approve_req"), tr("niveles.solicitudes.modal.aprobar"),  class = "btn btn-success")
         ),
         size = "m",
         tags$dl(class = "row mb-0",
-          tags$dt(class="col-sm-4","ID propuesto"), tags$dd(class="col-sm-8", tags$code(row$client_id_proposed)),
-          tags$dt(class="col-sm-4","Nombre"),       tags$dd(class="col-sm-8", row$display_name),
-          tags$dt(class="col-sm-4","Contacto"),     tags$dd(class="col-sm-8", row$contact_email %||% "—"),
-          tags$dt(class="col-sm-4","Límite"),       tags$dd(class="col-sm-8", row$max_users),
-          tags$dt(class="col-sm-4","Solicitado por"), tags$dd(class="col-sm-8", row$requested_by),
-          tags$dt(class="col-sm-4","Notas"),        tags$dd(class="col-sm-8", row$notes %||% "—")
+          tags$dt(class="col-sm-4", tr("niveles.solicitudes.modal.id")),       tags$dd(class="col-sm-8", tags$code(row$client_id_proposed)),
+          tags$dt(class="col-sm-4", tr("niveles.solicitudes.modal.nombre")),   tags$dd(class="col-sm-8", row$display_name),
+          tags$dt(class="col-sm-4", tr("niveles.solicitudes.modal.contacto")), tags$dd(class="col-sm-8", row$contact_email %||% "—"),
+          tags$dt(class="col-sm-4", tr("niveles.solicitudes.modal.limite")),   tags$dd(class="col-sm-8", row$max_users),
+          tags$dt(class="col-sm-4", tr("niveles.solicitudes.modal.solicitado_por")), tags$dd(class="col-sm-8", row$requested_by),
+          tags$dt(class="col-sm-4", tr("niveles.solicitudes.modal.notas")),    tags$dd(class="col-sm-8", row$notes %||% "—")
         ),
         tags$hr(),
-        textAreaInput(ns("review_rejection_reason"), "Motivo de rechazo (opcional)", rows = 2)
+        textAreaInput(ns("review_rejection_reason"), tr("niveles.solicitudes.modal.motivo"), rows = 2)
       ))
 
       # Store the request id for the approve/reject handlers
       session$userData$reviewing_req_id <- rid
     }, ignoreInit = TRUE)
 
-    observeEvent(input$btn_approve_req, {
-      req(isTRUE(staff_perms()$can_approve_clients))
-      rid <- session$userData$reviewing_req_id %||% ""
-      req(nzchar(rid))
-
-      reqs <- tryCatch(read_client_requests(), error = function(e) NULL)
-      req(!is.null(reqs))
+    # The review's two buttons (Aprobar / Rechazar) start here. Every press
+    # leaves a [CLIENTS] line in the server's log, and every stop says why:
+    # on screen (dictionary), in the log and in hd-admin's activity
+    # (<accion>_fallido). They used to stop on silent req()s, so «pulsé
+    # Aprobar y no pasó nada» could not be told from «no lo pulsé»
+    # (grupo-colibri, 2026-12-18). NULL = stopped; else what the step needs.
+    .solic_revision <- function(accion) {
+      quien <- shared$current_user() %||% "unknown"
+      casa  <- tryCatch(shared$home_client_id(), error = function(e) NULL)
+      rid   <- session$userData$reviewing_req_id %||% ""
+      message(sprintf("[CLIENTS] %s: %s, solicitud '%s'", accion, quien, rid))
+      cortar <- function(clave, motivo, cid = NA_character_, ...) {
+        message(sprintf("[CLIENTS] %s detenido (%s, solicitud '%s'): %s", accion, quien, rid, motivo))
+        showNotification(tr(clave, ...), type = "error", duration = 8)
+        log_action(user        = quien,
+                   module      = "clientes",
+                   action      = paste0(accion, "_fallido"),
+                   description = sprintf("No se completó para '%s': %s", if (is.na(cid)) rid else cid, motivo),
+                   target_id   = if (is.na(cid)) rid else cid,
+                   s3_key      = "hd-admin/client_requests.rds",
+                   metadata    = list(cliente = cid, solicitud = rid, motivo = motivo),
+                   client_id             = "hd-admin",
+                   viewer_home_client_id = casa)
+        activity_refresh(activity_refresh() + 1L)
+        invisible(NULL)
+      }
+      if (!isTRUE(staff_perms()$can_approve_clients))
+        return(cortar("niveles.solicitudes.aviso.sin_permiso", "la cuenta no tiene can_approve_clients"))
+      if (!nzchar(rid))
+        return(cortar("niveles.solicitudes.aviso.sin_solicitud", "ninguna solicitud abierta en la ventana"))
+      # Strict (leer_hd_admin): read_client_requests() turns a failed read
+      # into an empty table, which read here as «that request is gone».
+      reqs <- tryCatch(leer_hd_admin("client_requests.rds", .schema_client_requests), error = function(e) {
+        message("[CLIENTS] client_requests: ", conditionMessage(e)); NULL })
+      if (is.null(reqs))
+        return(cortar("niveles.hdadmin.no_se_leyo", "no se pudo leer client_requests"))
       idx <- which(reqs$id == rid)
-      req(length(idx) == 1)
+      if (length(idx) != 1L)
+        return(cortar("niveles.solicitudes.aviso.ya_no_esta", sprintf("%d solicitudes con ese id", length(idx))))
       row <- reqs[idx, , drop = FALSE]
-      reviewer <- shared$current_user() %||% "unknown"
+      # Already resolved (another session, a double press): nothing again.
+      if (!identical(row$status, "pending"))
+        return(cortar("niveles.solicitudes.aviso.ya_resuelta", paste("ya estaba", row$status),
+                      cid = row$client_id_proposed,
+                      estado = tr(paste0("niveles.solicitudes.estado.", row$status))))
+      list(quien = quien, casa = casa, rid = rid, row = row, cortar = cortar)
+    }
+
+    observeEvent(input$btn_approve_req, {
+      v <- .solic_revision("aprobacion_cliente")
+      if (is.null(v)) return()
+      row <- v$row; rid <- v$rid; reviewer <- v$quien
+      cliente <- row$client_id_proposed
 
       # 0. The registry, read strictly: if it cannot be read, nothing is done
       #    (CM13); if the client already exists, its folder must not be reset.
       existe <- tryCatch(
-        row$client_id_proposed %in% leer_hd_admin("client_registry.rds", .schema_client_registry)$client_id,
+        cliente %in% leer_hd_admin("client_registry.rds", .schema_client_registry)$client_id,
         error = function(e) { message("[CLIENTS] registry read failed: ", e$message); NA })
-      if (is.na(existe)) {
-        showNotification(tr("niveles.hdadmin.no_se_leyo"), type = "error"); return()
-      }
-      if (existe) {
-        showNotification(tr("niveles.hdadmin.cliente_existe", cliente = row$client_id_proposed),
-                         type = "error"); return()
-      }
+      if (is.na(existe))
+        return(v$cortar("niveles.hdadmin.no_se_leyo", "no se pudo leer client_registry", cid = cliente))
+      if (existe)
+        return(v$cortar("niveles.hdadmin.cliente_existe", "ya está en el registro", cid = cliente, cliente = cliente))
 
       # 1. Initialize S3 folder. A folder with data, or one that can't be
       #    checked, stops here with its own notice (CM25); nothing was written.
-      init_aviso <- tryCatch({
-        initialize_client_folder(row$client_id_proposed, created_by = reviewer); NULL
+      init_error <- tryCatch({
+        initialize_client_folder(cliente, created_by = reviewer); NULL
       }, error = function(e) {
-        message("[CLIENTS] initialize_client_folder failed: ", e$message); init_cliente_aviso(e)
+        message("[CLIENTS] initialize_client_folder failed: ", e$message); e
       })
-      if (!is.null(init_aviso)) {
-        showNotification(tr(init_aviso, cliente = row$client_id_proposed), type = "error")
-        return()
-      }
+      if (!is.null(init_error))
+        return(v$cortar(init_cliente_aviso(init_error), paste("carpeta:", conditionMessage(init_error)),
+                        cid = cliente, cliente = cliente))
+      log_action(user        = reviewer,
+                 module      = "clientes",
+                 action      = "carpeta_cliente_creada",
+                 description = paste0("Carpeta del cliente '", cliente, "' creada"),
+                 target_id   = cliente,
+                 s3_key      = paste0(cliente, "/"),
+                 metadata    = list(cliente = cliente, solicitud = rid),
+                 client_id             = "hd-admin",
+                 viewer_home_client_id = v$casa)
+      # 1b. A new client starts on the Marca theme (Luis, F0 decision 3); the
+      #     ones that exist keep what they see (HD_TEMA_OMISION unchanged). A
+      #     theme already chosen is kept. Never stops the approval: without
+      #     it the client sees the system's default, and can choose later.
+      tryCatch(modificar_group_config(function(cfg) {
+        if (is.na(cfg$tema %||% NA_character_)) cfg$tema <- TEMA_CLIENTE_NUEVO
+        cfg
+      }, client_id = cliente, evento = evento_parte_de("aprobacion_cliente", "clientes", reviewer, v$casa)),
+      error = function(e) message("[CLIENTS] the new client's theme was not set: ", conditionMessage(e)))
 
       # 2. Add to client_registry, on S3's current registry
       new_entry <- data.frame(
-        client_id     = row$client_id_proposed,
+        client_id     = cliente,
         display_name  = row$display_name,
         max_users     = row$max_users,
         current_users = 0L,
@@ -2591,11 +2667,11 @@ tiersServer <- function(id, shared) {
         modificar_client_registry(function(registry) {
           if (new_entry$client_id %in% registry$client_id) return(registry)
           .hd_admin_agregar(registry, new_entry)
-        }); TRUE
+        }, evento = evento_parte_de("aprobacion_cliente", "clientes", reviewer, v$casa)); TRUE
       }, error = function(e) { message("[CLIENTS] registry save failed: ", e$message); FALSE })
-      if (!saved_reg) {
-        showNotification(tr("niveles.solicitudes.aviso.error_registro"), type = "error"); return()
-      }
+      # The folder stays (empty): pressing Aprobar again keeps it and goes on.
+      if (!saved_reg)
+        return(v$cortar("niveles.solicitudes.aviso.error_registro", "no se guardó client_registry", cid = cliente))
 
       # 3. Update request status
       req_ok <- tryCatch({
@@ -2605,7 +2681,7 @@ tiersServer <- function(id, shared) {
           r$reviewed_by[i] <- reviewer
           r$reviewed_at[i] <- as.character(Sys.time())
           r
-        }); TRUE
+        }, evento = evento_parte_de("aprobacion_cliente", "clientes", reviewer, v$casa)); TRUE
       }, error = function(e) { message("[CLIENTS] request update failed: ", e$message); FALSE })
       # The client exists already; only the request's status could not be saved.
       if (!req_ok) showNotification(tr("niveles.hdadmin.no_se_guardo"), type = "warning", duration = 6)
@@ -2613,8 +2689,9 @@ tiersServer <- function(id, shared) {
       removeModal()
       clients_refresh(clients_refresh()   + 1L)
       requests_refresh(requests_refresh() + 1L)
-      showNotification(tr("niveles.solicitudes.aviso.aprobado", id = row$client_id_proposed),
+      showNotification(tr("niveles.solicitudes.aviso.aprobado", id = cliente),
                        type = "message", duration = 5)
+      message(sprintf("[CLIENTS] Cliente '%s' aprobado por %s", cliente, reviewer))
       # client_id is the NEW client (row$client_id_proposed), not "hd-admin" --
       # initialize_client_folder() above has already created that client's
       # own app_audit.rds. viewer_home_client_id stays the reviewer's real
@@ -2631,24 +2708,22 @@ tiersServer <- function(id, shared) {
                                       "' (", row$display_name, ") aprobado"),
                  target_id   = row$client_id_proposed,
                  s3_key      = "hd-admin/client_registry.rds",
+                 metadata    = list(cliente = cliente, nombre = row$display_name, limite = row$max_users,
+                                    contacto = row$contact_email, solicitud = rid,
+                                    solicitado_por = row$requested_by, estado_guardado = isTRUE(req_ok)),
                  client_id             = row$client_id_proposed,
                  viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL))
       activity_refresh(activity_refresh() + 1L)
       session$userData$reviewing_req_id <- NULL
+      avisar_staff_alta("aprobado", list(cliente = row$display_name, id = cliente, contacto = row$contact_email,
+                                         limite = row$max_users, por = reviewer), quien = reviewer, casa = v$casa)
     }, ignoreInit = TRUE)
 
     observeEvent(input$btn_reject_req, {
-      req(isTRUE(staff_perms()$can_approve_clients))
-      rid <- session$userData$reviewing_req_id %||% ""
-      req(nzchar(rid))
-      reason   <- trimws(input$review_rejection_reason %||% "")
-      reviewer <- shared$current_user() %||% "unknown"
-
-      reqs <- tryCatch(read_client_requests(), error = function(e) NULL)
-      req(!is.null(reqs))
-      idx <- which(reqs$id == rid)
-      req(length(idx) == 1)
-      row <- reqs[idx, , drop = FALSE]
+      v <- .solic_revision("rechazo_cliente")
+      if (is.null(v)) return()
+      row <- v$row; rid <- v$rid; reviewer <- v$quien
+      reason <- trimws(input$review_rejection_reason %||% "")
 
       saved <- tryCatch({
         modificar_client_requests(function(r) {
@@ -2658,16 +2733,17 @@ tiersServer <- function(id, shared) {
           r$reviewed_at[i]      <- as.character(Sys.time())
           r$rejection_reason[i] <- if (nzchar(reason)) reason else NA_character_
           r
-        }); TRUE
+        }, evento = evento_parte_de("rechazo_cliente", "clientes", reviewer, v$casa)); TRUE
       },
                         error = function(e) { message("[CLIENTS] reject save failed: ", e$message); FALSE })
-      if (!saved) {
-        showNotification(tr("niveles.solicitudes.aviso.error_rechazo"), type = "error"); return()
-      }
+      if (!saved)
+        return(v$cortar("niveles.solicitudes.aviso.error_rechazo", "no se guardó client_requests",
+                        cid = row$client_id_proposed))
       removeModal()
       requests_refresh(requests_refresh() + 1L)
       showNotification(tr("niveles.solicitudes.aviso.rechazada", id = row$client_id_proposed),
                        type = "warning", duration = 4)
+      message(sprintf("[CLIENTS] Solicitud '%s' rechazada por %s", row$client_id_proposed, reviewer))
       log_action(user        = reviewer,
                  module      = "clientes",
                  action      = "rechazo_cliente",
@@ -2675,8 +2751,11 @@ tiersServer <- function(id, shared) {
                                       if (nzchar(reason)) paste0(" — motivo: ", reason) else ""),
                  target_id   = row$client_id_proposed,
                  s3_key      = "hd-admin/client_requests.rds",
+                 metadata    = list(cliente = row$client_id_proposed, nombre = row$display_name,
+                                    solicitud = rid, solicitado_por = row$requested_by,
+                                    motivo = if (nzchar(reason)) reason else NULL),
                  client_id             = "hd-admin",
-                 viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL))
+                 viewer_home_client_id = v$casa)
       activity_refresh(activity_refresh() + 1L)
       session$userData$reviewing_req_id <- NULL
     }, ignoreInit = TRUE)
@@ -2939,7 +3018,8 @@ tiersServer <- function(id, shared) {
           registry$contact_email[reg_idx] <- p$contact_email
           registry$max_users[reg_idx]     <- new_max
           registry
-        }); TRUE
+        }, evento = evento_parte_de("cambio_limite_usuarios", "clientes", reviewer,
+                                    tryCatch(shared$home_client_id(), error = function(e) NULL))); TRUE
       }, error = function(e) { message("[CLIENTS] reg save failed: ", e$message); FALSE })
       # T72-H: a rollback says so in the log (it used to be only a console
       # message), and no account is logged as deactivated.

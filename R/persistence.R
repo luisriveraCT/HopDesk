@@ -885,8 +885,6 @@ T72_DEUDA_EVENTO <- c(
   "R/persistence.R::.proveedores_guardar" = 2L,
   "R/persistence.R::load_empresas" = 1L,
   "R/persistence.R::load_grupos" = 1L,
-  "R/persistence.R::modificar_client_registry" = 1L,
-  "R/persistence.R::modificar_client_requests" = 1L,
   "R/persistence.R::modificar_contacts" = 1L,
   "R/persistence.R::modificar_emergency_lock" = 1L,
   "R/persistence.R::modificar_hd_notifications" = 1L,
@@ -3939,8 +3937,8 @@ read_client_registry <- function() {
 }
 
 # cambio(registry) -> registry, run on S3's current registry (CM13).
-modificar_client_registry <- function(cambio)
-  modificar_hd_admin("client_registry.rds", .schema_client_registry, cambio)
+modificar_client_registry <- function(cambio, evento = NULL)
+  modificar_hd_admin("client_registry.rds", .schema_client_registry, cambio, evento = evento)
 
 read_client_requests <- function() {
   raw <- tryCatch(
@@ -3953,8 +3951,8 @@ read_client_requests <- function() {
   raw
 }
 
-modificar_client_requests <- function(cambio)
-  modificar_hd_admin("client_requests.rds", .schema_client_requests, cambio)
+modificar_client_requests <- function(cambio, evento = NULL)
+  modificar_hd_admin("client_requests.rds", .schema_client_requests, cambio, evento = evento)
 
 read_hd_notifications <- function() {
   raw <- tryCatch(
@@ -4096,7 +4094,8 @@ update_client_user_count <- function(client_id) {
       found <<- TRUE
       registry$current_users[idx] <- n_active
       registry
-    })
+    }, evento = evento_sistema("clientes", "conteo_usuarios",
+                               sprintf("Cuentas activas de '%s': %d", client_id, n_active)))
     invisible(found)
   }, error = function(e) {
     message("[CLIENT] update_client_user_count failed for '", client_id, "': ", e$message)

@@ -702,7 +702,6 @@ DEUDA_CAMINO <- c(
     "R/persistence.R :: .rni_avisar",
     "R/auth.R :: avisar_senal",   # T83: a signal only, like .rni_avisar (no data saved, the caller logs)
     "R/sap_api.R :: avisar_foto_erp",   # T103 F2: the ERP snapshot's signal only (the snapshot's write logs in .s3_write; the refresher logs erp_actualizado)
-    "R/persistence.R :: update_client_user_count",
     "R/persistence.R :: append_hd_notification",
     "R/persistence.R :: create_invite",
     "R/persistence.R :: purgar_invitaciones_vencidas",

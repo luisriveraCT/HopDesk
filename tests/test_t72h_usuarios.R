@@ -160,8 +160,11 @@ ok("A limit: one desactivada row per account (2), its words of always",
    length(dz) == 2L && setequal(vapply(dz, `[[`, "", "target_id"), c("U0003", "U0004")) &&
      all(grepl("desactivada por reducción de límite en 'acme'", vapply(dz, `[[`, "", "description"), fixed = TRUE)))
 acc <- vapply(LOGS, `[[`, "", "action")
-ok("A limit: the per-user rows come after step B (after the step A /parte), the change's two rows after them",
-   identical(acc[acc != "sin_evento"], c("cambio_limite_usuarios/parte", "user_deactivated_by_limit_reduction",
+# [CAMBIA] 2026-12-18: step B's registry write carries its own /parte (it was
+# a sin_evento, filtered out here).
+ok("A limit: the per-user rows come after step B (after the steps A and B /parte), the change's two rows after them",
+   identical(acc[acc != "sin_evento"], c("cambio_limite_usuarios/parte", "cambio_limite_usuarios/parte",
+                                          "user_deactivated_by_limit_reduction",
                                           "user_deactivated_by_limit_reduction", "cambio_limite_usuarios",
                                           "cambio_limite_usuarios")))
 ok("A limit: no cambio_limite_revertido", !length(filas("cambio_limite_revertido")))

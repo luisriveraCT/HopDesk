@@ -347,6 +347,20 @@ avisar_cuenta_nueva <- function(client_id, fila, por = "", via = c("alta", "invi
   tryCatch({
     if (isFALSE(as.logical(fila$activo[1]))) return(invisible(NULL))
     nuevo <- tolower(trimws(as.character(fila$username[1])))
+    # 2026-12-18: HopDesk's staff hear of every new account by e-mail
+    # (avisar_staff_alta, R/email_service.R); it never stops what follows.
+    tryCatch({
+    cliente_nombre <- tryCatch({
+      reg <- read_client_registry(); i <- which(reg$client_id == client_id)
+      if (length(i)) reg$display_name[i[1]] else client_id
+    }, error = function(e) client_id)
+    avisar_staff_alta("cuenta", list(cliente = cliente_nombre, id = client_id, usuario = nuevo,
+                                     nombre = as.character(fila$display_name[1] %||% ""),
+                                     nivel = nivel_nombre(fila$tier[1]),
+                                     por = if (identical(via, "invitacion")) nuevo else (por %||% ""),
+                                     via = tr(paste0("niveles.correo.staff_alta.via.", if (identical(via, "invitacion")) "invitacion" else "nueva"))),
+                      quien = if (nzchar(por %||% "")) por else nuevo)
+    }, error = function(e) message("[CUENTAS] staff e-mail of the new account failed: ", conditionMessage(e)))
     if (!cuentas_alguien_recibe_aviso(client_id, nuevo)) return(invisible(NULL))
     nombre <- as.character(fila$display_name[1] %||% "")
     if (is.na(nombre) || !nzchar(nombre)) nombre <- nuevo

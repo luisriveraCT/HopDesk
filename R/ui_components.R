@@ -1121,6 +1121,9 @@ app_styles <- function() {
       align-items: center;
       gap: 14px;
     }
+    /* The band's title takes the band's own colour: --bs-heading-color
+       (dark ink, for light ground) made it nearly invisible on navy. */
+    .tiers-header :is(h1, h2, h3, h4, h5, h6) { color: inherit; }
     .tiers-dev-badge {
       font-size: 0.65rem;
       font-weight: 800;
