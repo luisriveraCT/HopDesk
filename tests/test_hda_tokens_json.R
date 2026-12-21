@@ -90,15 +90,31 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
   # and each generated CSS without their lines, are origin/master's. Once the
   # Rosa is in origin/master this drops nothing. HDA reads neither (not in
   # HD_ROLES_HDA), so its JSON must not move at all (4d).
-  NUEVOS_ROSA <- c("emblema", "menu-acento")
+  # [CAMBIA NAVIDAD] Navidad (tema/navidad) adds a theme -- its own blocks in
+  # the CSS -- and two roles to every theme: adorno and adorno-contenido (the
+  # seasonal ornament; none outside Navidad). The themes origin/master has
+  # keep every other value; the CSS of those themes, without the new roles'
+  # lines and Navidad's blocks, is origin/master's.
+  NUEVOS_ROSA <- c("emblema", "menu-acento", "adorno", "adorno-contenido")
+  TEMAS_NUEVOS <- "navidad"
+  viejos <- intersect(names(HD_TEMAS), names(base$HD_TEMAS))
   sin_rosa <- function(tk) tk[setdiff(names(tk), NUEVOS_ROSA)]
-  sin_rosa_css <- function(l) l[!grepl(paste0("--hd-(", paste(NUEVOS_ROSA, collapse = "|"), "):"), l)]
-  ok("4b los tokens de cada tema son los de origin/master [CAMBIA ROSA: + emblema, menu-acento]",
-     identical(names(HD_TEMAS), names(base$HD_TEMAS)) &&
-     all(vapply(names(HD_TEMAS), function(t)
+  # Drops a new theme's sections (from its "/* … navidad … */" header to the
+  # next header), the new roles' lines and the blank lines.
+  sin_rosa_css <- function(l) {
+    cab <- grepl("^/\\* ", l)
+    sec <- cumsum(cab)
+    nueva <- vapply(split(l, sec), function(s) any(grepl(paste0("^/\\* (Roles: )?(", paste(TEMAS_NUEVOS, collapse = "|"), ")( |:|\\*)"), s[1])), logical(1))
+    l <- l[!(sec %in% as.integer(names(nueva)[nueva]))]
+    l <- l[!grepl(paste0("--hd-(", paste(NUEVOS_ROSA, collapse = "|"), "):"), l)]
+    l[nzchar(trimws(l))]
+  }
+  ok("4b los tokens de cada tema son los de origin/master [CAMBIA ROSA: + emblema, menu-acento] [CAMBIA NAVIDAD: + navidad, adorno, adorno-contenido]",
+     identical(setdiff(names(HD_TEMAS), TEMAS_NUEVOS), names(base$HD_TEMAS)) &&
+     all(vapply(viejos, function(t)
        all(NUEVOS_ROSA %in% names(tema_tokens(t))) &&
          identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))))
-  ok("4c los tres CSS generados son los de origin/master [CAMBIA ROSA: solo las líneas de sus dos roles]",
+  ok("4c los tres CSS generados son los de origin/master [CAMBIA ROSA/NAVIDAD: solo las líneas de sus roles y los bloques de Navidad]",
      identical(sin_rosa_css(tema_css()), sin_rosa_css(base$tema_css())) &&
      identical(tema_legado_css(), base$tema_legado_css()) &&
      identical(sin_rosa_css(tema_puente_css()), sin_rosa_css(base$tema_puente_css())))
@@ -107,7 +123,7 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
   sin_version <- function(j) { x <- jsonlite::fromJSON(j); x$version <- NULL; x }
   ok("4d los valores del JSON de HDA son los de origin/master (la Rosa no toca HD_ROLES_HDA; solo cambia version)",
      identical(HD_ROLES_HDA, base$HD_ROLES_HDA) &&
-       all(vapply(names(HD_TEMAS), function(t) identical(sin_version(tema_tokens_json(t)), sin_version(base$tema_tokens_json(t))), logical(1))))
+       all(vapply(viejos, function(t) identical(sin_version(tema_tokens_json(t)), sin_version(base$tema_tokens_json(t))), logical(1))))
 } else cat(" SKIP: 4b/4c (sin origin/master en git)\n")
 
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
