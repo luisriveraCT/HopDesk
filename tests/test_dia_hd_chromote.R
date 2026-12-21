@@ -127,7 +127,9 @@ ok("A1: no ＋/✎ on the paid invoice",
 # ── L / M · selection and bar actions ───────────────────────────────────────
 grupo_t <- sprintf("document.querySelector('#%s tr.hdt-grupo[data-primera=\"%s\"]')", R, id_de(R, "3007"))
 clic(sprintf("%s.children[2]", grupo_t))
-ok("L3: a click on a group marks its invoices (TRANSPORTES: 3007, 3008)", setequal(docs(sel(R)), c("3007", "3008")))
+ok("L3: a click on a group's row only opens it, marking nothing (bug of 2026-12-21)", !length(sel(R)))
+clic(sprintf("%s.querySelector('input.hdt-cbx-grupo')", grupo_t))
+ok("L3: the group's checkbox marks its invoices (TRANSPORTES: 3007, 3008)", setequal(docs(sel(R)), c("3007", "3008")))
 k <- n_reg(); clic(barra(R, "agregar_seleccion"))
 ok("Dif2: 'Agregar selección' asks first, in Vencidos' words",
    n_reg() == k && identical(conf_texto(R), "¿Agregar 2 facturas seleccionadas a la Agenda del día?"))

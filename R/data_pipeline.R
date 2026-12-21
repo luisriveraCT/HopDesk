@@ -209,8 +209,33 @@ dedupe_invoices <- function(df) {
   k
 }
 
+# A provision's date is its own (fecha_efectiva_override, else fecha_efectiva:
+# pasivos_provisions_as_ledger_rows()); it never takes one from the moves or
+# policy tables (hotfix 2026-12-21). Those tables are keyed by (Empresa,
+# Moneda, Documento) and a posting date; a provision has no posting date and
+# its Documento is often its name ("Fondo de ahorro patrón", "Nomina
+# Quincenal"), shared by every occurrence of a recurring liability. So one
+# undated move, written when someone moved one item of that name, reached
+# EVERY pending provision of that name: in prod 313 future provisions of
+# networks were drawn in the past (2026-08-29). A provision is moved on the
+# provision, by its id (pasivos_mover_provisiones()).
+.fila_es_provision <- function(df) {
+  s <- if (is.data.frame(df)) df[["source"]] else NULL
+  if (is.null(s)) rep(FALSE, NROW(df)) else s %in% "provision"
+}
+
+# The keys that are a pending provision's (source "provision" with its id):
+# those move on the provision, by id (pasivos_mover_provisiones()).
+.llaves_provision <- function(keys) {
+  if (!is.data.frame(keys) || !nrow(keys) || !all(c("source", "provision_id") %in% names(keys)))
+    return(rep(FALSE, NROW(keys)))
+  pid <- as.character(keys$provision_id)
+  keys$source %in% "provision" & !is.na(pid) & nzchar(ifelse(is.na(pid), "", pid))
+}
+
 politica_por_factura <- function(df, policy_moves_df, ledger) {
   i <- fila_por_factura(df, policy_moves_df, ledger, "FechaVenc_Politica")
+  i[.fila_es_provision(df)] <- NA_integer_   # a provision keeps its own date
   v <- if (is.data.frame(policy_moves_df)) as.Date(policy_moves_df$FechaVenc_Politica) else as.Date(character())
   v[i]
 }
@@ -267,6 +292,7 @@ fila_por_factura <- function(df, tabla, ledger, valor, solo_unica = TRUE) {
 # neither and the user moves the right one again.
 mudanza_por_factura <- function(df, moves_df, ledger) {
   i <- fila_por_factura(df, moves_df, ledger, "FechaVenc_Proyectada", solo_unica = TRUE)
+  i[.fila_es_provision(df)] <- NA_integer_   # a provision keeps its own date (above)
   hay <- is.data.frame(moves_df)
   list(
     FechaVenc_Proyectada = (if (hay) as.Date(moves_df$FechaVenc_Proyectada) else as.Date(character()))[i],

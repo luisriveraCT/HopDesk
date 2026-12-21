@@ -167,6 +167,11 @@ table.hdt-tabla { border-collapse: separate; border-spacing: 0; width: 100%; fon
   cursor: pointer; padding: 0 4px 0 0; line-height: 1; vertical-align: middle; }
 .hdt-grupo-abrir:hover { color: var(--hdt-accent); }
 .hdt-grupo-n { color: var(--hdt-muted); font-size: .8em; font-weight: 600; margin-right: 5px; }
+/* Without the checkbox column the group's own box sits before ▶, and the
+   count of its marked rows shows with the group closed too. */
+.hdt-tabla tr.hdt-grupo td.hdt-col-grupo > input.hdt-cbx-grupo { margin: 0 6px 0 0; vertical-align: middle; cursor: pointer; }
+.hdt-tabla tr.hdt-grupo { cursor: pointer; }
+.hdt-grupo-marcadas { color: var(--hdt-accent); font-size: .8em; font-weight: 700; margin-right: 6px; white-space: nowrap; }
 .hdt-tabla tr.hdt-miembro td.hdt-col-grupo { padding-left: 26px; }
 
 /* The line under the pinned block (.fijar), with an optional grey label. */
