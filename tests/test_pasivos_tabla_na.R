@@ -18,6 +18,7 @@ suppressPackageStartupMessages({ library(dplyr); library(tibble) })
 source("R/pasivos_schemas.R")
 source("R/monedas.R")   # T33: Pasivos orders currencies by the client's base (R/monedas.R)
 source("R/zona.R")   # T131 b: hoy_usuario() / hoy_en() (CM27)
+source("R/i18n.R")   # tr(): the table's "Sin nombre" / "Cargo inicial"
 source("R/pasivos_table_pivot.R")
 for (e in parse("R/global.R", keep.source = FALSE))
   if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && identical(e[[2]], as.name("strip_accents"))) eval(e)

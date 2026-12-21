@@ -48,28 +48,42 @@ pasivos_wizard_step_indicator <- function(current_step_id, all_step_ids, all_ste
   )
 }
 
+# ── Labels from the dictionary ────────────────────────────────────────────────
+# A choices vector whose labels are tablas.pasivos.pasos.<prefijo>.<value>.
+.wiz_opciones <- function(prefijo, valores)
+  stats::setNames(valores, vapply(valores, function(v) tr(paste0("tablas.pasivos.pasos.", prefijo, ".", v)), ""))
+.wiz_mayus <- function(s) paste0(toupper(substr(s, 1, 1)), substring(s, 2))
+# Weekdays 1 (Monday) .. 7 and months 1..12, capitalised as a choice label.
+.wiz_dias_semana <- function()
+  stats::setNames(1:7, .wiz_mayus(vapply(1:7, function(i) tr(paste0("comun.dia.", i)), "")))
+.wiz_meses <- function()
+  stats::setNames(1:12, .wiz_mayus(vapply(1:12, function(i) tr(paste0("tablas.periodo.mes_largo.", i)), "")))
+
 # ── Steps per category ─────────────────────────────────────────────────────────
 .wiz_steps_for <- function(categoria) {
   switch(categoria %||% "",
     regular    = list(
       ids    = c("categoria", "detalles", "recurrencia", "revision"),
-      labels = c("Categoría", "Detalles", "Recurrencia", "Revisión")
+      labels = .wiz_paso_nombres(c("categoria", "detalles", "recurrencia", "revision"))
     ),
     financiero = list(
       ids    = c("categoria", "detalles", "terminos", "cargos", "revision"),
-      labels = c("Categoría", "Detalles", "Términos", "Cargos", "Revisión")
+      labels = .wiz_paso_nombres(c("categoria", "detalles", "terminos", "cargos", "revision"))
     ),
     tarjeta    = list(
       ids    = c("categoria", "detalles", "recurrencia", "revision"),
-      labels = c("Categoría", "Detalles", "Configuración", "Revisión")
+      labels = .wiz_paso_nombres(c("categoria", "detalles", "configuracion", "revision"))
     ),
     # Default (no category chosen yet): 4-step layout
     list(
       ids    = c("categoria", "detalles", "recurrencia", "revision"),
-      labels = c("Categoría", "Detalles", "Detalles 2", "Revisión")
+      labels = .wiz_paso_nombres(c("categoria", "detalles", "detalles2", "revision"))
     )
   )
 }
+
+.wiz_paso_nombres <- function(claves)
+  unname(vapply(claves, function(k) tr(paste0("tablas.pasivos.pasos.paso.", k)), ""))
 
 # ── Error callout helper ──────────────────────────────────────────────────────
 # The input ids a validation error is about (T63): "pwiz_<field>" by default;
@@ -147,13 +161,10 @@ pasivos_step_ui_categoria <- function(draft, errors = list()) {
 
   shiny::tagList(
     .wiz_error_box(errors),
-    shiny::tags$p(class = "fw-semibold mb-2", "¿Qué tipo de pasivo es?"),
-    card("regular",    "Pago regular",
-         "Servicios, rentas, suscripciones. Cantidad similar mes a mes.", cur),
-    card("financiero", "Pasivo financiero",
-         "Crédito, arrendamiento, línea con fecha de inicio y fin.", cur),
-    card("tarjeta",    "Tarjeta de crédito",
-         "Pago mensual con corte y vencimiento fijos.", cur),
+    shiny::tags$p(class = "fw-semibold mb-2", tr("tablas.pasivos.pasos.que_tipo")),
+    card("regular",    tr("tablas.pasivos.pasos.cat.regular"), tr("tablas.pasivos.pasos.cat_ayuda.regular"), cur),
+    card("financiero", tr("tablas.pasivos.pasos.cat.financiero"), tr("tablas.pasivos.pasos.cat_ayuda.financiero"), cur),
+    card("tarjeta",    tr("tablas.pasivos.pasos.cat.tarjeta"), tr("tablas.pasivos.pasos.cat_ayuda.tarjeta"), cur),
 
     # Hidden Shiny input that holds the value
     shiny::tags$div(
@@ -167,16 +178,11 @@ pasivos_step_ui_categoria <- function(draft, errors = list()) {
       shiny::div(
         class = "mt-3 p-3 bg-light rounded",
         shiny::tags$p(class = "fw-semibold mb-2",
-                      "¿Qué tipo de instrumento financiero?"),
+                      tr("tablas.pasivos.pasos.instrumento")),
         shiny::radioButtons(
           "pwiz_flavor", NULL,
-          choices = c(
-            "Crédito simple — préstamo a plazo con amortización mensual"             = "credito_simple",
-            "Arrendamiento financiero — leasing con tabla de amortización e intereses" = "arrendamiento",
-            "Arrendamiento puro / operativo — renta fija con plazo definido, sin intereses" = "arrendamiento_puro",
-            "Línea revolvente — pagos de interés y capital al final"                 = "linea_revolvente",
-            "Otro — estructura distinta o tabla de amortización propia"              = "otro"
-          ),
+          choices = .wiz_opciones("flavor", c("credito_simple", "arrendamiento", "arrendamiento_puro",
+                                              "linea_revolvente", "otro")),
           selected = if (nzchar(cur_flavor)) cur_flavor else "credito_simple"
         )
       )
@@ -200,9 +206,9 @@ pasivos_step_ui_detalles <- function(draft, empresa_choices = character(),
     .wiz_error_box(errors),
     shiny::fluidRow(
       shiny::column(6,
-        shiny::textInput("pwiz_nombre", "Nombre",
+        shiny::textInput("pwiz_nombre", tr("tablas.pasivos.pasos.nombre"),
                          value = draft$nombre %||% "",
-                         placeholder = "Ej. Internet oficina, BAJIO 11778274"),
+                         placeholder = tr("tablas.pasivos.pasos.nombre_marcador")),
         # T105: what it finances or pays; one short line (PASIVOS_OBJETO_MAX)
         shiny::tagAppendAttributes(
           shiny::textInput("pwiz_objeto", tr("tablas.pasivos.objeto.etiqueta"),
@@ -211,38 +217,38 @@ pasivos_step_ui_detalles <- function(draft, empresa_choices = character(),
           maxlength = PASIVOS_OBJETO_MAX, .cssSelector = "input"),
         shiny::tags$small(class = "text-muted d-block mb-3",
                           tr("tablas.pasivos.objeto.ayuda", max = PASIVOS_OBJETO_MAX)),
-        shiny::selectInput("pwiz_empresa", "Empresa",
+        shiny::selectInput("pwiz_empresa", tr("tablas.pasivos.pasos.empresa"),
                            choices  = empresa_choices,
                            selected = draft$empresa %||% (empresa_choices[1] %||% "")),
-        shiny::textInput("pwiz_parte", "Parte (Proveedor)",
+        shiny::textInput("pwiz_parte", tr("tablas.pasivos.pasos.parte"),
                          value = draft$parte %||% "",
-                         placeholder = "Escribe para buscar proveedor..."),
+                         placeholder = tr("tablas.pasivos.pasos.parte_marcador")),
         shiny::uiOutput("pwiz_parte_suggestions"),
-        shiny::textInput("pwiz_codigo_parte", "Código de Parte (opcional)",
+        shiny::textInput("pwiz_codigo_parte", tr("tablas.pasivos.pasos.codigo_parte"),
                          value = draft$codigo_parte %||% ""),
         shiny::textInput("pwiz_referencia_default", tr("tablas.pasivos.asistente.concepto_plantilla"),
                          value = draft$referencia_default %||% "",
-                         placeholder = "Ej. REF-2026"),
-        shiny::textInput("pwiz_documento_template", "No. Documento (plantilla, opcional)",
+                         placeholder = tr("tablas.pasivos.pasos.referencia_marcador")),
+        shiny::textInput("pwiz_documento_template", tr("tablas.pasivos.pasos.documento"),
                          value = draft$documento_template %||% "",
-                         placeholder = "Ej. APV00055790")
+                         placeholder = tr("tablas.pasivos.pasos.documento_marcador"))
       ),
       shiny::column(6,
-        shiny::selectizeInput("pwiz_subcategoria", "Sub-categoría",
+        shiny::selectizeInput("pwiz_subcategoria", tr("tablas.pasivos.pasos.subcategoria"),
                               choices  = subcat_choices,
                               selected = draft$subcategoria %||% "",
                               options  = list(create = TRUE,
-                                             placeholder = "Ej. servicios, renta...")),
-        shiny::selectInput("pwiz_moneda_pago", "Moneda de pago",
+                                             placeholder = tr("tablas.pasivos.pasos.subcategoria_marcador"))),
+        shiny::selectInput("pwiz_moneda_pago", tr("tablas.pasivos.pasos.moneda_pago"),
                            choices  = monedas_opciones(primero = primero, idioma = hd_idioma()),
                            selected = draft$moneda_pago %||% base),
         shiny::tags$div(
           class = "mb-3",
           shiny::tags$small(class = "text-muted",
-            "La divisa en que se realiza el pago. Una vez creado, no se puede cambiar.")
+            tr("tablas.pasivos.pasos.moneda_pago_ayuda"))
         ),
-        shiny::selectInput("pwiz_cotizado_en", "Cotizado en",
-                           choices  = c("Misma que pago" = "", monedas_opciones(primero = primero, idioma = hd_idioma())),
+        shiny::selectInput("pwiz_cotizado_en", tr("tablas.pasivos.pasos.cotizado_en"),
+                           choices  = c(stats::setNames("", tr("tablas.pasivos.pasos.misma_que_pago")), monedas_opciones(primero = primero, idioma = hd_idioma())),
                            selected = draft$cotizado_en %||% "")
       )
     ),
@@ -255,20 +261,20 @@ pasivos_step_ui_detalles <- function(draft, empresa_choices = character(),
     if (identical(cat, "tarjeta")) {
       shiny::div(
         class = "mt-2 p-3 bg-light rounded",
-        shiny::tags$p(class = "fw-semibold mb-2", "Datos de la tarjeta"),
+        shiny::tags$p(class = "fw-semibold mb-2", tr("tablas.pasivos.pasos.tarjeta_datos")),
         shiny::fluidRow(
           shiny::column(4,
-            hd_numero_input("pwiz_tarjeta_closing_day", "Día de corte (1-31)",
+            hd_numero_input("pwiz_tarjeta_closing_day", tr("tablas.pasivos.pasos.dia_corte"),
                                 formato = "entero", value = draft$tarjeta_closing_day %||% 28L,
                                 min = 1, max = 31, step = 1)
           ),
           shiny::column(4,
-            hd_numero_input("pwiz_tarjeta_due_day", "Día de vencimiento (1-31)",
+            hd_numero_input("pwiz_tarjeta_due_day", tr("tablas.pasivos.pasos.dia_vencimiento"),
                                 formato = "entero", value = draft$tarjeta_due_day %||% 15L,
                                 min = 1, max = 31, step = 1)
           ),
           shiny::column(4,
-            hd_numero_input("pwiz_tarjeta_credit_limit", "Límite de crédito (opcional)",
+            hd_numero_input("pwiz_tarjeta_credit_limit", tr("tablas.pasivos.pasos.limite_credito"),
                                 formato = "monto", value = draft$tarjeta_credit_limit %||% NA_real_,
                                 min = 0)
           )
@@ -298,21 +304,12 @@ pasivos_step_ui_recurrencia_regular <- function(draft, errors = list()) {
     .wiz_error_box(errors),
     shiny::fluidRow(
       shiny::column(6,
-        shiny::selectInput("pwiz_periodicidad", "Periodicidad",
-          choices = c(
-            "Mensual (mismo día)" = "monthly_day",
-            "Mensual (n-ésimo día de la semana)" = "monthly_nth_weekday",
-            "Quincenal" = "biweekly",
-            "Semanal"   = "weekly",
-            "Cada N días" = "interval_days",
-            "Bimestral"  = "bimestral",
-            "Trimestral" = "quarterly",
-            "Anual"      = "yearly",
-            "Personalizada (lista de fechas)" = "custom"
-          ),
+        shiny::selectInput("pwiz_periodicidad", tr("tablas.pasivos.pasos.periodicidad"),
+          choices = .wiz_opciones("periodicidad", c("monthly_day", "monthly_nth_weekday", "biweekly", "weekly",
+                                                    "interval_days", "bimestral", "quarterly", "yearly", "custom")),
           selected = rt
         ),
-        shiny::dateInput("pwiz_fecha_inicio", "Fecha de inicio",
+        shiny::dateInput("pwiz_fecha_inicio", tr("tablas.pasivos.pasos.fecha_inicio"),
                          value     = draft$fecha_inicio %||% hoy_usuario(),
                          weekstart = 1, language = "es"),
         pasivos_fin_ui(draft)   # T70
@@ -324,7 +321,7 @@ pasivos_step_ui_recurrencia_regular <- function(draft, errors = list()) {
         # Amount section
         shiny::div(
           class = "mt-3 p-3 bg-light rounded",
-          shiny::tags$p(class = "fw-semibold mb-2 small", "Monto"),
+          shiny::tags$p(class = "fw-semibold mb-2 small", tr("tablas.pasivos.pasos.monto")),
           shiny::conditionalPanel(
             condition = "input.pwiz_cotizado_en !== ''",
             hd_numero_input("pwiz_amount_cotizado",
@@ -335,7 +332,7 @@ pasivos_step_ui_recurrencia_regular <- function(draft, errors = list()) {
           shiny::div(
             class = "d-flex align-items-center gap-2",
             shiny::div(class = "flex-grow-1",
-              hd_numero_input("pwiz_amount_default", "Monto a pagar",
+              hd_numero_input("pwiz_amount_default", tr("tablas.pasivos.pasos.monto_pagar"),
                                   formato = "monto", value = draft$amount_default %||% NA_real_,
                                   min = 0)
             ),
@@ -357,35 +354,31 @@ pasivos_step_ui_recurrencia_tarjeta <- function(draft, errors = list()) {
 
   shiny::tagList(
     .wiz_error_box(errors),
-    shiny::tags$p(class = "fw-semibold mb-2", "Origen de la provisión"),
+    shiny::tags$p(class = "fw-semibold mb-2", tr("tablas.pasivos.pasos.origen")),
     shiny::radioButtons(
       "pwiz_tarjeta_provision_source",
       NULL,
-      choices = c(
-        "Gastos registrados en la tarjeta"   = "registered_expenses",
-        "Promedio de últimos 12 meses"  = "average_12m",
-        "Manual"                             = "manual"
-      ),
+      choices = .wiz_opciones("origen", c("registered_expenses", "average_12m", "manual")),
       selected = src
     ),
     shiny::tags$small(class = "text-muted d-block mb-3",
       shiny::conditionalPanel(
         condition = "input.pwiz_tarjeta_provision_source == 'registered_expenses'",
-        "Las provisiones se calculan a partir de los gastos que registres en la tarjeta."
+        tr("tablas.pasivos.pasos.origen_ayuda.registered_expenses")
       ),
       shiny::conditionalPanel(
         condition = "input.pwiz_tarjeta_provision_source == 'average_12m'",
-        "El sistema calcula el promedio histórico y lo usa como provisión."
+        tr("tablas.pasivos.pasos.origen_ayuda.average_12m")
       ),
       shiny::conditionalPanel(
         condition = "input.pwiz_tarjeta_provision_source == 'manual'",
-        "Tú escribes el monto base y lo ajustas mes a mes."
+        tr("tablas.pasivos.pasos.origen_ayuda.manual")
       )
     ),
     shiny::conditionalPanel(
       condition = "input.pwiz_tarjeta_provision_source == 'manual'",
       hd_numero_input("pwiz_amount_default",
-                          "Monto base mensual",
+                          tr("tablas.pasivos.pasos.monto_base"),
                           formato = "monto", value = draft$amount_default %||% NA_real_,
                           min   = 0)
     ),
@@ -420,26 +413,26 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
       # ── Left column ──────────────────────────────────────────────────────────
       shiny::column(6,
         hd_numero_input("pwiz_principal_original",
-                            if (is_puro) "Contraprestación total del arrendamiento"
-                            else "Principal original",
+                            if (is_puro) tr("tablas.pasivos.pasos.contraprestacion")
+                            else tr("tablas.pasivos.pasos.principal"),
                             formato = "monto", value = draft$principal_original %||% NA_real_, min = 0),
         hd_numero_input("pwiz_saldo_capital",
-                            "Saldo de capital actual (opcional)",
+                            tr("tablas.pasivos.pasos.saldo_capital"),
                             formato = "monto", value = draft$saldo_capital %||% NA_real_, min = 0),
         shiny::tags$small(class = "text-muted",
-          "Si el pasivo ya está en curso, ingresa el saldo según tu estado de cuenta más reciente."),
+          tr("tablas.pasivos.pasos.saldo_capital_ayuda")),
 
         shiny::hr(class = "my-2"),
 
         # ── Período de gracia ───────────────────────────────────────────────
         hd_numero_input("pwiz_periodo_gracia",
-                            "Períodos de gracia",
+                            tr("tablas.pasivos.pasos.gracia"),
                             formato = "entero", value = pg, min = 0, step = 1),
         shiny::tags$small(class = "text-muted d-block",
           if (is_puro)
-            "Períodos iniciales sin pago alguno (renta = $0). La amortización comienza después."
+            tr("tablas.pasivos.pasos.gracia_ayuda_puro")
           else
-            "Períodos donde sólo se paga interés sobre el saldo total (sin reducir capital). El monto de cada cuota de gracia se calcula automáticamente de la tasa capturada abajo."
+            tr("tablas.pasivos.pasos.gracia_ayuda")
         ),
         shiny::uiOutput("pwiz_plazo_breakdown"),
 
@@ -450,9 +443,9 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
             class = "mt-2 p-3 bg-light rounded",
             shiny::div(
               class = "d-flex align-items-center gap-2 mb-1",
-              shiny::tags$span(class = "fw-semibold small", "Cuota de gracia personalizada"),
+              shiny::tags$span(class = "fw-semibold small", tr("tablas.pasivos.pasos.cuota_gracia")),
               shiny::tags$span(class = "badge bg-secondary bg-opacity-50 small fw-normal",
-                               "opcional")
+                               tr("tablas.pasivos.pasos.opcional"))
             ),
             hd_numero_input(
               "pwiz_monto_gracia",
@@ -462,8 +455,7 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
             ),
             shiny::tags$small(
               class = "text-muted",
-              "Monto fijo por período de gracia. Deja en blanco para usar el cálculo ",
-              "automático mostrado arriba (interés sobre el saldo total)."
+              tr("tablas.pasivos.pasos.cuota_gracia_ayuda")
             )
           )
         ),
@@ -474,19 +466,14 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
         if (!is_puro) {
           shiny::tagList(
             # ── Rate type selector (top) ────────────────────────────────────
-            shiny::radioButtons("pwiz_tasa_tipo", "Tipo de tasa",
-                                choices = c(
-                                  "Fija"            = "fija",
-                                  "Variable SOFR"   = "variable_sofr",
-                                  "Variable TIIE28" = "variable_tiie28",
-                                  "Variable PRIME"  = "variable_prime"   # T63: US Prime Rate (FRED DPRIME)
-                                ),
+            shiny::radioButtons("pwiz_tasa_tipo", tr("tablas.pasivos.pasos.tipo_tasa"),
+                                # T63: variable_prime = US Prime Rate (FRED DPRIME)
+                                choices = .wiz_opciones("tasa", c("fija", "variable_sofr", "variable_tiie28", "variable_prime")),
                                 selected = if (identical(tt, "variable_otro")) "fija" else tt,
                                 inline = FALSE),
             if (identical(tt, "variable_otro"))
               shiny::div(class = "alert alert-info small py-2 mt-1",
-                "Este pasivo usa 'Variable otra', opción que se reactivará en una versión futura. ",
-                "Selecciona Fija/SOFR/TIIE28/PRIME para convertirla."
+                tr("tablas.pasivos.pasos.variable_otro_aviso")
               ),
 
             # ── T115: the day-count convention (as the contract says) ──────
@@ -503,12 +490,12 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
               shiny::div(
                 class = "mb-3",
                 shiny::tags$label(class = "form-label small fw-semibold",
-                                  "Tasa de interés"),
+                                  tr("tablas.pasivos.pasos.tasa_interes")),
                 shiny::div(
                   class = "d-flex gap-3",
                   shiny::div(
                     style = "width: 130px;",
-                    shiny::tags$small(class = "text-muted d-block mb-1", "Anual (%)"),
+                    shiny::tags$small(class = "text-muted d-block mb-1", tr("tablas.pasivos.pasos.anual_pct")),
                     hd_numero_input("pwiz_tasa_anual", NULL,
                                         formato = "tasa", value = draft$tasa_actual %||% NA_real_,
                                         min = 0, step = 0.001)
@@ -544,7 +531,7 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
                   hd_numero_input("pwiz_tasa_fetched", NULL, formato = "tasa", decimales = 6, value = NA_real_)
                 ),
                 shiny::uiOutput("pwiz_rate_dia_buttons"),
-                hd_numero_input("pwiz_tasa_spread", "Sobretasa (bps)",
+                hd_numero_input("pwiz_tasa_spread", tr("tablas.pasivos.pasos.sobretasa"),
                                     formato = "tasa", decimales = 2, value = draft$tasa_spread %||% 0, step = 1),   # may be negative (TIIE - 25 bps)
                 shiny::uiOutput("pwiz_variable_rate_preview")
               )
@@ -577,9 +564,8 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
                                   choices = c("fija"), selected = "fija")
             ),
             shiny::div(class = "alert alert-info small py-2 mb-0",
-              shiny::tags$strong("Arrendamiento puro: "),
-              "sin componente de interés. La cuota se calcula como ",
-              "contraprestación total ÷ períodos de amortización."
+              shiny::tags$strong(tr("tablas.pasivos.pasos.puro_titulo")), " ",
+              tr("tablas.pasivos.pasos.puro_texto")
             )
           )
         }
@@ -588,14 +574,14 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
       # ── Right column ─────────────────────────────────────────────────────────
       shiny::column(6,
         shiny::dateInput("pwiz_fecha_inicio",
-                         "Fecha de inicio del contrato",
+                         tr("tablas.pasivos.pasos.fecha_inicio_contrato"),
                          value     = draft$fecha_inicio %||% hoy_usuario(),
                          weekstart = 1, language = "es"),
         # ── Compound plazo + frecuencia row ──────────────────────────────────
         shiny::div(
           class = "mb-1",
           shiny::tags$label(class = "form-label small fw-semibold",
-                            "Períodos de amortización"),
+                            tr("tablas.pasivos.pasos.periodos_amortizacion")),
           shiny::div(
             class = "d-flex",
             style = "max-width: 220px;",
@@ -609,12 +595,7 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
             shiny::div(
               style = "flex: 0 0 120px; margin-left: -1px;",
               shiny::selectInput("pwiz_frecuencia_pago", NULL,
-                                 choices = c(
-                                   Meses   = "mensual",
-                                   Años    = "anual",
-                                   Semanas = "semanal",
-                                   Días    = "diaria"
-                                 ),
+                                 choices = .wiz_opciones("frecuencia", c("mensual", "anual", "semanal", "diaria")),
                                  selected = draft$frecuencia_pago %||% "mensual",
                                  width   = "120px")
             )
@@ -626,7 +607,7 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
         # Mensual: single day-of-month input
         shiny::conditionalPanel(
           condition = "input.pwiz_frecuencia_pago === 'mensual'",
-          hd_numero_input("pwiz_dia_pago", "Día de pago (1-31)",
+          hd_numero_input("pwiz_dia_pago", tr("tablas.pasivos.pasos.dia_pago"),
                               formato = "entero", value = draft$dia_pago %||% 28L,
                               min = 1, max = 31, step = 1)
         ),
@@ -637,13 +618,8 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
             class = "d-flex gap-2 align-items-end",
             shiny::div(
               class = "flex-grow-1",
-              shiny::selectInput("pwiz_mes_pago", "Mes de pago",
-                                 choices = setNames(
-                                   1:12,
-                                   c("Enero","Febrero","Marzo","Abril","Mayo","Junio",
-                                     "Julio","Agosto","Septiembre","Octubre",
-                                     "Noviembre","Diciembre")
-                                 ),
+              shiny::selectInput("pwiz_mes_pago", tr("tablas.pasivos.pasos.mes_pago"),
+                                 choices = .wiz_meses(),
                                  selected = as.character(draft$mes_pago %||% 1L))
             ),
             shiny::div(
@@ -653,7 +629,7 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
                 n_days <- as.integer(lubridate::days_in_month(
                             as.Date(sprintf("2024-%02d-01", mo))))
                 cur_d  <- min(as.integer(draft$dia_pago %||% 1L), n_days)
-                shiny::selectInput("pwiz_dia_pago_anual", "Día",
+                shiny::selectInput("pwiz_dia_pago_anual", tr("tablas.pasivos.pasos.dia"),
                                    choices  = setNames(seq_len(n_days), seq_len(n_days)),
                                    selected = as.character(cur_d))
               }
@@ -662,15 +638,14 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
         ),
         shiny::conditionalPanel(
           condition = "input.pwiz_frecuencia_pago === 'semanal'",
-          shiny::selectInput("pwiz_dia_semana_pago", "Día de la semana",
-                             choices = c(Lunes=1L, Martes=2L, `Miércoles`=3L, Jueves=4L,
-                                         Viernes=5L, Sábado=6L, Domingo=7L),
+          shiny::selectInput("pwiz_dia_semana_pago", tr("tablas.pasivos.pasos.dia_semana"),
+                             choices = .wiz_dias_semana(),
                              selected = as.character(draft$dia_pago %||% 5L))
         ),
         shiny::conditionalPanel(
           condition = "input.pwiz_frecuencia_pago === 'diaria'",
           shiny::tags$small(class = "text-muted d-block mb-3",
-                            "Pagos diarios — no se requiere día específico.")
+                            tr("tablas.pasivos.pasos.diaria_ayuda"))
         ),
 
         shiny::br(),
@@ -678,13 +653,8 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
         # ── Método de amortización (oculto para arrendamiento_puro) ──────
         if (!is_puro) {
           shiny::radioButtons("pwiz_metodo_amortizacion",
-                              "Método de amortización",
-                              choices = c(
-                                "Francesa (cuota nivelada)"                    = "francesa",
-                                "Alemana (capital constante)"                  = "alemana",
-                                "Americana (sólo intereses + capital al final)" = "americana",
-                                "Tabla propia (pegada o importada)"            = "custom"
-                              ),
+                              tr("tablas.pasivos.pasos.metodo"),
+                              choices = .wiz_opciones("metodo", c("francesa", "alemana", "americana", "custom")),
                               selected = ma)
         } else {
           shiny::div(style = "display:none;",
@@ -703,7 +673,7 @@ pasivos_step_ui_terminos <- function(draft, errors = list(), convencion_omision 
         shiny::div(
           class = "mt-2",
           shiny::textAreaInput("pwiz_schedule_csv",
-            "Pega la tabla de amortización (CSV con columnas: periodo,fecha,capital,interes,fees)",
+            tr("tablas.pasivos.pasos.tabla_csv"),
             value = draft$schedule_csv_raw %||% "",
             rows  = 6,
             placeholder = "periodo,fecha,capital,interes,fees\n1,2026-06-28,3000,1500,0\n2,2026-07-28,3030,1470,0"
@@ -732,9 +702,9 @@ pasivos_step_ui_cargos <- function(draft, cargos_list = list(),
     .wiz_error_box(errors),
 
     # ── Cargos iniciales ──────────────────────────────────────────────────────
-    shiny::tags$p(class = "fw-semibold mb-2", "Cargos iniciales (opcional)"),
+    shiny::tags$p(class = "fw-semibold mb-2", tr("tablas.pasivos.pasos.cargos")),
     shiny::uiOutput("pwiz_cargos_table"),
-    shiny::actionButton("pwiz_add_cargo", "+ Agregar cargo",
+    shiny::actionButton("pwiz_add_cargo", tr("tablas.pasivos.pasos.agregar_cargo"),
                         class = "btn btn-outline-secondary btn-sm mb-3"),
 
     shiny::hr(),
@@ -750,37 +720,33 @@ pasivos_step_ui_cargos <- function(draft, cargos_list = list(),
 
     # ── Valor residual ────────────────────────────────────────────────────────
     shiny::tags$p(class = "fw-semibold mb-2",
-                  "Valor residual al final del contrato (opcional)"),
+                  tr("tablas.pasivos.pasos.residual")),
     shiny::checkboxInput("pwiz_has_residual",
-                         "Activar valor residual",
+                         tr("tablas.pasivos.pasos.residual_activar"),
                          value = has_res),
     shiny::conditionalPanel(
       condition = "input.pwiz_has_residual",
       shiny::fluidRow(
         shiny::column(4,
-          hd_numero_input("pwiz_residual_monto", "Monto",
+          hd_numero_input("pwiz_residual_monto", tr("tablas.pasivos.pasos.monto"),
                               formato = "monto", value = res_monto, min = 0)
         ),
         shiny::column(4,
-          shiny::selectInput("pwiz_residual_moneda", "Moneda",
+          shiny::selectInput("pwiz_residual_moneda", tr("tablas.pasivos.pasos.moneda"),
                              # a column of 4 (~230 px): only the code (T48)
                              choices  = monedas_opciones(primero = primero, idioma = hd_idioma(), etiqueta = "codigo"),
                              selected = res_moneda)
         ),
         shiny::column(4,
-          shiny::dateInput("pwiz_residual_fecha", "Fecha",
+          shiny::dateInput("pwiz_residual_fecha", tr("tablas.pasivos.pasos.fecha"),
                            value     = if (!is.na(res_fecha)) res_fecha else hoy_usuario(),
                            weekstart = 1, language = "es")
         )
       ),
-      shiny::tags$p(class = "fw-semibold small mb-1", "Comportamiento:"),
+      shiny::tags$p(class = "fw-semibold small mb-1", tr("tablas.pasivos.pasos.comportamiento")),
       shiny::radioButtons(
         "pwiz_residual_behavior", NULL,
-        choices = c(
-          "Reemplaza la última cuota regular — arrendamiento con opción de compra al final"  = "replace_last",
-          "Se suma a la última cuota (misma fecha) — bullet con pago final mayor, balloon"        = "add_to_last",
-          "Pago aparte en otra fecha — residual diferido o liquidación posterior"                 = "separate"
-        ),
+        choices = .wiz_opciones("residual_modo", c("replace_last", "add_to_last", "separate")),
         selected = res_behavior
       )
     )
@@ -796,7 +762,7 @@ pasivos_step_ui_revision <- function(draft, errors = list()) {
     # payment's taxes and total to pay needed a horizontal scroll.
     shiny::fluidRow(
       shiny::column(12,
-        shiny::tags$h6("Resumen"),
+        shiny::tags$h6(tr("tablas.pasivos.pasos.resumen")),
         shiny::uiOutput("pwiz_revision_summary")
       )
     ),
@@ -804,7 +770,7 @@ pasivos_step_ui_revision <- function(draft, errors = list()) {
       shiny::column(12, class = "mt-2",
         # T109: a financiero's title (and its "Ver tabla completa") comes with
         # its table, in pwiz_amort_cabecera.
-        if (!identical(draft$categoria, "financiero")) shiny::tags$h6("Próximas provisiones"),
+        if (!identical(draft$categoria, "financiero")) shiny::tags$h6(tr("tablas.pasivos.pasos.proximas")),
         shiny::uiOutput("pwiz_revision_schedule")
       )
     ),
@@ -824,19 +790,19 @@ pasivos_periodicidad_subfields_ui <- function(periodicidad, draft) {
   switch(periodicidad %||% "monthly_day",
 
     monthly_day = hd_numero_input(
-      "pwiz_rp_day", "Día del mes (1-31)",
+      "pwiz_rp_day", tr("tablas.pasivos.pasos.dia_mes_1_31"),
       formato = "entero", value = rp$day %||% 1L, min = 1, max = 31, step = 1
     ),
 
     monthly_nth_weekday = shiny::tagList(
-      shiny::selectInput("pwiz_rp_nth", "Número de ocurrencia",
-        choices  = c("1ª" = 1, "2ª" = 2, "3ª" = 3,
-                     "4ª" = 4, "5ª" = 5, "Última" = -1),
+      shiny::selectInput("pwiz_rp_nth", tr("tablas.pasivos.pasos.ocurrencia"),
+        choices  = stats::setNames(c(1, 2, 3, 4, 5, -1),
+                                   vapply(c("1", "2", "3", "4", "5", "ultima"),
+                                          function(k) tr(paste0("tablas.pasivos.pasos.nth.", k)), "")),
         selected = rp$nth %||% 1L
       ),
-      shiny::selectInput("pwiz_rp_wday", "Día de la semana",
-        choices  = c(Lunes = 1, Martes = 2, Miércoles = 3, Jueves = 4,
-                     Viernes = 5, Sábado = 6, Domingo = 7),
+      shiny::selectInput("pwiz_rp_wday", tr("tablas.pasivos.pasos.dia_semana"),
+        choices  = .wiz_dias_semana(),
         selected = rp$wday %||% 1L
       )
     ),
@@ -846,64 +812,63 @@ pasivos_periodicidad_subfields_ui <- function(periodicidad, draft) {
     # rely on. Pre-selected 15 + 31 to match the standard Mexican-payroll
     # quincena pattern by default.
     biweekly = shiny::tagList(
-      hd_numero_input("pwiz_rp_day1", "Día 1 del mes",
+      hd_numero_input("pwiz_rp_day1", tr("tablas.pasivos.pasos.dia1_mes"),
                           formato = "entero", value = rp$day1 %||% 15L, min = 1, max = 31, step = 1),
-      hd_numero_input("pwiz_rp_day2", "Día 2 del mes",
+      hd_numero_input("pwiz_rp_day2", tr("tablas.pasivos.pasos.dia2_mes"),
                           formato = "entero", value = rp$day2 %||% 31L, min = 1, max = 31, step = 1)
     ),
 
-    weekly = shiny::selectInput("pwiz_rp_wday", "Día de la semana",
-      choices  = c(Lunes = 1, Martes = 2, Miércoles = 3, Jueves = 4,
-                   Viernes = 5, Sábado = 6, Domingo = 7),
+    weekly = shiny::selectInput("pwiz_rp_wday", tr("tablas.pasivos.pasos.dia_semana"),
+      choices  = .wiz_dias_semana(),
       selected = rp$wday %||% 5L
     ),
 
     interval_days = shiny::tagList(
-      shiny::dateInput("pwiz_rp_anchor", "Fecha ancla",
+      shiny::dateInput("pwiz_rp_anchor", tr("tablas.pasivos.pasos.fecha_ancla"),
                        value     = rp$anchor_date %||% hoy_usuario(),
                        weekstart = 1, language = "es"),
-      hd_numero_input("pwiz_rp_interval_days", "Cada cuántos días",
+      hd_numero_input("pwiz_rp_interval_days", tr("tablas.pasivos.pasos.cada_cuantos_dias"),
                           formato = "entero", value = rp$interval_days %||% 30L, min = 1, step = 1)
     ),
 
     quarterly = shiny::tagList(
       hd_numero_input("pwiz_rp_anchor_month",
-                          "Mes ancla (1-12)",
+                          tr("tablas.pasivos.pasos.mes_ancla"),
                           formato = "entero", value = rp$anchor_month %||% 1L,
                           min = 1, max = 12, step = 1),
       hd_numero_input("pwiz_rp_day",
-                          "Día del mes",
+                          tr("tablas.pasivos.pasos.dia_mes"),
                           formato = "entero", value = rp$day %||% 1L,
                           min = 1, max = 31, step = 1)
     ),
 
     bimestral = shiny::tagList(
       hd_numero_input("pwiz_rp_anchor_month",
-                          "Mes ancla (1-12)",
+                          tr("tablas.pasivos.pasos.mes_ancla"),
                           formato = "entero", value = rp$anchor_month %||% 1L,
                           min = 1, max = 12, step = 1),
       hd_numero_input("pwiz_rp_day",
-                          "Día del mes",
+                          tr("tablas.pasivos.pasos.dia_mes"),
                           formato = "entero", value = rp$day %||% 1L,
                           min = 1, max = 31, step = 1)
     ),
 
     yearly = shiny::tagList(
       hd_numero_input("pwiz_rp_month",
-                          "Mes (1-12)",
+                          tr("tablas.pasivos.pasos.mes_1_12"),
                           formato = "entero", value = rp$month %||% 1L,
                           min = 1, max = 12, step = 1),
       hd_numero_input("pwiz_rp_day",
-                          "Día del mes",
+                          tr("tablas.pasivos.pasos.dia_mes"),
                           formato = "entero", value = rp$day %||% 1L,
                           min = 1, max = 31, step = 1)
     ),
 
     custom = shiny::tagList(
-      shiny::dateInput("pwiz_rp_custom_add", "Agregar fecha",
+      shiny::dateInput("pwiz_rp_custom_add", tr("tablas.pasivos.pasos.agregar_fecha"),
                        weekstart = 1, language = "es"),
       shiny::actionButton("pwiz_rp_custom_add_btn",
-                          "+ Agregar fecha",
+                          tr("tablas.pasivos.pasos.agregar_fecha_boton"),
                           class = "btn btn-outline-secondary btn-sm mb-2"),
       shiny::uiOutput("pwiz_rp_custom_dates_list")
     ),
@@ -949,21 +914,21 @@ pasivos_cargo_row_ui <- function(i, cargo = list(), base = MONEDA_BASE_OMISION, 
     class = "d-flex gap-2 align-items-end mb-2",
     id    = paste0("pwiz_cargo_row_", i),
     shiny::div(class = "flex-grow-1",
-      shiny::textInput(paste0("pwiz_cargo_desc_", i), if (i == 1L) "Descripción" else NULL,
+      shiny::textInput(paste0("pwiz_cargo_desc_", i), if (i == 1L) tr("tablas.pasivos.pasos.descripcion") else NULL,
                        value = cargo$desc %||% "")
     ),
     shiny::div(style = "width:130px;",
-      hd_numero_input(paste0("pwiz_cargo_monto_", i), if (i == 1L) "Monto" else NULL,
+      hd_numero_input(paste0("pwiz_cargo_monto_", i), if (i == 1L) tr("tablas.pasivos.pasos.monto") else NULL,
                           formato = "monto", value = cargo$monto %||% 0, min = 0)
     ),
     shiny::div(style = "width:90px;",
-      shiny::selectInput(paste0("pwiz_cargo_moneda_", i), if (i == 1L) "Moneda" else NULL,
+      shiny::selectInput(paste0("pwiz_cargo_moneda_", i), if (i == 1L) tr("tablas.pasivos.pasos.moneda") else NULL,
                          # 90 px: only the code fits ("USD"), T48
                          choices = monedas_opciones(primero = primero, idioma = hd_idioma(), etiqueta = "codigo"),
                          selected = cargo$moneda %||% base)
     ),
     shiny::div(style = "width:150px;",
-      shiny::dateInput(paste0("pwiz_cargo_fecha_", i), if (i == 1L) "Fecha" else NULL,
+      shiny::dateInput(paste0("pwiz_cargo_fecha_", i), if (i == 1L) tr("tablas.pasivos.pasos.fecha") else NULL,
                        value = cargo$fecha %||% hoy_usuario(),
                        weekstart = 1, language = "es")
     ),

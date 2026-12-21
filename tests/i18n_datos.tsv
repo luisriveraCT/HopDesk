@@ -212,3 +212,22 @@ R/settings/settings_sincro.R	No se pudo guardar la agenda compartida:	descripci�
 R/settings/settings_sincro.R	No se pudo guardar la configuración de la sincronización:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
 R/settings/settings_sincro.R	No se pudo leer la agenda compartida:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
 R/settings/settings_sincro.R	No se pudo leer la agenda de '	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/pasivos_wizard_steps.R	card mb-2 border	clase CSS de la tarjeta de categoría, no es texto
+R/pasivos_wizard_steps.R	card mb-2 border-primary shadow-sm	clase CSS de la tarjeta de categoría, no es texto
+R/pasivos_wizard_module.R	, the row could not be built:	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_wizard_module.R	edit of a liability already in the Papelera (another session)	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_wizard_module.R	no provisions generated:	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_calendar_glue.R	Documento	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Empresa	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Importe	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Moneda	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Falso	valor guardado de la columna Movida (dato)
+R/pasivos_deuda.R	Moneda	nombre de campo de la tabla (secciones/moneda), no es texto
+R/pasivos_module.R	Documento	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_module.R	Empresa	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_module.R	Moneda	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_proveedores.R	Date	clase de R (inherits), no es texto
+R/pasivos_table_pivot.R	All	valor centinela del filtro de moneda, no se muestra
+R/pasivos_table_pivot.R	Fecha de vencimiento	nombre de columna de las facturas manuales
+R/pasivos_table_pivot.R	Importe	nombre de columna de las facturas manuales
+R/pasivos_table_pivot.R	manual item	etiqueta del message() de diagnóstico, no se muestra

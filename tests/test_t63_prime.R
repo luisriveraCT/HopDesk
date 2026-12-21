@@ -126,7 +126,7 @@ test_that("FRED: sin error con una respuesta válida, y SOFR pide su propia seri
 })
 
 test_that("FRED: sin API key avisa que no está configurado", {
-  expect_identical(.fetch_prime(api_key = "")$error, "FRED_API_KEY no configurado")
+  expect_identical(.fetch_prime(api_key = "")$error, tr("tablas.pasivos.pasos.ref.err.sin_llave", llave = "FRED_API_KEY", idioma = "es"))
 })
 
 test_that("el asistente ofrece 'Variable PRIME' y el validador la acepta", {

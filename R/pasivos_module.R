@@ -22,57 +22,57 @@ pasivos_convert_modal_ui <- function(provision, liabilities, empresa_choices = c
   if (!length(choices_emp)) choices_emp <- p$empresa[1] %||% ""
 
   shiny::modalDialog(
-    title     = "Convertir provisión a comprobante",
+    title     = tr("tablas.pasivos.convertir.titulo"),
     size      = "l",
     easyClose = FALSE,
 
     shiny::div(class = "alert alert-info mb-3",
-               "Esta acción reemplaza la provisión por un item real."),
+               tr("tablas.pasivos.convertir.explica")),
 
     shiny::fluidRow(
       shiny::column(6,
-        shiny::selectInput("pcm_empresa",   "Empresa",
+        shiny::selectInput("pcm_empresa",   tr("tablas.pasivos.convertir.empresa"),
                            choices  = choices_emp,
                            selected = p$empresa[1] %||% choices_emp[1]),
-        shiny::selectInput("pcm_moneda",    "Moneda",
+        shiny::selectInput("pcm_moneda",    tr("tablas.pasivos.convertir.moneda"),
                            choices  = monedas_opciones(primero = primero, idioma = hd_idioma()),
                            selected = pago_cur %||% base),
-        shiny::textInput("pcm_documento",   "Documento",
+        shiny::textInput("pcm_documento",   tr("tablas.pasivos.convertir.documento"),
                          value = p$documento[1] %||% ""),
         shiny::textInput("pcm_factura",     tr("comun.concepto"),
                          value = p$referencia[1] %||% "")
       ),
       shiny::column(6,
-        shiny::textInput("pcm_parte",       "Parte / Proveedor",
+        shiny::textInput("pcm_parte",       tr("tablas.pasivos.convertir.parte_proveedor"),
                          value = p$parte[1] %||% ""),
-        shiny::textInput("pcm_codigo",      "Código",
+        shiny::textInput("pcm_codigo",      tr("tablas.pasivos.convertir.codigo"),
                          value = p$codigo_parte[1] %||% ""),
-        hd_numero_input("pcm_importe",  "Importe",
+        hd_numero_input("pcm_importe",  tr("tablas.pasivos.convertir.importe"),
                             formato = "monto", value = if (is.na(pago_amount)) 0 else pago_amount,
                             min   = 0)
       )
     ),
     shiny::fluidRow(
       shiny::column(6,
-        shiny::dateInput("pcm_fecha", "Fecha de vencimiento",
+        shiny::dateInput("pcm_fecha", tr("tablas.pasivos.convertir.fecha_vencimiento"),
                          value     = tryCatch(as.Date(p$fecha_efectiva[1]), error = function(e) hoy_usuario()),
                          weekstart = 1, language = "es")
       ),
       shiny::column(6,
-        shiny::textAreaInput("pcm_notas", "Notas", rows = 3,
+        shiny::textAreaInput("pcm_notas", tr("tablas.pasivos.convertir.notas"), rows = 3,
                              value = p$notas[1] %||% "")
       )
     ),
 
     footer = shiny::tagList(
-      shiny::modalButton("Cancelar"),
-      shiny::actionButton("pcm_delete_provision", "Eliminar",
+      shiny::modalButton(tr("comun.cancelar")),
+      shiny::actionButton("pcm_delete_provision", tr("tablas.pasivos.convertir.eliminar"),
                           class = "btn btn-outline-danger me-auto"),
-      shiny::actionButton("pcm_save_provision",   "Guardar provisión",
+      shiny::actionButton("pcm_save_provision",   tr("tablas.pasivos.convertir.guardar_provision"),
                           class = "btn btn-outline-secondary"),
-      shiny::actionButton("pcm_save_only",        "Guardar como comprobante",
+      shiny::actionButton("pcm_save_only",        tr("tablas.pasivos.convertir.guardar_comprobante"),
                           class = "btn btn-default"),
-      shiny::actionButton("pcm_save_and_stage",   "Guardar y agregar a Agenda de hoy",
+      shiny::actionButton("pcm_save_and_stage",   tr("tablas.pasivos.convertir.guardar_y_agenda"),
                           class = "btn btn-primary")
     )
   )
@@ -84,11 +84,11 @@ pasivos_convert_modal_ui <- function(provision, liabilities, empresa_choices = c
 # The body is a uiOutput that the server renders reactively (inline confirm).
 pasivos_manage_converted_modal_ui <- function() {
   shiny::modalDialog(
-    title     = "Gestionar comprobante de provisión",
+    title     = tr("tablas.pasivos.convertir.gestionar"),
     size      = "s",
     easyClose = TRUE,
     shiny::uiOutput("pcm_conv_body"),
-    footer    = shiny::modalButton("Cerrar")
+    footer    = shiny::modalButton(tr("tablas.pasivos.convertir.cerrar"))
   )
 }
 
@@ -127,11 +127,11 @@ pasivos_provision_de_borrado <- function(prov, client_id) {
   # buttons show res$msg and keep the modal open.
   if (!fecha_valida(input$pcm_fecha)) return(list(ok = FALSE, msg = tr("comun.aviso.fecha_requerida")))
   provs <- tryCatch(load_pasivos_provisions(client_id = shared$effective_client_id()), error = function(e) NULL)
-  if (is.null(provs)) return(list(ok = FALSE, msg = "No se pudo cargar la tabla de provisiones."))
+  if (is.null(provs)) return(list(ok = FALSE, msg = tr("tablas.pasivos.convertir.error_tabla")))
 
   prov <- provs[provs$id == prov_id, , drop = FALSE]
   if (!nrow(prov) || prov$estado[1] != "provisional") {
-    return(list(ok = FALSE, msg = "Provisión no disponible para conversión."))
+    return(list(ok = FALSE, msg = tr("tablas.pasivos.convertir.no_disponible")))
   }
   borrado <- pasivos_provision_de_borrado(prov, shared$effective_client_id())
   if (!isFALSE(borrado))                              # deleted, or could not check
@@ -285,8 +285,7 @@ pasivos_provision_de_borrado <- function(prov, client_id) {
 
   if (inherits(result, "error")) {
     return(list(ok    = FALSE,
-                msg   = paste0("Provisión convertida pero el cambio de estado falló: ",
-                               conditionMessage(result)),
+                msg   = tr("tablas.pasivos.convertir.estado_fallo", error = conditionMessage(result)),
                 manual_id    = new_manual_id,
                 pagar_hoy_id = new_pagar_hoy_id))
   }
@@ -411,13 +410,13 @@ setup_pasivos_module <- function(input, output, session, shared) {
     prov_id <- rv$pending_provision_id
     if (is.null(prov_id)) return()
     shiny::showModal(shiny::modalDialog(
-      title     = "¿Eliminar provisión?",
+      title     = tr("tablas.pasivos.convertir.eliminar_pregunta"),
       size      = "s",
       easyClose = TRUE,
-      shiny::p("Esta acción eliminará la provisión de forma permanente. No se puede deshacer."),
+      shiny::p(tr("tablas.pasivos.convertir.eliminar_explica")),
       footer = shiny::tagList(
-        shiny::modalButton("Cancelar"),
-        shiny::actionButton("pcm_delete_confirm", "Sí, eliminar",
+        shiny::modalButton(tr("comun.cancelar")),
+        shiny::actionButton("pcm_delete_confirm", tr("tablas.pasivos.convertir.si_eliminar"),
                             class = "btn btn-danger")
       )
     ))
@@ -798,9 +797,9 @@ setup_pasivos_module <- function(input, output, session, shared) {
     view <- rv$conv_mgmt_view %||% "main"
 
     provs <- tryCatch(shared$pasivos_provisions_db(), error = function(e) NULL)
-    if (is.null(provs)) return(shiny::p(class = "text-danger", "Error cargando datos."))
+    if (is.null(provs)) return(shiny::p(class = "text-danger", tr("tablas.pasivos.convertir.error_datos")))
     prov <- provs[provs$id == prov_id, , drop = FALSE]
-    if (!nrow(prov)) return(shiny::p(class = "text-warning", "Provisión no encontrada."))
+    if (!nrow(prov)) return(shiny::p(class = "text-warning", tr("tablas.pasivos.convertir.no_encontrada")))
 
     amount   <- if (!is.na(prov$amount_pago_override[1])) prov$amount_pago_override[1] else prov$amount_pago[1]
     moneda   <- prov$moneda_pago[1] %||% base_moneda()
@@ -823,32 +822,32 @@ setup_pasivos_module <- function(input, output, session, shared) {
       shiny::tagList(
         shiny::div(class = "mb-3 p-2 bg-light rounded border-start border-3 border-warning",
           shiny::tags$dl(class = "row mb-0 small",
-            shiny::tags$dt(class = "col-5", "Empresa"),
+            shiny::tags$dt(class = "col-5", tr("tablas.pasivos.convertir.empresa")),
             shiny::tags$dd(class = "col-7 mb-0", prov$empresa[1] %||% "—"),
-            shiny::tags$dt(class = "col-5", "Parte"),
+            shiny::tags$dt(class = "col-5", tr("tablas.pasivos.convertir.parte")),
             shiny::tags$dd(class = "col-7 mb-0", prov$parte[1] %||% "—"),
-            shiny::tags$dt(class = "col-5", "Importe"),
+            shiny::tags$dt(class = "col-5", tr("tablas.pasivos.convertir.importe")),
             shiny::tags$dd(class = "col-7 mb-0", importe_txt),
-            shiny::tags$dt(class = "col-5", "Fecha"),
+            shiny::tags$dt(class = "col-5", tr("tablas.pasivos.convertir.fecha")),
             shiny::tags$dd(class = "col-7 mb-0", format(as.Date(prov$fecha_efectiva[1]), "%d/%m/%Y")),
             if (nrow(man_row)) shiny::tagList(
-              shiny::tags$dt(class = "col-5", "Documento"),
+              shiny::tags$dt(class = "col-5", tr("tablas.pasivos.convertir.documento")),
               shiny::tags$dd(class = "col-7 mb-0", man_row$Documento[1] %||% "—")
             )
           )
         ),
         if (is_conf)
           shiny::div(class = "alert alert-warning small py-2",
-            "⚠ Este comprobante ya fue confirmado en Bancos. Solo se puede eliminar.")
+            tr("tablas.pasivos.convertir.ya_confirmado"))
         else NULL,
         shiny::div(class = "d-flex gap-2 mt-2",
           if (!is_conf)
             shiny::actionButton("pcm_conv_want_undo",
-                                "↩ Deshacer conversión",
+                                tr("tablas.pasivos.convertir.deshacer"),
                                 class = "btn btn-sm btn-outline-secondary")
           else NULL,
           shiny::actionButton("pcm_conv_want_delete",
-                              "\U0001f5d1 Eliminar definitivamente",
+                              tr("tablas.pasivos.convertir.eliminar_definitivo"),
                               class = "btn btn-sm btn-outline-danger")
         )
       )
@@ -856,15 +855,14 @@ setup_pasivos_module <- function(input, output, session, shared) {
     } else if (view == "confirm_undo") {
       shiny::tagList(
         shiny::div(class = "alert alert-warning",
-          shiny::tags$strong("⚠ ¿Deshacer la conversión?"),
+          shiny::tags$strong(tr("tablas.pasivos.convertir.deshacer_pregunta")),
           shiny::tags$p(class = "mb-0 mt-1 small",
-            "El comprobante se eliminará del calendario y la Agenda de hoy. ",
-            "La provisión volverá a su estado original (pendiente de convertir).")
+            tr("tablas.pasivos.convertir.deshacer_explica"))
         ),
         shiny::div(class = "d-flex gap-2",
-          shiny::actionButton("pcm_conv_cancel_action", "Cancelar",
+          shiny::actionButton("pcm_conv_cancel_action", tr("comun.cancelar"),
                               class = "btn btn-sm btn-outline-secondary"),
-          shiny::actionButton("pcm_do_undo_conversion", "✓ Confirmar",
+          shiny::actionButton("pcm_do_undo_conversion", tr("tablas.pasivos.convertir.confirmar"),
                               class = "btn btn-sm btn-warning")
         )
       )
@@ -872,16 +870,15 @@ setup_pasivos_module <- function(input, output, session, shared) {
     } else if (view == "confirm_delete") {
       shiny::tagList(
         shiny::div(class = "alert alert-danger",
-          shiny::tags$strong("⚠ ¿Eliminar definitivamente?"),
+          shiny::tags$strong(tr("tablas.pasivos.convertir.eliminar_definitivo_pregunta")),
           shiny::tags$p(class = "mb-0 mt-1 small",
-            "Esta acción eliminará el comprobante ",
-            if (estado == "item_confirmed") "y el registro de Bancos " else "",
-            "y la provisión de forma permanente. Se archivará en la papelera.")
+            if (estado == "item_confirmed") tr("tablas.pasivos.convertir.eliminar_definitivo_explica_bancos")
+            else tr("tablas.pasivos.convertir.eliminar_definitivo_explica"))
         ),
         shiny::div(class = "d-flex gap-2",
-          shiny::actionButton("pcm_conv_cancel_action", "Cancelar",
+          shiny::actionButton("pcm_conv_cancel_action", tr("comun.cancelar"),
                               class = "btn btn-sm btn-outline-secondary"),
-          shiny::actionButton("pcm_do_delete_converted", "\U0001f5d1 Eliminar",
+          shiny::actionButton("pcm_do_delete_converted", tr("tablas.pasivos.convertir.eliminar_icono"),
                               class = "btn btn-sm btn-danger")
         )
       )

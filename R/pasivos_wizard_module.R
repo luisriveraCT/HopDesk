@@ -831,29 +831,24 @@ pasivos_aviso_generacion <- function(draft, hoy = hoy_en()) {   # the client's d
   cat  <- draft$categoria  %||% ""
   flav <- draft$flavor     %||% ""
   cat_label <- switch(cat,
-    regular    = "Pago regular",
-    financiero = paste0("Pasivo financiero — ", switch(flav,
-      credito_simple   = "Crédito simple",
-      arrendamiento    = "Arrendamiento financiero",
-      arrendamiento_puro = "Arrendamiento puro",
-      linea_revolvente = "Línea revolvente",
-      otro             = "Otro",
-      flav)),
-    tarjeta    = "Tarjeta de crédito",
+    regular    = tr("tablas.pasivos.pasos.cat.regular"),
+    financiero = tr("tablas.pasivos.pasos.rev.financiero", tipo =
+      if (flav %in% c("credito_simple", "arrendamiento", "arrendamiento_puro", "linea_revolvente", "otro"))
+        tr(paste0("tablas.pasivos.pasos.rev.flavor.", flav)) else flav),
+    tarjeta    = tr("tablas.pasivos.pasos.cat.tarjeta"),
     cat
   )
 
   rows <- list(
-    c("Categoría",     cat_label),
-    c("Nombre",        draft$nombre     %||% "—"),
-    c("Empresa",       draft$empresa    %||% "—"),
-    c("Parte",         draft$parte      %||% "—"),
-    c("Moneda de pago", paste0(
+    c(tr("tablas.pasivos.pasos.paso.categoria"), cat_label),
+    c(tr("tablas.pasivos.pasos.nombre"),         draft$nombre     %||% "—"),
+    c(tr("tablas.pasivos.pasos.empresa"),        draft$empresa    %||% "—"),
+    c(tr("tablas.pasivos.pasos.rev.parte"),      draft$parte      %||% "—"),
+    c(tr("tablas.pasivos.pasos.moneda_pago"), paste(c(
       draft$moneda_pago %||% "—",
       if (nzchar(draft$cotizado_en %||% ""))
-        sprintf(" (cotizado en %s)", draft$cotizado_en)
-      else ""
-    ))
+        tr("tablas.pasivos.pasos.rev.cotizado", moneda = draft$cotizado_en)
+    ), collapse = " "))
   )
 
   if (identical(cat, "financiero")) {
@@ -861,28 +856,23 @@ pasivos_aviso_generacion <- function(draft, hoy = hoy_en()) {   # the client's d
     pg   <- as.integer(draft$periodo_gracia %||% 0L)
     if (is.na(pg)) pg <- 0L
     freq <- draft$frecuencia_pago %||% "mensual"
-    freq_label <- switch(freq,
-      mensual = "períodos mensuales",
-      anual   = "períodos anuales",
-      semanal = "períodos semanales",
-      diaria  = "períodos diarios",
-      "períodos"
-    )
+    freq_label <- tr(paste0("tablas.pasivos.pasos.rev.periodos.",
+                            if (freq %in% c("mensual", "anual", "semanal", "diaria")) freq else "otro"))
     plazo_label <- if (pg > 0L) {
-      sprintf("%d gracia + %d amort. = %d total (%s)", pg, pl, pg + pl, freq_label)
+      tr("tablas.pasivos.pasos.rev.plazo_gracia", gracia = pg, amort = pl, total = pg + pl, periodos = freq_label)
     } else {
       sprintf("%d %s", pl, freq_label)
     }
     tasa_label <- if (identical(flav, "arrendamiento_puro")) {
-      "0% (renta fija)"
+      tr("tablas.pasivos.pasos.rev.tasa_puro")
     } else {
       tipo_t     <- draft$tasa_tipo   %||% "fija"
       tasa_base  <- draft$tasa_actual %||% 0
       spread_bps <- draft$tasa_spread %||% 0
       tasa_anual <- if (!identical(tipo_t, "fija")) tasa_base + spread_bps / 100 else tasa_base
       ppy_rev    <- switch(freq, mensual=12L, anual=1L, semanal=52L, diaria=365L, 12L)
-      periodo_nombre <- switch(freq,
-        mensual="mensual", anual="anual", semanal="semanal", diaria="diario", "período")
+      periodo_nombre <- tr(paste0("tablas.pasivos.pasos.rev.periodo_nombre.",
+                                  if (freq %in% c("mensual", "anual", "semanal", "diaria")) freq else "otro"))
       # T115: by the draft's day-count convention (as the engine will compute).
       conv_rev <- pasivos_convencion(list(convencion_dias = draft$convencion_dias %||% NA_character_, tasa_tipo = tipo_t))
       tasa_periodo_rev <- round(.wiz_tasa_periodo(tasa_anual, ppy_rev, conv_rev), 3)
@@ -893,29 +883,27 @@ pasivos_aviso_generacion <- function(draft, hoy = hoy_en()) {   # the client's d
            convencion = tr(paste0("tablas.pasivos.convencion.corto.", conv_rev)),
            ear = sprintf("%.3f", pasivos_ear_convencion(tasa_anual, ppy_rev, conv_rev)))
       } else if (identical(conv_rev, "efectiva")) {
-        sprintf("%.3f%% anual (%.3f%% %s)", tasa_anual, tasa_periodo_rev, periodo_nombre)
+        tr("tablas.pasivos.pasos.rev.tasa_efectiva", anual = sprintf("%.3f", tasa_anual),
+           periodo = sprintf("%.3f", tasa_periodo_rev), nombre = periodo_nombre)
       } else {
         tr("tablas.pasivos.convencion.resumen", tasa = sprintf("%.3f", tasa_anual),
            convencion = tr(paste0("tablas.pasivos.convencion.corto.", conv_rev)))
       }
     }
-    metodo_label <- switch(draft$metodo_amortizacion %||% "",
-      francesa          = "Francesa",
-      alemana           = "Alemana",
-      americana         = "Americana",
-      custom            = "Tabla propia",
-      if (identical(flav, "arrendamiento_puro")) "Cuota fija"
-      else (draft$metodo_amortizacion %||% "")
-    )
+    ma_rev <- draft$metodo_amortizacion %||% ""
+    metodo_label <- if (ma_rev %in% c("francesa", "alemana", "americana", "custom"))
+      tr(paste0("tablas.pasivos.pasos.rev.metodo.", ma_rev))
+    else if (identical(flav, "arrendamiento_puro")) tr("tablas.pasivos.pasos.rev.cuota_fija")
+    else ma_rev
     rows <- c(rows, list(
-      c("Principal",    monto_moneda(draft$principal_original %||% NA_real_, draft$moneda_pago %||% NA_character_)),
-      c("Tasa",         tasa_label),
-      c("Plazo",        plazo_label),
-      c("Amortización", metodo_label)
+      c(tr("tablas.pasivos.pasos.rev.principal"), monto_moneda(draft$principal_original %||% NA_real_, draft$moneda_pago %||% NA_character_)),
+      c(tr("tablas.pasivos.pasos.rev.tasa"),         tasa_label),
+      c(tr("tablas.pasivos.pasos.rev.plazo"),        plazo_label),
+      c(tr("tablas.pasivos.pasos.rev.amortizacion"), metodo_label)
     ))
   } else if (cat %in% c("regular", "tarjeta")) {
     rows <- c(rows, list(
-      c("Monto", monto_moneda(draft$amount_default %||% NA_real_, draft$moneda_pago %||% NA_character_))
+      c(tr("tablas.pasivos.pasos.monto"), monto_moneda(draft$amount_default %||% NA_real_, draft$moneda_pago %||% NA_character_))
     ))
   }
   # T70: the end date (regular and tarjeta)
@@ -1366,12 +1354,12 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     rates <- pwiz_fetched_rates_rv()
     hoy_lbl  <- if (is.list(rates) && !is.null(rates$date_today) &&
                     !is.na(rates$date_today %||% NA))
-                  sprintf("Hoy (%s)", format(rates$date_today, "%d/%m"))
-                else "Hoy"
+                  tr("tablas.pasivos.pasos.ref.hoy_fecha", fecha = format(rates$date_today, "%d/%m"))
+                else tr("tablas.pasivos.pasos.ref.hoy")
     ayer_lbl <- if (is.list(rates) && !is.null(rates$date_yesterday) &&
                     !is.na(rates$date_yesterday %||% NA))
-                  sprintf("Día anterior (%s)", format(rates$date_yesterday, "%d/%m"))
-                else "Día anterior"
+                  tr("tablas.pasivos.pasos.ref.ayer_fecha", fecha = format(rates$date_yesterday, "%d/%m"))
+                else tr("tablas.pasivos.pasos.ref.ayer")
     shiny::div(
       class = "d-flex gap-2 mb-2",
       shiny::actionButton("pwiz_rate_ayer", ayer_lbl,
@@ -1396,13 +1384,13 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     tipo_lbl   <- switch(tipo, variable_tiie28 = "TIIE 28", variable_prime = "PRIME", "SOFR")
 
     if (!is.list(rates) || !length(rates))
-      return(shiny::div(class = "text-muted small mt-1", "Obteniendo tasa de referencia…"))
+      return(shiny::div(class = "text-muted small mt-1", tr("tablas.pasivos.pasos.ref.obteniendo")))
     if (!is.null(rates$error) && nzchar(rates$error %||% ""))
       return(shiny::div(
         class = "alert alert-warning small py-2 mt-1",
-        paste0("Error: ", rates$error),
+        tr("tablas.pasivos.pasos.error", error = rates$error),
         shiny::br(),
-        shiny::actionButton("pwiz_retry_rate", "Reintentar",
+        shiny::actionButton("pwiz_retry_rate", tr("tablas.pasivos.pasos.ref.reintentar"),
                             class = "btn btn-sm btn-warning mt-1",
                             icon  = shiny::icon("rotate-right"))
       ))
@@ -1428,10 +1416,10 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
       shiny::tags$small(
         class = "text-muted d-block mt-1",
         if (identical(tipo, "variable_tiie28"))
-          "Fuente: Banco de México — SIE API (serie SF43783). Uso conforme a los términos de uso de Banxico."
+          tr("tablas.pasivos.pasos.ref.fuente_banxico")
         else
-          sprintf("Fuente: Federal Reserve Bank of St. Louis — FRED® API (serie %s). Uso conforme a FRED Terms of Use.",
-                  if (identical(tipo, "variable_prime")) "DPRIME" else "SOFR")
+          tr("tablas.pasivos.pasos.ref.fuente_fred",
+             serie = if (identical(tipo, "variable_prime")) "DPRIME" else "SOFR")
       )
     )
   })
@@ -1450,28 +1438,26 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
   # ── Tasa dynamic labels ─────────────────────────────────────────────────
   output$pwiz_tasa_periodo_label <- shiny::renderUI({
     freq <- input$pwiz_frecuencia_pago %||% "mensual"
-    periodo_nombre <- switch(freq,
-      mensual = "mes", anual = "año", semanal = "semana", diaria = "día", "período")
+    periodo_nombre <- tr(paste0("tablas.pasivos.pasos.tasa_por.",
+                                if (freq %in% c("mensual", "anual", "semanal", "diaria")) freq else "otro"))
     shiny::tags$small(class = "text-muted d-block mb-1",
-                      sprintf("Por %s (%%)", periodo_nombre))
+                      tr("tablas.pasivos.pasos.tasa_por", periodo = periodo_nombre))
   })
 
   output$pwiz_tasa_nota <- shiny::renderUI({
     shiny::tags$small(
       class = "text-muted d-block mt-1",
-      "Tasa efectiva anual (EAR). Tasa por período = (1 + rₙ)^(1/n) − 1"
+      tr("tablas.pasivos.pasos.tasa_nota")
     )
   })
 
   # ── Plazo helper text ───────────────────────────────────────────────────
   output$pwiz_plazo_helper_text <- shiny::renderUI({
     freq <- input$pwiz_frecuencia_pago %||% "mensual"
-    freq_word <- switch(freq, mensual = "mensuales", anual = "anuales",
-                        semanal = "semanales", diaria = "diarias", "")
     shiny::tags$small(
       class = "text-muted d-block mb-2",
-      sprintf("Cuotas %s con amortización de capital. No incluye períodos de gracia.",
-              freq_word)
+      tr(paste0("tablas.pasivos.pasos.plazo_ayuda.",
+                if (freq %in% c("mensual", "anual", "semanal", "diaria")) freq else "otro"))
     )
   })
 
@@ -1591,29 +1577,26 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     if (is.na(pl)) pl <- 0L
     if (pl <= 0L && pg <= 0L) return(NULL)
 
-    freq_word <- switch(freq, mensual="mensuales", anual="anuales",
-                        semanal="semanales", diaria="diarios", "períodos")
-    line1 <- sprintf("Plazo total: %d gracia + %d amortización = %d %s",
-                     pg, pl, pg + pl, freq_word)
+    freq_word <- tr(paste0("tablas.pasivos.pasos.plazo_unidad.",
+                           if (freq %in% c("mensual", "anual", "semanal", "diaria")) freq else "otro"))
+    line1 <- tr("tablas.pasivos.pasos.plazo_total", gracia = pg, amort = pl, total = pg + pl, unidad = freq_word)
 
     # Line 2: grace payment — custom override or auto-calculated from tasa
     monto_g  <- as.numeric(input$pwiz_monto_gracia %||% wiz$draft$monto_gracia %||% NA_real_)
     has_custom <- !is.na(monto_g) && monto_g >= 0
     line2 <- if (pg > 0L) {
       if (has_custom) {
-        sprintf("Cuota de gracia: %s / período — monto personalizado",
-                monto_moneda(monto_g, input$pwiz_moneda_pago %||% wiz$draft$moneda_pago %||% NA_character_))
+        tr("tablas.pasivos.pasos.gracia_cuota.personalizada", monto = monto_moneda(monto_g, input$pwiz_moneda_pago %||% wiz$draft$moneda_pago %||% NA_character_))
       } else if (!is.na(principal) && principal > 0) {
         is_puro_flavor <- identical(flavor, "arrendamiento_puro")
         eff_tasa <- if (is_puro_flavor) 0 else (if (is.na(tasa)) NA_real_ else tasa)
         if (is.na(eff_tasa)) {
-          "Cuota de gracia: ingresa la tasa para calcular (o usa monto personalizado)"
+          tr("tablas.pasivos.pasos.gracia_cuota.sin_tasa")
         } else if (eff_tasa == 0) {
-          "Cuota de gracia: $0.00 — sin pago (tasa = 0%)"
+          tr("tablas.pasivos.pasos.gracia_cuota.cero")
         } else {
           grace_pmt <- principal * ((1 + eff_tasa/100)^(1/ppy_bd) - 1)
-          sprintf("Cuota de gracia: %s / período — solo interés (auto)",
-                  monto_moneda(grace_pmt, input$pwiz_moneda_pago %||% wiz$draft$moneda_pago %||% NA_character_))
+          tr("tablas.pasivos.pasos.gracia_cuota.auto", monto = monto_moneda(grace_pmt, input$pwiz_moneda_pago %||% wiz$draft$moneda_pago %||% NA_character_))
         }
       } else NULL
     } else NULL
@@ -1642,7 +1625,7 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
   # ── Custom date list ────────────────────────────────────────────────────────
   output$pwiz_rp_custom_dates_list <- shiny::renderUI({
     dates <- wiz$custom_dates
-    if (!length(dates)) return(shiny::div(class = "text-muted small", "Sin fechas añadidas."))
+    if (!length(dates)) return(shiny::div(class = "text-muted small", tr("tablas.pasivos.pasos.sin_fechas")))
     shiny::tagList(lapply(seq_along(dates), function(i) {
       shiny::div(
         class = "d-flex align-items-center gap-2 mb-1",
@@ -1701,7 +1684,7 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
   output$pwiz_cargos_table <- shiny::renderUI({
     cl <- wiz$cargos_list
     if (!length(cl)) return(shiny::div(class = "text-muted small mb-2",
-                                        "Sin cargos iniciales."))
+                                        tr("tablas.pasivos.pasos.sin_cargos")))
     do.call(shiny::tagList, lapply(seq_along(cl), function(i)
       pasivos_cargo_row_ui(i, cl[[i]], base = base_moneda(), primero = monedas_primero())
     ))
@@ -1822,14 +1805,14 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
   output$pwiz_amount_auto_badge <- shiny::renderUI({
     cot_en <- input$pwiz_cotizado_en %||% ""
     if (nzchar(cot_en))
-      shiny::tags$span(class = "badge bg-info text-dark small", "auto")
+      shiny::tags$span(class = "badge bg-info text-dark small", tr("tablas.pasivos.pasos.auto"))
     else
       NULL
   })
 
   output$pwiz_cotizado_label <- shiny::renderUI({
     cot <- input$pwiz_cotizado_en %||% ""
-    sprintf("Cotizado en %s", if (nzchar(cot)) cot else "—")
+    tr("tablas.pasivos.pasos.cotizado_en_moneda", moneda = if (nzchar(cot)) cot else "—")
   })
 
   output$pwiz_fx_info <- shiny::renderUI({
@@ -1856,14 +1839,14 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     )
     if (inherits(parsed, "error"))
       return(shiny::div(class = "alert alert-danger small py-1",
-                        paste0("Error: ", conditionMessage(parsed))))
+                        tr("tablas.pasivos.asistente.tabla_error", error = conditionMessage(parsed))))
     needed <- c("periodo", "fecha", "capital", "interes", "fees")
     missing_cols <- setdiff(needed, names(parsed))
     if (length(missing_cols))
       return(shiny::div(class = "alert alert-warning small py-1",
-                        paste0("Faltan columnas: ", paste(missing_cols, collapse = ", "))))
+                        tr("tablas.pasivos.asistente.tabla_columnas", columnas = paste(missing_cols, collapse = ", "))))
     shiny::div(class = "alert alert-success small py-1",
-               sprintf("Tabla parseada: %d filas, columnas OK.", nrow(parsed)))
+               tr_n("tablas.pasivos.pasos.tabla_leida", nrow(parsed)))
   })
 
   # ── Revision outputs ────────────────────────────────────────────────────────
@@ -1904,7 +1887,7 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
 
   # ── Modal title ────────────────────────────────────────────────────────────
   output$pwiz_modal_title <- shiny::renderUI({
-    if (identical(wiz$mode, "edit")) "Editar pasivo" else "Nuevo pasivo"
+    if (identical(wiz$mode, "edit")) tr("tablas.pasivos.pasos.titulo_editar") else tr("tablas.pasivos.pasos.titulo_nuevo")
   })
 
   # ── Footer ─────────────────────────────────────────────────────────────────
@@ -1915,18 +1898,18 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     n        <- length(step_ids)
 
     cancel_btn <- shiny::actionButton(
-      "pwiz_cancel", "Cancelar", class = "btn btn-secondary")
+      "pwiz_cancel", tr("comun.cancelar"), class = "btn btn-secondary")
 
     back_btn <- if (cur_idx > 1L)
-      shiny::actionButton("pwiz_back", "Atrás", class = "btn btn-outline-secondary")
+      shiny::actionButton("pwiz_back", tr("tablas.pasivos.pasos.atras"), class = "btn btn-outline-secondary")
     else NULL
 
     next_btn <- if (cur_idx < n)
-      shiny::actionButton("pwiz_next", "Siguiente", class = "btn btn-primary")
+      shiny::actionButton("pwiz_next", tr("tablas.pasivos.pasos.siguiente"), class = "btn btn-primary")
     else NULL
 
     save_btn <- if (cur_idx == n)
-      shiny::actionButton("pwiz_save", "Guardar", class = "btn btn-primary")
+      shiny::actionButton("pwiz_save", tr("comun.guardar"), class = "btn btn-primary")
     else NULL
 
     shiny::tagList(cancel_btn, back_btn, next_btn, save_btn)
@@ -2094,10 +2077,10 @@ setup_pasivos_wizard <- function(input, output, session, shared) {
     has_data <- length(wiz$draft) > 0 && any(nzchar(unlist(wiz$draft[c("nombre","parte","empresa")]) %||% ""))
     if (has_data) {
       shiny::showModal(shiny::modalDialog(
-        "¿Descartar cambios?",
+        tr("tablas.pasivos.pasos.descartar_pregunta"),
         footer = shiny::tagList(
-          shiny::actionButton("pwiz_cancel_no",  "Continuar editando", class = "btn btn-secondary"),
-          shiny::actionButton("pwiz_cancel_yes", "Descartar",          class = "btn btn-danger")
+          shiny::actionButton("pwiz_cancel_no",  tr("tablas.pasivos.pasos.continuar_editando"), class = "btn btn-secondary"),
+          shiny::actionButton("pwiz_cancel_yes", tr("tablas.pasivos.pasos.descartar"),          class = "btn btn-danger")
         ),
         size = "s"
       ))
