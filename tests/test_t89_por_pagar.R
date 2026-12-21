@@ -137,7 +137,7 @@ ok("'Por pagar hoy' con 100.00 MXN · 7.00 USD, 2 facturas y su explicación",
    tiene(h, "Por pagar hoy") && tiene(h, "100.00 MXN") && tiene(h, "7.00 USD") &&
      tiene(h, "Facturas de proveedores que vencen hoy · 2 facturas"))
 ok("…con su línea de ya vencidos y el enlace al Calendario",
-   tiene(h, "No incluye 500.00 MXN ya vencidos sin fecha nueva · ver Vencidos") && tiene(h, "Ver en Calendario →"))
+   tiene(h, "No incluye 500.00 MXN ya vencidos sin fecha nueva · ver Vencidos") && tiene(h, "Ver en Calendario · Pagos →"))
 ok("el orden: Por cobrar hoy, Por pagar hoy, Programado para pagar hoy, Pasivos próximos", {
   pos <- vapply(c("Por cobrar hoy", "Por pagar hoy", "Programado para pagar hoy", "Pasivos próximos"),
                 function(s) regexpr(s, h, fixed = TRUE)[1], numeric(1))
