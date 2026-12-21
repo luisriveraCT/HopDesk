@@ -40,9 +40,9 @@ nav.navbar .navbar-brand::after {
 .hd-panorama .pan-saludo em::after {
   content: var(--hd-adorno-contenido, none);
   display: inline-block;
-  width: 0.36em; height: 0.36em;
-  margin-left: 0.12em;
-  vertical-align: 0.62em;
+  width: 0.3em; height: 0.3em;
+  margin-left: 0.08em;
+  vertical-align: 0.42em;   /* at cap height: higher, it touches the line above (1772 px) */
   background-color: var(--hd-acento-texto);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
