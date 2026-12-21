@@ -256,16 +256,32 @@ ok("▼▼ closes them all", all(startsWith(grupos_lista(), "grupo:cerrado:")) &
 
 # Marking a group.
 sel <- function() unlist(estado()$seleccion)
-clic(sprintf("%s.querySelector('.hdt-col-grupo')", cab(m1[1])))
-ok("a click on a closed group marks all its rows, never the locked ones",
-   setequal(sel(), libres) && isTRUE(ev(sprintf("%s.classList.contains('hdt-sel')", cab(m1[1])))))
-clic(sprintf("%s.querySelector('.hdt-col-grupo')", cab(m1[1])))
-ok("a second click unmarks them", length(sel()) == 0L)
+cbx <- function(id) sprintf("%s.querySelector('input.hdt-cbx-grupo')", cab(id))
+# Bug of 2026-12-21: a click on the group's name marked the whole group
+# unseen, and "Mover" then moved all of it. The name only opens and closes.
+clic(sprintf("%s.querySelector('.hdt-grupo-n')", cab(m1[1])))
+ok("a click on the group's name opens it and marks nothing",
+   length(sel()) == 0L && any(startsWith(grupos_lista(), "grupo:abierto:") & grepl(m1[1], grupos_lista(), fixed = TRUE)))
+clic(sprintf("%s.children[3]", cab(m1[1])))
+ok("... a click elsewhere on the row closes it, still marking nothing",
+   length(sel()) == 0L && all(startsWith(grupos_lista(), "grupo:cerrado:")))
+clic(cbx(m1[1]))
+ok("the group's own checkbox marks all its rows, never the locked ones",
+   setequal(sel(), libres) && isTRUE(ev(sprintf("%s.classList.contains('hdt-sel')", cab(m1[1])))) &&
+     isTRUE(ev(sprintf("%s.checked", cbx(m1[1])))))
+ok("... and the closed group says how many are marked",
+   identical(ev(sprintf("%s.querySelector('.hdt-grupo-marcadas').textContent", cab(m1[1]))),
+             paste0("\u2713 ", length(libres))))
+clic(cbx(m1[1]))
+ok("a second click unmarks them, and the count goes away",
+   length(sel()) == 0L && isTRUE(ev(sprintf("%s.querySelector('.hdt-grupo-marcadas').hidden", cab(m1[1])))))
 clic(sprintf("%s.querySelector('.hdt-grupo-abrir')", cab(m1[1])))
 fila_de <- function(id) sprintf("HDT.fila('%s', '%s').children[2]", A, id)
 clic(fila_de(libres[1]))
-ok("with only some of its rows marked, the group shows half-marked",
-   identical(sel(), libres[1]) && isTRUE(ev(sprintf("%s.classList.contains('hdt-sel-parcial')", cab(m1[1])))))
+ok("with only some of its rows marked, the group shows half-marked, its box indeterminate, 1 marked",
+   identical(sel(), libres[1]) && isTRUE(ev(sprintf("%s.classList.contains('hdt-sel-parcial')", cab(m1[1])))) &&
+     isTRUE(ev(sprintf("%s.indeterminate", cbx(m1[1])))) &&
+     identical(ev(sprintf("%s.querySelector('.hdt-grupo-marcadas').textContent", cab(m1[1]))), "\u2713 1"))
 clic(fila_de(libres[1]))
 clic(sprintf("%s.querySelector('.hdt-grupo-abrir')", cab(m1[1])))
 
@@ -276,15 +292,15 @@ a_pos <- g_pos[2]; b_pos <- g_pos[4]
 if (any(startsWith(l[a_pos:b_pos], "banda:"))) { a_pos <- g_pos[1]; b_pos <- g_pos[2] }
 filas_entre <- unique(unlist(lapply(l[a_pos:b_pos], function(x) if (startsWith(x, "grupo:")) miembros(x) else if (startsWith(x, "banda:")) character(0) else x)))
 filas_entre <- filas_entre[!bloq[filas_entre]]
-clic(sprintf("%s.querySelector('.hdt-col-grupo')", cab(miembros(l[a_pos])[1])))
-clic(sprintf("%s.querySelector('.hdt-col-grupo')", cab(miembros(l[b_pos])[1])), shift = TRUE)
+clic(cbx(miembros(l[a_pos])[1]))
+clic(cbx(miembros(l[b_pos])[1]), shift = TRUE)
 ok("Shift + click from one group to another marks every row of both, of the groups and of the rows between",
    setequal(sel(), filas_entre) && length(filas_entre) > 4L)
 # P2: Shift + click on a marked one takes the opposite state: unmarks.
 c_pos <- g_pos[which(g_pos == b_pos) - 1L]
 if (c_pos <= a_pos) c_pos <- a_pos
 quitar <- unique(unlist(lapply(l[c_pos:b_pos], function(x) if (startsWith(x, "grupo:")) miembros(x) else if (startsWith(x, "banda:")) character(0) else x)))
-clic(sprintf("%s.querySelector('.hdt-col-grupo')", cab(miembros(l[c_pos])[1])), shift = TRUE)
+clic(cbx(miembros(l[c_pos])[1]), shift = TRUE)
 ok("Shift + click on a marked group unmarks the range back to it (the clicked one's opposite state)",
    setequal(sel(), setdiff(filas_entre, quitar)) && length(quitar) > 0L)
 deseleccionar <- function() { ev(sprintf("(document.querySelector('#%s .hdt-deseleccionar')||{click:function(){}}).click()", A)); Sys.sleep(0.3) }
@@ -296,7 +312,7 @@ cand <- Filter(function(g) { m <- miembros(g); k <- sum(estado_de[m] == "pendien
 if (length(cand)) {
   mg <- miembros(cand[[1]])
   clic(sprintf("document.querySelector('#%s .hdt-ficha[data-valor=pendiente]')", A))
-  clic(sprintf("%s.querySelector('.hdt-col-grupo')", cab(intersect(mg, vis())[1])))
+  clic(cbx(intersect(mg, vis())[1]))
   ok("with a chip on, a group click marks only its rows the chip leaves (never the hidden ones)",
      setequal(sel(), mg[estado_de[mg] == "pendiente" & !bloq[mg]]))
   clic(sprintf("document.querySelector('#%s .hdt-ficha[data-valor=pendiente]')", A))
