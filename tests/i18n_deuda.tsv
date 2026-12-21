@@ -122,123 +122,58 @@ R/avisos_datos.R	Parte	2
 R/avisos_datos.R	Saldo vencido	2
 R/avisos_datos.R	Tipo	2
 R/avisos_umbrales.R	Código de cliente	1
-R/cashflow_export_module.R	Accounts Receivable & Payable Analysis	1
 R/cashflow_export_module.R	Agregar segundo idioma (bilingüe)	1
 R/cashflow_export_module.R	Agrupación de fechas	1
-R/cashflow_export_module.R	Análisis de Cuentas por Cobrar y Pagar	1
 R/cashflow_export_module.R	Auto (recomendado)	1
-R/cashflow_export_module.R	COBROS — Cuentas por Cobrar	1
 R/cashflow_export_module.R	Calibri	1
 R/cashflow_export_module.R	Cancelar	1
 R/cashflow_export_module.R	Cancelar exportación	1
-R/cashflow_export_module.R	Cobros	1
-R/cashflow_export_module.R	Cobros Esperados	1
-R/cashflow_export_module.R	Companies	1
-R/cashflow_export_module.R	Compromisos de pago programados (pasivos). Los montos son estimados.	1
 R/cashflow_export_module.R	Con IC	1
 R/cashflow_export_module.R	Con transacciones entre compañías	3
-R/cashflow_export_module.R	Contraparte	1
-R/cashflow_export_module.R	Counterparty	1
-R/cashflow_export_module.R	Cumul. Position	1
-R/cashflow_export_module.R	Currency	1
 R/cashflow_export_module.R	Código de cliente	1
 R/cashflow_export_module.R	Código de proveedor	1
-R/cashflow_export_module.R	Dates reflect the Effective Date of each document,	1
-R/cashflow_export_module.R	Day Net	1
 R/cashflow_export_module.R	Desde	1
 R/cashflow_export_module.R	Diario	1
 R/cashflow_export_module.R	Documento	1
 R/cashflow_export_module.R	Empresa	2
-R/cashflow_export_module.R	Empresas	1
 R/cashflow_export_module.R	Empresas incluidas:	1
 R/cashflow_export_module.R	English	1
 R/cashflow_export_module.R	Español	1
 R/cashflow_export_module.R	Excel	1
 R/cashflow_export_module.R	Excel listo — haga clic en 'Descargar' para guardarlo.	1
 R/cashflow_export_module.R	Exchange Rates Used	3
-R/cashflow_export_module.R	Expected Inflows	1
 R/cashflow_export_module.R	Exportar	2
 R/cashflow_export_module.R	Exportar Flujo de Caja	1
-R/cashflow_export_module.R	FLUJO DE CAJA PROYECTADO	1
-R/cashflow_export_module.R	Facturas marcadas como importantes — prioridad de seguimiento.	1
-R/cashflow_export_module.R	Facturas marcadas como urgentes — atención inmediata.	1
-R/cashflow_export_module.R	Facturas urgentes e importantes — atención inmediata y seguimiento.	1
 R/cashflow_export_module.R	Generación en progreso	1
-R/cashflow_export_module.R	Generado	1
 R/cashflow_export_module.R	Generando PDF… (puede tomar unos segundos)	1
 R/cashflow_export_module.R	Generando Word…	1
-R/cashflow_export_module.R	Generated	1
 R/cashflow_export_module.R	Glosario	1
 R/cashflow_export_module.R	Glossary	1
 R/cashflow_export_module.R	Han transcurrido %.0f segundos. El rango de fechas puede ser muy amplio.	1
 R/cashflow_export_module.R	Hasta	1
-R/cashflow_export_module.R	IC Position	1
-R/cashflow_export_module.R	INFLOWS — Accounts Receivable	1
 R/cashflow_export_module.R	Idioma del reporte	1
-R/cashflow_export_module.R	Inflows	1
 R/cashflow_export_module.R	Intercompañía:	1
-R/cashflow_export_module.R	Invoices both urgent and important — immediate attention and follow-up.	1
-R/cashflow_export_module.R	Invoices marked as important — follow-up priority.	1
-R/cashflow_export_module.R	Invoices marked as urgent — requires immediate attention.	1
-R/cashflow_export_module.R	Las fechas utilizadas corresponden a la Fecha Efectiva de cada documento,	1
 R/cashflow_export_module.R	Lato	1
-R/cashflow_export_module.R	Methodology	1
-R/cashflow_export_module.R	Metodología	1
 R/cashflow_export_module.R	Modo de moneda	1
-R/cashflow_export_module.R	Moneda	3
-R/cashflow_export_module.R	NET POSITION	1
-R/cashflow_export_module.R	Net Position	1
-R/cashflow_export_module.R	Neto del Día	1
-R/cashflow_export_module.R	No movements in this period	1
+R/cashflow_export_module.R	Moneda	2
 R/cashflow_export_module.R	Normal	2
-R/cashflow_export_module.R	Notas y Glosario	1
-R/cashflow_export_module.R	Notes & Glossary	1
-R/cashflow_export_module.R	PAGOS — Cuentas por Pagar	1
-R/cashflow_export_module.R	PAYMENTS — Accounts Payable	1
-R/cashflow_export_module.R	POSICIÓN NETA	1
-R/cashflow_export_module.R	PROJECTED CASH FLOW	1
-R/cashflow_export_module.R	Pagos	1
-R/cashflow_export_module.R	Pagos Programados	1
 R/cashflow_export_module.R	Parte	1
-R/cashflow_export_module.R	Payments	1
 R/cashflow_export_module.R	Pct	7
-R/cashflow_export_module.R	Period	2
-R/cashflow_export_module.R	Period Summary	1
-R/cashflow_export_module.R	Período	2
 R/cashflow_export_module.R	Por moneda	1
 R/cashflow_export_module.R	Portada	1
-R/cashflow_export_module.R	Pos. Acumulada	1
-R/cashflow_export_module.R	Posición IC	1
-R/cashflow_export_module.R	Posición Neta	1
-R/cashflow_export_module.R	Preparado por	1
-R/cashflow_export_module.R	Prepared by	1
-R/cashflow_export_module.R	Provision	1
-R/cashflow_export_module.R	Provisión	1
 R/cashflow_export_module.R	Quitar segundo idioma	1
-R/cashflow_export_module.R	Resumen del Período	1
-R/cashflow_export_module.R	SUBTOTAL COBROS	1
-R/cashflow_export_module.R	SUBTOTAL INFLOWS	1
-R/cashflow_export_module.R	SUBTOTAL PAGOS	1
-R/cashflow_export_module.R	SUBTOTAL PAYMENTS	1
 R/cashflow_export_module.R	Saldo vencido	4
-R/cashflow_export_module.R	Scheduled Payments	1
-R/cashflow_export_module.R	Scheduled payment commitments (liabilities). Amounts are estimated.	1
 R/cashflow_export_module.R	Seguir esperando	1
 R/cashflow_export_module.R	Semanal	1
 R/cashflow_export_module.R	Sin IC	2
-R/cashflow_export_module.R	Sin movimientos en este período	1
 R/cashflow_export_module.R	Sin transacciones entre compañías	6
 R/cashflow_export_module.R	Sólo IC	1
 R/cashflow_export_module.R	Sólo transacciones entre compañías	3
 R/cashflow_export_module.R	Tipos de Cambio Utilizados	3
-R/cashflow_export_module.R	Total	11
+R/cashflow_export_module.R	Total	9
 R/cashflow_export_module.R	Una sola moneda	1
 R/cashflow_export_module.R	Word	1
-R/cashflow_export_module.R	and do not constitute formal commitments. Information is confidential.	1
-R/cashflow_export_module.R	considering manual moves, payment policies, and original SAP dates	1
 R/cashflow_export_module.R	exit status %s, no file, no message	1
-R/cashflow_export_module.R	que considera movimientos manuales, políticas de pago y fechas SAP originales	1
-R/cashflow_export_module.R	y no constituyen compromisos formales. La información es confidencial.	1
 R/cashflow_export_module.R	¿Desea continuar esperando o cancelar la exportación?	1
 R/cashflow_preview_module.R	Moneda	1
 R/cashflow_preview_module.R	Tipo	1

@@ -632,74 +632,22 @@ build_cashflow_export_data <- function(
   c(es = tr(k, idioma = "es"), en = tr(k, idioma = "en"))
 }
 
+# The report's labels live in the dictionary (tablas.flujo.reporte.<key>);
+# the tags' names come from HD_ETIQUETAS (.cf_etiqueta). An unknown key comes
+# back as itself, as before.
+.CF_LBL_CLAVES <- c(
+    "title", "subtitle", "period", "companies", "ic_pos", "currency", "prepared_by", "generated",
+    "confidential", "exec_summary", "inflows", "outflows", "net_pos", "period_col", "daily_inflow",
+    "daily_outflow", "net_day", "net_cum", "cxc_header", "cxp_header", "counterparty", "total",
+    "pct", "subtotal_cxc", "subtotal_cxp", "net_row", "cum_row", "glossary", "g_tag_imp_desc",
+    "g_tag_urg_desc", "g_tag_both_desc", "g_prov", "g_prov_desc", "g_method", "g_method_desc",
+    "g_disclaimer", "no_movements")
+.CF_LBL_ETIQUETAS <- c(g_tag_imp = "important", g_tag_urg = "urgent", g_tag_both = "both")
 .cf_lbl <- function(key, lang = "es") {
-  labels <- list(
-    title          = c(es = "FLUJO DE CAJA PROYECTADO",
-                       en = "PROJECTED CASH FLOW"),
-    subtitle       = c(es = "Análisis de Cuentas por Cobrar y Pagar",
-                       en = "Accounts Receivable & Payable Analysis"),
-    period         = c(es = "Período",        en = "Period"),
-    companies      = c(es = "Empresas",       en = "Companies"),
-    ic_pos         = c(es = "Posición IC",    en = "IC Position"),
-    currency       = c(es = "Moneda",         en = "Currency"),
-    prepared_by    = c(es = "Preparado por",  en = "Prepared by"),
-    generated      = c(es = "Generado",       en = "Generated"),
-    confidential   = c(es = "CONFIDENCIAL",   en = "CONFIDENTIAL"),
-    exec_summary   = c(es = "Resumen del Período",
-                       en = "Period Summary"),
-    inflows        = c(es = "Cobros Esperados",  en = "Expected Inflows"),
-    outflows       = c(es = "Pagos Programados", en = "Scheduled Payments"),
-    net_pos        = c(es = "Posición Neta",     en = "Net Position"),
-    period_col     = c(es = "Período",           en = "Period"),
-    daily_inflow   = c(es = "Cobros",            en = "Inflows"),
-    daily_outflow  = c(es = "Pagos",             en = "Payments"),
-    net_day        = c(es = "Neto del Día",      en = "Day Net"),
-    net_cum        = c(es = "Pos. Acumulada",    en = "Cumul. Position"),
-    cxc_header     = c(es = "COBROS — Cuentas por Cobrar",
-                       en = "INFLOWS — Accounts Receivable"),
-    cxp_header     = c(es = "PAGOS — Cuentas por Pagar",
-                       en = "PAYMENTS — Accounts Payable"),
-    counterparty   = c(es = "Contraparte",       en = "Counterparty"),
-    total          = c(es = "Total",             en = "Total"),
-    pct            = c(es = "%",                 en = "%"),
-    subtotal_cxc   = c(es = "SUBTOTAL COBROS",   en = "SUBTOTAL INFLOWS"),
-    subtotal_cxp   = c(es = "SUBTOTAL PAGOS",    en = "SUBTOTAL PAYMENTS"),
-    net_row        = c(es = "POSICIÓN NETA",      en = "NET POSITION"),
-    cum_row        = c(es = "POS. ACUMULADA",     en = "CUMUL. POSITION"),
-    glossary       = c(es = "Notas y Glosario",  en = "Notes & Glossary"),
-    g_tag_imp      = .cf_etiqueta("important"),
-    g_tag_imp_desc = c(es = "Facturas marcadas como importantes — prioridad de seguimiento.",
-                       en = "Invoices marked as important — follow-up priority."),
-    g_tag_urg      = .cf_etiqueta("urgent"),
-    g_tag_urg_desc = c(es = "Facturas marcadas como urgentes — atención inmediata.",
-                       en = "Invoices marked as urgent — requires immediate attention."),
-    g_tag_both     = .cf_etiqueta("both"),
-    g_tag_both_desc = c(es = "Facturas urgentes e importantes — atención inmediata y seguimiento.",
-                        en = "Invoices both urgent and important — immediate attention and follow-up."),
-    g_prov         = c(es = "Provisión",         en = "Provision"),
-    g_prov_desc    = c(es = "Compromisos de pago programados (pasivos). Los montos son estimados.",
-                       en = "Scheduled payment commitments (liabilities). Amounts are estimated."),
-    g_method       = c(es = "Metodología",       en = "Methodology"),
-    g_method_desc  = c(es = paste0(
-      "Las fechas utilizadas corresponden a la Fecha Efectiva de cada documento, ",
-      "que considera movimientos manuales, políticas de pago y fechas SAP originales ",
-      "(en ese orden de prioridad). Los montos corresponden al saldo vigente neto de abonos."),
-                       en = paste0(
-      "Dates reflect the Effective Date of each document, ",
-      "considering manual moves, payment policies, and original SAP dates ",
-      "(in that priority order). Amounts reflect the outstanding balance net of partial payments.")),
-    g_disclaimer   = c(es = paste0(
-      "Este reporte es un instrumento de planeación; los montos son proyectados ",
-      "y no constituyen compromisos formales. La información es confidencial."),
-                       en = paste0(
-      "This report is a planning instrument; amounts are projected ",
-      "and do not constitute formal commitments. Information is confidential.")),
-    no_movements   = c(es = "Sin movimientos en este período",
-                       en = "No movements in this period")
-  )
-  v <- labels[[ key ]]
-  if (is.null(v)) return(key)
-  v[[ lang ]] %||% v[["es"]]
+  if (!lang %in% c("es", "en")) lang <- "es"
+  if (key %in% names(.CF_LBL_ETIQUETAS)) return(.cf_etiqueta(.CF_LBL_ETIQUETAS[[key]])[[lang]])
+  if (!key %in% .CF_LBL_CLAVES) return(key)
+  tr(paste0("tablas.flujo.reporte.", key), idioma = lang)
 }
 
 # A money amount for the export, as monto_moneda() writes it in whole units
