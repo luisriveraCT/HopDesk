@@ -667,11 +667,11 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       }
       tarjetas <- list(
         if (ver_cxc()) .pan_tarjeta_hoy(tr("panorama.hoy.por_cobrar"), cobros(),
-          tr_n("semana.tarjeta.por_cobrar.n", sum(cobros()$n)), "CAL", ns, base = base_cli(),
+          tr_n("semana.tarjeta.por_cobrar.n", sum(cobros()$n)), "CAL_AR", ns, base = base_cli(),
           explica = tr("semana.tarjeta.por_cobrar.explica", rango = tr("panorama.hoy.rango")),
           extra = excluye(cobros_atrasados())),
         if (ver_cxp()) .pan_tarjeta_hoy(tr("panorama.hoy.por_pagar"), por_pagar(),
-          tr_n("semana.tarjeta.por_cobrar.n", sum(por_pagar()$n)), "CAL", ns, base = base_cli(),
+          tr_n("semana.tarjeta.por_cobrar.n", sum(por_pagar()$n)), "CAL_AP", ns, base = base_cli(),
           explica = tr("panorama.hoy.por_pagar_explica", rango = tr("panorama.hoy.rango")),
           extra = excluye(por_pagar_atrasados())),
         .pan_tarjeta_hoy(tr("panorama.hoy.programado"), pagos(),
@@ -808,7 +808,15 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       tab <- input$ir
       if (!panorama_enlace_ok(tab)) return()
       mes <- notas_enlace_mes(tab)
-      if (is.null(mes)) return(ir_a(tab))
+      if (is.null(mes)) {
+        # The exact place (PANORAMA_DESTINOS): the tab, then its view -- the
+        # Calendar's ledger through its own pill input (app.R cal_ledger_toggle).
+        d <- panorama_destino(tab)
+        ir_a(d$tab)
+        if (!is.null(d$ledger))
+          shinyjs::runjs(sprintf("Shiny.setInputValue('cal_ledger_toggle', '%s', {priority: 'event'});", d$ledger))
+        return(invisible())
+      }
       ir_a("CAL")
       shinyjs::runjs(sprintf("Shiny.setInputValue('abrir_notas', '%s', {priority: 'event'});",
                              format(mes, "NOTA:%Y-%m")))
@@ -942,7 +950,8 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # for this user is taken (avisos_descartar() refuses the rest again).
     # Staff inside a client: only in this session (never the client's data).
     deshacer <- shiny::reactiveVal(NULL)   # list(ids, sesion) of the last discard
-    .descartar <- function(ids, accion) {
+    # `n`: how many feed items that is (a grouped item is one, whatever its ids).
+    .descartar <- function(ids, accion, n = length(ids)) {
       c <- cid(); u <- usr(); if (is.null(c) || is.null(u) || !length(ids)) return()
       if (soy_staff()) {
         desc_sesion(union(desc_sesion(), ids))
@@ -958,7 +967,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       }
       deshacer(list(ids = ids, sesion = soy_staff()))
       shiny::showNotification(
-        shiny::tagList(tr_n("panorama.descartar.hecho", length(ids)), " ",
+        shiny::tagList(tr_n("panorama.descartar.hecho", min(n, length(ids))), " ",
           shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-accion",
             onclick = sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'})", ns("deshacer")),
             tr("panorama.descartar.deshacer"))),
@@ -968,13 +977,13 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       b <- bloques(); disp <- dplyr::bind_rows(b$nuevo, b$antes)
       id <- as.character(input$descartar)
       if (!length(id) || !id %in% disp$id[disp$descartable %in% TRUE]) return()
-      .descartar(id, "descartar_aviso")
+      .descartar(panorama_ids_de(disp, id), "descartar_aviso", n = 1L)   # a grouped item takes its whole group
     }, ignoreInit = TRUE)
     shiny::observeEvent(input$limpiar, {
       a <- bloques()$antes
-      ids <- a$id[a$descartable %in% TRUE]
+      ids <- panorama_ids_de(a, a$id[a$descartable %in% TRUE])
       if (!length(ids)) return()   # nothing to clear: nothing written
-      .descartar(ids, "limpiar_avisos")
+      .descartar(ids, "limpiar_avisos", n = sum(a$descartable %in% TRUE))
     }, ignoreInit = TRUE)
     shiny::observeEvent(input$deshacer, {
       d <- deshacer(); c <- cid(); u <- usr()

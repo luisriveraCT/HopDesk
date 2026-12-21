@@ -50,6 +50,10 @@ feed <- function(urg_pub = 0L, urg_ale = 0L, ale = 0L, rec = 0L) {
   data.frame(severidad = c(rep("urgente", urg_pub + urg_ale), rep("atencion", ale), rep("info", rec)),
              tipo_feed = c(rep("pub", urg_pub), rep("ale", urg_ale + ale), rep("pub", rec)),
              clase_ok = c(rep(NA_character_, urg_pub + urg_ale + ale), rep("recordatorio", rec)),
+             # 2026-12-18: an alert is a threshold alert (umbral:); what people publish is not automatic
+             tipo = c(rep("publicado", urg_pub), rep("automatico", urg_ale + ale), rep("publicado", rec)),
+             clave = c(rep(NA_character_, urg_pub), sprintf("umbral:cxc_vencidos:sube:NTS:MXN:%d", seq_len(urg_ale + ale)),
+                       rep(NA_character_, rec)),
              vence = c(rep(as.POSIXct(NA, tz = MX), urg_pub + urg_ale + ale), rep(AHORA + 10 * 3600, rec)),
              stringsAsFactors = FALSE)[seq_len(n), , drop = FALSE]
 }
@@ -110,7 +114,7 @@ ok("C11 una solicitud: singular",
 cl <- clima()
 ok("C12 despejado: la frase exacta y ninguna viñeta marcada",
    identical(cl$clima, "despejado") &&
-     identical(porque(cl), paste("Despejado: SAP está al día, no hay avisos urgentes ni alertas en los vencidos de CxC, y no tienes solicitudes ni recordatorios por vencer.",
+     identical(porque(cl), paste("Despejado: SAP está al día, no hay avisos urgentes ni alertas en los vencidos de CxC, y no tienes solicitudes, requisiciones por aprobar ni recordatorios por vencer.",
                                  "No hay nada que atender por ahora.")) &&
      !any(vapply(cl$razones, function(r) isTRUE(r$manda), logical(1))))
 
