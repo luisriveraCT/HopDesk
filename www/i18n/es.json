@@ -1,4 +1,7 @@
 {
+  "niveles.cupo.log.lleno": "Rechazado: el cliente no tiene lugares ({usadas} cuentas y {apartados} invitaciones pendientes de {tope})",
+  "niveles.cupo.invitacion_lleno": "No quedan lugares para otra invitación: {usadas} cuentas y {apartados} invitaciones pendientes ocupan los {tope} del límite. Pide más con «Solicitar usuarios», revoca una invitación o desactiva una cuenta.",
+  "cuentas.activacion.cupo_lleno": "Tu empresa ya no tiene lugares para otra cuenta. Pide a quien te invitó que libere uno o pida más; esta invitación sigue vigente.",
   "niveles.cupo.boton.nueva": "Nueva cuenta",
   "niveles.cupo.boton.enviada": "Solicitud enviada",
   "niveles.cupo.boton.solicitar": "Solicitar usuarios",

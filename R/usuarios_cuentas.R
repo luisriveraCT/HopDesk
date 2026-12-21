@@ -207,6 +207,13 @@ reservar_usuario <- function(username, client_id, account_code, ocupados = chara
 # names are added here. Errors as reservar_usuario() and auth_save_usuarios().
 # evento (T72-G): the account's log row, passed to auth_save_usuarios().
 guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character(), evento = NULL) {
+  # The seat first (PENDIENTES:289): a full client gets no account, by any
+  # path; nothing is reserved. Its audit line here, once for both paths.
+  tryCatch(cupo_comprobar(usuarios, client_id), cupo_lleno = function(e) {
+    cupo_lleno_registrar(evento$accion %||% "crear_usuario", evento$modulo %||% "usuarios",
+                         evento$usuario, client_id, evento$home, e$cupo, target_id = fila$account_code)
+    stop(e)
+  })
   u <- reservar_usuario(fila$username, client_id, fila$account_code,
                         ocupados = c(as.character(usuarios$username), ocupados))
   tryCatch(auth_save_usuarios(.hd_admin_agregar(usuarios, fila), client_id = client_id, base = usuarios,
@@ -282,7 +289,12 @@ activar_invitacion <- function(invite, campos) {
   r <- tryCatch(guardar_cuenta_nueva(usuarios, fila, cid, ocupados = .usuarios_en_credenciales(), evento = ev_alta),
                 usuario_ocupado = function(e) e,
                 usuario_no_comprobado = function(e) e,
+                cupo_lleno = function(e) e,
                 error = function(e) { .devolver_invitacion(invite$token); stop(e) })
+  if (inherits(r, "cupo_lleno")) {   # no seat: the invitation stays, for when one frees up
+    .devolver_invitacion(invite$token)
+    return(list(ok = FALSE, errores = list(invitacion = "cuentas.activacion.cupo_lleno")))
+  }
   if (inherits(r, "usuario_ocupado")) {
     .devolver_invitacion(invite$token)
     return(list(ok = FALSE, errores = list(usuario = "cuentas.error.usuario_ocupado")))

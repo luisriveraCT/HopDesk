@@ -4187,8 +4187,77 @@ modificar_pending_invites <- function(cambio) {
   unique(c(cid(antes, c(fuera, cambia)), cid(despues, c(dentro, cambia))))
 }
 
+# ── The client's seats (PENDIENTES:289) ──────────────────────────────────────
+# usadas: accounts not deleted -- the rule update_client_user_count() writes to
+# the registry (an inactive account keeps its seat). tope: the registry's
+# max_users. NULL when there is no limit (hd-admin, no registry row, no limit).
+# Usuarios shows it (cupo_ui); cupo_comprobar() enforces it.
+cupo_cliente <- function(usuarios, registro, cid) {
+  if (is.null(cid) || !nzchar(cid %||% "") || identical(cid, "hd-admin")) return(NULL)
+  if (!is.data.frame(registro) || !is.data.frame(usuarios)) return(NULL)
+  fila <- registro[registro$client_id %in% cid, , drop = FALSE]
+  if (nrow(fila) != 1L) return(NULL)
+  tope <- suppressWarnings(as.integer(fila$max_users[1]))
+  if (is.na(tope) || tope < 1L) return(NULL)
+  borrada <- if ("deleted" %in% names(usuarios)) usuarios$deleted %in% TRUE else rep(FALSE, nrow(usuarios))
+  usadas <- sum(!borrada)
+  list(usadas = usadas, tope = tope, quedan = max(0L, tope - usadas))
+}
+
+# stop()s with class cupo_lleno (its $cupo: usadas, tope, quedan, apartados)
+# when `cid` has no seat left for one more account: its accounts (`usuarios`,
+# read strictly by the caller) plus `apartados` (pending invitations) reach
+# max_users. The registry is read strictly: a failed read stop()s (never "no
+# limit"); a client with no row or no limit passes. `usuarios` may be a
+# function that reads them: called only when there is a limit. Returns the
+# seats.
+cupo_comprobar <- function(usuarios, cid, apartados = 0L) {
+  reg <- leer_hd_admin("client_registry.rds", .schema_client_registry)
+  if (is.null(cupo_cliente(data.frame(), reg, cid))) return(invisible(NULL))   # no limit
+  if (is.function(usuarios)) usuarios <- usuarios()
+  c <- cupo_cliente(usuarios, reg, cid)
+  if (is.null(c)) return(invisible(NULL))
+  c$apartados <- as.integer(apartados)
+  if (c$usadas + c$apartados >= c$tope)
+    stop(structure(class = c("cupo_lleno", "error", "condition"),
+                   list(message = sprintf("client '%s' has no seat left (%d accounts + %d invitations of %d)",
+                                          cid, c$usadas, c$apartados, c$tope),
+                        call = NULL, cupo = c)))
+  invisible(c)
+}
+
+# The audit line of a refusal for want of a seat: <accion>_fallido, motivo
+# cupo_lleno, the numbers. Never throws.
+cupo_lleno_registrar <- function(accion, modulo, usuario, cid, home, cupo, target_id = NULL) {
+  tryCatch(log_action(
+    user = usuario %||% "", module = modulo, action = paste0(accion, "_fallido"),
+    description = tr("niveles.cupo.log.lleno", usadas = cupo$usadas, tope = cupo$tope,
+                     apartados = cupo$apartados %||% 0L),
+    target_id = target_id, client_id = cid, viewer_home_client_id = home,
+    metadata = list(motivo = "cupo_lleno", usadas = cupo$usadas, tope = cupo$tope,
+                    apartados = cupo$apartados %||% 0L)),
+    error = function(e) message("[CUPO] log_action failed: ", conditionMessage(e)))
+  message(sprintf("[CUPO] %s refused: client '%s' full (%d+%d of %d)", accion, cid,
+                  cupo$usadas, cupo$apartados %||% 0L, cupo$tope))
+  invisible(NULL)
+}
+
+# PENDIENTES:289: an invitation takes a seat. Refused (stop(), class
+# cupo_lleno, from cupo_comprobar()) when the client's accounts plus its
+# pending, unexpired invitations already fill max_users -- counted inside the
+# same change of pending_invites, so two invitations sent at once cannot both
+# take the last seat. usuarios: the client's table, read strictly; NULL reads
+# it here (auth_load_usuarios, which stop()s on a failed read), once and only
+# if the client has a limit.
 create_invite <- function(email, display_name, client_id, tier, invited_by,
-                          expires_hours = 48) {
+                          expires_hours = 48, usuarios = NULL) {
+  if (is.null(usuarios)) {
+    leidos <- NULL
+    usuarios <- function() {
+      if (is.null(leidos)) leidos <<- auth_load_usuarios(client_id = client_id)
+      leidos
+    }
+  }
   # 32 bytes from the operating system's generator, in hex (T31): sample() is
   # R's Mersenne Twister, predictable once a few outputs are seen.
   token    <- paste(as.character(openssl::rand_bytes(32)), collapse = "")
@@ -4208,7 +4277,12 @@ create_invite <- function(email, display_name, client_id, tier, invited_by,
     status       = "pending",
     stringsAsFactors = FALSE
   )
-  modificar_pending_invites(function(inv) .hd_admin_agregar(inv, new_row))
+  modificar_pending_invites(function(inv) {
+    apartados <- sum(inv$client_id %in% client_id & inv$status %in% "pending" &
+                     !(invitacion_vencida(inv$expires_at) %in% TRUE))
+    cupo_comprobar(usuarios, client_id, apartados = apartados)
+    .hd_admin_agregar(inv, new_row)
+  })
   token
 }
 

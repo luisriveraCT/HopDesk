@@ -70,23 +70,6 @@ tiersUI <- function(id) {
   )
 }
 
-# The client's seats (PENDIENTES:289, Luis 2026-12-18: who creates accounts
-# sees how many the client has and how many are left). usadas: accounts not
-# deleted -- the rule update_client_user_count() writes to the registry (an
-# inactive account keeps its seat). tope: the registry's max_users. NULL when
-# there is no limit to show (hd-admin, no registry row, no limit).
-tiers_cupo <- function(usuarios, registro, cid) {
-  if (is.null(cid) || !nzchar(cid %||% "") || identical(cid, "hd-admin")) return(NULL)
-  if (!is.data.frame(registro) || !is.data.frame(usuarios)) return(NULL)
-  fila <- registro[registro$client_id %in% cid, , drop = FALSE]
-  if (nrow(fila) != 1L) return(NULL)
-  tope <- suppressWarnings(as.integer(fila$max_users[1]))
-  if (is.na(tope) || tope < 1L) return(NULL)
-  borrada <- if ("deleted" %in% names(usuarios)) usuarios$deleted %in% TRUE else rep(FALSE, nrow(usuarios))
-  usadas <- sum(!borrada)
-  list(usadas = usadas, tope = tope, quedan = max(0L, tope - usadas))
-}
-
 # ?ir=<destino> of the address (the staff e-mails' link): the destino, or NULL.
 # Only names known here; anything else is NULL.
 TIERS_DESTINOS <- c("solicitudes")
@@ -119,7 +102,7 @@ tiers_ir_a <- function(url_search) {
                 tags$span(class = "fw-semibold", tagList(icon("users"), " Cuentas del sistema")),
                 uiOutput(ns("new_user_btn_ui"))
               ),
-              uiOutput(ns("cupo_ui")),   # the client's seats (tiers_cupo)
+              uiOutput(ns("cupo_ui")),   # the client's seats (cupo_cliente)
               # Create form (hidden by default)
               shinyjs::hidden(
                 div(
@@ -1674,6 +1657,7 @@ tiersServer <- function(id, shared) {
                                                ocupados = .usuarios_en_credenciales(), evento = ev_alta); "ok" },
                         usuario_ocupado = function(e) "ocupado",
                         usuario_no_comprobado = function(e) "no_comprobado",   # T166 (A)
+                        cupo_lleno = function(e) "cupo_lleno",   # PENDIENTES:289 (its line: guardar_cuenta_nueva)
                         error = function(e) { message("[TIERS] create user save failed: ", e$message); "error" })
       if (identical(saved, "ocupado")) {
         showNotification(tr("niveles.usuarios.aviso.usuario_registrado"), type = "error", duration = 6)
@@ -1681,6 +1665,11 @@ tiersServer <- function(id, shared) {
       }
       if (identical(saved, "no_comprobado")) {
         showNotification(tr("cuentas.error.usuario_no_comprobado"), type = "error", duration = 6)
+        return()
+      }
+      if (identical(saved, "cupo_lleno")) {
+        showNotification(tr("niveles.cupo.lleno"), type = "error", duration = 8)
+        clients_refresh(clients_refresh() + 1L)   # the strip and the button catch up
         return()
       }
       if (!identical(saved, "ok")) {
@@ -2269,7 +2258,7 @@ tiersServer <- function(id, shared) {
       # A failed read (its req) must not take the button with it: no strip,
       # and the button falls back to the registry.
       u <- tryCatch(all_usuarios_rv(), error = function(e) NULL)
-      tiers_cupo(u, tryCatch(read_client_registry(), error = function(e) NULL), cid)
+      cupo_cliente(u, tryCatch(read_client_registry(), error = function(e) NULL), cid)
     })
     output$cupo_ui <- renderUI({
       if (!isTRUE(puede_editar())) return(NULL)   # who may create accounts
@@ -3514,8 +3503,19 @@ tiersServer <- function(id, shared) {
         create_invite(email = email_in, display_name = dname_in,
                       client_id = client_in, tier = tier_in,
                       invited_by = shared$current_user()),
+        cupo_lleno = function(e) {   # PENDIENTES:289: no seat for one more
+          cupo_lleno_registrar("enviar_invitacion", "invites", shared$current_user(), client_in,
+                               tryCatch(shared$home_client_id(), error = function(e2) NULL), e$cupo)
+          e
+        },
         error = function(e) { message("[INVITE] create failed: ", e$message); NULL }
       )
+      if (inherits(token, "cupo_lleno")) {
+        output$inv_send_error <- renderUI(tags$p(class = "text-danger small mt-1",
+          tr("niveles.cupo.invitacion_lleno", usadas = token$cupo$usadas,
+             apartados = token$cupo$apartados, tope = token$cupo$tope)))
+        return()
+      }
       if (is.null(token)) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1", "Error al crear la invitación."))

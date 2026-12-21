@@ -1,4 +1,7 @@
 {
+  "niveles.cupo.log.lleno": "Refused: the client has no seats left ({usadas} accounts and {apartados} pending invitations of {tope})",
+  "niveles.cupo.invitacion_lleno": "No seats left for another invitation: {usadas} accounts and {apartados} pending invitations fill the limit of {tope}. Ask for more with «Request users», revoke an invitation or deactivate an account.",
+  "cuentas.activacion.cupo_lleno": "Your company has no seats left for another account. Ask whoever invited you to free one or ask for more; this invitation is still valid.",
   "niveles.cupo.boton.nueva": "New account",
   "niveles.cupo.boton.enviada": "Request sent",
   "niveles.cupo.boton.solicitar": "Request users",
