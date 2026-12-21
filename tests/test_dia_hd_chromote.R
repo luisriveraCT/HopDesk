@@ -68,6 +68,11 @@ invisible(poll_until(function() isTRUE(ev("!!window.HDT && !!window.Shiny && !!S
 Sys.sleep(1)
 ok("a click on the day opens its window, in Resumen", abrir() && visible(R))
 
+# ── O · born sorted by amount (Luis, 2026-12-21; hd_registro `orden`) ───────
+col_importe <- function() ev(sprintf("(function(){ var e = HDT.estado('%s'); var ths = [].slice.call(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; });
+  var th = ths.filter(function(th){ return Number(th.dataset.col) === e.orden.col; })[0]; return th ? th.firstChild.textContent + '|' + e.orden.dir : 'sin|0'; })()", R, R))
+ok("O1: the day opens sorted by Importe, largest first", identical(col_importe(), "Importe|-1"))
+
 # ── D · data ─────────────────────────────────────────────────────────────────
 ok("D1/D2: the day's 9 invoices, paid one included (locked)",
    length(c(vis(R), unlist(estado(R)$bloqueadas))) >= 9L && setequal(unlist(estado(R)$bloqueadas), id_de(R, "3006")))
@@ -211,6 +216,10 @@ Sys.sleep(0.5)
 invisible(ev("Shiny.setInputValue('abrir', Math.random(), {priority: 'event'})"))
 ok("the next day opens in Resumen",
    poll_until(function() isTRUE(ev("!!document.querySelector('.modal.show')")) && visible(R), timeout_s = 20))
+Sys.sleep(0.8)
+ok("O1: ... sorted by Importe, largest first, again", identical(col_importe(), "Importe|-1"))
+clic(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null && th.firstChild.textContent === 'Importe'; })[0]", R))
+ok("O2: the first click on Importe flips it (smallest first), it doesn't drop the order", identical(col_importe(), "Importe|1"))
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")
 if (.fail > 0L) quit(status = 1L)

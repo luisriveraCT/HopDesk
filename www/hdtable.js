@@ -1302,6 +1302,16 @@
       st.cols.forEach(function (c, j) { if (c.tipo === 'dinero' && c.sumar) st.sumas.push(j); });
       st.suma = -1;
     }
+    // The registry's default order (hd_registro `orden`, Luis 2026-12-21):
+    // the table is born with it and keeps it on every refresh, until the
+    // user sorts by hand (st.ordenElegido) -- then theirs holds, even "none".
+    if (msg.orden && !st.ordenElegido) {
+      var jo = st.cols.map(function (c) { return c.campo; }).indexOf(msg.orden.campo);
+      if (jo >= 0) {
+        st.orden = { col: jo, dir: Number(msg.orden.dir) < 0 ? -1 : 1 };
+        campoOrden = msg.orden.campo;
+      }
+    }
     columnasVisibles(st);
     if (colsCambian) {
       cabecera(st);
@@ -3012,8 +3022,11 @@
         var j = Number(th.dataset.col);
         // Ascending, descending, then back to the order the data came in
         // (the server's), with no arrow.
+        // On the registry's default column, the first click flips it.
         st.orden = st.orden.col !== j ? { col: j, dir: 1 }
+                 : !st.ordenElegido ? { col: j, dir: -st.orden.dir }
                  : st.orden.dir > 0 ? { col: j, dir: -1 } : { col: -1, dir: 1 };
+        st.ordenElegido = true;   // the registry's default order no longer applies
         aplicar(st);
         st.medidas.orden = performance.now() - t0;
       });

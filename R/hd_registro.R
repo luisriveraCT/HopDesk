@@ -58,6 +58,9 @@ hd_registro <- list(
   # same rows, and takes Detalle's sel_todos and excel. Lost: the flat sort.
   detalle_dia_resumen = list(nombre = "Detalle del día · vista Resumen", clase = "B", archivo = "ledger_module.R",
     agregar = c("columnas_opc", "modo_editar", "crudos", "sel_todos", "excel"), quitar = character(),
+    # Born sorted by amount, largest first (Luis, 2026-12-21): the groups by
+    # their total, the invoices inside by theirs.
+    orden = list(campo = "ImporteVer", dir = "desc"),
     notas = c("Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\", como en las otras donde está esta misma propuesta; las que se necesitan son Documento, Origen y Venc. Original. Algunas ya tienen \"Origen\", la de vista del día detalle pero hay que convertirla a opcional, prendida por defaul. la de colapsae y expandir solo aplicarán en la de la lupa (Facturas) y la de detalle del día resumen (aquí) que es donde pueden haber agrupadas y expanderlas con un solo botón.", "Agregar: Modo edición: Resumen y Detalle son dos vistas del mismo día (decisión de Luis): deben tener las mismas acciones detrás de Editar (etiquetar, mover, restaurar, eliminar). Inventario T05, Dif6.", "Agregar: Ver datos de origen: Resumen y Detalle son dos vistas del mismo día: \"Ver datos SAP\" en las dos (inventario T05, P6).")),
   ic_saldos = list(nombre = "Saldos por empresa y contraparte", clase = "B", archivo = "interco_module.R",
     agregar = character(), quitar = character(),
