@@ -84,12 +84,30 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
   base <- new.env()
   fb <- tempfile(fileext = ".R"); writeLines(base_txt, fb, useBytes = TRUE)
   sys.source(fb, envir = base)
-  ok("4b los tokens de cada tema son los de origin/master",
+  # [CAMBIA ROSA] The Rosa (tema/emblema-rosa) adds two roles to every theme:
+  # emblema (the emblem on the bar) and menu-acento (the ☰ menu's active
+  # item). They are the only change allowed: each theme's tokens without them,
+  # and each generated CSS without their lines, are origin/master's. Once the
+  # Rosa is in origin/master this drops nothing. HDA reads neither (not in
+  # HD_ROLES_HDA), so its JSON must not move at all (4d).
+  NUEVOS_ROSA <- c("emblema", "menu-acento")
+  sin_rosa <- function(tk) tk[setdiff(names(tk), NUEVOS_ROSA)]
+  sin_rosa_css <- function(l) l[!grepl(paste0("--hd-(", paste(NUEVOS_ROSA, collapse = "|"), "):"), l)]
+  ok("4b los tokens de cada tema son los de origin/master [CAMBIA ROSA: + emblema, menu-acento]",
      identical(names(HD_TEMAS), names(base$HD_TEMAS)) &&
-     all(vapply(names(HD_TEMAS), function(t) identical(tema_tokens(t), base$tema_tokens(t)), logical(1))))
-  ok("4c los tres CSS generados son los de origin/master",
-     identical(tema_css(), base$tema_css()) && identical(tema_legado_css(), base$tema_legado_css()) &&
-     identical(tema_puente_css(), base$tema_puente_css()))
+     all(vapply(names(HD_TEMAS), function(t)
+       all(NUEVOS_ROSA %in% names(tema_tokens(t))) &&
+         identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))))
+  ok("4c los tres CSS generados son los de origin/master [CAMBIA ROSA: solo las líneas de sus dos roles]",
+     identical(sin_rosa_css(tema_css()), sin_rosa_css(base$tema_css())) &&
+     identical(tema_legado_css(), base$tema_legado_css()) &&
+     identical(sin_rosa_css(tema_puente_css()), sin_rosa_css(base$tema_puente_css())))
+  # Only `version` may differ: it is HD_TEMAS_CSS_VERSION, which every change
+  # to the generated CSS bumps; HDA's values (tema, claro, oscuro) may not.
+  sin_version <- function(j) { x <- jsonlite::fromJSON(j); x$version <- NULL; x }
+  ok("4d los valores del JSON de HDA son los de origin/master (la Rosa no toca HD_ROLES_HDA; solo cambia version)",
+     identical(HD_ROLES_HDA, base$HD_ROLES_HDA) &&
+       all(vapply(names(HD_TEMAS), function(t) identical(sin_version(tema_tokens_json(t)), sin_version(base$tema_tokens_json(t))), logical(1))))
 } else cat(" SKIP: 4b/4c (sin origin/master en git)\n")
 
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
