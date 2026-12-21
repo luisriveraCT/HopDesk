@@ -114,5 +114,34 @@ ok("3h the theme's name in both dictionaries",
    all(vapply(c("www/i18n/es.json", "www/i18n/en.json"), function(f)
      nzchar(jsonlite::fromJSON(f)[["comun.tema.navidad"]] %||% ""), logical(1))))
 
+# ── 4 «Mi tema» says what the person sees (Integrador's condition) ──────────
+# app.R's .menu_tema_usuario(), taken from the file and drawn with stand-ins:
+# the «Como mi empresa (…)» option names Navidad in season, the client's
+# theme out of it.
+app_txt <- readLines("app.R", encoding = "UTF-8", warn = FALSE)
+ini <- grep("^  \\.menu_tema_usuario <- function\\(in_jump\\) \\{$", app_txt)
+fin <- ini - 1L + match("  }", app_txt[ini:length(app_txt)])
+mi_tema <- function(hoy, cfg) {
+  e <- new.env(parent = globalenv())
+  e$group_config_rv <- function() cfg
+  e$tema_usuario_rv <- function() NULL
+  e$tr <- function(k, ...) { a <- list(...); if (length(a)) paste0(k, "(", a$tema, ")") else k }
+  e$tags <- htmltools::tags
+  eval(parse(text = app_txt[ini:fin]), envir = e)
+  viejo <- tema_hoy; on.exit(assign("tema_hoy", viejo, envir = globalenv()))
+  assign("tema_hoy", function(...) hoy, envir = globalenv())
+  as.character(e$.menu_tema_usuario(FALSE))
+}
+ok("4a app.R: «Como mi empresa» goes through tema_de_temporada()",
+   length(ini) == 1L && !is.na(fin) &&
+     any(grepl("empresa  <- tema_de_temporada(tema_resolver(cliente = cfg[[\"tema\"]]))", app_txt[ini:fin], fixed = TRUE)))
+ok("4b in season, a Marca client's «Mi tema» says «Como mi empresa (Navidad)»",
+   grepl("comun.tema.como_empresa(comun.tema.navidad)", mi_tema(nav, cfg_marca), fixed = TRUE))
+ok("4c out of season it says the client's theme (Marca), and Navidad is not offered",
+   local({ h <- mi_tema(ene, cfg_marca)
+     grepl("comun.tema.como_empresa(comun.tema.marca)", h, fixed = TRUE) && !grepl("comun.tema.navidad", h, fixed = TRUE) }))
+ok("4d a Clásico client's option says Clásico in season too",
+   grepl("comun.tema.como_empresa(comun.tema.clasico)", mi_tema(nav, cfg_clas), fixed = TRUE))
+
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
