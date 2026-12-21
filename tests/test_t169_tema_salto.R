@@ -21,6 +21,10 @@
 #   3 the user's own theme chosen at home still repaints at once.
 # Run from project root:  Rscript tests/test_t169_tema_salto.R
 # =============================================================================
+# [CAMBIA NAVIDAD] Not a test of the season: a day outside every theme window,
+# so a Marca client is Marca any day of the year (tests/test_tema_navidad.R
+# covers the season). tema_hoy() in R/tema_registro.R reads it.
+Sys.setenv(HD_TEMA_HOY = "2026-07-01")
 cat("=== test_t169_tema_salto ===\n\n")
 source("tests/helpers/s3_memoria.R")
 suppressPackageStartupMessages(library(shiny))

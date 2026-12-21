@@ -37,6 +37,12 @@ dentro <- d(c("2026-12-20", "2026-12-24", "2026-12-31", "2027-01-01", "2027-01-0
 ok("1c in season from 20 Dec to 6 Jan, both included, across the new year",
    all(vapply(dentro, function(h) tema_en_temporada("navidad", h), logical(1))) &&
      !any(vapply(fuera, function(h) tema_en_temporada("navidad", h), logical(1))))
+ok("1f HD_TEMA_HOY fixes the day for tests and captures; unset, it is today's; an explicit `ahora` always wins",
+   local({ v <- Sys.getenv("HD_TEMA_HOY"); on.exit(Sys.setenv(HD_TEMA_HOY = v))
+     Sys.setenv(HD_TEMA_HOY = "2026-07-01"); a <- identical(tema_hoy(), d("2026-07-01")) &&
+       identical(tema_hoy(as.POSIXct("2026-12-24 18:00", tz = "UTC")), d("2026-12-24")) &&
+       !tema_en_temporada("navidad")
+     Sys.unsetenv("HD_TEMA_HOY"); a && identical(tema_hoy(), as.Date(format(Sys.time(), "%Y-%m-%d", tz = "America/Mexico_City"))) }))
 ok("1d a theme without a season always applies",
    tema_en_temporada("marca", d("2027-07-01")) && tema_en_temporada("clasico", d("2026-12-24")))
 ok("1e the day is Mexico City's: 20 Dec 03:00 UTC is still the 19th (out), 06:30 UTC the 20th",

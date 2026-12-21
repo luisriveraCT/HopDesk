@@ -9,6 +9,10 @@
 #     client's.
 # Run from project root:  Rscript tests/test_t67_tema_usuario.R
 # =============================================================================
+# [CAMBIA NAVIDAD] Not a test of the season: a day outside every theme window,
+# so a Marca client is Marca any day of the year (tests/test_tema_navidad.R
+# covers the season). tema_hoy() in R/tema_registro.R reads it.
+Sys.setenv(HD_TEMA_HOY = "2026-07-01")
 cat("=== test_t67_tema_usuario ===\n\n")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 suppressMessages(source("R/tema_registro.R", encoding = "UTF-8"))
