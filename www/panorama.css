@@ -233,7 +233,8 @@
   border-radius: var(--hd-radio-md);
 }
 .hd-panorama .pan-hoy-tarjeta:hover { border-color: var(--hd-oro); }
-.hd-panorama .pan-cifra { font-family: var(--hd-serif); font-size: 30px; color: var(--hd-marino); margin: 6px 0 2px; }
+.hd-panorama .pan-cifra { font-family: var(--hd-serif); font-size: 30px; color: var(--hd-marino); margin: 6px 0 2px;
+  font-variant-numeric: lining-nums tabular-nums; }   /* the design package: figures that line up, mosaic to mosaic */
 .hd-panorama .pan-hoy-tarjeta--vacia .pan-cifra { color: var(--hd-niebla); }
 .hd-panorama .pan-cifra-otras { font-size: 13px; color: var(--hd-pizarra); margin-bottom: 4px; }
 /* T46b: what the figure is, then where the card leads, on a line of its own. */
@@ -405,7 +406,9 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
   .hd-panorama .pan-destacado-pie { flex-direction: column; align-items: flex-start; }
   .hd-panorama .pan-franja { flex-direction: column; align-items: flex-start; }
   .hd-panorama .pan-item { grid-template-columns: 10px 36px minmax(0, 1fr); }
-  .hd-panorama .pan-item-hora { grid-column: 3; }
+  /* MÓVIL F2: since T95b the time lives in .pan-item-fin (with the x); without
+     this it fell into the 10 px column and stuck out of the card on the left. */
+  .hd-panorama .pan-item-fin { grid-column: 3; justify-content: flex-start; flex-wrap: wrap; min-width: 0; }
   .hd-panorama .pan-cifra { font-size: 26px; }
 }
 
