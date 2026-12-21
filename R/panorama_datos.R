@@ -452,7 +452,7 @@ panorama_tipo_feed <- function(df) {
   cl <- avisos_clase(df)
   ifelse(cl %in% "solicitud", "sol",
   ifelse(df$tipo %in% "automatico" & df$severidad %in% c("atencion", "urgente"), "ale",
-  ifelse(grepl("^(requisiciones\\||req:)",df$clave %||% rep(NA_character_, nrow(df))), "req",
+  ifelse(grepl("^(requisiciones\\||req:|reqrec\\|)",df$clave %||% rep(NA_character_, nrow(df))), "req",
   ifelse(df$tipo %in% c("automatico", "personal"), "act", "com"))))
 }
 
@@ -560,8 +560,28 @@ panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NUL
 }
 
 # ── T95b: "Lo que ha pasado" in three blocks ─────────────────────────────────
-# How many seen avisos "Antes" shows before "ver N más".
+# How many seen avisos "Antes" shows at most by default (the client's
+# group_config panorama_antes_max overrides it); the rest is in the history.
 PANORAMA_ANTES_N <- 15L
+# Nothing stays in "Antes" longer than this, whatever its window.
+PANORAMA_ANTES_MAX_DIAS <- 30L
+# Every how many days a requisition with no change of stage comes back to
+# Panorama (group_config req_recordar_dias overrides it).
+REQ_RECORDAR_DIAS_OMISION <- 30L
+# What the client may choose for each (Empresas › Configuración del grupo).
+REQ_RECORDAR_DIAS_RANGO <- c(1L, 365L)
+PANORAMA_ANTES_MAX_RANGO <- c(1L, 60L)   # 60: what the feed draws at most
+
+# The client's Panorama settings from its group_config (a list or NULL):
+# a value missing, NA or out of its range is the default. Pure.
+.pan_entero_cfg <- function(x, omision, rango) {
+  v <- suppressWarnings(as.integer(x %||% NA_integer_)[1])
+  if (length(v) != 1L || is.na(v) || v < rango[1] || v > rango[2]) omision else v
+}
+panorama_ajustes <- function(cfg) {
+  list(recordar_dias = .pan_entero_cfg(cfg[["req_recordar_dias"]], REQ_RECORDAR_DIAS_OMISION, REQ_RECORDAR_DIAS_RANGO),
+       antes_max     = .pan_entero_cfg(cfg[["panorama_antes_max"]], PANORAMA_ANTES_N, PANORAMA_ANTES_MAX_RANGO))
+}
 
 # A condition alert: computed on read, it goes by itself when solved; never
 # discarded, always in Pendiente. The weekly-email watcher (T80b, "correo|")
@@ -585,22 +605,51 @@ PANORAMA_ANTES_N <- 15L
   sufijo <- if (etapa %in% c("por_aprobar", "devuelta")) paste0("_", etapa) else ""
   paste0("panorama.req_pendiente.", que, sufijo)
 }
-requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time()) {
+# Recordar requisiciones: the stages waiting for a provision (sin_provision,
+# aprobada) are not a condition any more but a reminder, one per requisition,
+# that comes back every `dias` days while its stage does not change. Clave
+# "reqrec|<id>|<k>", its time base + k·dias, where base is the stage's last
+# change (its last approval decision in `aprob`, else when it was created) and
+# k the periods gone by: it is new once, seen it goes to "Antes", and after
+# `dias` days the next k is new again. Nothing is written. por_aprobar and
+# devuelta stay a condition (they ask a person to act).
+.REQ_RECORDAR_ETAPAS <- c("sin_provision", "aprobada")
+.pan_es_recordatorio <- function(f) grepl("^reqrec[|]", f$clave %||% rep(NA_character_, nrow(f)))
+requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time(), aprob = NULL,
+                                            dias = REQ_RECORDAR_DIAS_OMISION) {
   vacio <- .schema_avisos()
   if (!is.data.frame(pend) || !nrow(pend)) return(vacio)
   ahora_utc <- as.POSIXct(ahora, tz = "UTC")
+  dias <- .pan_entero_cfg(dias, REQ_RECORDAR_DIAS_OMISION, REQ_RECORDAR_DIAS_RANGO)
   txt <- function(x) ifelse(is.na(x), "", as.character(x))
+  ia <- if (is.data.frame(aprob) && nrow(aprob)) .req_ultima_decision_i(aprob, pend$id) else rep(NA_integer_, nrow(pend))
   filas <- lapply(seq_len(nrow(pend)), function(i) {
     etapa <- pend$etapa[i] %||% "sin_provision"
     if (is.na(etapa) || !etapa %in% names(.REQ_PEND_PERMISO)) etapa <- "sin_provision"
-    clave <- paste("reqpend", pend$id[i], etapa, sep = "|")
     creado <- if ("creado" %in% names(pend) && !is.na(pend$creado[i])) as.POSIXct(pend$creado[i], tz = "UTC") else ahora_utc
+    empresa <- trimws(txt(pend$empresa[i]))
+    recordar <- etapa %in% .REQ_RECORDAR_ETAPAS
+    if (recordar) {
+      en <- if (!is.na(ia[i])) as.POSIXct(aprob$en[ia[i]], tz = "UTC") else as.POSIXct(NA, tz = "UTC")
+      base <- if (!is.na(en)) en else creado
+      k <- max(0L, as.integer(floor(as.numeric(difftime(ahora_utc, base, units = "days")) / dias)))
+      creado <- base + k * dias * 86400
+      clave <- paste("reqrec", pend$id[i], k, sep = "|")
+      cuerpo <- if (k == 0L) {
+        if (nzchar(empresa)) tr(.req_pend_texto(etapa, "cuerpo"), empresa = empresa)
+        else tr(.req_pend_texto(etapa, "cuerpo_sin_empresa"))
+      } else if (nzchar(empresa)) tr_n("panorama.req_recordar.cuerpo", k * dias, empresa = empresa)
+      else tr_n("panorama.req_recordar.cuerpo_sin_empresa", k * dias)
+    } else {
+      clave <- paste("reqpend", pend$id[i], etapa, sep = "|")
+      cuerpo <- if (nzchar(empresa)) tr(.req_pend_texto(etapa, "cuerpo"), empresa = empresa)
+                else tr(.req_pend_texto(etapa, "cuerpo_sin_empresa"))   # the company is optional text
+    }
     tibble::tibble(
       id = clave, tipo = "automatico", clase = NA_character_,
       titulo = tr(.req_pend_texto(etapa, "titulo"), folio = txt(pend$folio[i]), titulo = txt(pend$titulo[i])),
-      cuerpo = if (nzchar(trimws(txt(pend$empresa[i])))) tr(.req_pend_texto(etapa, "cuerpo"), empresa = trimws(txt(pend$empresa[i])))
-               else tr(.req_pend_texto(etapa, "cuerpo_sin_empresa")),   # the company is optional text
-      severidad = "atencion", niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
+      cuerpo = cuerpo,
+      severidad = if (recordar) "info" else "atencion", niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
       permiso = unname(.REQ_PEND_PERMISO[etapa]), clave = clave, contador = 1L, enlace = "REQ", creado_por = "sistema",
       creado = creado, actualizado = creado, vence = as.POSIXct(NA, tz = "UTC"),
       retirado = FALSE, retirado_por = NA_character_, retirado_en = as.POSIXct(NA, tz = "UTC"),
@@ -620,7 +669,7 @@ requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time()) {
 # those out of their window are not drawn; the history (T95c) keeps them.
 # Each block keeps the feed's columns plus `descartable` (the x).
 panorama_bloques <- function(feed, usuario, ultima_visita = NULL, ahora = Sys.time(),
-                             descartados_sesion = character()) {
+                             descartados_sesion = character(), antes_max = PANORAMA_ANTES_N) {
   vacio <- feed[0, , drop = FALSE]
   if (is.null(feed) || !nrow(feed)) return(list(pendiente = vacio, nuevo = vacio, antes = vacio))
   u <- tolower(trimws(usuario %||% ""))
@@ -634,16 +683,28 @@ panorama_bloques <- function(feed, usuario, ultima_visita = NULL, ahora = Sys.ti
   condicion <- .pan_es_condicion(feed)
   pend <- para_mi | condicion
   desc <- avisos_descartado(feed, u) | feed$id %in% descartados_sesion
-  feed$descartable <- !pend & avisos_descartable(feed, u)
+  # A reminder is computed (not in avisos.rds): nothing to discard; it goes
+  # by itself (its window) and comes back after its days.
+  feed$descartable <- !pend & avisos_descartable(feed, u) & !.pan_es_recordatorio(feed)
   fuera <- avisos_fuera_de_vista(feed$tipo_feed, feed$cuando, ultima_visita, vence = feed$vence, ahora = ahora)
   p <- feed[pend, , drop = FALSE]
   if (nrow(p)) {
     vencida <- !is.na(p$vence) & p$vence < ahora
     p <- p[order(!vencida, !.pan_es_condicion(p), p$vence, na.last = TRUE), , drop = FALSE]
   }
+  # "Antes": at most `antes_max` (the newest; the feed comes newest first),
+  # and nothing older than PANORAMA_ANTES_MAX_DIAS. What is cut is in the
+  # history; attr(antes, "fuera") says how many, for the link to it.
+  a <- feed[!pend & !(feed$nuevo %in% TRUE) & !desc & !fuera, , drop = FALSE]
+  edad <- as.numeric(difftime(ahora, as.POSIXct(a$cuando, tz = "UTC"), units = "days"))
+  a <- a[is.na(edad) | edad < PANORAMA_ANTES_MAX_DIAS, , drop = FALSE]
+  a <- a[order(a$cuando, decreasing = TRUE, na.last = TRUE), , drop = FALSE]
+  tope <- .pan_entero_cfg(antes_max, PANORAMA_ANTES_N, PANORAMA_ANTES_MAX_RANGO)
+  antes <- utils::head(a, tope)
+  attr(antes, "fuera") <- max(0L, nrow(a) - tope)
   list(pendiente = p,
        nuevo = feed[!pend & feed$nuevo %in% TRUE & !desc, , drop = FALSE],
-       antes = feed[!pend & !(feed$nuevo %in% TRUE) & !desc & !fuera, , drop = FALSE])
+       antes = antes)
 }
 
 # Mis solicitudes: solicitudes addressed to this user (personal) that they

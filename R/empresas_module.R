@@ -1640,6 +1640,29 @@ empresasServer <- function(id, shared) {
                 )
               )
             },
+            # Panorama: every how many days a requisition to provision comes
+            # back, and how many seen items «Antes» holds. Empty = the default
+            # (panorama_ajustes(), R/panorama_datos.R; this module also loads
+            # alone, in tests, and then draws the rest of the card without it).
+            if (exists("panorama_ajustes", mode = "function")) {
+              num <- function(id, campo, rango, etiqueta, ayuda) {
+                v <- suppressWarnings(as.integer(cfg[[campo]] %||% NA_integer_)[1])
+                column(6,
+                  tags$label(etiqueta, `for` = ns(id), class = "form-label small fw-semibold"),
+                  tags$p(class = "text-muted small mb-1", ayuda),
+                  numericInput(ns(id), NULL, value = if (length(v) && !is.na(v)) v else NA,
+                               min = rango[1], max = rango[2], step = 1, width = "100%"))
+              }
+              tagList(
+                tags$h6(class = "small fw-semibold text-uppercase text-muted mt-2 mb-1", tr("panorama.ajustes.titulo")),
+                fluidRow(
+                  num("req_recordar_dias_input", "req_recordar_dias", REQ_RECORDAR_DIAS_RANGO,
+                      tr("panorama.ajustes.recordar"),
+                      tr("panorama.ajustes.recordar_ayuda", n = REQ_RECORDAR_DIAS_OMISION)),
+                  num("panorama_antes_max_input", "panorama_antes_max", PANORAMA_ANTES_MAX_RANGO,
+                      tr("panorama.ajustes.antes"),
+                      tr("panorama.ajustes.antes_ayuda", n = PANORAMA_ANTES_N, dias = PANORAMA_ANTES_MAX_DIAS))))
+            },
             # T138: requisitions need an approval. On = a new requisition waits
             # for someone with can_approve_requisiciones before its provision;
             # the ones that exist count as approved (nothing migrated).
@@ -1763,6 +1786,22 @@ empresasServer <- function(id, shared) {
           return()
         }
         cfg$convencion_dias <- if (nzchar(cv)) cv else NA_character_
+      }
+
+      # Panorama: empty = the default (NA); anything else a whole number in
+      # its range (never trust the browser's value). No input: unchanged.
+      for (a in list(list(id = "req_recordar_dias_input", campo = "req_recordar_dias", rango = "REQ_RECORDAR_DIAS_RANGO"),
+                     list(id = "panorama_antes_max_input", campo = "panorama_antes_max", rango = "PANORAMA_ANTES_MAX_RANGO"))) {
+        x <- input[[a$id]]
+        if (is.null(x)) next
+        a$rango <- get(a$rango)   # R/panorama_datos.R; only when the field was drawn
+        x <- suppressWarnings(as.numeric(x)[1])
+        if (length(x) != 1L || is.na(x)) { cfg[[a$campo]] <- NA_integer_; next }
+        if (x != round(x) || x < a$rango[1] || x > a$rango[2]) {
+          showNotification(tr("panorama.ajustes.invalido", min = a$rango[1], max = a$rango[2]), type = "error")
+          return()
+        }
+        cfg[[a$campo]] <- as.integer(x)
       }
 
       # T116 F2: the countries, each a registry code (never trust the
