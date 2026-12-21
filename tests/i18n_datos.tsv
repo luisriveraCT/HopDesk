@@ -276,3 +276,20 @@ R/bancos_respuesta.R	nombre del beneficiario	encabezado o valor que se busca en 
 R/bancos_respuesta.R	nombre del ordenante	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
 R/bancos_respuesta.R	por archivo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
 R/bancos_respuesta.R	tipo cuenta destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/cashflow_export_module.R	Calibri	nombre de fuente
+R/cashflow_export_module.R	Código de cliente	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Código de proveedor	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Documento	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Empresa	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	English	nombre del idioma en su propio idioma (selector de idioma del reporte)
+R/cashflow_export_module.R	Español	nombre del idioma en su propio idioma (selector de idioma del reporte)
+R/cashflow_export_module.R	Excel	nombre del formato de archivo (nombre propio)
+R/cashflow_export_module.R	Lato	nombre de fuente
+R/cashflow_export_module.R	Moneda	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Normal	nombre del estilo de párrafo de Word
+R/cashflow_export_module.R	Parte	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Pct	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Saldo vencido	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Total	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Word	nombre del formato de archivo (nombre propio)
+R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico del log del servidor, no se muestra

@@ -122,59 +122,6 @@ R/avisos_datos.R	Parte	2
 R/avisos_datos.R	Saldo vencido	2
 R/avisos_datos.R	Tipo	2
 R/avisos_umbrales.R	Código de cliente	1
-R/cashflow_export_module.R	Agregar segundo idioma (bilingüe)	1
-R/cashflow_export_module.R	Agrupación de fechas	1
-R/cashflow_export_module.R	Auto (recomendado)	1
-R/cashflow_export_module.R	Calibri	1
-R/cashflow_export_module.R	Cancelar	1
-R/cashflow_export_module.R	Cancelar exportación	1
-R/cashflow_export_module.R	Con IC	1
-R/cashflow_export_module.R	Con transacciones entre compañías	3
-R/cashflow_export_module.R	Código de cliente	1
-R/cashflow_export_module.R	Código de proveedor	1
-R/cashflow_export_module.R	Desde	1
-R/cashflow_export_module.R	Diario	1
-R/cashflow_export_module.R	Documento	1
-R/cashflow_export_module.R	Empresa	2
-R/cashflow_export_module.R	Empresas incluidas:	1
-R/cashflow_export_module.R	English	1
-R/cashflow_export_module.R	Español	1
-R/cashflow_export_module.R	Excel	1
-R/cashflow_export_module.R	Excel listo — haga clic en 'Descargar' para guardarlo.	1
-R/cashflow_export_module.R	Exchange Rates Used	3
-R/cashflow_export_module.R	Exportar	2
-R/cashflow_export_module.R	Exportar Flujo de Caja	1
-R/cashflow_export_module.R	Generación en progreso	1
-R/cashflow_export_module.R	Generando PDF… (puede tomar unos segundos)	1
-R/cashflow_export_module.R	Generando Word…	1
-R/cashflow_export_module.R	Glosario	1
-R/cashflow_export_module.R	Glossary	1
-R/cashflow_export_module.R	Han transcurrido %.0f segundos. El rango de fechas puede ser muy amplio.	1
-R/cashflow_export_module.R	Hasta	1
-R/cashflow_export_module.R	Idioma del reporte	1
-R/cashflow_export_module.R	Intercompañía:	1
-R/cashflow_export_module.R	Lato	1
-R/cashflow_export_module.R	Modo de moneda	1
-R/cashflow_export_module.R	Moneda	2
-R/cashflow_export_module.R	Normal	2
-R/cashflow_export_module.R	Parte	1
-R/cashflow_export_module.R	Pct	7
-R/cashflow_export_module.R	Por moneda	1
-R/cashflow_export_module.R	Portada	1
-R/cashflow_export_module.R	Quitar segundo idioma	1
-R/cashflow_export_module.R	Saldo vencido	4
-R/cashflow_export_module.R	Seguir esperando	1
-R/cashflow_export_module.R	Semanal	1
-R/cashflow_export_module.R	Sin IC	2
-R/cashflow_export_module.R	Sin transacciones entre compañías	6
-R/cashflow_export_module.R	Sólo IC	1
-R/cashflow_export_module.R	Sólo transacciones entre compañías	3
-R/cashflow_export_module.R	Tipos de Cambio Utilizados	3
-R/cashflow_export_module.R	Total	9
-R/cashflow_export_module.R	Una sola moneda	1
-R/cashflow_export_module.R	Word	1
-R/cashflow_export_module.R	exit status %s, no file, no message	1
-R/cashflow_export_module.R	¿Desea continuar esperando o cancelar la exportación?	1
 R/cashflow_preview_module.R	Moneda	1
 R/cashflow_preview_module.R	Tipo	1
 R/cashflow_preview_module.R	dd MMM	1
