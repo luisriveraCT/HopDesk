@@ -60,6 +60,12 @@ a$html <- norm_col(a$html); ref <- norm_col(ref)
 FUENTE_LATO <- "@font-face\\{font-family:'Lato';[^}]*\\}"
 n_lato <- cuenta("@font-face{font-family:'Lato';", a$html)
 a$html <- gsub(FUENTE_LATO, "", a$html, perl = TRUE)
+# [CAMBIA ROSA] Each page's footer ends with the Rosa's seal (an inline SVG
+# from hd_emblema(), R/reporte_module.R .rpt_sello(); tests/test_emblema.R
+# checks the seal itself). The new side must carry one per page -- 4 -- and
+# drops them; nothing else of the page may change.
+n_sello <- cuenta('<svg class="rpt-sello"', a$html)
+a$html <- gsub('\\s*<svg class="rpt-sello".*?</svg>', "", a$html, perl = TRUE)
 ref <- sub('@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");',
            "", ref, fixed = TRUE)
 ref <- sub('font-family:"Inter"', 'font-family:"Lato"', ref, fixed = TRUE)
@@ -130,7 +136,7 @@ solo_montos <- function(nuevo, viejo) {
   length(d) > 0L && all(grepl(monto_viejo, v[d])) && all(grepl(monto_nuevo, n[d]))
 }
 ok("A1: NG's report (4 pages) is a5c696a's (currencies as moneda-k, Lato embedded) with the amounts as the only change [T55b, T136]",
-   n_lato == 3L && solo_montos(a$html, ref))
+   n_lato == 3L && n_sello == 4L && solo_montos(a$html, ref))
 ok("A2: NG's settings summary (Total MXN, Total USD, Cuentas, Período) is a5c696a's with the amounts as the only change [T55b]",
    solo_montos(a$resumen, leer("tests/fixtures/t35/ng_resumen_a5c696a.html")))
 ok("A1c: …and the rule catches anything else: one word changed, or an amount moved to another place, fails it",
