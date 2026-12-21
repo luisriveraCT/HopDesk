@@ -35,7 +35,8 @@ for (f in c("R/data_pipeline.R", "R/policy_engine.R"))
     if (is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&
         as.character(e[[2]]) %in% c("politica_facturas", ".politica_normalizar_facturas", ".politica_fecha",
                                     ".politica_doc", ".politica_doc_unica", ".mudanza_doc", ".mudanza_fecha",
-                                    ".mudanza_docs_unicos", ".mudanza_viejas", "mudanzas_mover", "mudanzas_restaurar"))
+                                    ".mudanza_docs_unicos", ".mudanza_viejas", "mudanzas_mover", "mudanzas_restaurar",
+                                    ".llaves_provision"))   # [CAMBIA] hotfix 2026-12-21: Mover/Restaurar leave provisions out
       eval(e, globalenv())
 
 # What the handler calls around the save: no screen, no audit, no sync here.

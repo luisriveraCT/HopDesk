@@ -174,13 +174,20 @@ cat("-- 3. ledger_module.R --\n")
   src <- readLines("R/ledger_module.R", warn = FALSE)
   ok("ledger_module.R no longer joins moves on its own (no left_join of lm / ledger_moves)",
      !any(grepl("left_join(lm", src, fixed = TRUE)) && !any(grepl("left_join(ledger_moves", src, fixed = TRUE)))
-  ok("the provisions block takes its moved date from mudanza_por_factura()",
-     any(grepl("mudanza_por_factura(prov_rows, moves, \"AP\")", src, fixed = TRUE)))
-  # A provision has no posting date: it matches on its document, Documento NA on nothing.
-  prov <- data.frame(Empresa = c("NCS", "NCS"), Moneda = "MXN", Documento = c("P-9", NA), stringsAsFactors = FALSE)
+  # [CAMBIA] hotfix 2026-12-21: these two said the opposite -- that the
+  # provisions block takes moves and that a provision takes the undated move
+  # of its document. That was the bug: a provision's Documento is often its
+  # name, so one move reached every provision of that name (313 future
+  # provisions of networks drawn on 2026-08-29). tests/test_hotfix_provision_mudanza.R.
+  ok("the provisions block takes no move (a provision keeps its own date)",
+     !any(grepl("mudanza_por_factura(prov_rows", src, fixed = TRUE)))
+  # A row without a posting date that is NOT a provision (a manual entry) still
+  # matches on its document; a provision row matches nothing.
+  prov <- data.frame(Empresa = "NCS", Moneda = "MXN", Documento = c("P-9", NA, "P-9"),
+                     source = c("manual", "manual", "provision"), stringsAsFactors = FALSE)
   m <- mudanza_por_factura(prov, bind_rows(mv_fila("2026-12-01", NA, doc = "P-9"), mv_fila("2026-12-02", NA, doc = NA)), "AP")
-  ok("a provision (no posting date) takes the move of its document; Documento NA none",
-     identical(m$FechaVenc_Proyectada, as.Date(c("2026-12-01", NA))))
+  ok("a manual row (no posting date) takes the move of its document; Documento NA none; a provision none",
+     identical(m$FechaVenc_Proyectada, as.Date(c("2026-12-01", NA, NA))))
 }
 
 # ── 4. Storage: the schema keeps fecha_factura ───────────────────────────────

@@ -156,14 +156,13 @@ ledgerModuleServer <- function(id, config, shared) {
         )
       }
 
-      # Apply date moves so provisions with a real Documento respect user-entered
-      # projected dates, with the same function as build_ledger_df() (T52b; a
-      # provision has no posting date, so it matches on its document, and
-      # Documento NA matches nothing). Notas are not taken -- provision notas
-      # come from the provision itself (pasivos_calendar_glue) and must not be
-      # overwritten by move notas.
-      moves <- shared$moves_db()
-      prov_rows$FechaVenc_Proyectada <- mudanza_por_factura(prov_rows, moves, "AP")$FechaVenc_Proyectada
+      # A provision is drawn on its own date, never on a move of invoice_moves
+      # (hotfix 2026-12-21): those are keyed by Documento, which for a
+      # provision is often its name, so an undated move of one item reached
+      # every provision of that name (.fila_es_provision(), data_pipeline.R).
+      # Moving a provision writes its date on the provision, by its id
+      # (pasivos_mover_provisiones()).
+      prov_rows$FechaVenc_Proyectada <- as.Date(rep(NA_character_, nrow(prov_rows)))
 
       prov_rows <- prov_rows |>
         dplyr::mutate(
@@ -1101,16 +1100,35 @@ ledgerModuleServer <- function(id, config, shared) {
         # anything. A provision selected alongside real invoices would get
         # its date force-moved through this generic mechanism instead of
         # going through its own Pasivos edit path.
-        keys <- pasivos_exclude_provision_keys(keys, detail)
-        if (is.null(keys) || !nrow(keys)) {
+        # Hotfix 2026-12-21: a provision moves on the provision, by its id
+        # (pasivos_mover_provisiones()) -- never as an invoice_moves row keyed
+        # by its Documento, which is often its name and reached every
+        # provision of that name. The rest of the selection moves as always.
+        es_prov  <- .llaves_provision(keys)
+        prov_ids <- unique(as.character(keys$provision_id[es_prov]))
+        keys     <- keys[!es_prov, , drop = FALSE]
+        keys     <- pasivos_exclude_provision_keys(keys, detail)
+        n_prov   <- 0L
+        if (length(prov_ids)) {
+          r <- pasivos_mover_provisiones(prov_ids, new_date, shared$current_user(), shared$effective_client_id())
+          n_prov <- r$n
+          if (n_prov) {
+            shared$pasivos_provisions_db(r$provs)
+            bump_sync_version("pasivos_provisions_db", client_id = shared$effective_client_id())
+          }
+        }
+        n_fact <- if (is.null(keys)) 0L else nrow(keys)
+        if (!n_fact && !n_prov) {
           showNotification(tr("tablas.dia.aviso.solo_provisiones"), type = "warning")
           return()
         }
-        .apply_move(keys, new_date, ledger, shared, session = session)
-        .sync_staged(keys, ledger, shared$pagar_hoy_db, new_date = new_date,
-                     facturas = politica_facturas(tryCatch(shared$sap_data(), error = function(e) list())),
-                     username = shared$current_user(), client_id = shared$effective_client_id())
-        showNotification(tr("tablas.dia.aviso.movidas", n = as.character(nrow(keys))), type = "message", duration = 2)
+        if (n_fact) {
+          .apply_move(keys, new_date, ledger, shared, session = session)
+          .sync_staged(keys, ledger, shared$pagar_hoy_db, new_date = new_date,
+                       facturas = politica_facturas(tryCatch(shared$sap_data(), error = function(e) list())),
+                       username = shared$current_user(), client_id = shared$effective_client_id())
+        }
+        showNotification(tr("tablas.dia.aviso.movidas", n = as.character(n_fact + n_prov)), type = "message", duration = 2)
         cur_ctx <- modal_ctx()
         if (!is.null(cur_ctx)) {
           new_ctx <- tryCatch(.refresh_ctx_detail(cur_ctx), error = function(e) NULL)
