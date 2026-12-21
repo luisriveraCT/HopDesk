@@ -17,7 +17,7 @@
 cat("=== test_tema_navidad ===\n\n")
 suppressPackageStartupMessages({ library(shiny); library(htmltools) })
 `%||%` <- function(a, b) if (is.null(a)) b else a
-for (f in c("R/tema_registro.R", "R/tema_contraste.R")) suppressMessages(source(f, encoding = "UTF-8"))
+for (f in c("R/tema_registro.R", "R/tema_contraste.R", "R/zona.R")) suppressMessages(source(f, encoding = "UTF-8"))
 
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
