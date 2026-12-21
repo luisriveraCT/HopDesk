@@ -426,6 +426,30 @@ handle_invoice_action <- function(payload, shared, session = NULL) {
     if (is.null(new_date) || is.na(new_date)) {
       showNotification(tr("tablas.lupa.aviso.fecha_invalida"), type = "warning"); return()
     }
+    # Hotfix 2026-12-21: a provision moves on the provision, by its id
+    # (pasivos_mover_provisiones()) -- never as an invoice_moves row keyed by
+    # its Documento (its name), which reached every provision of that name.
+    es_prov <- .llaves_provision(keys_df)
+    if (any(es_prov)) {
+      r <- tryCatch(pasivos_mover_provisiones(unique(as.character(keys_df$provision_id[es_prov])), new_date,
+                                              current_user, shared$effective_client_id()),
+                    error = function(e) e)
+      if (inherits(r, "error")) {
+        showNotification(tr("tablas.dia.aviso.error_mover", detalle = conditionMessage(r)), type = "error", duration = 8)
+        return()
+      }
+      if (r$n) {
+        shared$pasivos_provisions_db(r$provs)
+        bump_sync_version("pasivos_provisions_db", client_id = shared$effective_client_id())
+      }
+      n_prov  <- r$n
+      keys_df <- keys_df[!es_prov, , drop = FALSE]
+      if (!nrow(keys_df)) {
+        showNotification(tr("tablas.lupa.aviso.movidas", n = as.character(n_prov), fecha = format(new_date, "%d/%m/%Y")),
+                         type = "message", duration = 2)
+        return()
+      }
+    }
     # Only keep schema columns — extra columns from keys_df (Fecha string, source,
     # inv_id, Parte, Importe, tipo) must NOT enter moves_db or they corrupt the
     # left_join in build_ledger_df and wipe the calendar.
@@ -457,6 +481,10 @@ handle_invoice_action <- function(payload, shared, session = NULL) {
   } else if (action == "restore") {
     # Remove move records for the selected invoices so they revert to their
     # original due date: each invoice's own row (T52b, mudanzas_restaurar()).
+    # A provision has no move to remove (hotfix 2026-12-21): its key would
+    # remove the undated move of every item of its name.
+    keys_df <- keys_df[!.llaves_provision(keys_df), , drop = FALSE]
+    if (!nrow(keys_df)) return()
     restore_keys <- dplyr::transmute(keys_df,
       ledger        = .data$ledger,
       Empresa       = .data$Empresa,

@@ -128,7 +128,12 @@ pasivos_provisions_as_ledger_rows <- function(provisions, liabilities, ledger = 
   sintet  <- is_fee | is.na(doc_val) | !nzchar(ifelse(is.na(doc_val), "", doc_val))
   doc_val[sintet] <- paste0("PROV_", prov$id[sintet])
 
-  fecha_ef <- as.Date(prov$fecha_efectiva)
+  # Its own date: the override when there is one (as Panorama and Deuda read
+  # it), else fecha_efectiva. Never a move of invoice_moves (hotfix
+  # 2026-12-21, .fila_es_provision() in data_pipeline.R).
+  fov      <- col(prov, "fecha_efectiva_override")
+  fecha_ef <- dplyr::coalesce(if (is.null(fov)) as.Date(rep(NA_character_, n)) else as.Date(fov),
+                              as.Date(prov$fecha_efectiva))
   tibble::tibble(
     Empresa                = as.character(empresa),
     Parte                  = texto(col(prov, "parte")),

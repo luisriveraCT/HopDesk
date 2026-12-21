@@ -203,6 +203,37 @@ save_pasivos_provisions <- function(df, client_id = NULL, permitir_reduccion = F
   invisible(TRUE)
 }
 
+# Moves pending provisions to `fecha`, BY ID, on the provision itself
+# (hotfix 2026-12-21): fecha_efectiva and fecha_efectiva_override, as the
+# provision's own Guardar (pasivos_module.R, pcm_save_provision) does. The
+# Calendar's and Buscar's «Mover» used to leave a provision out, or write an
+# undated invoice_moves row keyed by its Documento -- its name, shared by
+# every occurrence of a recurring liability -- which moved them all. Only
+# "provisional" ones move (a converted or paid one is its item's). Saved on
+# S3's table as it is now (base, CM09); a failed read or write stop()s.
+# Returns list(n = how many moved, provs = the table as written, ids).
+pasivos_mover_provisiones <- function(ids, fecha, user, client_id) {
+  fecha <- as.Date(fecha)
+  stopifnot(length(fecha) == 1L, !is.na(fecha))
+  provs <- load_pasivos_provisions(client_id = client_id)
+  base  <- provs
+  i <- which(!is.na(provs$id) & provs$id %in% ids & provs$estado %in% "provisional")
+  if (!length(i)) return(list(n = 0L, provs = provs, ids = character()))
+  antes <- lapply(i, function(k) as.list(provs[k, , drop = FALSE]))
+  provs$fecha_efectiva[i]          <- fecha
+  provs$fecha_efectiva_override[i] <- fecha
+  provs$last_edited_by[i]          <- user %||% "system"
+  provs$last_edited_at[i]          <- Sys.time()
+  escrito <- save_pasivos_provisions(provs, client_id = client_id, base = base)
+  for (j in seq_along(i)) tryCatch(pasivos_log_audit(
+    action_type = "provision.edited", user = user %||% "system",
+    target_kind = "provision", target_id = provs$id[i[j]],
+    before = antes[[j]], after = as.list(provs[i[j], , drop = FALSE]),
+    notes = "moved from the Calendar (Mover)", client_id = client_id),
+    error = function(e) message("[pasivos] audit of a provision move failed: ", conditionMessage(e)))
+  list(n = length(i), provs = if (is.data.frame(escrito)) escrito else provs, ids = provs$id[i])
+}
+
 # A provision whose item was already confirmed in Bancos is paid. Calendario
 # and undo-conversion must leave it alone: marking it "deleted" or
 # "provisional" erased that it was paid while its Bancos row stayed, so the
