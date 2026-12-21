@@ -76,5 +76,37 @@ ok("4 every `orden` field is a column of some col_*() in R/ (no misspelt field)"
 # A mutant: a misspelt field is caught by 4.
 ok("4b a misspelt field would not be in the columns", !"ImporteVerr" %in% campos && "ImporteVer" %in% campos)
 
+# 5. "ImporteVer desc" sorts by the number the column shows, never by its
+# text: the amount column sends `orden` = the number (col_dinero), and the
+# engine compares those (hdtable.js, ordenarVis). A provision quoted in USD
+# and paid in MXN shows -- and sorts -- by its amount converted at the FIX.
+suppressMessages({
+  library(shiny)
+  for (f in c("R/monedas.R", "R/hd_columnas.R", "R/hd_table.R", "R/vencidos_module.R", "R/dia_module.R")) source(f)
+})
+SAP_B1_ERP_TYPE <- "sap_b1_service_layer"
+for (e in parse("R/global.R", keep.source = FALSE))
+  if (is.call(e) && length(e) > 1L && identical(e[[2]], as.name("is_erp_sourced"))) eval(e)
+fx_columna_ver <- function(importe, aprox, importe_aprox) {   # the FIX at 20: as R/fx_banxico.R, without S3
+  ax <- aprox %in% TRUE
+  list(ver = ifelse(ax, as.numeric(importe_aprox), as.numeric(importe)), aprox = ifelse(ax, "FIX 20", ""), aprox_total = "")
+}
+dia5 <- data.frame(Empresa = "NTS", Moneda = "MXN", Documento = c("A", "B", "C", "D"), Factura = "",
+                   Parte = c("P1", "P2", "P3", "P4"), Importe = c(9500, 57199, 1000, 120),
+                   aprox = c(FALSE, FALSE, TRUE, FALSE), importe_aprox = c(NA, NA, 20000, NA),
+                   FechaVenc_Original = as.Date("2026-12-21"), Movida = "Falso", source = SAP_B1_ERP_TYPE,
+                   confirmed = FALSE, has_sap_override = FALSE, provision_id = NA, id = NA, stringsAsFactors = FALSE)
+d5 <- dia_datos(dia5, "AP", NULL, NULL)
+cols5 <- dia_columnas()
+j5 <- which(vapply(cols5, function(c) identical(c$campo, "ImporteVer"), logical(1)))
+f5 <- hd_filas(d5, cols5)
+o5 <- f5$celdas[[j5]]$orden
+ok("5a the amount column's sort key is the number, not the text", is.numeric(o5) && identical(as.numeric(o5), as.numeric(d5$ImporteVer)))
+ok("5b descending: 57,199 > 20,000 (USD at the FIX) > 9,500 > 120, never 9,500 above 57,199 as text would",
+   identical(d5$Documento[order(-o5)], c("B", "C", "A", "D")),
+   paste(d5$Documento[order(-o5)], collapse = ","))
+ok("5c the engine compares the sort key as it comes (hdtable.js ordenarVis: x < y on celdas[j].orden)",
+   any(grepl("var o = st.celdas[st.orden.col].orden", readLines("www/hdtable.js", warn = FALSE), fixed = TRUE)))
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
