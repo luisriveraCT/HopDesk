@@ -21,6 +21,10 @@
 # Run from project root (credentials in .Renviron / .Renviron.local):
 #   TEMA_SALIDA=<folder> Rscript --vanilla tests/test_tema_cliente_chromote.R
 # =============================================================================
+# [CAMBIA NAVIDAD] Not a test of the season: a day outside every theme window
+# (the app process inherits it), so a Marca client is Marca any day of the
+# year. tests/test_tema_navidad.R covers the season; R/tema_registro.R tema_hoy().
+Sys.setenv(HD_TEMA_HOY = "2026-07-01")
 cat("=== test_tema_cliente_chromote ===\n\n")
 if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
