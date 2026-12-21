@@ -11,6 +11,7 @@
 # =============================================================================
 cat("=== test_settings_company_map_session ===\n\n")
 suppressMessages({ library(dplyr); library(shiny) })
+source("R/i18n.R")   # the panels say their texts with tr()
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
 .pass <- 0L; .fail <- 0L

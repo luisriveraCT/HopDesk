@@ -13,11 +13,11 @@
   div(
     div(class = "d-flex align-items-center gap-2 mb-2",
       tags$h6(class = "fw-semibold mb-0",
-        tagList(icon("building-columns"), " Cuentas de Empresa")),
+        tagList(icon("building-columns"), " ", tr("tablas.ajustes.cuentas.titulo"))),
       tags$span(class = "text-muted small",
-        "— La cuenta marcada ",
+        tr("tablas.ajustes.cuentas.nota_antes"), " ",
         tags$span(class = "badge bg-primary", "PPL"),
-        " se usa como cuenta origen al generar archivos Baj\u00edo.")
+        " ", tr("tablas.ajustes.cuentas.nota_despues"))
     ),
 
     div(class = "row g-3",
@@ -27,9 +27,9 @@
         div(class = "card h-100",
           div(class = "card-header d-flex align-items-center py-2",
             tags$span(class = "fw-semibold small flex-grow-1",
-                      tagList(icon("university"), " Bancos")),
+                      tagList(icon("university"), " ", tr("tablas.ajustes.cuentas.bancos"))),
             if (editar)
-              actionButton("cta_new_banco", tagList(icon("plus"), " Banco"),
+              actionButton("cta_new_banco", tagList(icon("plus"), " ", tr("tablas.ajustes.cuentas.nuevo_banco")),
                            class = "btn btn-sm btn-outline-primary py-0 px-2")
           ),
           div(class = "card-body p-0",
@@ -42,16 +42,16 @@
       div(class = "col-md-8",
         div(class = "card h-100",
           div(class = "card-header d-flex align-items-center gap-2 py-2",
-            tags$span(class = "fw-semibold small", tagList(icon("credit-card"), " Cuentas")),
+            tags$span(class = "fw-semibold small", tagList(icon("credit-card"), " ", tr("tablas.ajustes.cuentas.cuentas"))),
             div(class = "ms-auto d-flex gap-2",
               div(style = "width:175px;",
                 selectInput("cta_empresa_filter", NULL,
-                  choices = c("Todas las empresas" = "",
+                  choices = c(stats::setNames("", tr("tablas.ajustes.cuentas.todas_empresas")),
                               setNames(names(cmap), unname(cmap))),
                   width = "100%")
               ),
               if (editar)
-                actionButton("cta_new_cuenta", tagList(icon("plus"), " Cuenta"),
+                actionButton("cta_new_cuenta", tagList(icon("plus"), " ", tr("tablas.ajustes.cuentas.nueva_cuenta")),
                              class = "btn btn-sm btn-outline-primary")
             )
           ),
@@ -408,7 +408,16 @@ settings_cuentas_observer <- function(input, output, session, shared) {
 .cuentas_form_empty <- function() {
   div(class = "text-muted small fst-italic",
     icon("hand-pointer"),
-    " Selecciona un banco o cuenta para editar, o usa los botones + para agregar.")
+    " ", tr("tablas.ajustes.cuentas.form_vacio"))
+}
+
+# The bank catalog for the picker: its first and last labels ("write it by
+# hand", "Other") in the user's language; the banks' own names are names.
+.bancos_mx_opciones <- function() {
+  b <- .BANCOS_MX_CHOICES
+  names(b)[b == ""] <- tr("tablas.ajustes.cuentas.banco.escribir_manual")
+  names(b)[length(b)] <- tr("tablas.ajustes.cuentas.banco.otro")   # its last entry is Other
+  b
 }
 
 # ── Bank form ─────────────────────────────────────────────────────────────────
@@ -419,22 +428,22 @@ settings_cuentas_observer <- function(input, output, session, shared) {
 
   div(class = "catalogo-form border rounded p-3 bg-light",
     tags$h6(class = "fw-semibold mb-3",
-      if (is_new) tagList(icon("plus"), " Agregar banco")
-      else        tagList(icon("pencil"), " Editar banco")),
+      if (is_new) tagList(icon("plus"), " ", tr("tablas.ajustes.cuentas.banco.agregar"))
+      else        tagList(icon("pencil"), " ", tr("tablas.ajustes.cuentas.banco.editar"))),
 
     div(class = "row g-2",
       div(class = "col-12 mb-1",
-        tags$label("Selecci\u00f3n r\u00e1pida", class = "form-label small text-muted mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.banco.seleccion_rapida"), class = "form-label small text-muted mb-1"),
         selectInput("banco_picker", NULL,
-                    choices = .BANCOS_MX_CHOICES, selected = "", width = "270px")
+                    choices = .bancos_mx_opciones(), selected = "", width = "270px")
       ),
       div(class = "col-md-7",
-        tags$label("Nombre del banco", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.banco.nombre"), class = "form-label small fw-semibold mb-1"),
         textInput("banco_nombre", NULL, value = nom_val, width = "100%",
-                  placeholder = "BanBaj\u00edo")
+                  placeholder = tr("tablas.ajustes.cuentas.banco.nombre_ejemplo"))
       ),
       div(class = "col-md-3",
-        tags$label("Clave CECOBAN", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.banco.clave"), class = "form-label small fw-semibold mb-1"),
         textInput("banco_clave", NULL, value = cla_val, width = "100%",
                   placeholder = "030")
       )
@@ -456,12 +465,12 @@ settings_cuentas_observer <- function(input, output, session, shared) {
     div(class = "d-flex gap-2 mt-3",
       if (editar)
         actionButton("banco_save",
-          tagList(icon("floppy-disk"), if (is_new) " Agregar banco" else " Guardar"),
+          tagList(icon("floppy-disk"), " ", if (is_new) tr("tablas.ajustes.cuentas.banco.agregar") else tr("comun.guardar")),
           class = "btn btn-primary btn-sm"),
       if (editar && !is_new)
-        actionButton("banco_delete", tagList(icon("trash"), " Eliminar"),
+        actionButton("banco_delete", tagList(icon("trash"), " ", tr("tablas.ajustes.cuentas.banco.eliminar")),
                      class = "btn btn-outline-danger btn-sm") else NULL,
-      actionButton("cta_cancel", "Cancelar", class = "btn btn-outline-secondary btn-sm")
+      actionButton("cta_cancel", tr("comun.cancelar"), class = "btn btn-outline-secondary btn-sm")
     )
   )
 }
@@ -519,32 +528,32 @@ settings_cuentas_observer <- function(input, output, session, shared) {
   default_val <- if (!is_new) isTRUE(row$is_ppl_default) else TRUE  # default TRUE for convenience
 
   razon_ph <- if (nzchar(emp_val) && emp_val %in% names(cmap))
-    unname(cmap[emp_val]) else "Empresa Modelo SA de CV"
+    unname(cmap[emp_val]) else tr("tablas.ajustes.cuentas.razon_social_ejemplo")
 
   div(class = "catalogo-form border rounded p-3 bg-light",
     tags$h6(class = "fw-semibold mb-3",
-      if (is_new) tagList(icon("plus"), " Nueva cuenta bancaria")
-      else        tagList(icon("pencil"), " Editar cuenta bancaria")),
+      if (is_new) tagList(icon("plus"), " ", tr("tablas.ajustes.cuentas.form.nueva"))
+      else        tagList(icon("pencil"), " ", tr("tablas.ajustes.cuentas.form.editar"))),
 
     div(class = "row g-2",
 
       # Row 1: Empresa + Banco + Moneda + PPL checkbox
       div(class = "col-md-3",
-        tags$label("Empresa", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.empresa"), class = "form-label small fw-semibold mb-1"),
         selectInput("cta_empresa", NULL,
-          choices  = c("\u2014 seleccionar \u2014" = "",
+          choices  = c(stats::setNames("", tr("tablas.ajustes.cuentas.form.seleccionar")),
                        setNames(names(cmap), unname(cmap))),
           selected = emp_val, width = "100%")
       ),
       div(class = "col-md-3",
-        tags$label("Banco", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.banco"), class = "form-label small fw-semibold mb-1"),
         selectInput("cta_banco_id", NULL,
                     choices = banco_choices, selected = sel_banco, width = "100%")
       ),
       # The whole catalog (Luis, T37), the base and the accounts' currencies
       # on top; "USD — Dólar estadounidense" needs the wider column.
       div(class = "col-md-3",
-        tags$label("Moneda", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.moneda"), class = "form-label small fw-semibold mb-1"),
         selectInput("cta_moneda", NULL,
                     choices = monedas_opciones(primero = c(base, primero), idioma = idioma),
                     selected = moneda_val, width = "100%")
@@ -562,7 +571,7 @@ settings_cuentas_observer <- function(input, output, session, shared) {
           tags$label(class = "form-check-label small fw-semibold",
                      `for` = "cta_is_ppl_default",
             tagList(tags$span(class = "badge bg-primary me-1", "PPL"),
-                    "usar como origen")
+                    tr("tablas.ajustes.cuentas.form.usar_origen"))
           )
         )
       ),
@@ -570,20 +579,20 @@ settings_cuentas_observer <- function(input, output, session, shared) {
       # Row 2: Cuenta origen + CLABE interbancaria + Alias
       div(class = "col-md-4",
         # No digit count: it isn't known for every bank and it may change.
-        tags$label("Cuenta origen", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.cuenta"), class = "form-label small fw-semibold mb-1"),
         textInput("cta_cuenta", NULL, value = cuenta_val, width = "100%",
-                  placeholder = "N\u00famero de cuenta")
+                  placeholder = tr("tablas.ajustes.cuentas.form.numero_cuenta"))
       ),
       div(class = "col-md-5",
         tags$label(
-          tagList("CLABE interbancaria",
-            tags$span(class = "text-muted fw-normal", " \u2014 18 d\u00edgitos")),
+          tagList(tr("tablas.ajustes.cuentas.form.clabe"),
+            tags$span(class = "text-muted fw-normal", " ", tr("tablas.ajustes.cuentas.form.clabe_digitos"))),
           class = "form-label small fw-semibold mb-1"),
         textInput("cta_clabe", NULL, value = clabe_val, width = "100%",
                   placeholder = "030310012345678901")
       ),
       div(class = "col-md-3",
-        tags$label("Alias interno", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.form.alias"), class = "form-label small fw-semibold mb-1"),
         textInput("cta_alias", NULL, value = alias_val, width = "100%",
                   placeholder = "EMP-MXN")
       ),
@@ -591,15 +600,15 @@ settings_cuentas_observer <- function(input, output, session, shared) {
       # Row 3: Saldo inicial + Razón social + RFC
       div(class = "col-md-3",
         tags$label(
-          tagList("Saldo inicial",
-            tags$span(class = "text-muted fw-normal", " \u2014 apertura")),
+          tagList(tr("tablas.ajustes.cuentas.saldo_inicial"),
+            tags$span(class = "text-muted fw-normal", " ", tr("tablas.ajustes.cuentas.form.saldo_apertura"))),
           class = "form-label small fw-semibold mb-1"),
         hd_numero_input("cta_saldo_inicial", NULL, formato = "monto",
                         value = if (!is_new) (row$saldo_inicial %||% 0) else 0,
                         step = 1000, width = "100%")   # no min: a negative is an overdraft (T66_E2_min0)
       ),
       div(class = "col-md-6",
-        tags$label("Raz\u00f3n Social", class = "form-label small fw-semibold mb-1"),
+        tags$label(tr("tablas.ajustes.cuentas.form.razon_social"), class = "form-label small fw-semibold mb-1"),
         textInput("cta_razon_social", NULL, value = razon_val, width = "100%",
                   placeholder = razon_ph)
       ),
@@ -612,19 +621,18 @@ settings_cuentas_observer <- function(input, output, session, shared) {
 
     div(class = "small text-muted mt-2 border-top pt-2",
       icon("circle-info"),
-      " La ", tags$strong("Cuenta origen"), " es el n\u00famero de cuenta que va en el ",
-      "campo origen del archivo PPL. La CLABE interbancaria es el n\u00famero de 18 d\u00edgitos para recibir transferencias SPEI."
+      " ", tr("tablas.ajustes.cuentas.form.ayuda_antes"), " ", tags$strong(tr("tablas.ajustes.cuentas.cuenta")), " ", tr("tablas.ajustes.cuentas.form.ayuda_despues")
     ),
 
     div(class = "d-flex gap-2 mt-3",
       if (editar)
         actionButton("cuenta_save",
-          tagList(icon("floppy-disk"), if (is_new) " Agregar cuenta" else " Guardar cambios"),
+          tagList(icon("floppy-disk"), " ", if (is_new) tr("tablas.ajustes.cuentas.form.agregar") else tr("tablas.ajustes.cuentas.form.guardar")),
           class = "btn btn-primary btn-sm"),
       if (editar && !is_new)
-        actionButton("cuenta_delete", tagList(icon("trash"), " Desactivar"),
+        actionButton("cuenta_delete", tagList(icon("trash"), " ", tr("tablas.ajustes.cuentas.form.desactivar")),
                      class = "btn btn-outline-danger btn-sm") else NULL,
-      actionButton("cta_cancel", "Cancelar", class = "btn btn-outline-secondary btn-sm")
+      actionButton("cta_cancel", tr("comun.cancelar"), class = "btn btn-outline-secondary btn-sm")
     )
   )
 }
