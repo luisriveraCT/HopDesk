@@ -2399,7 +2399,7 @@ server <- function(input, output, session) {
     if (isTRUE(in_jump) || length(opciones) < 2L) return(NULL)
     elegido  <- tema_usuario_rv()
     elegido  <- if (!is.null(elegido) && tolower(elegido) %in% opciones) tolower(elegido) else ""
-    empresa  <- tema_resolver(cliente = cfg[["tema"]])
+    empresa  <- tema_de_temporada(tema_resolver(cliente = cfg[["tema"]]))
     opcion <- function(valor, texto) tags$option(value = valor, selected = if (identical(valor, elegido)) NA, texto)
     tags$label(class = "hd-mi-tema",
       style = "flex-basis:100%; display:flex; align-items:center; gap:8px; margin:2px 0 0; font-size:.75rem; font-weight:400;",
