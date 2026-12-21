@@ -15,19 +15,19 @@
   tagList(
     div(class = "d-flex align-items-center gap-2 mb-2",
       tags$h6(class = "fw-semibold mb-0",
-              tagList(icon("rotate"), " Sincronizar Agenda entre usuarios")),
+              tagList(icon("rotate"), " ", tr("tablas.sincro.panel.titulo"))),
       div(class = "ms-auto",
         tags$span(
           class = if (is_on) "badge bg-success" else "badge bg-secondary",
-          if (is_on) "Activa" else "Inactiva"
+          if (is_on) tr("tablas.sincro.panel.activa") else tr("tablas.sincro.panel.inactiva")
         )
       )
     ),
     div(class = "p-3 bg-light rounded mb-3",
       tags$p(class = "text-muted small mb-3",
-        "Cuando está activa, todos los usuarios ven y editan la misma Agenda de hoy en tiempo real.",
+        tr("tablas.sincro.panel.explica_activa"),
         tags$br(),
-        "Al desactivarla, cada cuenta conserva su propia versión independiente y puede editarla sin afectar a las demás."
+        tr("tablas.sincro.panel.explica_inactiva")
       ),
       div(class = "form-check form-switch d-flex align-items-center gap-3",
         tags$input(
@@ -41,7 +41,7 @@
         tags$label(
           class = "form-check-label fw-semibold mb-0",
           `for` = "sincro_toggle",
-          if (is_on) "Sincronización activa" else "Sincronización inactiva"
+          if (is_on) tr("tablas.sincro.panel.switch_activa") else tr("tablas.sincro.panel.switch_inactiva")
         )
       ),
       if (is_on && !is.na(enabled_by %||% NA_character_)) {
@@ -50,7 +50,7 @@
           if (is.na(d)) "—" else format(d, "%d/%m/%Y %H:%M")
         }, error = function(e) "—")
         tags$small(class = "text-muted d-block mt-2",
-          sprintf("Activada por: %s — %s", enabled_by, at_fmt))
+          tr("tablas.sincro.panel.activada_por", usuario = enabled_by, fecha = at_fmt))
       }
     ),
     tags$script(HTML("
@@ -92,16 +92,16 @@
   })
 
   showModal(modalDialog(
-    title     = tagList(icon("rotate"), " Activar sincronización"),
+    title     = tagList(icon("rotate"), " ", tr("tablas.sincro.activar.titulo")),
     size      = "l",
     easyClose = FALSE,
     footer    = tagList(
-      modalButton("Cancelar"),
-      actionButton("do_sincro_activar", tagList(icon("check"), " Activar con esta agenda"),
+      modalButton(tr("comun.cancelar")),
+      actionButton("do_sincro_activar", tagList(icon("check"), " ", tr("tablas.sincro.activar.boton")),
                    class = "btn btn-success", disabled = NA)
     ),
     tags$p(class = "text-muted small mb-3",
-      "Selecciona cuya Agenda de hoy se usará como punto de partida. Todos los usuarios sincronizarán con esa versión."
+      tr("tablas.sincro.activar.explica")
     ),
     div(class = "mb-3", user_rows),
     uiOutput("sincro_preview_panel"),
@@ -188,20 +188,20 @@ settings_sincro_observer <- function(input, output, session, shared, pagar_hoy_d
     if (!chk) {
       # ── Turning OFF ─────────────────────────────────────────────────────────
       showModal(modalDialog(
-        title     = tagList(icon("triangle-exclamation"), " Desactivar sincronización"),
+        title     = tagList(icon("triangle-exclamation"), " ", tr("tablas.sincro.desactivar.titulo")),
         size      = "s",
         easyClose = FALSE,
         footer    = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton("do_sincro_desactivar",
-                       tagList(icon("power-off"), " Sí, desactivar"),
+                       tagList(icon("power-off"), " ", tr("tablas.sincro.desactivar.boton")),
                        class = "btn btn-danger")
         ),
         tags$p(
-          "Los datos dejarán de compartirse entre cuentas.",
+          tr("tablas.sincro.desactivar.explica1"),
           tags$br(),
-          tags$strong("Cada usuario conservará una copia de la Agenda actual"),
-          " y podrá editarla de forma independiente. Esta acción no afecta los datos registrados."
+          tags$strong(tr("tablas.sincro.desactivar.explica2")),
+          " ", tr("tablas.sincro.desactivar.explica3")
         )
       ))
 

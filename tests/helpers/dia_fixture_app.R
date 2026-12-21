@@ -14,7 +14,8 @@
 #
 # DIA_RAIZ: the checkout whose R/ and www/ to use (default: this one). An
 # older checkout shows the day modal as it was (cal_cart.js + DT).
-#   input "abrir" opens the day; "abrir_detalle" opens it in Detalle.
+#   input "abrir" opens the day; "abrir_detalle" opened it in Detalle (gone
+#   since 2026-12-18: today it opens Resumen too).
 # DIA_EXTRA: more invoices for the day (see below).
 # =============================================================================
 library(shiny)

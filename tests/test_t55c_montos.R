@@ -100,8 +100,8 @@ for (e in parse("R/pasivos_wizard_module.R", keep.source = FALSE, encoding = "UT
   if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name(".wiz_revision_summary_html"))) eval(e, globalenv())
 wz <- leer("R/pasivos_wizard_module.R")
 ok("the wizard's summary: \"Principal\" and \"Monto\" with separators and their currency (was \"1234.56\")",
-   grepl('c("Principal",    monto_moneda(draft$principal_original %||% NA_real_, draft$moneda_pago %||% NA_character_))', wz, fixed = TRUE) &&
-     grepl('c("Monto", monto_moneda(draft$amount_default %||% NA_real_, draft$moneda_pago %||% NA_character_))', wz, fixed = TRUE) &&
+   grepl('c(tr("tablas.pasivos.pasos.rev.principal"), monto_moneda(draft$principal_original %||% NA_real_, draft$moneda_pago %||% NA_character_))', wz, fixed = TRUE) &&
+     grepl('c(tr("tablas.pasivos.pasos.monto"), monto_moneda(draft$amount_default %||% NA_real_, draft$moneda_pago %||% NA_character_))', wz, fixed = TRUE) &&
      !grepl('sprintf("%.2f"', wz, fixed = TRUE))
 ok("…and its grace payment, in the chosen currency", lengths(regmatches(wz, gregexpr(
   "monto_moneda(", wz, fixed = TRUE))) >= 4L && !grepl("nsmall", wz, fixed = TRUE))

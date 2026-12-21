@@ -49,12 +49,23 @@ viejo <- new.env(parent = globalenv())
 src <- system2("git", c("show", "c119d720:R/settings/settings_policies.R"), stdout = TRUE)
 eval(parse(text = src, keep.source = FALSE), viejo)
 pol <- list(name = "Viernes", type = "month_days", roll_direction = "backward", params = list(days = c(10L, 25L)))
-ok("A.1 the editor form renders exactly as before (new and edit)",
-   identical(html(.policy_editor_form()), html(viejo$.policy_editor_form())) &&
-     identical(html(.policy_editor_form(pol, FALSE)), html(viejo$.policy_editor_form(pol, FALSE))))
+# Since c119d720 the visible texts changed (Luis 2026-12-18: adelantar /
+# atrasar) and come from the dictionary (tablas/politicas-i18n), so A.1/A.2
+# compare the STRUCTURE: tags, ids, names, values and their order, without
+# the text a person reads (text nodes, title, placeholder). Those texts are
+# checked in tests/test_politicas_adelantar.R and test_politicas_i18n.R.
+estructura <- function(x) {
+  x <- gsub('(title|placeholder)="[^"]*"', '\\1=""', x)
+  x <- gsub('"placeholder":"[^"]*"', '"placeholder":""', x)
+  x <- gsub(">[^<]*<", "><", x)
+  x
+}
+ok("A.1 the editor form has the same structure as before (new and edit)",
+   identical(estructura(html(.policy_editor_form())), estructura(html(viejo$.policy_editor_form()))) &&
+     identical(estructura(html(.policy_editor_form(pol, FALSE))), estructura(html(viejo$.policy_editor_form(pol, FALSE)))))
 tipos <- c("weekdays", "skip_holidays", "last_day", "month_days", "offset_days")
-ok("A.2 every type's sub-form renders exactly as before",
-   all(vapply(tipos, function(t) identical(html(.policy_params_ui(t)), html(viejo$.policy_params_ui(t))), logical(1))))
+ok("A.2 every type's sub-form has the same structure as before",
+   all(vapply(tipos, function(t) identical(estructura(html(.policy_params_ui(t))), estructura(html(viejo$.policy_params_ui(t)))), logical(1))))
 ok("A.3 the preview calendar renders exactly as before",
    identical(html(.policy_cal_preview_render("weekdays", list(days = 1:5), "forward", list(), 0L, "2026-12-03")),
              html(viejo$.policy_cal_preview_render("weekdays", list(days = 1:5), "forward", list(), 0L, "2026-12-03"))))

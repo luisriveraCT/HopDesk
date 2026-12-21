@@ -1,10 +1,10 @@
 # =============================================================================
 # R/dia_module.R
-# The Calendario's day modal on the hd_table engine (T05): two tables of the
-# registry over the same invoices of one day, one currency and one ledger --
-# "detalle_dia_resumen" (grouped by company + counterpart) and
-# "detalle_dia_detalle" (one row per invoice) -- with a switch between them
-# inside the same window.
+# The Calendario's day modal on the hd_table engine (T05): one table of the
+# registry, "detalle_dia_resumen", over the invoices of one day, one currency
+# and one ledger, grouped by company + counterpart (▼▼ opens every group).
+# The old Detalle view (one flat row per invoice) is gone (Luis, 2026-12-18):
+# Resumen shows the same rows and has its select-all and Excel.
 #
 # What is the day's own stays with ledgerModuleServer (R/ledger_module.R):
 # which rows go in (ctx$detail), and the handlers that act on them (Agenda
@@ -118,19 +118,18 @@ dia_clip_totales <- function(provision_id, clip) {
   tot
 }
 
-# vista: "resumen" or "detalle". Both have the same columns; what shows by
-# default differs (T05, P7).
+# Documento, Venc. original and Movida are optional, hidden until the user
+# turns them on in «Columnas» (T05, P7).
 # iniciales: the company map; the day's rows carry company names, shown as
 # initials with the name in the bubble (T09).
-dia_columnas <- function(vista, iniciales = NULL) {
-  detalle <- identical(vista, "detalle")
+dia_columnas <- function(iniciales = NULL) {
   list(
     col_empresa("Empresa", "tablas.facturas.empresa", iniciales = iniciales),
     col_texto("Parte", "tablas.facturas.parte"),
     col_texto("Referencia", "tablas.facturas.referencia"),
-    col_texto("Documento", "tablas.facturas.documento", recorte = FALSE, opcional = TRUE, visible = detalle),
-    col_fecha("FechaOriginal", "tablas.facturas.venc_original", opcional = TRUE, visible = detalle),
-    col_insignia("Movida", "tablas.dia.movida", opcional = TRUE, visible = detalle, mapa = list(
+    col_texto("Documento", "tablas.facturas.documento", recorte = FALSE, opcional = TRUE, visible = FALSE),
+    col_fecha("FechaOriginal", "tablas.facturas.venc_original", opcional = TRUE, visible = FALSE),
+    col_insignia("Movida", "tablas.dia.movida", opcional = TRUE, visible = FALSE, mapa = list(
       manual    = list(texto = "tablas.dia.movida_manual",    tono = "info"),
       politicas = list(texto = "tablas.dia.movida_politicas", tono = "exito"))),
     col_dinero("ImporteVer", "tablas.facturas.importe", moneda = "Moneda"),   # Importe as shown (≈)
@@ -152,7 +151,7 @@ dia_acciones <- function(dia_siguiente) {
   })
 }
 
-# The payment-policy hint for the date chosen in "Mover" (Detalle's old
+# The payment-policy hint for the date chosen in "Mover" (the old modal's
 # move_to_hint_ui), as the table's notice line: which counterparts' policies
 # that date breaks, and where the policy would put it. NULL: nothing to say.
 # `overrides`: the staff's holiday overrides (holiday_overrides_db), so the
@@ -179,43 +178,12 @@ dia_aviso_politicas <- function(fecha, partes, pp, catalog, overrides = NULL) {
   tr("tablas.dia.politicas_fuera", partes = paste(unlist(fuera), collapse = ", "))
 }
 
-# The two views in the same window, `vista` showing first. The switch
-# changes which one shows without closing the window (the registry's note),
-# tells the server (ns("dia_vista")) and lets the shown table fit its height.
-# Both tables are the whole modal, like the lupa (alto = "ventana"): as tall
-# as their rows, up to the window's bottom (Luis: "ver más cosas a la vez").
-# cambio = FALSE: the Resumen | Detalle switch goes elsewhere (dia_cambio_ui(),
-# in the window's header -- T09); it still switches the views of its window.
-dia_cambio_ui <- function(ns, vista = "resumen") {
-  boton <- function(v, clave) shiny::tags$button(
-    type = "button", class = paste("btn btn-sm", if (v == vista) "btn-primary" else "btn-outline-secondary"),
-    `data-vista` = v, `aria-pressed` = if (v == vista) "true" else "false", tr(clave))
-  shiny::div(class = "hd-dia-cambio btn-group btn-group-sm", role = "group", `aria-label` = tr("tablas.dia.vista"),
-             `data-input` = ns("dia_vista"),
-             boton("resumen", "tablas.dia.vista_resumen"), boton("detalle", "tablas.dia.vista_detalle"))
-}
-
-dia_ui <- function(ns, vista = "resumen", cambio = TRUE) {
-  caja <- function(v) shiny::div(class = "hd-dia-vista", `data-vista` = v,
-                                 style = if (v != vista) "display:none;", hd_table_ui(ns(v), alto = "ventana"))
+# The day's table is the whole modal, like the lupa (alto = "ventana"): as
+# tall as its rows, up to the window's bottom (Luis: "ver más cosas a la vez").
+dia_ui <- function(ns) {
   shiny::tagList(
-    if (cambio) shiny::div(class = "mb-2", dia_cambio_ui(ns, vista)),
-    caja("resumen"), caja("detalle"),
-    facturas_convertir_js(),
-    htmltools::singleton(shiny::tags$script(shiny::HTML("
-      $(document).on('click', '.hd-dia-cambio button[data-vista]', function () {
-        // The views are in the same window (the switch may be in its header).
-        var g = this.closest('.hd-dia-cambio'), v = this.dataset.vista,
-            raiz = g.closest('.hd-modal') || g.closest('.hd-dia') || g.parentNode.parentNode;
-        g.querySelectorAll('button').forEach(function (b) {
-          var on = b.dataset.vista === v;
-          b.classList.toggle('btn-primary', on); b.classList.toggle('btn-outline-secondary', !on);
-          b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-        raiz.querySelectorAll('.hd-dia-vista').forEach(function (c) { c.style.display = c.dataset.vista === v ? '' : 'none'; });
-        window.dispatchEvent(new Event('resize'));   // the table now shown fits its height
-        if (window.Shiny) Shiny.setInputValue(g.dataset.input, v, { priority: 'event' });
-      });")))
+    hd_table_ui(ns("resumen"), alto = "ventana"),
+    facturas_convertir_js()
   )
 }
 
@@ -277,11 +245,8 @@ dia_server <- function(input, output, session, ctx, ledger, shared, manejadores)
   iniciales <- shiny::reactive(tryCatch(shared$company_map(), error = function(e) NULL))
   tablas <- list(
     resumen = do.call(hd_table_server, c(list("resumen", tabla = "detalle_dia_resumen", piezas = "adjuntos",
-                                             columnas = function() dia_columnas("resumen", iniciales()),
-                                             grupo = c("Empresa", "Parte")), comun)),
-    detalle = do.call(hd_table_server, c(list("detalle", tabla = "detalle_dia_detalle",
-                                             columnas = function() dia_columnas("detalle", iniciales())),
-                                         comun)))
+                                             columnas = function() dia_columnas(iniciales()),
+                                             grupo = c("Empresa", "Parte")), comun)))
   ETIQUETA <- list(etiqueta_a = "urgent", etiqueta_b = c("important", "urgent"),
                    etiqueta_c = "important", quitar_etiqueta = character(0))
   lapply(tablas, function(t) shiny::observeEvent(t$accion(), {
@@ -328,6 +293,6 @@ dia_server <- function(input, output, session, ctx, ledger, shared, manejadores)
       editar            = manejadores$editar(c$detail[match(a$ids[1], dia_ids(c$detail)), , drop = FALSE]),
       NULL)
   }))
-  # datos: what both views show (for the tests).
+  # datos: what the table shows (for the tests).
   invisible(structure(tablas, datos = datos))
 }

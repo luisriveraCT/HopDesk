@@ -303,8 +303,8 @@ ledgerModuleServer <- function(id, config, shared) {
       div(class = "sap-loading-overlay",
         tags$div(class = "spinner-border text-primary",
                  role = "status",
-                 tags$span(class = "visually-hidden", "Cargando...")),
-        tags$span("Conectando a SAP...")
+                 tags$span(class = "visually-hidden", tr("comun.cargando"))),
+        tags$span(tr("tablas.dia.conectando_sap"))
       )
     })
 
@@ -755,9 +755,9 @@ ledgerModuleServer <- function(id, config, shared) {
       df <- tryCatch(df_combined(), error = function(e) NULL)
       if (is.null(df) || !nrow(df)) {
         showModal(modalDialog(
-          title     = paste0("Sin movimientos – ", format(sel_date, "%d %b %Y")),
-          "No hay facturas para este día (sin datos SAP cargados aún).",
-          easyClose = TRUE, footer = modalButton("Cerrar")
+          title     = tr("tablas.dia.sin_movimientos", fecha = format(sel_date, "%d %b %Y")),
+          tr("tablas.dia.sin_movimientos_sin_datos"),
+          easyClose = TRUE, footer = modalButton(tr("comun.cerrar"))
         ))
         return()
       }
@@ -799,10 +799,9 @@ ledgerModuleServer <- function(id, config, shared) {
 
       if (!nrow(detail)) {
         showModal(modalDialog(
-          title     = paste0("Sin movimientos – ", format(sel_date, "%d %b %Y"),
-                             " – ", cur),
-          "No hay facturas para este día con los filtros actuales.",
-          easyClose = TRUE, footer = modalButton("Cerrar")
+          title     = paste0(tr("tablas.dia.sin_movimientos", fecha = format(sel_date, "%d %b %Y")), " – ", cur),
+          tr("tablas.dia.sin_movimientos_filtros"),
+          easyClose = TRUE, footer = modalButton(tr("comun.cerrar"))
         ))
         return()
       }
@@ -834,7 +833,6 @@ ledgerModuleServer <- function(id, config, shared) {
         sel_date = sel_date,
         cur      = cur,
         amt      = amt,
-        audit    = isTRUE(shared$audit_mode()),
         nonce    = runif(1)
       ))
     })
@@ -1564,7 +1562,7 @@ ledgerModuleServer <- function(id, config, shared) {
     # Notas) are saved to sap_overrides.rds and painted on top at render time.
     .open_sap_edit_modal <- function(row) {
       session$userData[[ns("pending_sap_edit_row")]] <- row
-      party_lbl <- if (ledger == "AR") "Cliente" else "Proveedor"
+      party_lbl <- if (ledger == "AR") tr("tablas.dia.sap_edit.cliente") else tr("tablas.dia.sap_edit.proveedor")
 
       ov_db <- tryCatch(shared$sap_ov_db(), error = function(e) NULL)
       # This invoice's own override (T52e): sobrescrituras_por_factura(), the
@@ -1614,62 +1612,62 @@ ledgerModuleServer <- function(id, config, shared) {
       session$userData[[ns("pending_sap_edit_ov")]] <- existing_ov
 
       showModal(modalDialog(
-        title     = paste0("Editar \u2014 SAP / ", row[["Documento"]]),
+        title     = tr("tablas.dia.sap_edit.titulo", documento = row[["Documento"]]),
         size      = "l", easyClose = TRUE,
         footer    = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("sap_edit_save"), "Guardar",
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("sap_edit_save"), tr("comun.guardar"),
                        class = "btn btn-primary btn-sm")
         ),
         fluidRow(
           column(6,
             div(class = "mb-3",
-              tags$label("Empresa", class = "form-label small text-muted"),
+              tags$label(tr("tablas.dia.sap_edit.empresa"), class = "form-label small text-muted"),
               div(class = "form-control bg-light text-muted",
                   style = "pointer-events:none;", row[["Empresa"]] %||% "")
             ),
-            selectInput(ns("sap_edit_moneda"), "Moneda",
+            selectInput(ns("sap_edit_moneda"), tr("tablas.dia.sap_edit.moneda"),
                         # The ledger's currencies (base first), then the
                         # whole catalog (monedas fase 3, T39).
                         choices  = monedas_para_capturar(
                           c(prefill_moneda, isolate(shared$currency_choices[[ledger]]())), moneda_base()),
                         selected = prefill_moneda),
             div(class = "mb-3",
-              tags$label("No. Documento", class = "form-label small text-muted"),
+              tags$label(tr("tablas.dia.sap_edit.documento"), class = "form-label small text-muted"),
               div(class = "form-control bg-light text-muted",
                   style = "pointer-events:none;", row[["Documento"]] %||% "")
             ),
-            textInput(ns("sap_edit_factura"), "No. Factura",
+            textInput(ns("sap_edit_factura"), tr("tablas.dia.sap_edit.factura"),
                       value       = .ov("Factura_override", row[["Factura"]]),
-                      placeholder = "Concepto / referencia de pago")
+                      placeholder = tr("tablas.dia.sap_edit.factura_ayuda"))
           ),
           column(6,
             textInput(ns("sap_edit_parte"),  party_lbl,
                       value = .ov("Parte_override",  row[["Parte"]])),
             if (ledger == "AP") uiOutput(ns("sap_prov_suggestions")) else NULL,
-            textInput(ns("sap_edit_codigo"), paste("C\u00f3digo de", party_lbl),
+            textInput(ns("sap_edit_codigo"), tr("tablas.dia.sap_edit.codigo_de", parte = party_lbl),
                       value = .ov("Codigo_override", row[["Codigo"]])),
-            hd_numero_input(ns("sap_edit_importe"), "Importe", formato = "monto",
+            hd_numero_input(ns("sap_edit_importe"), tr("tablas.dia.sap_edit.importe"), formato = "monto",
                             value = prefill_importe, min = 0)
           )
         ),
         fluidRow(
           column(6,
-            dateInput(ns("sap_edit_fecha"), "Fecha de vencimiento",
+            dateInput(ns("sap_edit_fecha"), tr("tablas.dia.sap_edit.fecha"),
                       value     = prefill_fecha,
                       weekstart = 1, language = "es")
           ),
           column(6,
-            textAreaInput(ns("sap_edit_notas"), "Notas",
+            textAreaInput(ns("sap_edit_notas"), tr("tablas.dia.sap_edit.notas"),
                           value       = .ov("Notas_override", row[["notas"]]),
                           rows        = 3,
-                          placeholder = "Notas visibles solo en esta app...")
+                          placeholder = tr("tablas.dia.sap_edit.notas_ayuda"))
           )
         ),
         div(class = "mt-2 d-flex align-items-center gap-2",
           tags$span(class = "badge bg-secondary", "\u26d3\ufe0f SAP"),
           tags$small(class = "text-muted",
-            "Empresa y Documento son de solo lectura. Los datos originales de SAP se preservan intactos.")
+            tr("tablas.dia.sap_edit.solo_lectura"))
         ),
         # T52f: an emptied field goes back to SAP's value.
         tags$small(class = "text-muted d-block mt-1", tr("tablas.dia.sap_edit.vacio_es_sap"))
@@ -1926,16 +1924,13 @@ ledgerModuleServer <- function(id, config, shared) {
       sel_date <- ctx$sel_date
       cur      <- ctx$cur
       amt      <- ctx$amt
-      lbl_type <- if (ledger == "AR") "Cobros — CxC" else "Pagos — CxP"
+      lbl_type <- if (ledger == "AR") tr("tablas.dia.titulo_cobros") else tr("tablas.dia.titulo_pagos")
       amt_pill_class <- if (grepl("vencido", tolower(amt)))
         "modal-day-pill modal-day-pill--saldo" else "modal-day-pill modal-day-pill--abono"
 
-      # Resumen or Detalle, the one last chosen in this session; switching
-      # happens inside the window (dia_ui()).
-      vista <- if (isTRUE(ctx$audit)) "detalle" else "resumen"
       # One header line (T09): the title, the day's pills (the ledger isn't
-      # repeated: it is the title), the view switch and the Agenda total --
-      # no separate rows, no footer that only says "Cerrar".
+      # repeated: it is the title) and the Agenda total -- no separate rows,
+      # no footer that only says "Cerrar".
       context_header <- tagList(
         div(class = "modal-day-header",
           tags$span(class = "modal-day-pill modal-day-pill--date",
@@ -1943,12 +1938,11 @@ ledgerModuleServer <- function(id, config, shared) {
           tags$span(class = "modal-day-pill modal-day-pill--cur", cur),
           tags$span(class = amt_pill_class, amt)
         ),
-        dia_cambio_ui(ns, vista),
         uiOutput(ns("dia_agenda"), inline = TRUE)
       )
       showModal(hd_modal(
         titulo = lbl_type, encabezado = context_header,
-        div(class = "hd-dia", dia_ui(ns, vista, cambio = FALSE))
+        div(class = "hd-dia", dia_ui(ns))
       ))
     }
 
@@ -1969,11 +1963,6 @@ ledgerModuleServer <- function(id, config, shared) {
             tags$span(tr(if (ledger == "AR") "tablas.dia.en_agenda_cobros" else "tablas.dia.en_agenda_pagos")),
             tags$strong(monto_moneda(total, ctx$cur)))
     })
-
-    # The view switch remembers its choice for the next day opened.
-    observeEvent(input$dia_vista, {
-      shared$audit_mode(identical(input$dia_vista, "detalle"))
-    }, ignoreInit = TRUE)
 
     # ── The day's tables (R/dia_module.R) ──────────────────────────────────────
     dia_server(input, output, session, modal_ctx, ledger, shared, manejadores = list(

@@ -12,27 +12,16 @@
   ifelse(tipo %in% "comision", "comision", ifelse(conciliado %in% TRUE, "conciliado", ""))
 }
 
-.TIPO_LABELS <- c(
-  spei_out      = "SPEI Enviado",
-  spei_in       = "SPEI Recibido",
-  comision      = "Comisi\u00f3n",
-  traspaso      = "Traspaso",
-  nomina        = "N\u00f3mina",
-  pos           = "POS",
-  domiciliacion = "Domiciliaci\u00f3n",
-  cambio        = "Cambio",
-  plazo         = "Plazo",
-  otro          = "Otro",
-  manual_in     = "Manual"
-)
+# The movement types and the dictionary key of each label (shown through
+# .bnc_tipo_etiquetas(), in the session's language).
+.TIPO_LABELS <- (function(tipos) stats::setNames(paste0("tablas.bancos.ui.tipo.", tipos), tipos))(
+  c("spei_out", "spei_in", "comision", "traspaso", "nomina", "pos", "domiciliacion", "cambio", "plazo", "otro", "manual_in"))
+.bnc_tipo_etiquetas <- function() vapply(.TIPO_LABELS, tr, "")
 
-.PERIODO_CHOICES <- c(
-  "Mes actual"        = "mes_actual",
-  "Mes anterior"      = "mes_anterior",
-  "Últimos 3 meses"   = "ultimos_3m",
-  "Todo el historial" = "todo",
-  "Rango..."          = "personalizado"
-)
+.bnc_periodo_opciones <- function() {
+  v <- c("mes_actual", "mes_anterior", "ultimos_3m", "todo", "personalizado")
+  stats::setNames(v, vapply(v, function(k) tr(paste0("tablas.bancos.ui.periodo.", k)), ""))
+}
 
 # The Libro's and the Eliminar confirmation's tables with no rows (hd_table, T12a).
 .bnc_libro_vacia <- data.frame(id = character(), Empresa = character(), FechaHora = as.POSIXct(character()),
@@ -47,7 +36,7 @@
 # list: shiny autoloads R/ alphabetically, before hd_columnas.R defines col_*.
 .bnc_columnas_previa <- function() list(
   col_fecha("Fecha", "tablas.bancos.fecha"),
-  col_insignia("Tipo", "tablas.facturas.tipo", mapa = lapply(as.list(.TIPO_LABELS), function(t) list(texto = t, tono = "neutro"))),
+  col_insignia("Tipo", "tablas.facturas.tipo", mapa = lapply(as.list(.bnc_tipo_etiquetas()), function(t) list(texto = t, tono = "neutro"))),
   col_texto("Parte", "tablas.facturas.parte"),
   col_texto("Concepto", "tablas.bancos.concepto"),
   col_dinero("Cargo", "tablas.bancos.cargo", moneda = "Moneda"),
@@ -227,7 +216,7 @@ bancos_libro_js <- function(id) {
   var NS          = "%s";
   var _flujoIdx    = 0;      /* 0=todos 1=egresos 2=ingresos */
   var _flujoStates = ["todos","egresos","ingresos"];
-  var _flujoLabels = ["Todos","Egresos","Ingresos"];
+  var _flujoLabels = %s;
   var _comVisible  = false;
   var _flujoClasses = ["bnc-flujo-todos","bnc-flujo-egresos","bnc-flujo-ingresos"];
 
@@ -241,30 +230,33 @@ bancos_libro_js <- function(id) {
 
   $(document).on("click", "#" + NS + "btn_comisiones_toggle", function() {
     _comVisible = !_comVisible;
-    this.textContent = _comVisible ? "Con comisiones" : "Sin comisiones";
+    this.textContent = _comVisible ? %s : %s;
     $(this).toggleClass("bnc-com-active", _comVisible);
     Shiny.setInputValue(NS + "mostrar_comisiones", _comVisible, { priority: "event" });
   });
 
   /* The engine drops deleted rows from its selection by itself. */
   Shiny.addCustomMessageHandler(NS + "clear_selection", function(x) {});
-})();', pfx)
+})();', pfx,
+    jsonlite::toJSON(unname(c(tr("tablas.bancos.ui.flujo.todos"), tr("tablas.bancos.ui.flujo.egresos"), tr("tablas.bancos.ui.flujo.ingresos")))),
+    jsonlite::toJSON(tr("tablas.bancos.ui.con_comisiones"), auto_unbox = TRUE),
+    jsonlite::toJSON(tr("tablas.bancos.ui.sin_comisiones"), auto_unbox = TRUE))
   tags$script(HTML(js))
 }
 
 # ── Helper: account choices vector ───────────────────────────────────────────
 .cuenta_choices <- function(cuentas_df, include_sin_cuenta = TRUE, include_todas = FALSE) {
   if (is.null(cuentas_df) || !nrow(cuentas_df)) {
-    choices <- if (include_sin_cuenta) c("Ingresos sin cuenta" = "__sin_cuenta__") else character(0)
-    if (include_todas) choices <- c("Todas las cuentas" = "__todas__", choices)
+    choices <- if (include_sin_cuenta) stats::setNames("__sin_cuenta__", tr("tablas.bancos.ui.ingresos_sin_cuenta")) else character(0)
+    if (include_todas) choices <- c(stats::setNames("__todas__", tr("tablas.bancos.ui.todas_las_cuentas")), choices)
     return(choices)
   }
   act <- dplyr::filter(cuentas_df, activa == TRUE)
   named <- setNames(act$cuenta_id,
     paste0(act$empresa, " \u2014 ", act$banco, " ", act$moneda,
            " (", act$alias, ")"))
-  result <- if (include_sin_cuenta) c(named, "Ingresos sin cuenta" = "__sin_cuenta__") else named
-  if (include_todas) c("Todas las cuentas" = "__todas__", result) else result
+  result <- if (include_sin_cuenta) c(named, stats::setNames("__sin_cuenta__", tr("tablas.bancos.ui.ingresos_sin_cuenta"))) else named
+  if (include_todas) c(stats::setNames("__todas__", tr("tablas.bancos.ui.todas_las_cuentas")), result) else result
 }
 
 # ── Translate ctas_cuentas + ctas_bancos → bancos_cuentas format ─────────────
@@ -335,7 +327,7 @@ bancosUI <- function(id) {
 
       # ── 1. Libro de Banco ─────────────────────────────────────────────────
       bslib::nav_panel(
-        title = "Libro de Banco", value = "libro",
+        title = tr("tablas.bancos.ui.tab.libro"), value = "libro",
         div(class = "p-2",
           # Balance cards, compact and foldable (T09b): at Luis's window
           # (1293x632) the 11 cards took 340 px and the table started below
@@ -363,12 +355,12 @@ bancosUI <- function(id) {
           div(class = "d-flex align-items-center gap-2 bnc-toolbar",
             div(style = "flex-shrink:0;",
               selectInput(ns("libro_cuenta"), NULL,
-                          choices  = c("Todas las cuentas" = "__todas__"),
+                          choices  = stats::setNames("__todas__", tr("tablas.bancos.ui.todas_las_cuentas")),
                           selected = "__todas__", width = "210px")
             ),
             div(style = "flex-shrink:0;",
               selectInput(ns("libro_periodo"), NULL,
-                          choices = .PERIODO_CHOICES, width = "148px")
+                          choices = .bnc_periodo_opciones(), width = "148px")
             ),
             conditionalPanel(
               condition = "input.libro_periodo === 'personalizado'",
@@ -382,7 +374,7 @@ bancosUI <- function(id) {
                   dateFormat = "dd-M-yyyy",
                   separator  = " — ",
                   width      = "225px",
-                  placeholder = "Inicio — Fin"
+                  placeholder = tr("tablas.bancos.ui.rango_marcador")
                 )
               )
             ),
@@ -391,13 +383,13 @@ bancosUI <- function(id) {
               id = ns("btn_flujo_cycle"), type = "button",
               class = "btn btn-sm btn-outline-secondary bnc-flujo-todos",
               style = "white-space:nowrap; font-size:.78rem; padding:3px 9px;",
-              "Todos"
+              tr("tablas.bancos.ui.flujo.todos")
             ),
             tags$button(
               id = ns("btn_comisiones_toggle"), type = "button",
               class = "btn btn-sm btn-outline-secondary",
               style = "white-space:nowrap; font-size:.78rem; padding:3px 9px;",
-              "Sin comisiones"
+              tr("tablas.bancos.ui.sin_comisiones")
             ),
             tags$div(class = "flex-grow-1"),
             tags$div(class = "bnc-toolbar-sep"),
@@ -405,7 +397,7 @@ bancosUI <- function(id) {
             # "Conciliar" were here. Their code, kept inert in if(FALSE)
             # blocks, was removed in T12b; it is in git history.
             actionButton(ns("add_mov_manual"), icon("plus"),
-                         label = " Agregar",
+                         label = paste0(" ", tr("tablas.bancos.ui.agregar")),
                          class  = "btn btn-sm btn-outline-primary",
                          style  = "font-size:.78rem; padding:3px 9px; white-space:nowrap;"),
             # Eliminar (bar, with rows marked) and Editar (✎ on manual rows)
@@ -436,7 +428,7 @@ bancosUI <- function(id) {
 
       # ── 2. Importar TXT ───────────────────────────────────────────────────
       bslib::nav_panel(
-        title = "Importar TXT", value = "importar",
+        title = tr("tablas.bancos.ui.tab.importar"), value = "importar",
         div(class = "p-3",
           uiOutput(ns("import_balance_band")),
 
@@ -444,15 +436,15 @@ bancosUI <- function(id) {
           div(class = "row align-items-end mb-2",
             div(class = "col-md-6",
               fileInput(ns("txt_file"),
-                        "Subir archivo TXT de BanBaj\u00edo",
+                        tr("tablas.bancos.ui.subir_txt"),
                         accept = ".txt",
-                        buttonLabel = "Seleccionar...",
-                        placeholder = "Ningún archivo seleccionado")
+                        buttonLabel = tr("tablas.bancos.ui.seleccionar"),
+                        placeholder = tr("tablas.bancos.ui.ningun_archivo"))
             ),
             # Hidden select — still needed for updateSelectInput() to work
             div(style = "display:none;",
               selectInput(ns("import_cuenta"), NULL,
-                          choices = c("Cargando..." = ""), width = "100%")
+                          choices = stats::setNames("", tr("tablas.bancos.ui.cargando")), width = "100%")
             )
           ),
 
@@ -467,14 +459,14 @@ bancosUI <- function(id) {
 
       # ── 3. Historial / Papelera ───────────────────────────────────────────
       bslib::nav_panel(
-        title = "Historial / Papelera", value = "historial",
+        title = tr("tablas.bancos.ui.tab.historial"), value = "historial",
         bslib::navset_tab(
           bslib::nav_panel(
-            "Historial de confirmaciones",
+            tr("tablas.bancos.ui.historial_confirmaciones"),
             div(class = "p-3", hd_table_ui(ns("historial")))
           ),
           bslib::nav_panel(
-            "Papelera",
+            tr("tablas.bancos.ui.papelera"),
             tags$script(HTML(
               'Shiny.addCustomMessageHandler("bnc_collapse_reasignar", function(x) {
                 var el = document.getElementById(x.target);
@@ -491,21 +483,21 @@ bancosUI <- function(id) {
                 class = "btn btn-outline-secondary btn-sm mb-2",
                 `data-bs-toggle` = "collapse",
                 `data-bs-target` = paste0("#", ns("reasignar_panel")),
-                "\U0001F500 Reasignar cuenta de importaci\u00f3n"
+                tr("tablas.bancos.ui.reasignar_titulo")
               ),
               div(
                 id    = ns("reasignar_panel"),
                 class = "collapse border rounded p-3 mb-3 bg-light",
-                tags$h6("Reasignar cuenta", class = "fw-semibold mb-3"),
+                tags$h6(tr("tablas.bancos.ui.reasignar_cuenta"), class = "fw-semibold mb-3"),
                 div(class = "row g-2 align-items-end mb-2",
                   div(class = "col-md-5",
-                    tags$label("Sesi\u00f3n de importaci\u00f3n:",
+                    tags$label(tr("tablas.bancos.ui.sesion_importacion"),
                                class = "form-label small text-muted mb-1"),
                     selectInput(ns("reasig_sesion"), NULL,
-                                choices = c("Sin sesiones" = ""), width = "100%")
+                                choices = stats::setNames("", tr("tablas.bancos.ui.sin_sesiones")), width = "100%")
                   ),
                   div(class = "col-md-3",
-                    tags$label("Cuenta actual:",
+                    tags$label(tr("tablas.bancos.ui.cuenta_actual"),
                                class = "form-label small text-muted mb-1"),
                     div(
                       class = "form-control form-control-sm bg-white",
@@ -514,7 +506,7 @@ bancosUI <- function(id) {
                     )
                   ),
                   div(class = "col-md-4",
-                    tags$label("Reasignar a:",
+                    tags$label(tr("tablas.bancos.ui.reasignar_a"),
                                class = "form-label small text-muted mb-1"),
                     selectInput(ns("reasig_destino"), NULL,
                                 choices = character(0), width = "100%")
@@ -531,8 +523,7 @@ bancosUI <- function(id) {
               # ── Papelera info alert ──────────────────────────────────────────
               div(class = "alert alert-secondary small",
                 icon("info-circle"),
-                " Los elementos en papelera se conservan permanentemente",
-                "para auditor\u00eda, pero nunca se muestran en otras vistas."
+                " ", tr("tablas.bancos.ui.papelera_ayuda")
               ),
               hd_table_ui(ns("papelera"))
             )
@@ -542,21 +533,21 @@ bancosUI <- function(id) {
 
       # ── 4. Cuentas ────────────────────────────────────────────────────────
       bslib::nav_panel(
-        title = "Cuentas", value = "cuentas",
+        title = tr("tablas.bancos.ui.tab.cuentas"), value = "cuentas",
         div(class = "p-3",
           div(class = "alert alert-info d-flex align-items-center gap-3 mb-3",
             icon("circle-info"),
             div(
-              tags$strong("Las cuentas se administran en Configuraci\u00f3n."),
+              tags$strong(tr("tablas.bancos.ui.cuentas_titulo")),
               tags$br(),
               tags$span(class = "small",
-                "Para agregar, editar o desactivar cuentas usa el m\u00f3dulo ",
-                tags$strong("\u2699 Configuraci\u00f3n \u2192 Cuentas de Empresa.")
+                tr("tablas.bancos.ui.cuentas_explica"), " ",
+                tags$strong(tr("tablas.bancos.ui.cuentas_ruta"))
               )
             ),
             div(class = "ms-auto",
               actionButton(ns("open_settings_cuentas"),
-                           tagList(icon("gear"), " Abrir Configuraci\u00f3n"),
+                           tagList(icon("gear"), paste0(" ", tr("tablas.bancos.ui.abrir_configuracion"))),
                            class = "btn btn-sm btn-outline-primary",
                            onclick = "Shiny.setInputValue('btn_settings', Math.random(), {priority:'event'})")
             )
@@ -691,7 +682,7 @@ bancosServer <- function(id, shared) {
       txt_movs <- dplyr::filter(movs, fuente == "txt", !eliminado, !is.na(importado_at))
       if (!nrow(txt_movs)) {
         updateSelectInput(session, "reasig_sesion",
-          choices = c("Sin sesiones de importaci\u00f3n" = ""))
+          choices = stats::setNames("", tr("tablas.bancos.ui.sin_sesiones_importacion")))
         return()
       }
       cts       <- cuentas()
@@ -725,8 +716,7 @@ bancosServer <- function(id, shared) {
       cts <- dplyr::filter(cuentas(), activa == TRUE)
       if (!nrow(cts)) {
         return(div(class = "text-muted small py-2",
-                   "No hay cuentas bancarias registradas. ",
-                   "Ve a la pesta\u00f1a 'Cuentas' para agregar una."))
+                   tr("tablas.bancos.ui.sin_cuentas")))
       }
 
       movs <- movs_active()
@@ -1153,19 +1143,19 @@ bancosServer <- function(id, shared) {
       elim_ids_rv(ids)
 
       showModal(modalDialog(
-        title = sprintf("\u00bfEliminar %d movimiento%s?", n, if (n == 1) "" else "s"),
+        title = tr_n("tablas.bancos.ui.eliminar_pregunta", n),
         size  = "m", easyClose = TRUE,
         div(
           hd_table_ui(ns("elim")),
           tags$hr(),
           div(class = "d-flex justify-content-between small text-muted",
-            span(paste("Total cargos:", txt_cargo)),
-            span(paste("Total abonos:", txt_abono))
+            span(tr("tablas.bancos.ui.total_cargos", monto = txt_cargo)),
+            span(tr("tablas.bancos.ui.total_abonos", monto = txt_abono))
           )
         ),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("do_eliminar_confirm"), "Eliminar",
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("do_eliminar_confirm"), tr("tablas.bancos.ui.eliminar"),
                        class = "btn btn-danger")
         )
       ))
@@ -1253,59 +1243,59 @@ bancosServer <- function(id, shared) {
       cts <- cuentas()
       cuenta_ch <- c(
         .cuenta_choices(cts, include_sin_cuenta = FALSE),
-        "Sin cuenta registrada" = "__sin_cuenta__"
+        stats::setNames("__sin_cuenta__", tr("tablas.bancos.ui.sin_cuenta_registrada"))
       )
       is_edit <- !is.null(prefill)
 
       showModal(modalDialog(
-        title = if (is_edit) "Editar movimiento manual" else "Agregar movimiento manual",
+        title = if (is_edit) tr("tablas.bancos.ui.manual.editar_titulo") else tr("tablas.bancos.ui.manual.agregar_titulo"),
         size  = "m", easyClose = TRUE,
         div(class = "row g-2",
           div(class = "col-md-6",
-            tags$label("Cuenta", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.cuenta"), class = "form-label small"),
             selectInput(ns("man_cuenta"), NULL, choices = cuenta_ch,
                         selected = prefill$cuenta_id %||% "__sin_cuenta__", width = "100%")
           ),
           div(class = "col-md-6",
-            tags$label("Fecha", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.fecha"), class = "form-label small"),
             dateInput(ns("man_fecha"), NULL, value = prefill$fecha %||% hoy_usuario(), width = "100%",
                       format = "dd/mm/yyyy", language = "es")
           ),
           div(class = "col-md-6",
-            tags$label("Tipo", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.tipo"), class = "form-label small"),
             selectInput(ns("man_tipo"), NULL,
-                        choices = setNames(names(.TIPO_LABELS), .TIPO_LABELS),
+                        choices = setNames(names(.TIPO_LABELS), .bnc_tipo_etiquetas()),
                         selected = prefill$tipo %||% "manual_in", width = "100%")
           ),
           div(class = "col-md-6",
-            tags$label("Parte (beneficiario/ordenante)", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.parte"), class = "form-label small"),
             textInput(ns("man_parte"), NULL, value = prefill$parte %||% "",
-                      placeholder = "Nombre...", width = "100%")
+                      placeholder = tr("tablas.bancos.ui.manual.parte_marcador"), width = "100%")
           ),
           div(class = "col-12",
-            tags$label("Concepto", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.concepto"), class = "form-label small"),
             textInput(ns("man_concepto"), NULL, value = prefill$concepto %||% "",
-                      placeholder = "Descripción...", width = "100%")
+                      placeholder = tr("tablas.bancos.ui.manual.concepto_marcador"), width = "100%")
           ),
           div(class = "col-md-6",
-            tags$label("Cargo ($)", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.cargo"), class = "form-label small"),
             hd_numero_input(ns("man_cargo"), NULL, formato = "monto", value = prefill$cargo %||% 0,
                             min = 0, step = 100, width = "100%")
           ),
           div(class = "col-md-6",
-            tags$label("Abono ($)", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.abono"), class = "form-label small"),
             hd_numero_input(ns("man_abono"), NULL, formato = "monto", value = prefill$abono %||% 0,
                             min = 0, step = 100, width = "100%")
           ),
           div(class = "col-12",
-            tags$label("Notas (opcional)", class = "form-label small"),
+            tags$label(tr("tablas.bancos.ui.manual.notas"), class = "form-label small"),
             textAreaInput(ns("man_notas"), NULL, value = prefill$notas %||% "", rows = 2, width = "100%",
                           resize = "none")
           )
         ),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("do_add_manual"), "Guardar", class = "btn btn-primary")
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("do_add_manual"), tr("comun.guardar"), class = "btn btn-primary")
         )
       ))
     }
@@ -1408,7 +1398,7 @@ bancosServer <- function(id, shared) {
       # session and nothing says it worked.
       log_desc <- sprintf("Movimiento manual %s: %s %s por $%s",
                           if (is_edit) "editado" else "agregado",
-                          .TIPO_LABELS[[tipo_sel]] %||% tipo_sel,
+                          if (tipo_sel %in% names(.TIPO_LABELS)) tr(.TIPO_LABELS[[tipo_sel]], idioma = "es") else tipo_sel,   # the log stays in Spanish
                           target_row$parte[1],
                           format(max(target_row$cargo[1], target_row$abono[1]), big.mark = ",", nsmall = 2))
       log_meta <- if (is_edit) {
@@ -1469,7 +1459,7 @@ bancosServer <- function(id, shared) {
         active_cts <- dplyr::filter(active_cts, cuenta_id != current_cid)
       if (!nrow(active_cts)) {
         updateSelectInput(session, "reasig_destino",
-          choices = c("Sin otras cuentas activas" = ""))
+          choices = stats::setNames("", tr("tablas.bancos.ui.sin_otras_cuentas")))
         return()
       }
       ch <- setNames(active_cts$cuenta_id,
@@ -1503,7 +1493,7 @@ bancosServer <- function(id, shared) {
       n <- sum(mask)
       btn_disabled <- n == 0 || !nzchar(dest_cid)
       btn <- actionButton(ns("btn_reasignar"),
-        label = paste0("Reasignar ", n, " movimientos \u2192"),
+        label = tr_n("tablas.bancos.ui.reasignar_boton", n),
         class = "btn btn-primary btn-sm")
       if (btn_disabled)
         div(style = "pointer-events:none; opacity:.65; display:inline-block;", btn)
@@ -1536,13 +1526,11 @@ bancosServer <- function(id, shared) {
         n = n, cur_label = cur_label, dest_label = dest_label
       ))
       showModal(modalDialog(
-        title = paste0("\u00bfReasignar ", n, " movimiento",
-                       if (n == 1) "" else "s", "?"),
+        title = tr_n("tablas.bancos.ui.reasignar_pregunta", n),
         size  = "m", easyClose = TRUE,
         div(
           p(class = "mb-2",
-            paste0("\u00bfReasignar ", n, " movimiento",
-                   if (n == 1) "" else "s", " de")),
+            tr_n("tablas.bancos.ui.reasignar_de", n)),
           p(class = "text-center",
             tags$span(class = "badge bg-secondary", cur_label),
             tags$span(class = "mx-2 fw-bold", "\u2192"),
@@ -1550,13 +1538,13 @@ bancosServer <- function(id, shared) {
           ),
           tags$hr(),
           p(class = "text-muted small mb-0",
-            "Esta acci\u00f3n actualiza cuenta_id en todos los movimientos de esta sesi\u00f3n.",
+            tr("tablas.bancos.ui.reasignar_explica"),
             tags$br(),
-            "No se puede deshacer autom\u00e1ticamente.")
+            tr("tablas.bancos.ui.no_deshacer"))
         ),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("do_reasignar_confirm"), "Confirmar reasignaci\u00f3n",
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("do_reasignar_confirm"), tr("tablas.bancos.ui.confirmar_reasignacion"),
                        class = "btn btn-primary")
         )
       ))
@@ -1634,7 +1622,7 @@ bancosServer <- function(id, shared) {
       n <- sum(mask)
       if (n == 0) return(NULL)
       actionButton(ns("btn_eliminar_sesion"),
-        label = tagList(icon("trash"), paste0(" Eliminar sesión (", n, " mov.)")),
+        label = tagList(icon("trash"), paste0(" ", tr("tablas.bancos.ui.eliminar_sesion_boton", n = n))),
         class = "btn btn-outline-danger btn-sm")
     })
 
@@ -1657,26 +1645,25 @@ bancosServer <- function(id, shared) {
       delete_sesion_confirm_rv(list(sesion_key = sesion_key, n = n,
                                     sesion_label = sesion_label))
       showModal(modalDialog(
-        title = "¿Eliminar sesión de importación?",
+        title = tr("tablas.bancos.ui.eliminar_sesion_pregunta"),
         size  = "m", easyClose = TRUE,
         div(
           div(class = "alert alert-danger d-flex align-items-center gap-2 mb-3",
             icon("triangle-exclamation"),
-            tags$strong("Esta acción envía los movimientos a la papelera.")
+            tags$strong(tr("tablas.bancos.ui.eliminar_sesion_alerta"))
           ),
           p(class = "mb-1",
-            tags$strong(n), " movimiento", if (n == 1) "" else "s",
-            " de la cuenta ", tags$strong(sesion_label),
-            " serán marcados como eliminados."
+            HTML(tr_n("tablas.bancos.ui.eliminar_sesion_texto", n,
+                      cuenta = paste0("<strong>", htmltools::htmlEscape(sesion_label), "</strong>")))
           ),
           p(class = "text-muted small mb-0",
-            "Los registros se conservan en papelera para auditoría."
+            tr("tablas.bancos.ui.papelera_auditoria")
           )
         ),
         footer = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton(ns("do_eliminar_sesion_confirm"),
-            paste0("Eliminar ", n, " movimiento", if (n == 1) "" else "s"),
+            tr_n("tablas.bancos.ui.eliminar_n", n),
             class = "btn btn-danger")
         )
       ))
@@ -1741,7 +1728,7 @@ bancosServer <- function(id, shared) {
           style = "background:var(--hd-aviso-suave); border:1.5px solid var(--hd-leg-aviso-texto-664d03); border-radius:8px; padding:14px 18px; margin-bottom:14px;",
           icon("triangle-exclamation", style = "color:var(--hd-leg-aviso-texto-997404);"),
           if (cuentas_no_leidas()) paste0(" ", tr("comun.cuentas_no_leidas"))   # T121
-          else " No hay cuentas BanBaj\u00edo activas configuradas."
+          else paste0(" ", tr("tablas.bancos.ui.sin_cuentas_banbajio"))
         ))
 
       # Rank by account number + subcuenta + currency + the CLIENT's raz\u00f3n
@@ -1789,11 +1776,11 @@ bancosServer <- function(id, shared) {
         div(class = "d-flex align-items-start gap-3",
           div(style = "flex:1;",
             div(style = "font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; color:var(--hd-leg-texto-212529);",
-                det_icon, " Empresa detectada en el archivo"),
+                det_icon, " ", tr("tablas.bancos.ui.empresa_detectada")),
             div(style = "font-size:1rem; font-weight:700; color:var(--hd-leg-texto-212529); margin-bottom:10px;",
-                if (nzchar(txt_emp)) txt_emp else "(no detectada)"),
+                if (nzchar(txt_emp)) txt_emp else tr("tablas.bancos.ui.no_detectada")),
             div(style = "font-size:.8rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; color:var(--hd-leg-texto-2-495057);",
-                "Importar a esta cuenta:"),
+                tr("tablas.bancos.ui.importar_a")),
             selectInput(ns("import_cuenta"), NULL,
                         choices  = choices,
                         selected = sel,
@@ -1881,21 +1868,21 @@ bancosServer <- function(id, shared) {
 
       # Header
       cnt_header <- div(class = "mb-2 fw-semibold",
-        paste0(n_total, " movimientos detectados"))
+        tr_n("tablas.bancos.ui.detectados", n_total))
 
       # Summary badges
       badges <- div(class = "d-flex flex-wrap gap-2 mb-3",
         tags$span(class = "bnc-import-badge bg-success-subtle text-success border border-success-subtle",
-                  paste0(n_spei_out + n_spei_in, " SPEI (auto-parseados)")),
+                  tr("tablas.bancos.ui.badge.spei", n = n_spei_out + n_spei_in)),
         tags$span(class = "bnc-import-badge bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-                  paste0(n_tras, " traspasos (revisar)")),
+                  tr("tablas.bancos.ui.badge.traspasos", n = n_tras)),
         tags$span(class = "bnc-import-badge bg-secondary-subtle text-secondary border border-secondary-subtle",
-                  paste0(n_com, " comisiones (ocultas en tabla)")),
+                  tr("tablas.bancos.ui.badge.comisiones", n = n_com)),
         tags$span(class = if (n_dup > 0)
                     "bnc-import-badge bg-danger-subtle text-danger border border-danger-subtle"
                   else
                     "bnc-import-badge bg-light text-muted border",
-                  paste0(n_dup, " duplicados encontrados"))
+                  tr("tablas.bancos.ui.badge.duplicados", n = n_dup))
       )
 
       # Import footer
@@ -1911,7 +1898,7 @@ bancosServer <- function(id, shared) {
           tags$hr(),
           div(class = "alert alert-info small",
               icon("circle-info"),
-              " Ya importados \u2014 0 movimientos nuevos.")
+              " ", tr("tablas.bancos.ui.ya_importados"))
         )
       }
 
@@ -1941,7 +1928,7 @@ bancosServer <- function(id, shared) {
       n_new      <- nrow(dedup_movimientos(pv, existentes)$nuevos)
       if (n_new == 0) return(NULL)
       actionButton(ns("do_import"), icon("file-import"),
-                   label = paste0(" Importar ", n_new, " movimientos"),
+                   label = paste0(" ", tr_n("tablas.bancos.ui.importar_n", n_new)),
                    class = "btn btn-primary")
     })
 
@@ -2268,22 +2255,22 @@ bancosServer <- function(id, shared) {
       session$userData[[paste0(ns("pending_delete_conf_id"))]] <- conf_id
 
       showModal(modalDialog(
-        title = "\u00bfEliminar esta confirmaci\u00f3n?",
+        title = tr("tablas.bancos.ui.conf.eliminar_pregunta"),
         tagList(
-          tags$p("Esta acci\u00f3n mover\u00e1 la confirmaci\u00f3n a la papelera."),
+          tags$p(tr("tablas.bancos.ui.conf.eliminar_explica")),
           tags$ul(
-            tags$li(paste("Parte:", row$parte)),
-            tags$li(paste("Importe:", monto_moneda(row$importe, row$moneda))),
-            tags$li(paste("Fecha:", format(as.Date(row$fecha), "%d/%m/%Y")))
+            tags$li(tr("tablas.bancos.ui.conf.parte", valor = row$parte)),
+            tags$li(tr("tablas.bancos.ui.conf.importe", valor = monto_moneda(row$importe, row$moneda))),
+            tags$li(tr("tablas.bancos.ui.conf.fecha", valor = format(as.Date(row$fecha), "%d/%m/%Y")))
           ),
           if (!is.na(row$mov_id) && nzchar(row$mov_id %||% ""))
             tags$p(class = "text-muted small",
-                   "El movimiento bancario vinculado tambi\u00e9n se eliminar\u00e1.")
+                   tr("tablas.bancos.ui.conf.vinculado"))
           else NULL
         ),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("do_delete_conf_confirm"), "Eliminar",
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("do_delete_conf_confirm"), tr("tablas.bancos.ui.eliminar"),
                        class = "btn-danger btn-sm", icon = icon("trash"))
         ),
         easyClose = TRUE
@@ -2626,7 +2613,7 @@ bancosServer <- function(id, shared) {
                       col_insignia("Tipo", "tablas.facturas.tipo", mapa = c(
                         list(pago  = list(texto = "tablas.bancos.pago",  tono = "rojo"),
                              cobro = list(texto = "tablas.bancos.cobro", tono = "exito")),
-                        lapply(as.list(.TIPO_LABELS), function(t) list(texto = t, tono = "neutro")))),
+                        lapply(as.list(.bnc_tipo_etiquetas()), function(t) list(texto = t, tono = "neutro")))),
                       col_texto("DocVinculado", "tablas.bancos.doc_vinculado", recorte = FALSE),
                       col_fecha_hora("EliminadoEl", "tablas.bancos.eliminado_el")),
       piezas = "acc_fila", acciones_fila = "deshacer",

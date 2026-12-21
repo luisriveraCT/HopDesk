@@ -17,13 +17,13 @@ show_settings_modal <- function(input, output, session, shared) {
   admin_btns <- Filter(Negate(is.null), list(
     if (puede(usuario, "can_manage_sync"))
       actionButton("stg_btn_sincro",
-        tagList(icon("rotate"), " Sincronización"),
+        tagList(icon("rotate"), " ", tr("tablas.ajustes.hub.sincronizacion")),
         class = "btn btn-sm btn-outline-secondary text-start w-100"),
     mercado_boton_hub(usuario)))
   sincro_btn <- if (length(admin_btns)) {
     tagList(
       tags$hr(class = "my-1"),
-      tags$p(class = "text-muted small px-2 mb-1 text-uppercase fw-semibold", "Admin"),
+      tags$p(class = "text-muted small px-2 mb-1 text-uppercase fw-semibold", tr("tablas.ajustes.hub.admin")),
       admin_btns
     )
   } else NULL
@@ -31,7 +31,7 @@ show_settings_modal <- function(input, output, session, shared) {
   # The table's window (T09): ✕ sends stg_close_btn, which checks for
   # unsaved changes before closing (so no Esc / click outside either).
   showModal(hd_modal(
-    titulo    = tagList(icon("gear"), " Configuración"),
+    titulo    = tagList(icon("gear"), " ", tr("tablas.ajustes.hub.titulo")),
     easyClose = FALSE,
     cerrar_id = "stg_close_btn",
 
@@ -41,18 +41,18 @@ show_settings_modal <- function(input, output, session, shared) {
       div(class = "settings-sidebar d-flex flex-column gap-1 p-2 border-end bg-light flex-shrink-0",
         style = "width: 170px;",
         tags$p(class = "text-muted small px-2 pt-1 mb-1 text-uppercase fw-semibold",
-               "Módulos"),
+               tr("tablas.ajustes.hub.modulos")),
         actionButton("stg_btn_interco",
-          tagList(icon("arrows-left-right"), " Intercompany"),
+          tagList(icon("arrows-left-right"), " ", tr("tablas.ajustes.hub.intercompany")),
           class = "btn btn-sm btn-outline-secondary text-start w-100"),
         actionButton("stg_btn_catalogo",
-          tagList(icon("building"), " Business Partners"),
+          tagList(icon("building"), " ", tr("tablas.ajustes.hub.business_partners")),
           class = "btn btn-sm btn-outline-secondary text-start w-100"),
         actionButton("stg_btn_cuentas",
-          tagList(icon("building-columns"), " Cuentas de Empresa"),
+          tagList(icon("building-columns"), " ", tr("tablas.ajustes.hub.cuentas")),
           class = "btn btn-sm btn-outline-secondary text-start w-100"),
         actionButton("stg_btn_policies",
-          tagList(icon("calendar-check"), " Políticas de Pago"),
+          tagList(icon("calendar-check"), " ", tr("tablas.ajustes.hub.politicas")),
           class = "btn btn-sm btn-outline-secondary text-start w-100"),
         sincro_btn
       ),
@@ -93,7 +93,7 @@ show_settings_modal <- function(input, output, session, shared) {
 .settings_welcome_ui <- function() {
   div(class = "text-center text-muted pt-5",
     icon("gear", style = "font-size:2.5rem; opacity:0.2;"),
-    tags$p(class = "mt-3", "Selecciona una sección en el menú de la izquierda.")
+    tags$p(class = "mt-3", tr("tablas.ajustes.hub.bienvenida"))
   )
 }
 
@@ -245,14 +245,14 @@ settings_observers <- function(input, output, session, shared) {
 
   .ic_unsaved_modal <- function() {
     modalDialog(
-      title     = tagList(icon("triangle-exclamation"), " Cambios sin guardar"),
-      p("Tienes cambios sin guardar en la configuraci\u00f3n Intercompany."),
-      p(strong("\u00bfDeseas salir sin guardar?")),
+      title     = tagList(icon("triangle-exclamation"), " ", tr("tablas.ajustes.hub.sin_guardar.titulo")),
+      p(tr("tablas.ajustes.hub.sin_guardar.texto")),
+      p(strong(tr("tablas.ajustes.hub.sin_guardar.pregunta"))),
       footer    = tagList(
-        actionButton("ic_discard_confirm", "Salir sin guardar",
+        actionButton("ic_discard_confirm", tr("tablas.ajustes.hub.sin_guardar.salir"),
                      class = "btn btn-warning btn-sm"),
         tags$span("\u00a0"),
-        actionButton("ic_discard_cancel",  "Seguir editando",
+        actionButton("ic_discard_cancel",  tr("tablas.ajustes.hub.sin_guardar.seguir"),
                      class = "btn btn-primary btn-sm")
       ),
       easyClose = FALSE
@@ -331,7 +331,7 @@ settings_observers <- function(input, output, session, shared) {
     output$settings_panel <- renderUI({
       div(
         tags$h6(class = "fw-semibold mb-3",
-                tagList(icon("arrows-left-right"), " Configurar Intercompany")),
+                tagList(icon("arrows-left-right"), " ", tr("tablas.ajustes.hub.ic.titulo"))),
         div(class = "border rounded p-3 mb-3",
           uiOutput("ic_registro_titulo"),
           hd_table_ui("ic_registro_t", alto = "auto")),
@@ -387,15 +387,15 @@ settings_observers <- function(input, output, session, shared) {
           value = initials,
           fluidRow(
             column(6,
-              tags$label("Clientes IC \u2014 CxC", class = "fw-semibold small mb-1 d-block"),
+              tags$label(tr("tablas.ajustes.hub.ic.clientes"), class = "fw-semibold small mb-1 d-block"),
               tags$p(class = "text-muted small mb-2",
-                     "Un c\u00f3digo por caja. Al escribir aparece otra autom\u00e1ticamente."),
+                     tr("tablas.ajustes.hub.ic.un_codigo")),
               .slots_ui("ar", ini)
             ),
             column(6,
-              tags$label("Proveedores IC \u2014 CxP", class = "fw-semibold small mb-1 d-block"),
+              tags$label(tr("tablas.ajustes.hub.ic.proveedores"), class = "fw-semibold small mb-1 d-block"),
               tags$p(class = "text-muted small mb-2",
-                     "Un c\u00f3digo por caja. Al escribir aparece otra autom\u00e1ticamente."),
+                     tr("tablas.ajustes.hub.ic.un_codigo")),
               .slots_ui("ap", ini)
             )
           )
@@ -405,13 +405,13 @@ settings_observers <- function(input, output, session, shared) {
       div(
         div(
           class = "border rounded p-3 mb-3 bg-light",
-          tags$p(class = "fw-semibold small mb-2", "Prefijos de c\u00f3digos SAP",
+          tags$p(class = "fw-semibold small mb-2", tr("tablas.ajustes.hub.ic.prefijos"),
                  tags$span(class = "text-muted fw-normal ms-2 fst-italic",
-                           "(modificar solo si tu SAP usa otra convenci\u00f3n)")),
+                           tr("tablas.ajustes.hub.ic.prefijos_nota"))),
           fluidRow(
-            column(3, textInput("ic_ar_prefix", "Prefijo CxC",
+            column(3, textInput("ic_ar_prefix", tr("tablas.ajustes.hub.ic.prefijo_cxc"),
                                 value = cur2$ar_prefix %||% "C", width = "70px")),
-            column(3, textInput("ic_ap_prefix", "Prefijo CxP",
+            column(3, textInput("ic_ap_prefix", tr("tablas.ajustes.hub.ic.prefijo_cxp"),
                                 value = cur2$ap_prefix %||% "P", width = "70px"))
           )
         ),
@@ -422,7 +422,7 @@ settings_observers <- function(input, output, session, shared) {
         # can_manage_interco (each save checks again on the server).
         if (puede(isolate(shared$usuario()), "can_manage_interco"))
           div(class = "mt-3 d-flex align-items-center gap-2 flex-wrap",
-            actionButton("save_interco_v2", tagList(icon("floppy-disk"), " Guardar"),
+            actionButton("save_interco_v2", tagList(icon("floppy-disk"), " ", tr("comun.guardar")),
                          class = "btn btn-primary btn-sm"),
             tags$span(class = "text-muted", "|"),
             actionButton("scan_ic_btn",

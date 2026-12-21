@@ -1,0 +1,295 @@
+archivo	texto	motivo
+R/empresas_module.R	No se pudo descifrar la credencial:	mensaje guardado en last_test_message (dato de la conexión)
+R/ledger_module.R	%d factura(s) enviada(s) a papelera (incluye %d provisión(es))	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	-- error S3:	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Agenda del día (Cobros)	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Agenda del día (Pagos)	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Codigo	nombre de columna de los datos
+R/ledger_module.R	Documento	nombre de columna de los datos
+R/ledger_module.R	Empresa	nombre de columna de los datos
+R/ledger_module.R	Etiqueta	nombre de columna de los datos
+R/ledger_module.R	FALLO AL GUARDAR (no se aplico realmente):	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Factura	nombre de columna de los datos
+R/ledger_module.R	Falso	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Fecha de contabilización	nombre de columna de los datos
+R/ledger_module.R	Fecha de vencimiento	nombre de columna de los datos
+R/ledger_module.R	Importe	nombre de columna de los datos
+R/ledger_module.R	Ledger	nombre de columna de los datos
+R/ledger_module.R	Manual	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Moneda	nombre de columna de los datos
+R/ledger_module.R	Movida	nombre de columna de los datos
+R/ledger_module.R	Notas	nombre de columna de los datos
+R/ledger_module.R	Parte	nombre de columna de los datos
+R/ledger_module.R	Políticas	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Tipo	nombre de columna de los datos
+R/ledger_module.R	modal-day-pill modal-day-pill--abono	clase CSS
+R/ledger_module.R	modal-day-pill modal-day-pill--saldo	clase CSS
+R/ledger_module.R	provisiones (no se pudieron leer)	detalle técnico del borrado parcial (también va a la bitácora)
+R/ledger_module.R	sin etiqueta	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	urgente e importante	descripción de la bitácora (log_action), no se muestra
+R/proveedores_module.R	Empresa	nombre de columna de los datos
+R/proveedores_module.R	Falló al agregar el proveedor	descripción de la bitácora (log_action), no se muestra
+R/proveedores_module.R	Falló al eliminar el proveedor	descripción de la bitácora (log_action), no se muestra
+R/proveedores_module.R	Falló al eliminar el proveedor inactivo	descripción de la bitácora (log_action), no se muestra
+R/proveedores_module.R	Falló al guardar el proveedor	descripción de la bitácora (log_action), no se muestra
+R/proveedores_module.R	Falló al inactivar el proveedor	descripción de la bitácora (log_action), no se muestra
+R/proveedores_module.R	Falló al reactivar el proveedor	descripción de la bitácora (log_action), no se muestra
+R/settings/settings_companies.R	Parte	nombre de columna de los datos
+R/settings/settings_companies.R	retry al cargar socios	origen interno para message() y la bitácora
+R/settings/settings_companies.R	tras refresco SAP	origen interno para message() y la bitácora
+R/settings/settings_helpers.R	ABC Capital (138)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	ABC Capital|138	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	ASP Integra OPC (659)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	ASP Integra OPC|659	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Actinver (133)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Actinver|133	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Afirme (062)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Afirme|062	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Arcus (706)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Arcus|706	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Autofin (128)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Autofin|128	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Azteca (127)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Azteca|127	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	BBVA Bancomer (012)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	BBVA Bancomer|012	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Babien (166)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Babien|166	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	BanBajío (030)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	BanBajío|030	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banamex / Citibanamex (002)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banamex|002	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banco Covalto (154)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banco Covalto|154	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banco S3 (160)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banco S3|160	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bancomext (006)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bancomext|006	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bancoppel (137)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bancoppel|137	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bancrea (152)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bancrea|152	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banjercito (019)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banjercito|019	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bank of America (106)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bank of America|106	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bank of China (159)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bank of China|159	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bankaool (147)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bankaool|147	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banobras (009)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banobras|009	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banorte / IXE (072)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banorte|072	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banregio (058)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Banregio|058	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bansi (060)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bansi|060	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Barclays (129)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Barclays|129	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bbase (145)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bbase|145	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bmonex (112)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Bmonex|112	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	CB Intercam (630)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	CB Intercam|630	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	CBM Banco (124)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	CBM Banco|124	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	CI Bolsa (631)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	CI Bolsa|631	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Caja Pop Mexicana (677)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Caja Pop Mexicana|677	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Caja Telefonista (683)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Caja Telefonista|683	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Compartamos (130)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Compartamos|130	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Consubanco (140)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Consubanco|140	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Credicapital (652)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Credicapital|652	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Crediclub (688)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Crediclub|688	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Credit Suisse (126)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Credit Suisse|126	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Cristobal Colon (680)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Cristobal Colon|680	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Cuenca (723)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Cuenca|723	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Donde (151)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Donde|151	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Finamex (616)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Finamex|616	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fincomun (634)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fincomun|634	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fomped (689)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fomped|689	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fondeadora (699)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fondeadora|699	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fondo FIRA (685)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Fondo FIRA|685	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	HDI Seguros (636)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	HDI Seguros|636	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Hipotecaria Federal (168)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Hipotecaria Federal|168	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Inbursa (036)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Inbursa|036	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Indeval (902)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Indeval|902	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Inmobiliario (150)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Inmobiliario|150	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Intercam Banco (136)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Intercam Banco|136	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Invercap (686)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Invercap|686	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Invex (059)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Invex|059	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	JP Morgan (110)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	JP Morgan|110	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Klar (661)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Klar|661	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Kuspit (653)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Kuspit|653	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Libertad (670)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Libertad|670	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Masari (602)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Masari|602	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Mercado Pago W (722)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Mercado Pago W|722	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Mifel (042)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Mifel|042	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Mizuho Bank (158)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Mizuho Bank|158	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Monexcb (600)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Monexcb|600	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Multiva Banco (132)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Multiva Banco|132	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Multiva Cbolsa (613)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Multiva Cbolsa|613	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Nu Mexico (638)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Nu Mexico|638	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Oskndia (649)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Oskndia|649	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Otro	etiqueta reemplazada al usarse (.bancos_mx_opciones, settings_cuentas.R)
+R/settings/settings_helpers.R	Otro|	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Pagatodo (148)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Pagatodo|148	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Profuturo (620)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Profuturo|620	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Sabadell (156)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Sabadell|156	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Santander (014)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Santander|014	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Scotiabank (044)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Scotiabank|044	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Shinhan (157)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Shinhan|157	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Skandia (623)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Skandia|623	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Tactiv CB (648)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Tactiv CB|648	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Tesored (703)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Tesored|703	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Transfer (684)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Transfer|684	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Unagra (656)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Unagra|656	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Valmex (617)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Valmex|617	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Value (605)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Value|605	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Ve Por Mas (113)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Ve Por Mas|113	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Vector (608)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Vector|608	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Volkswagen (141)	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	Volkswagen|141	nombre de banco del catálogo CECOBAN (nombre propio)
+R/settings/settings_helpers.R	— escribir manualmente —	etiqueta reemplazada al usarse (.bancos_mx_opciones, settings_cuentas.R)
+R/settings/settings_hub.R	Código de cliente	nombre de columna de los datos
+R/settings/settings_hub.R	Código de proveedor	nombre de columna de los datos
+R/settings/settings_sincro.R	No se pudo cargar la lista de usuarios para copiarles la agenda.	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/settings/settings_sincro.R	No se pudo copiar la agenda a:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/settings/settings_sincro.R	No se pudo guardar la agenda compartida:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/settings/settings_sincro.R	No se pudo guardar la configuración de la sincronización:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/settings/settings_sincro.R	No se pudo leer la agenda compartida:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/settings/settings_sincro.R	No se pudo leer la agenda de '	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/pasivos_wizard_steps.R	card mb-2 border	clase CSS de la tarjeta de categoría, no es texto
+R/pasivos_wizard_steps.R	card mb-2 border-primary shadow-sm	clase CSS de la tarjeta de categoría, no es texto
+R/pasivos_wizard_module.R	, the row could not be built:	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_wizard_module.R	edit of a liability already in the Papelera (another session)	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_wizard_module.R	no provisions generated:	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_calendar_glue.R	Documento	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Empresa	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Importe	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Moneda	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Falso	valor guardado de la columna Movida (dato)
+R/pasivos_deuda.R	Moneda	nombre de campo de la tabla (secciones/moneda), no es texto
+R/pasivos_module.R	Documento	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_module.R	Empresa	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_module.R	Moneda	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_proveedores.R	Date	clase de R (inherits), no es texto
+R/pasivos_table_pivot.R	All	valor centinela del filtro de moneda, no se muestra
+R/pasivos_table_pivot.R	Fecha de vencimiento	nombre de columna de las facturas manuales
+R/pasivos_table_pivot.R	Importe	nombre de columna de las facturas manuales
+R/pasivos_table_pivot.R	manual item	etiqueta del message() de diagnóstico, no se muestra
+R/bancos_formatos.R	Todas	valor de empresa guardado en la bitácora del Excel, no se muestra
+R/bancos_importadores.R	BanBajío	registro de importadores: banco y formato, no se muestran
+R/bancos_importadores.R	TXT de Consulta de Movimientos (BajíoNet)	registro de importadores: banco y formato, no se muestran
+R/bancos_module.R	Agregar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Archivar %d movimiento(s) eliminados en la papelera de Bancos	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Confirmación bancaria movida a papelera	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Deshacer abono parcial	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Editar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Eliminar %d movimiento(s)	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Eliminar el movimiento de una confirmación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Eliminar los	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Fecha de vencimiento	nombre de columna de las facturas manuales
+R/bancos_module.R	Importar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Mover una confirmación a la papelera	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Movimiento manual %s: %s %s por $%s	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Movimiento manual restaurado:	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Reasignar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Registrar la restauración en la papelera de Bancos	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Regresar la provisión al deshacer la confirmación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Restaurar un movimiento manual eliminado	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Revivir la provisión al borrar su confirmación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Todas	valor de empresa guardado en la bitácora del Excel, no se muestra
+R/bancos_module.R	movimiento manual	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	movimiento(s) de sesión eliminados	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	movimiento(s) de una sesión de importación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	movimiento(s) enviado(s) a papelera	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_parser.R	domiciliaci[oó]n\s+(.+?)\s+RefB\[	expresión regular del parser, no es texto
+R/bancos_respuesta.R	Codigo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	Latin-ASCII	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	alias del beneficiario	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	banco destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	clasificacion de la operacion	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	concepto de pago	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	correo del beneficiario	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	cuenta destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	cuenta origen	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	estatus de transferencia	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	hora de operacion	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	importe de la operacion	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	iva comision	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	no. de autorizacion / clave de rastreo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	nombre del beneficiario	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	nombre del ordenante	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	por archivo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	tipo cuenta destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/cashflow_export_module.R	Calibri	nombre de fuente
+R/cashflow_export_module.R	Código de cliente	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Código de proveedor	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Documento	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Empresa	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	English	nombre del idioma en su propio idioma (selector de idioma del reporte)
+R/cashflow_export_module.R	Español	nombre del idioma en su propio idioma (selector de idioma del reporte)
+R/cashflow_export_module.R	Excel	nombre del formato de archivo (nombre propio)
+R/cashflow_export_module.R	Lato	nombre de fuente
+R/cashflow_export_module.R	Moneda	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Normal	nombre del estilo de párrafo de Word
+R/cashflow_export_module.R	Parte	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Pct	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Saldo vencido	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Total	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Word	nombre del formato de archivo (nombre propio)
+R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico del log del servidor, no se muestra

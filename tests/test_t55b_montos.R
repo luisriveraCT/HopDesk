@@ -45,7 +45,7 @@ ok("Bancos, deleting movements: cargos and abonos one total per currency, never 
      grepl("txt_abono <- montos_por_moneda(rows$abono[es_abono], mon_fila[es_abono])", bn, fixed = TRUE) &&
      identical(montos_por_moneda(c(100, 20, 5.5), c("MXN", "USD", "MXN")), paste("105.50 MXN", PUNTO, "20.00 USD")))
 ok("Bancos, deleting a confirmation: its amount with its currency",
-   grepl('paste("Importe:", monto_moneda(row$importe, row$moneda))', bn, fixed = TRUE))
+   grepl('tr("tablas.bancos.ui.conf.importe", valor = monto_moneda(row$importe, row$moneda))', bn, fixed = TRUE))
 pm <- leer("R/pasivos_module.R")
 ok("Pasivos, a provision's amount: the code after (\"1,234.56 MXN\"), the ≈ kept",
    grepl('"≈ ", monto_moneda(ax$importe_aprox, moneda)', pm, fixed = TRUE) && grepl("else monto_moneda(amount, moneda)", pm, fixed = TRUE))

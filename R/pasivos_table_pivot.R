@@ -218,7 +218,7 @@ pasivos_table_build_long <- function(provisions, manual_items,
   j <- .pasivos_su_pasivo(p$liability_id, liabs_in_scope)
   con_lib <- !is.na(j)
   is_fee <- as.character(p$origin) %in% "initial_fee"
-  parent_label <- .pasivos_o(p$parte, "Sin nombre", n)
+  parent_label <- .pasivos_o(p$parte, tr("tablas.pasivos.sin_nombre"), n)
   parent_label[con_lib] <- liabs_in_scope$nombre[j[con_lib]]
   base_id <- paste0("orphan_", p$id); base_id[con_lib] <- p$liability_id[con_lib]
   occ_abs <- abs(as.integer(p$occurrence_index))
@@ -228,7 +228,7 @@ pasivos_table_build_long <- function(provisions, manual_items,
   row_label <- parent_label
   row_label[is_fee] <- paste0(parent_label[is_fee], "\x01", sprintf("%04d", occ_abs[is_fee]))
   display <- parent_label
-  display[is_fee] <- .pasivos_o(p$referencia, "Cargo inicial", n)[is_fee]
+  display[is_fee] <- .pasivos_o(p$referencia, tr("tablas.pasivos.cargo_inicial"), n)[is_fee]
   categoria <- rep("regular", n); categoria[con_lib] <- liabs_in_scope$categoria[j[con_lib]]
   subcat <- rep("", n);           subcat[con_lib]    <- liabs_in_scope$subcategoria[j[con_lib]]
   moneda <- .pasivos_o(p$moneda_pago, base, n)

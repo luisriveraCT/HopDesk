@@ -381,7 +381,7 @@ MUTANTES <- list(
        rec_ok, "T178 undone: the NA occurrence updated again"),
   list("pasivos_reconcile_provisions", "copia <- copia & !vapply(", "copia <- copia | !vapply(",
        rec_ok, "a note of its own overwritten"),
-  list(".pasivos_filas_provision", "parent_label <- .pasivos_o(p$parte, \"Sin nombre\", n)", "parent_label <- .pasivos_o(p$parte, \"\", n)",
+  list(".pasivos_filas_provision", "parent_label <- .pasivos_o(p$parte, tr(\"tablas.pasivos.sin_nombre\"), n)", "parent_label <- .pasivos_o(p$parte, \"\", n)",
        build_ok, "an orphan with no name"),
   list(".pasivos_filas_provision", "amount[aprox] <- ax$importe_aprox[aprox]", "NULL",
        build_ok, "the FIX \"≈\" not applied"),

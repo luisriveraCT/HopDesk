@@ -43,9 +43,9 @@
     # ── Section 2: Catálogo de Proveedores ───────────────────────────────────
     div(class = "d-flex align-items-center gap-2 mb-2 bp-catalogo-titulo",
       tags$h6(class = "fw-semibold mb-0",
-              tagList(icon("address-book"), " Cat\u00e1logo de Proveedores")),
+              tagList(icon("address-book"), " ", tr("tablas.ajustes.bp.catalogo"))),
       tags$span(class = "text-muted small",
-        "— Alias Baj\u00edo + CLABE para generar archivos PPL")
+        tr("tablas.ajustes.bp.catalogo_nota"))
     ),
     proveedoresUI("prov_mod")
   )

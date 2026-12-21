@@ -26,7 +26,7 @@ cargar <- function(archivo, nombres) {
       eval(e, globalenv())
 }
 cargar("R/persistence.R", "tag_label")
-cargar("R/cashflow_export_module.R", c(".cf_etiqueta", ".cf_lbl"))
+cargar("R/cashflow_export_module.R", c(".cf_etiqueta", ".cf_lbl", ".CF_LBL_CLAVES", ".CF_LBL_ETIQUETAS"))
 cargar("R/cashflow_preview_module.R", c("cashflow_tabla_datos", "cashflow_tabla_columnas"))
 
 ok("the export's glossary names the tags A, B and C, in Spanish",

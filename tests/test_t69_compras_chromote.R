@@ -83,7 +83,7 @@ en_dom <- function() tryCatch(unlist(ev("Array.from(document.querySelectorAll('.
 TESORERIA_TABS <- c("CAL", "VEN", "PH", "BNC", "IC", "PSV", "FC", "RPT")
 TESORERIA_TABLAS <- c("agenda_pagos", "agenda_cobros", "vencidos", "libro_banco", "historial_conf", "lista_pasivos",
                       "pasivos_tabla", "mapa_ic", "ic_saldos", "facturas_lupa", "datos_sap", "flujo_caja",
-                      "detalle_dia_detalle", "detalle_dia_resumen", "descargar_pagos")
+                      "detalle_dia_resumen", "descargar_pagos")
 
 correr <- function(et, nivel) {
   cat(sprintf("\n── %s ──\n", et))

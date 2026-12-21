@@ -632,74 +632,31 @@ build_cashflow_export_data <- function(
   c(es = tr(k, idioma = "es"), en = tr(k, idioma = "en"))
 }
 
+# The report's labels live in the dictionary (tablas.flujo.reporte.<key>);
+# the tags' names come from HD_ETIQUETAS (.cf_etiqueta). An unknown key comes
+# back as itself, as before.
+.CF_LBL_CLAVES <- c(
+    "title", "subtitle", "period", "companies", "ic_pos", "currency", "prepared_by", "generated",
+    "confidential", "exec_summary", "inflows", "outflows", "net_pos", "period_col", "daily_inflow",
+    "daily_outflow", "net_day", "net_cum", "cxc_header", "cxp_header", "counterparty", "total",
+    "pct", "subtotal_cxc", "subtotal_cxp", "net_row", "cum_row", "glossary", "g_tag_imp_desc",
+    "g_tag_urg_desc", "g_tag_both_desc", "g_prov", "g_prov_desc", "g_method", "g_method_desc",
+    "g_disclaimer", "no_movements", "ic_exclude", "ic_include", "ic_only", "ic_corto_exclude",
+    "ic_corto_include", "ic_corto_only", "fx_used", "cover_sheet", "glossary_sheet")
+.CF_LBL_ETIQUETAS <- c(g_tag_imp = "important", g_tag_urg = "urgent", g_tag_both = "both")
 .cf_lbl <- function(key, lang = "es") {
-  labels <- list(
-    title          = c(es = "FLUJO DE CAJA PROYECTADO",
-                       en = "PROJECTED CASH FLOW"),
-    subtitle       = c(es = "Análisis de Cuentas por Cobrar y Pagar",
-                       en = "Accounts Receivable & Payable Analysis"),
-    period         = c(es = "Período",        en = "Period"),
-    companies      = c(es = "Empresas",       en = "Companies"),
-    ic_pos         = c(es = "Posición IC",    en = "IC Position"),
-    currency       = c(es = "Moneda",         en = "Currency"),
-    prepared_by    = c(es = "Preparado por",  en = "Prepared by"),
-    generated      = c(es = "Generado",       en = "Generated"),
-    confidential   = c(es = "CONFIDENCIAL",   en = "CONFIDENTIAL"),
-    exec_summary   = c(es = "Resumen del Período",
-                       en = "Period Summary"),
-    inflows        = c(es = "Cobros Esperados",  en = "Expected Inflows"),
-    outflows       = c(es = "Pagos Programados", en = "Scheduled Payments"),
-    net_pos        = c(es = "Posición Neta",     en = "Net Position"),
-    period_col     = c(es = "Período",           en = "Period"),
-    daily_inflow   = c(es = "Cobros",            en = "Inflows"),
-    daily_outflow  = c(es = "Pagos",             en = "Payments"),
-    net_day        = c(es = "Neto del Día",      en = "Day Net"),
-    net_cum        = c(es = "Pos. Acumulada",    en = "Cumul. Position"),
-    cxc_header     = c(es = "COBROS — Cuentas por Cobrar",
-                       en = "INFLOWS — Accounts Receivable"),
-    cxp_header     = c(es = "PAGOS — Cuentas por Pagar",
-                       en = "PAYMENTS — Accounts Payable"),
-    counterparty   = c(es = "Contraparte",       en = "Counterparty"),
-    total          = c(es = "Total",             en = "Total"),
-    pct            = c(es = "%",                 en = "%"),
-    subtotal_cxc   = c(es = "SUBTOTAL COBROS",   en = "SUBTOTAL INFLOWS"),
-    subtotal_cxp   = c(es = "SUBTOTAL PAGOS",    en = "SUBTOTAL PAYMENTS"),
-    net_row        = c(es = "POSICIÓN NETA",      en = "NET POSITION"),
-    cum_row        = c(es = "POS. ACUMULADA",     en = "CUMUL. POSITION"),
-    glossary       = c(es = "Notas y Glosario",  en = "Notes & Glossary"),
-    g_tag_imp      = .cf_etiqueta("important"),
-    g_tag_imp_desc = c(es = "Facturas marcadas como importantes — prioridad de seguimiento.",
-                       en = "Invoices marked as important — follow-up priority."),
-    g_tag_urg      = .cf_etiqueta("urgent"),
-    g_tag_urg_desc = c(es = "Facturas marcadas como urgentes — atención inmediata.",
-                       en = "Invoices marked as urgent — requires immediate attention."),
-    g_tag_both     = .cf_etiqueta("both"),
-    g_tag_both_desc = c(es = "Facturas urgentes e importantes — atención inmediata y seguimiento.",
-                        en = "Invoices both urgent and important — immediate attention and follow-up."),
-    g_prov         = c(es = "Provisión",         en = "Provision"),
-    g_prov_desc    = c(es = "Compromisos de pago programados (pasivos). Los montos son estimados.",
-                       en = "Scheduled payment commitments (liabilities). Amounts are estimated."),
-    g_method       = c(es = "Metodología",       en = "Methodology"),
-    g_method_desc  = c(es = paste0(
-      "Las fechas utilizadas corresponden a la Fecha Efectiva de cada documento, ",
-      "que considera movimientos manuales, políticas de pago y fechas SAP originales ",
-      "(en ese orden de prioridad). Los montos corresponden al saldo vigente neto de abonos."),
-                       en = paste0(
-      "Dates reflect the Effective Date of each document, ",
-      "considering manual moves, payment policies, and original SAP dates ",
-      "(in that priority order). Amounts reflect the outstanding balance net of partial payments.")),
-    g_disclaimer   = c(es = paste0(
-      "Este reporte es un instrumento de planeación; los montos son proyectados ",
-      "y no constituyen compromisos formales. La información es confidencial."),
-                       en = paste0(
-      "This report is a planning instrument; amounts are projected ",
-      "and do not constitute formal commitments. Information is confidential.")),
-    no_movements   = c(es = "Sin movimientos en este período",
-                       en = "No movements in this period")
-  )
-  v <- labels[[ key ]]
-  if (is.null(v)) return(key)
-  v[[ lang ]] %||% v[["es"]]
+  if (!lang %in% c("es", "en")) lang <- "es"
+  if (key %in% names(.CF_LBL_ETIQUETAS)) return(.cf_etiqueta(.CF_LBL_ETIQUETAS[[key]])[[lang]])
+  if (!key %in% .CF_LBL_CLAVES) return(key)
+  tr(paste0("tablas.flujo.reporte.", key), idioma = lang)
+}
+# The report's intercompany value ("Sin transacciones entre compañías"), in
+# the report's language -- both, "es / en", when it is bilingual.
+.cf_ic_texto <- function(ic_val, lang = "es", lang2 = NULL, corto = FALSE) {
+  if (!ic_val %in% c("exclude", "include", "only")) ic_val <- "exclude"
+  k <- paste0(if (corto) "ic_corto_" else "ic_", ic_val)
+  if (!is.null(lang2) && !identical(lang2, lang)) paste0(.cf_lbl(k, lang), " / ", .cf_lbl(k, lang2))
+  else .cf_lbl(k, lang)
 }
 
 # A money amount for the export, as monto_moneda() writes it in whole units
@@ -1148,7 +1105,7 @@ build_cashflow_export_data <- function(
              names(export_data$fx_rates), export_data$fx_rates),
       collapse = " | "
     )
-    fx_label <- if (lang == "en") "Exchange Rates Used" else "Tipos de Cambio Utilizados"
+    fx_label <- .cf_lbl("fx_used", lang)
     fx_desc  <- if (lang == "en")
       paste0("(*) Amounts converted using: ", rates_str,
              ". These are estimates and may differ from actual settlement rates.")
@@ -1520,7 +1477,7 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
     r_str    <- paste(mapply(function(c, r)
       sprintf("%s/%s %s", c, export_data$base_cur, format(r, nsmall = 2)),
       names(export_data$fx_rates), export_data$fx_rates), collapse = " | ")
-    fx_label <- if (lang == "en") "Exchange Rates Used" else "Tipos de Cambio Utilizados"
+    fx_label <- .cf_lbl("fx_used", lang)
     fx_desc  <- if (lang == "en")
       paste0("(*) Amounts converted using: ", r_str,
              ". These are estimates and may differ from actual settlement rates.")
@@ -1579,14 +1536,14 @@ generate_cashflow_html_doc <- function(export_data, emp_initials, emp_full,
 
 show_cashflow_export_modal <- function() {
   showModal(modalDialog(
-    title     = tagList(icon("file-export"), " Exportar Flujo de Caja"),
+    title     = tagList(icon("file-export"), " ", tr("tablas.flujo.exportacion.titulo")),
     size      = "m",
     easyClose = TRUE,
 
     # ── Date range ─────────────────────────────────────────────────────────
     fluidRow(
       column(6,
-        tags$label("Desde", class = "form-label fw-semibold small mb-1"),
+        tags$label(tr("tablas.flujo.exportacion.desde"), class = "form-label fw-semibold small mb-1"),
         dateInput("export_date_from", label = NULL,
                   value    = lubridate::floor_date(hoy_usuario(), "week", week_start = 1),
                   format   = "dd/M/yyyy",
@@ -1594,7 +1551,7 @@ show_cashflow_export_modal <- function() {
                   width    = "100%")
       ),
       column(6,
-        tags$label("Hasta", class = "form-label fw-semibold small mb-1"),
+        tags$label(tr("tablas.flujo.exportacion.hasta"), class = "form-label fw-semibold small mb-1"),
         dateInput("export_date_to", label = NULL,
                   value    = lubridate::floor_date(hoy_usuario(), "week", week_start = 1) + 6L,
                   format   = "dd/M/yyyy",
@@ -1608,12 +1565,12 @@ show_cashflow_export_modal <- function() {
     # ── Grouping cycle button + currency mode toggle ────────────────────────
     fluidRow(
       column(6,
-        tags$label("Agrupación de fechas",
+        tags$label(tr("tablas.flujo.exportacion.agrupacion"),
                    class = "form-label fw-semibold small mb-1"),
         uiOutput("export_grouping_btn_ui")
       ),
       column(6,
-        tags$label("Modo de moneda",
+        tags$label(tr("tablas.flujo.exportacion.modo_moneda"),
                    class = "form-label fw-semibold small mb-1"),
         uiOutput("export_cur_mode_btn_ui")
       )
@@ -1625,7 +1582,7 @@ show_cashflow_export_modal <- function() {
     tags$hr(class = "my-3"),
 
     # ── Language selector ───────────────────────────────────────────────────
-    tags$label("Idioma del reporte",
+    tags$label(tr("tablas.flujo.exportacion.idioma"),
                class = "form-label fw-semibold small mb-1"),
     uiOutput("export_lang_ui"),
 
@@ -1687,7 +1644,7 @@ show_cashflow_export_modal <- function() {
 
     footer = div(
       class = "d-flex align-items-center justify-content-between w-100 cf-footer",
-      modalButton("Cancelar"),
+      modalButton(tr("comun.cancelar")),
       div(class = "d-flex align-items-center gap-2",
         div(class = "cf-fmt-pick",
           selectInput("export_format", label = NULL,
@@ -1834,7 +1791,7 @@ generate_cashflow_excel_wb <- function(export_data, emp_initials, emp_full,
   }
 
   # ── Cover sheet ───────────────────────────────────────────────────────────
-  COV  <- "Portada"
+  COV  <- .cf_lbl("cover_sheet", lang)
   N_COV <- 8L
   openxlsx::addWorksheet(wb, sheetName = COV, gridLines = FALSE)
   setup_page(COV)
@@ -2252,7 +2209,7 @@ generate_cashflow_excel_wb <- function(export_data, emp_initials, emp_full,
   }
 
   # ── Glossary sheet ────────────────────────────────────────────────────────
-  glos_sht <- if (lang == "en") "Glossary" else "Glosario"
+  glos_sht <- .cf_lbl("glossary_sheet", lang)
   openxlsx::addWorksheet(wb, sheetName=glos_sht, gridLines=FALSE)
   setup_page(glos_sht)
   r <- 1L
@@ -2276,7 +2233,7 @@ generate_cashflow_excel_wb <- function(export_data, emp_initials, emp_full,
     rs2 <- paste(mapply(function(cu, rt)
       sprintf("%s/%s %s", cu, export_data$base_cur, format(rt, nsmall=2)),
       names(export_data$fx_rates), export_data$fx_rates), collapse=" | ")
-    fx_lbl <- if (lang=="en") "Exchange Rates Used" else "Tipos de Cambio Utilizados"
+    fx_lbl <- .cf_lbl("fx_used", lang)
     fx_dsc <- if (lang=="en")
       paste0("(*) Amounts converted using: ", rs2,
              ". These are estimates and may differ from actual settlement rates.")
@@ -2457,11 +2414,7 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
 
   # ── Render: grouping cycle button ─────────────────────────────────────────
   output$export_grouping_btn_ui <- renderUI({
-    lbl <- c(
-      auto   = "Auto (recomendado)",
-      daily  = "Diario",
-      weekly = "Semanal"
-    )[[ .grp_rv() ]]
+    lbl <- tr(paste0("tablas.flujo.exportacion.agrupacion_", .grp_rv()))
     actionButton(
       "btn_toggle_grouping",
       tagList(icon("rotate"), " ", lbl),
@@ -2473,11 +2426,11 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
   output$export_cur_mode_btn_ui <- renderUI({
     if (.cur_mode_rv() == "separate") {
       actionButton("btn_toggle_cur_mode",
-                   tagList(icon("coins"), " Por moneda"),
+                   tagList(icon("coins"), " ", tr("tablas.flujo.exportacion.por_moneda")),
                    class = "btn btn-outline-secondary btn-sm w-100")
     } else {
       actionButton("btn_toggle_cur_mode",
-                   tagList(icon("dollar-sign"), " Una sola moneda"),
+                   tagList(icon("dollar-sign"), " ", tr("tablas.flujo.exportacion.una_moneda")),
                    class = "btn btn-secondary btn-sm w-100")
     }
   })
@@ -2589,11 +2542,11 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
         if (!has_sec) {
           actionButton("btn_add_lang", "+",
                        class = "btn btn-outline-secondary btn-sm",
-                       title = "Agregar segundo idioma (bilingüe)")
+                       title = tr("tablas.flujo.exportacion.agregar_idioma"))
         } else {
           actionButton("btn_remove_lang", "−",
                        class = "btn btn-outline-danger btn-sm",
-                       title = "Quitar segundo idioma")
+                       title = tr("tablas.flujo.exportacion.quitar_idioma"))
         }
       ),
       if (has_sec) {
@@ -2620,16 +2573,14 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
     initials <- na.omit(unname(rev_map[ emp_sel ]))
     co_str   <- if (length(initials)) paste(initials, collapse = " · ") else "—"
 
-    ic_label <- c(exclude = "Sin transacciones entre compañías",
-                  include = "Con transacciones entre compañías",
-                  only    = "Sólo transacciones entre compañías")[[ ic_val ]] %||% "Sin transacciones entre compañías"
+    ic_label <- .cf_ic_texto(ic_val, hd_idioma())
 
     div(
       class = "alert alert-light border small py-2 mb-0",
       icon("circle-info"), " ",
-      tags$strong("Empresas incluidas:"), " ", co_str,
+      tags$strong(tr("tablas.flujo.exportacion.empresas_incluidas")), " ", co_str,
       tags$span(class = "mx-2 text-muted", "|"),
-      tags$strong("Intercompañía:"), " ", ic_label
+      tags$strong(tr("tablas.flujo.exportacion.intercompania")), " ", ic_label
     )
   })
 
@@ -2654,7 +2605,7 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
     content = function(file) {
       showNotification(
         tagList(tags$span(class = "spinner-border spinner-border-sm me-1"),
-                "Generando Word…"),
+                tr("tablas.flujo.exportacion.generando_word")),
         id = "cf_export_notif", type = "message", duration = NULL)
       on.exit(removeNotification("cf_export_notif"), add = TRUE)
 
@@ -2721,10 +2672,8 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
       initials <- na.omit(unname(rev_map[ emp_sel ]))
       if (!length(initials)) initials <- "—"
 
-      ic_labels <- c(exclude = "Sin transacciones entre compañías",
-                     include = "Con transacciones entre compañías",
-                     only    = "Sólo transacciones entre compañías")
-      ic_label  <- ic_labels[[ ic_val ]] %||% "Sin transacciones entre compañías"
+      ic_label  <- .cf_ic_texto(ic_val, input$export_lang_primary %||% "es",
+                                if (isTRUE(.sec_lang_rv())) input$export_lang_secondary %||% NULL)
 
       user_info <- tryCatch(shared$current_user_info(), error = function(e) NULL)
       user_name <- user_info$name %||% user_info$user %||% "—"
@@ -2848,10 +2797,8 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
     initials <- na.omit(unname(rev_map[emp_sel]))
     if (!length(initials)) initials <- "—"
 
-    ic_labels <- c(exclude = "Sin transacciones entre compañías",
-                   include = "Con transacciones entre compañías",
-                   only    = "Sólo transacciones entre compañías")
-    ic_label  <- ic_labels[[ic_val]] %||% "Sin transacciones entre compañías"
+    ic_label  <- .cf_ic_texto(ic_val, input$export_lang_primary %||% "es",
+                              if (isTRUE(.sec_lang_rv())) input$export_lang_secondary %||% NULL)
     user_name <- user_info$name %||% user_info$user %||% "—"
 
     lang_primary   <- input$export_lang_primary   %||% "es"
@@ -2941,7 +2888,7 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
         .xl_file(info$out_path)
         .xl_state("done")
         showNotification(
-          tagList(icon("file-excel"), " Excel listo — haga clic en 'Descargar' para guardarlo."),
+          tagList(icon("file-excel"), " ", tr("tablas.flujo.exportacion.excel_listo")),
           type = "message", duration = 12)
       } else {
         # The technical detail goes to the server log only; the user reads
@@ -2961,12 +2908,12 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
       .xl_warn_at(.xl_warn_at() + 60)  # push next warning 60 s forward before showing
       .xl_state("warn60")
       showModal(modalDialog(
-        title = tagList(icon("clock"), " Generación en progreso"),
-        p(sprintf("Han transcurrido %.0f segundos. El rango de fechas puede ser muy amplio.", elapsed)),
-        p("¿Desea continuar esperando o cancelar la exportación?"),
+        title = tagList(icon("clock"), " ", tr("tablas.flujo.exportacion.en_progreso")),
+        p(tr("tablas.flujo.exportacion.transcurridos", s = sprintf("%.0f", elapsed))),
+        p(tr("tablas.flujo.exportacion.continuar_pregunta")),
         footer = tagList(
-          actionButton("btn_xl_cancel",   "Cancelar exportación", class = "btn btn-danger btn-sm"),
-          actionButton("btn_xl_continue", "Seguir esperando",     class = "btn btn-secondary btn-sm")
+          actionButton("btn_xl_cancel",   tr("tablas.flujo.exportacion.cancelar_exportacion"), class = "btn btn-danger btn-sm"),
+          actionButton("btn_xl_continue", tr("tablas.flujo.exportacion.seguir_esperando"),     class = "btn btn-secondary btn-sm")
         ),
         easyClose = FALSE
       ))
@@ -3063,13 +3010,13 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
     state <- .xl_state()
 
     if (fmt == "pdf") {
-      downloadButton("btn_export_pdf", " Exportar",
+      downloadButton("btn_export_pdf", paste0(" ", tr("tablas.flujo.exportacion.exportar")),
                      class = "btn btn-primary btn-sm",
                      icon  = icon("file-pdf"))
     } else if (fmt == "xlsx") {
       switch(state,
         "done" = downloadButton(
-          "btn_download_excel_ready", " Descargar Excel",
+          "btn_download_excel_ready", paste0(" ", tr("tablas.flujo.exportacion.descargar_excel")),
           class = "btn btn-success btn-sm cf-xlsx-trigger",
           icon  = icon("download")),
         "building" = ,
@@ -3078,19 +3025,19 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
             class    = "btn btn-primary btn-sm disabled cf-xlsx-trigger",
             disabled = NA,
             tagList(tags$span(class = "spinner-border spinner-border-sm me-1"),
-                    " Generando…")
+                    paste0(" ", tr("tablas.flujo.exportacion.generando")))
           ),
-          actionButton("btn_xl_cancel", " Cancelar",
+          actionButton("btn_xl_cancel", paste0(" ", tr("comun.cancelar")),
                        class = "btn btn-outline-danger btn-sm ms-1 cf-xlsx-trigger",
                        icon  = icon("times"))
         ),
         # idle / error / cancelled
-        actionButton("btn_trigger_xlsx", " Exportar",
+        actionButton("btn_trigger_xlsx", paste0(" ", tr("tablas.flujo.exportacion.exportar")),
                      class = "btn btn-primary btn-sm cf-xlsx-trigger",
                      icon  = icon("file-excel"))
       )
     } else {
-      downloadButton("btn_export_word", " Exportar",
+      downloadButton("btn_export_word", paste0(" ", tr("tablas.flujo.exportacion.exportar")),
                      class = "btn btn-primary btn-sm",
                      icon  = icon("file-word"))
     }
@@ -3115,7 +3062,7 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
     content = function(file) {
       showNotification(
         tagList(tags$span(class = "spinner-border spinner-border-sm me-1"),
-                "Generando PDF… (puede tomar unos segundos)"),
+                tr("tablas.flujo.exportacion.generando_pdf")),
         id = "cf_export_notif", type = "message", duration = NULL)
       on.exit(removeNotification("cf_export_notif"), add = TRUE)
 
@@ -3161,8 +3108,8 @@ setup_cashflow_export_server <- function(input, output, session, shared) {
       initials <- na.omit(unname(rev_map[ emp_sel ]))
       if (!length(initials)) initials <- "—"
 
-      ic_labels <- c(exclude = "Sin IC", include = "Con IC", only = "Sólo IC")
-      ic_label  <- ic_labels[[ ic_val ]] %||% "Sin IC"
+      ic_label  <- .cf_ic_texto(ic_val, input$export_lang_primary %||% "es",
+                                if (isTRUE(.sec_lang_rv())) input$export_lang_secondary %||% NULL, corto = TRUE)
 
       user_info  <- tryCatch(shared$current_user_info(), error = function(e) NULL)
       user_name  <- user_info$name %||% user_info$user %||% "—"
