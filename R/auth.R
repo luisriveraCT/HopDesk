@@ -596,7 +596,25 @@ nombre_libre_para_hd_admin <- function(username, leer_indice = .read_username_in
 # in R/persistence.R.
 .usuarios_existe <- function(key) s3_objeto_existe(key, .s3_bucket())
 
-.usuarios_leer_estricto <- function(key, intentos = 3L, espera = 0.5) {
+# An object that exists but reads empty is legit only for a client whose
+# accounts are all accounted for: every name the index (read strictly; a
+# failed read stop()s) has ACTIVE with this folder as its home must be in
+# `conocidas` (the names the caller already holds). A new client's first
+# account: the index has none yet (load), or only the ones this save brings
+# (save), so nothing indexed can be lost. A folder with accounts that reads
+# empty still stop()s: its indexed names are not in `conocidas`.
+.usuarios_vacio_legitimo <- function(key, conocidas) {
+  if (is.null(conocidas)) return(FALSE)
+  cid  <- tolower(trimws(sub("/usuarios\\.rds$", "", key)))
+  idx  <- .read_username_index()
+  casa <- tolower(trimws(as.character(idx$home_folder)))
+  vivas <- tolower(trimws(as.character(idx$username)))[idx$active %in% TRUE & casa %in% cid]
+  all(vivas %in% tolower(trimws(as.character(conocidas))))
+}
+
+# conocidas: NULL (default) keeps "exists but empty" a failed read; a
+# character vector lets .usuarios_vacio_legitimo() take it as "no users".
+.usuarios_leer_estricto <- function(key, intentos = 3L, espera = 0.5, conocidas = NULL) {
   ultimo_error <- NULL
   for (i in seq_len(intentos)) {
     raw <- tryCatch(
@@ -607,6 +625,10 @@ nombre_libre_para_hd_admin <- function(username, leer_indice = .read_username_in
     # account said "saved" and wrote nothing.
     if (is.data.frame(raw) && nrow(raw)) return(as.data.frame(raw, stringsAsFactors = FALSE))
     if (identical(.usuarios_existe(key), FALSE)) return(NULL)
+    # Read fine (no error), a table with no rows: an empty seed of a new client
+    # (initialize_client_folder wrote one until 2026-12-18).
+    if (is.null(ultimo_error) && is.data.frame(raw) && i == intentos &&
+        .usuarios_vacio_legitimo(key, conocidas)) return(NULL)
     if (i < intentos) Sys.sleep(espera)
   }
   stop(sprintf("[AUTH] could not read %s (%s)", key,
@@ -618,7 +640,8 @@ auth_load_usuarios <- function(client_id = NULL) {
   cid <- tolower(trimws(client_id %||% Sys.getenv("CLIENT_ID")))
   key <- paste0(cid, "/usuarios.rds")
 
-  raw <- .usuarios_leer_estricto(key)   # stop()s on a failed read: never "no users"
+  # A seeded empty file of a client with no indexed accounts is "no users".
+  raw <- .usuarios_leer_estricto(key, conocidas = character(0))   # stop()s on a failed read: never "no users"
   if (is.null(raw)) {                   # no file yet: a client with no users
     return(data.frame(
       id                       = character(),
@@ -868,7 +891,8 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
       stop("[AUTH] refusing to save an empty user table for ", cid,
            " (alta_inicial = TRUE if that is really intended)", call. = FALSE)
     anotar(key)
-    actual <- .usuarios_leer_estricto(key)
+    # Empty is taken only if every indexed account of the folder is in df.
+    actual <- .usuarios_leer_estricto(key, conocidas = as.character(df$username))
     if (is.data.frame(base) && is.data.frame(actual) && nrow(actual))
       df <- rebase_por_id(df, base, actual, "username")
     df <- usuarios_conservar_limite(df, actual)

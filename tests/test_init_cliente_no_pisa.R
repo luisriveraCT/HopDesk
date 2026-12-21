@@ -7,7 +7,9 @@
 # without a registry row (a registry row removed, a client from before the
 # registry, an id used again) had its accounts and companies replaced by
 # empty tables. Now (the integrador's "A with a safe retry"):
-#   1  a new client: the five files are created, empty;
+#   1  a new client: four files are created, empty; usuarios.rds is NOT
+#      (2026-12-18 [CAMBIA]: its empty seed was read as a failed read, so
+#      the client could never get its first account; "no file" is "no users");
 #   2  a folder with data (any of the five with rows): it stops
 #      (hd_init_con_datos), names them, and writes NOTHING;
 #   3  a file that can't be checked -- 403, HEAD failing like the network, or
@@ -16,7 +18,11 @@
 #      not rewritten, only the missing ones are created (the approval can be
 #      tried again);
 #   5  the approval shows the notice of each class (tiers_module.R), and both
-#      keys exist in es and en.
+#      keys exist in es and en;
+#   6  new client -> first account, with the real functions: initialize,
+#      reserve the name in the index, load and save the first account. Also
+#      over an empty seed left by an earlier approval; a folder whose indexed
+#      accounts read empty is still refused.
 # Run from project root:  Rscript tests/test_init_cliente_no_pisa.R
 # =============================================================================
 suppressPackageStartupMessages(library(testthat))
@@ -34,15 +40,16 @@ iniciar <- function(cid) suppressMessages(initialize_client_folder(cid, created_
 # The condition it stops with (NULL if it did not stop).
 condicion <- function(cid) tryCatch({ iniciar(cid); NULL }, error = function(e) e)
 
-test_that("1 a new client: the five files, empty", {
+test_that("1 a new client: four files, empty; no usuarios.rds", {
   limpiar()
   iniciar("nuevo")
-  for (a in ARCHIVOS) {
+  for (a in setdiff(ARCHIVOS, "usuarios.rds")) {
     x <- en_mem(llave("nuevo", a))
     expect_false(is.null(x), info = a)
     expect_identical(nrow(as.data.frame(x)), 0L, info = a)
   }
-  expect_identical(.mem_escrituras, 5L)
+  expect_null(en_mem(llave("nuevo", "usuarios.rds")))
+  expect_identical(.mem_escrituras, 4L)
 })
 
 test_that("2 a folder with data: it stops, names what has data, and touches nothing", {
@@ -130,6 +137,62 @@ test_that("5 the approval's notice for each class, and both keys in es and en", 
   expect_match(src, "initialize_client_folder(row$client_id_proposed", fixed = TRUE)
   expect_match(src, "init_cliente_aviso(e)", fixed = TRUE)
   expect_match(src, "tr(init_aviso, cliente = row$client_id_proposed)", fixed = TRUE)
+})
+
+# 6. New client -> first account, end to end. The real reader and save
+# (R/auth.R) on the in-memory S3; the index is persistence.R's real one.
+for (e in parse("R/auth.R", keep.source = FALSE))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) &&
+      as.character(e[[2]]) %in% c("auth_load_usuarios", "auth_save_usuarios", ".usuarios_leer_estricto",
+                                  ".usuarios_existe", ".usuarios_vacio_legitimo", "usuarios_vivos_nivel",
+                                  "usuarios_niveles_perdidos", "usuarios_cambios_nombre",
+                                  "usuarios_altas_en_indice", "usuarios_conservar_limite"))
+    eval(e, globalenv())
+if (!exists("niveles_unico_vivo", mode = "function")) source("R/tier_registry.R")
+auth_invalidate_credentials <- function(client_id = NULL) invisible(NULL)
+.migrate_legacy_passwords   <- function(raw, cid) raw         # hashing: not under test
+modificar_indice_huellas    <- function(...) invisible(TRUE)  # T179: not under test
+fila_cuenta <- function(cid, nombre) data.frame(id = "u1", account_code = "U0001", username = nombre, password_hash = "x",
+                     display_name = "", tier = "x", client_id = cid, permisos = "{}", group_ids = "[]",
+                     allowed_clients = "[]", email = NA_character_, requires_password_change = TRUE,
+                     activo = TRUE, created_at = "", last_login = NA_character_, deleted = FALSE,
+                     deleted_at = NA_character_, stringsAsFactors = FALSE)
+# As «Nueva cuenta» does: load (no accounts), reserve the name, save.
+primera_cuenta <- function(cid, nombre) {
+  u <- auth_load_usuarios(cid)
+  stopifnot(nrow(u) == 0L)
+  register_username(nombre, cid, "U0001")
+  suppressMessages(auth_save_usuarios(fila_cuenta(cid, nombre), client_id = cid))
+  en_mem(llave(cid, "usuarios.rds"))
+}
+
+test_that("6a new client -> first account: it saves", {
+  limpiar()
+  iniciar("colibri")
+  u <- tryCatch(primera_cuenta("colibri", "pia"), error = function(e) e)
+  expect_false(inherits(u, "error"), info = if (inherits(u, "error")) conditionMessage(u) else "")
+  expect_identical(as.data.frame(u)$username, "pia")
+})
+
+test_that("6b an empty usuarios.rds seeded by an earlier approval: the first account saves", {
+  limpiar()
+  assign(llave("sembrado", "usuarios.rds"), .schema_usuarios_init(), envir = .mem)
+  iniciar("sembrado")
+  u <- tryCatch(primera_cuenta("sembrado", "leo"), error = function(e) e)
+  expect_false(inherits(u, "error"), info = if (inherits(u, "error")) conditionMessage(u) else "")
+  expect_identical(as.data.frame(u)$username, "leo")
+})
+
+test_that("6c a folder whose indexed accounts read empty: loading and saving stop, nothing written", {
+  limpiar()
+  register_username("ana", "vaciado", "U0001")
+  assign(llave("vaciado", "usuarios.rds"), .schema_usuarios_init(), envir = .mem)
+  antes <- .mem_escrituras
+  expect_error(auth_load_usuarios("vaciado"), "could not read")
+  register_username("intruso", "vaciado", "U0002")
+  expect_error(suppressMessages(auth_save_usuarios(fila_cuenta("vaciado", "intruso"), client_id = "vaciado")),
+               "could not read")
+  expect_identical(nrow(as.data.frame(en_mem(llave("vaciado", "usuarios.rds")))), 0L)
 })
 
 s3_memoria_restaurar()
