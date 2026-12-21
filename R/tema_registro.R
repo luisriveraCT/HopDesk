@@ -712,7 +712,14 @@ tema_valido <- function(tema) {
 # The day a season is judged on: Mexico City's, the clients' (the server runs
 # on UTC; a window must not open at 18:00 on the 19th).
 .HD_TEMPORADA_TZ <- "America/Mexico_City"
-tema_hoy <- function(ahora = Sys.time()) as.Date(format(ahora, "%Y-%m-%d", tz = .HD_TEMPORADA_TZ))
+# HD_TEMA_HOY (YYYY-MM-DD) fixes that day for a test or a capture: a test that
+# is not about a season pins a day outside every window, so it reads the same
+# any day of the year. Never set on the server.
+tema_hoy <- function(ahora = Sys.time()) {
+  fijo <- Sys.getenv("HD_TEMA_HOY")
+  if (missing(ahora) && nzchar(fijo)) return(as.Date(fijo))
+  as.Date(format(ahora, "%Y-%m-%d", tz = .HD_TEMPORADA_TZ))
+}
 
 # TRUE when `tema` applies on `hoy`: a theme without `temporada` always does;
 # one with it, between desde and hasta (month-day, both included; desde >
