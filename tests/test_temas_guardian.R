@@ -645,7 +645,11 @@ ok("bridge: each *-rgb triplet is its role's hex in that theme",
    all(vapply(con_puente, function(t) {
      tk <- tema$tema_tokens(t)
      trip <- function(r) paste(strtoi(substring(tk[[r]], c(2, 4, 6), c(3, 5, 7)), 16L), collapse = ", ")
-     blq <- tema$tema_puente_css()
+     # Only this theme's block (two themes may share a value: Navidad's danger is Marca's).
+     css <- tema$tema_puente_css()
+     ini <- match(paste0("/* ", t, " */"), css)
+     fin <- c(which(grepl("^/\\* [a-z]+ \\*/$", css) & seq_along(css) > ini), length(css) + 1L)[1] - 1L
+     blq <- css[ini:fin]
      identical(sum(grepl(paste0("--bs-primary-rgb: ", trip("primario"), ";"), blq, fixed = TRUE)), 1L) &&
        identical(sum(grepl(paste0("--bs-danger-rgb: ", trip("peligro"), ";"), blq, fixed = TRUE)), 1L)
    }, logical(1))))
@@ -857,8 +861,12 @@ cat(sprintf("      | hand-written colours left outside data: %d (%s)\n", sum(que
 ok(sprintf("a theme is offered to clients only with 0 hand-written colours in the whole app but data (%d left; offered: %s)",
            sum(quedan), if (length(ofrecidos)) paste(ofrecidos, collapse = ", ") else "none"),
    !length(ofrecidos) || sum(quedan) == 0L)
-ok("temas_ofrecidos(): clients get the offered ones, staff every theme",
-   setequal(tema$temas_ofrecidos(FALSE), names(tema$HD_TEMAS)[vapply(tema$HD_TEMAS, function(t) isTRUE(t$ofrecer), logical(1))]) &&
+# A seasonal theme (temporada) is offered only in its window; staff see it always.
+.ofrec_en <- function(hoy) names(tema$HD_TEMAS)[vapply(names(tema$HD_TEMAS), function(n)
+  isTRUE(tema$HD_TEMAS[[n]]$ofrecer) && tema$tema_en_temporada(n, hoy), logical(1))]
+ok("temas_ofrecidos(): clients get the offered ones in season, staff every theme",
+   all(vapply(as.Date(c("2026-07-01", "2026-12-24", "2027-01-06", "2027-01-07")), function(h)
+     setequal(tema$temas_ofrecidos(FALSE, h), .ofrec_en(h)), logical(1))) &&
      setequal(tema$temas_ofrecidos(TRUE), names(tema$HD_TEMAS)))
 
 # The loading overlay shows before the client's theme arrives: HopDesk's own
