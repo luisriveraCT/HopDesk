@@ -298,7 +298,17 @@ dia_server <- function(input, output, session, ctx, ledger, shared, manejadores)
         shared$req_abrir_evidencia(pid)
       return()
     }
-    llaves <- dia_llaves(c$detail, a$ids)
+    # Exactly the marked rows (bug of 2026-12-21: moving one row of a group
+    # moved the group): every id must be a row the day shows now. One that
+    # is not means the view changed under the click -- nothing is done,
+    # rather than acting on part of what was marked.
+    ids <- unique(as.character(unlist(a$ids)))
+    message(sprintf("[dia] accion=%s ids=%d", a$accion, length(ids)))
+    if (!length(ids) || !all(ids %in% dia_ids(c$detail))) {
+      if (length(ids)) shiny::showNotification(tr("tablas.dia.aviso.vista_cambio"), type = "warning", duration = 8)
+      return()
+    }
+    llaves <- dia_llaves(c$detail, ids)
     if (!nrow(llaves)) return()
     if (identical(a$accion, "provision")) {
       pid <- llaves$provision_id[1] %||% ""
