@@ -156,6 +156,15 @@ ok("B.6 ... and then Reportes off: Notificaciones goes off with it",
 cat("== C. the real tiersServer: the tier config ==\n")
 TK <- nivel_ti()
 cfg_guardada <- function() get0(K_CFG, envir = .mem)[[TK]]
+# Sesión persistente (2026-12-18): the tier config saves only unlocked, and
+# unlocking asks for the password (sesion_reautenticar, faked here).
+sesion_reautenticar <- function(usuario, password) identical(password, "clave-de-prueba")
+desbloquear_cfg <- function(session) {
+  bloqueado <- tryCatch(get("tier_config_locked", envir = session$env), error = function(e) NULL)
+  if (is.function(bloqueado) && !isTRUE(shiny::isolate(bloqueado()))) return(invisible(NULL))
+  session$setInputs(btn_toggle_lock = stats::runif(1)); session$flushReact()
+  session$setInputs(cfg_reauth_pwd = "clave-de-prueba", btn_cfg_reauth_ok = stats::runif(1)); session$flushReact()
+}
 guardar_tier <- function(env, cambios = list()) {
   session <- get("session", envir = env)
   session$flushReact()
@@ -163,6 +172,7 @@ guardar_tier <- function(env, cambios = list()) {
   cajas <- dibujado[perm_visible_keys(FALSE)]
   cajas[names(cambios)] <- cambios
   do.call(session$setInputs, stats::setNames(lapply(cajas, isTRUE), paste0("cfg_", TK, "_", names(cajas))))
+  desbloquear_cfg(session)
   session$setInputs(btn_save_tier_config = stats::runif(1)); session$flushReact()
 }
 reiniciar()

@@ -6,7 +6,9 @@
 #   B  the real tiersServer (the T167 harness): the button opens the modal and
 #      does NOT unlock; a wrong password keeps it locked and says so; the
 #      right one unlocks; the password box is emptied; locking needs nothing
-# Counter-test: on 4c04646f the button unlocks at once (B.1 fails).
+#   and a save sent while locked (inputs by hand) writes nothing, one audit line
+# Counter-test: on 4c04646f the button unlocks at once and a locked save
+# writes (B.0b, B.1 fail).
 # Run from project root:  Rscript --vanilla tests/test_sesion_pase_permisos.R
 # =============================================================================
 cat("=== test_sesion_pase_permisos ===\n\n")
@@ -110,6 +112,17 @@ fin <- correr(shared_de(TOPE, "{}", FALSE), function(env) {
   bloqueado <- function() isTRUE(get("tier_config_locked", envir = session$env)())
   session$setInputs(main_tab = "tier_config"); session$flushReact()
   ok("B.0 el botón está y empieza bloqueado", grepl("btn_toggle_lock", html(output$cfg_lock_btn), fixed = TRUE) && bloqueado())
+  guardar <- function() {
+    cajas <- as.list(permisos_resueltos(TI, "{}", NULL))[perm_visible_keys(FALSE)]
+    cajas[["can_manage_bancos"]] <- !isTRUE(cajas[["can_manage_bancos"]])
+    do.call(session$setInputs, stats::setNames(lapply(cajas, isTRUE), paste0("cfg_", TI, "_", names(cajas))))
+    session$setInputs(btn_save_tier_config = stats::runif(1)); session$flushReact()
+  }
+  guardar()
+  ok("B.0b guardar con la configuración BLOQUEADA (inputs a mano): no escribe nada",
+     is.null(get0("acme/tiers_config.rds", envir = .mem)) && is.null(get0("hd-admin/tiers_config.rds", envir = .mem)))
+  ok("B.0c y deja una línea de auditoría «intento_guardar_bloqueado», una sola aunque se repita", {
+    guardar(); sum(vapply(LOGS, function(l) identical(l$action, "intento_guardar_bloqueado"), logical(1))) == 1L })
   m0 <- MODALES
   session$setInputs(btn_toggle_lock = 1); session$flushReact()
   ok("B.1 «Editar configuración» abre la ventana de contraseña y NO desbloquea", MODALES == m0 + 1L && bloqueado())
@@ -120,6 +133,11 @@ fin <- correr(shared_de(TOPE, "{}", FALSE), function(env) {
   session$setInputs(cfg_reauth_pwd = CLAVE, btn_cfg_reauth_ok = 2); session$flushReact()
   ok("B.4 contraseña buena: desbloquea y cierra la ventana", !bloqueado() && CERRADOS == c0 + 1L)
   ok("B.5 el aviso de error se apaga", !grepl("text-danger", html(output$cfg_reauth_error), fixed = TRUE))
+  guardar()
+  ok("B.5b ya desbloqueada, el guardado escribe y vuelve a bloquear",
+     (!is.null(get0("acme/tiers_config.rds", envir = .mem)) || !is.null(get0("hd-admin/tiers_config.rds", envir = .mem))) && bloqueado())
+  session$setInputs(btn_toggle_lock = 9); session$flushReact()
+  session$setInputs(cfg_reauth_pwd = CLAVE, btn_cfg_reauth_ok = 9); session$flushReact()
   m1 <- MODALES
   session$setInputs(btn_toggle_lock = 2); session$flushReact()
   ok("B.6 volver a bloquear no pide nada", bloqueado() && MODALES == m1)

@@ -181,6 +181,12 @@ Sys.setenv(HOPDESK_PASE_KEY = "")
 ok("5l sin HOPDESK_PASE_KEY: NULL aunque traiga cookie", is.null(sesion_pase_entrar(list(HTTP_COOKIE = paste0("hd_pase=", p$texto)), T0, PZ, Registro())))
 Sys.setenv(HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas")
 
+ok("5a2 conserva el query de la petición (el ?ir=solicitudes del correo) sin el token viejo ni language", {
+  reiniciar(); cuenta_normal(); p3 <- emitir_pase(); g <- Registro()
+  r3 <- sesion_pase_entrar(list(HTTP_COOKIE = paste0("hd_pase=", p3$texto), QUERY_STRING = '?ir=solicitudes&token="viejo"&language="en"&x=a%20b'), T0 + 60, PZ, g)
+  identical(r3$headers$Location, './?ir=solicitudes&x=a%20b&token="tok-1"&language="es"') })
+ok("5a3 pase_destino sin query: solo token y language", identical(pase_destino("", "t"), './?token="t"&language="es"'))
+ok("5a4 un valor con & o = no rompe el query (se codifica)", identical(pase_destino("?ir=a%26b%3Dc", "t"), './?ir=a%26b%3Dc&token="t"&language="es"'))
 cat("-- 6. emitir (tras entrar CON contraseña) --\n")
 REQ <- SHA("1weh8r-luis-rivera.shinyapps.io/Hopdesk/")
 reiniciar(); .pase_mem$codigos <- list(); .pase_mem$emitidos <- character()

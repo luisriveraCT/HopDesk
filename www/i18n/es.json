@@ -68,6 +68,8 @@
   "niveles.config.reauth.confirmar": "Desbloquear",
   "niveles.config.reauth.cancelar": "Cancelar",
   "niveles.config.reauth.incorrecta": "La contraseña no es correcta.",
+  "niveles.config.aviso.bloqueada": "La configuración está bloqueada. Desbloquéala con tu contraseña para guardar.",
+  "niveles.log.guardar_bloqueado": "Intentó guardar la configuración de niveles sin desbloquearla",
   "niveles.log.intento_rechazado": "Intento rechazado: {accion} sin permiso de editar usuarios y niveles",
   "niveles.log.intentos_tope": "Se alcanzó el tope de {tope} intentos sin permiso en Usuarios en esta sesión; los siguientes no se registran",
   "niveles.log.accion.crear_usuario": "crear una cuenta",

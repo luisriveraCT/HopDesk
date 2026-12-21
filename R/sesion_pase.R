@@ -316,6 +316,17 @@ pase_decidir <- function(texto, ahora = Sys.time(), piezas = list()) {
   list(estado = "ok", campos = campos, nuevo = nuevo, filas = filas)
 }
 
+# The 302's Location: the request's own query (a mail's ?ir=solicitudes, ...)
+# without its token and language, then token and language as shinymanager's
+# addAuthToQuery() writes them. The other values are URL-encoded again.
+pase_destino <- function(query_string, token) {
+  q <- tryCatch(shiny::parseQueryString(query_string %||% ""), error = function(e) list())
+  q <- q[setdiff(names(q), c("token", "language"))]
+  enc <- function(x) utils::URLencode(as.character(x), reserved = TRUE)
+  otros <- if (length(q)) paste0(enc(names(q)), "=", vapply(q, function(v) enc(v[1]), character(1)), "&") else ""
+  sprintf("./?%stoken=\"%s\"&language=\"es\"", paste(otros, collapse = ""), token)
+}
+
 # ui()'s hook: an httpResponse (302 to ?token=... with the new pass) when the
 # request's pass lets it in; NULL to go on to secure_app as always. `registro`
 # is shinymanager's .tok (the tests pass their own).
@@ -346,7 +357,7 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
                       client_id = info$client_id, viewer_home_client_id = info$client_id),
            error = function(e) message("[PASE] log_action failed: ", conditionMessage(e)))
   message("[PASE] entered with the pass (rotated)")
-  .pase_respuesta(sprintf("./?token=\"%s\"&language=\"es\"", token),
+  .pase_respuesta(pase_destino(request$QUERY_STRING %||% "", token),
                   pase_cookie_valor(pase_firmar(d$nuevo, llave), restante, ruta))
 }
 

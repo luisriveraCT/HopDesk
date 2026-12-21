@@ -4905,8 +4905,28 @@ tiersServer <- function(id, shared) {
 
     pagosAuditViewerServer("pagos_viewer", shared = shared)
 
+    # Sesión persistente (Integrador, 2026-12-18): the lock is not only the
+    # screen's. A save while locked (inputs sent by hand, e.g. with a stolen
+    # session) is refused: the warning, and one audit line per (tier,
+    # session), capped as edicion_negada(). Outside the save's observer, so
+    # the save's own log_action stays the first one in it.
+    .cfg_guardar_bloqueado <- function() {
+      showNotification(tr("niveles.config.aviso.bloqueada"), type = "warning")
+      message("[PERMISOS] tier config save refused: the configuration is locked")
+      que <- intento_tope(intentos_usuarios, c("guardar_bloqueado", selected_tier_rv()),
+                          getOption("hopdesk.usuarios_intentos_tope", 20L))
+      if (identical(que, "escribir")) tryCatch(log_action(
+        user = tryCatch(shared$current_user(), error = function(e) NULL) %||% "",
+        module = "usuarios", action = "intento_guardar_bloqueado",
+        description = tr("niveles.log.guardar_bloqueado"),
+        target_id = selected_tier_rv(), client_id = current_client_id(),
+        viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL)),
+        error = function(e) NULL)
+      invisible(NULL)
+    }
     observeEvent(input$btn_save_tier_config, {
       if (edicion_negada("guardar_niveles", selected_tier_rv())) return()   # T167
+      if (isTRUE(tier_config_locked())) return(.cfg_guardar_bloqueado())
       tk  <- selected_tier_rv()
       req(tk %in% niveles_cliente())
       cid <- current_client_id()
