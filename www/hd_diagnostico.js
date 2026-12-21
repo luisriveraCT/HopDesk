@@ -240,6 +240,9 @@
                  already there); null when the tab was never hidden
        soltada   how the overlay went (overlay_init.js: cuadros | directa |
                  tope | error)
+     VEL-CONEXION -- conexion: seconds from the app page's start to Shiny
+     connected (the socket up). Luis, prod 2026-12-17: ~189 s with the
+     Wi-Fi down, and nothing said whether it was the network or the server.
      Data ready while hidden: one progress with everything (so a tab closed
      unseen still leaves its line), section S ends there, and the final
      waits for the return -- or for the 5 min limit, without vuelta. */
@@ -323,7 +326,8 @@
                 quietoDesde: null, chars: 0, charsQuieto: 0, kbE: null, kbF: null, avisado: false, final: false,
                 sock: null, reloj: null, oculta: false,
                 /* PERF18 */ listo: null, ocultaMs: 0, ocultaDesde: null, ocultaS: null, volvio: null, vuelta: null,
-                pronto: null, luego: null, sFin: false };
+                pronto: null, luego: null, sFin: false,
+                /* VEL-CONEXION */ cx: null };
       if (doc.visibilityState === 'hidden') { t.oculta = true; t.ocultaDesde = reloj.ahora(); }
       var oculto = function (el) {
         for (var h = el; h && h !== doc.documentElement; h = h.parentElement) {
@@ -385,7 +389,8 @@
                  oculta: t.oculta,   /* the tab was in the background at some point */
                  oculta_s: seg(t.ocultaS !== null ? t.ocultaS : ocultaHasta(reloj.ahora()), 0),   /* PERF18 */
                  vuelta: t.vuelta === null ? null : seg(t.vuelta, 0),
-                 soltada: typeof soltada === 'string' ? soltada : null };
+                 soltada: typeof soltada === 'string' ? soltada : null,
+                 conexion: seg(t.cx, t.a2) };   /* VEL-CONEXION: from the app page's start, whatever desde says */
       };
       var ocultaHasta = function (x) { return t.ocultaMs + (t.ocultaDesde !== null ? Math.max(0, x - t.ocultaDesde) : 0); };
       /* Characters received on Shiny's socket (WebSocket, or SockJS on
@@ -405,6 +410,16 @@
         } catch (e) {}
       };
       var alMensaje = function (m) { contar(m); despertar(); };
+      /* VEL-CONEXION: the first moment Shiny is connected (its shiny:connected
+         when jQuery is already there, else the next look of the poll) */
+      var marcarConexion = function () { if (t.cx === null) t.cx = reloj.ahora(); };
+      /* conectado() is Shiny's isConnected(): in 1.11 only !!$socket, true for a
+         socket that never opens. The mark needs it OPEN (Chrome, VEL-CONEXION). */
+      var abierto = function () {
+        try { var k = window.Shiny && window.Shiny.shinyapp && window.Shiny.shinyapp.$socket; return !!k && k.readyState === 1; }
+        catch (e) { return false; }
+      };
+      try { if (window.jQuery) window.jQuery(doc).on('shiny:connected', function () { marcarConexion(); }); } catch (e) {}
       var engancharSocket = function () {
         try {
           if (t.sock || t.final) return;
@@ -434,7 +449,7 @@
             t.ocultaMs += Math.max(0, ya - t.ocultaDesde); t.ocultaDesde = null; t.volvio = ya;
             if (t.e !== null && t.vuelta === null) t.vuelta = 0;   /* the data were already there */
           }
-          if (conectado()) engancharSocket();
+          if (conectado()) { if (abierto()) marcarConexion(); engancharSocket(); }
           if (!t.avisado && conectado()) { t.avisado = true; enviar(evento('avance')); }   /* a reload before d still leaves its line */
           if (t.d === null && menu() && !cubre()) { t.d = ya; enviar(evento('avance')); }
           if (t.e === null && datos()) {
