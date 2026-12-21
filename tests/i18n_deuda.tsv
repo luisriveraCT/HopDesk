@@ -1243,7 +1243,6 @@ R/tiers_module.R	Activo	1
 R/tiers_module.R	Agregar	2
 R/tiers_module.R	Agregar clientes para %s:	1
 R/tiers_module.R	Agregar contacto	1
-R/tiers_module.R	Aprobar	1
 R/tiers_module.R	Archivos de pago	1
 R/tiers_module.R	Bitácora Global	1
 R/tiers_module.R	Bloquea inmediatamente el acceso de una cuenta.	1
@@ -1255,9 +1254,9 @@ R/tiers_module.R	CFO, IT Admin…	1
 R/tiers_module.R	Cambiar contexto	1
 R/tiers_module.R	Cambiar contexto de cliente	1
 R/tiers_module.R	Cambiar de vista	1
-R/tiers_module.R	Cancelar	7
+R/tiers_module.R	Cancelar	6
 R/tiers_module.R	Cargo (opcional)	1
-R/tiers_module.R	Cerrar	2
+R/tiers_module.R	Cerrar	1
 R/tiers_module.R	Cliente	1
 R/tiers_module.R	Cliente:	1
 R/tiers_module.R	Clientes	1
@@ -1268,10 +1267,8 @@ R/tiers_module.R	Config. de Tiers	1
 R/tiers_module.R	Confirmar	1
 R/tiers_module.R	Confirmar cambios	1
 R/tiers_module.R	Confirmar contraseña	2
-R/tiers_module.R	Contacto	1
 R/tiers_module.R	Contextos de cliente permitidos	1
 R/tiers_module.R	Contraseña	1
-R/tiers_module.R	Correo de contacto	1
 R/tiers_module.R	Crear cuenta	1
 R/tiers_module.R	Credenciales comprometidas	1
 R/tiers_module.R	Cuenta '	2
@@ -1279,7 +1276,6 @@ R/tiers_module.R	Cuenta activa	1
 R/tiers_module.R	Cuentas a mantener activas:	1
 R/tiers_module.R	Cuentas bloqueadas actualmente	1
 R/tiers_module.R	Cuentas del sistema	1
-R/tiers_module.R	Cuentas, tiers y permisos granulares del sistema	1
 R/tiers_module.R	Datos del usuario	1
 R/tiers_module.R	Editando permisos de	1
 R/tiers_module.R	Editar configuración	1
@@ -1299,16 +1295,13 @@ R/tiers_module.R	Email del invitado	1
 R/tiers_module.R	Email no válido.	1
 R/tiers_module.R	Enlace de activación	1
 R/tiers_module.R	Enviar	1
-R/tiers_module.R	Enviar solicitud	2
+R/tiers_module.R	Enviar solicitud	1
 R/tiers_module.R	Error al crear la invitación.	1
 R/tiers_module.R	Esta es una cuenta	1
 R/tiers_module.R	Esta sección solo está disponible para Hopdesk y Principal.	1
 R/tiers_module.R	Esta sección solo está disponible para cuentas Principal.	1
-R/tiers_module.R	Gestión de Usuarios	1
 R/tiers_module.R	Guardar cambios	2
 R/tiers_module.R	Historial:	1
-R/tiers_module.R	ID propuesto	1
-R/tiers_module.R	ID propuesto (slug, sin espacios)	1
 R/tiers_module.R	Invitaciones	1
 R/tiers_module.R	Invitaciones pendientes	1
 R/tiers_module.R	Invitación a HopDesk —	1
@@ -1320,41 +1313,33 @@ R/tiers_module.R	Las invitaciones se siguen creando y el enlace se muestra al en
 R/tiers_module.R	Las no seleccionadas quedarán desactivadas. No perderán sus datos.	1
 R/tiers_module.R	Las sesiones activas de esa cuenta se terminarán en el siguiente ciclo de verificación (hasta 60s).	1
 R/tiers_module.R	Los permisos individuales son	1
-R/tiers_module.R	Límite	1
-R/tiers_module.R	Límite de usuarios	3
+R/tiers_module.R	Límite de usuarios	2
 R/tiers_module.R	Manteniendo activos: %d / %d (límite nuevo: %d)	1
 R/tiers_module.R	Marcar leída	1
 R/tiers_module.R	Marcar todas	1
 R/tiers_module.R	Motivo	1
-R/tiers_module.R	Motivo de rechazo (opcional)	1
 R/tiers_module.R	No hay clientes activos.	1
 R/tiers_module.R	No hay clientes registrados disponibles.	1
 R/tiers_module.R	No se pudo determinar el cliente destino.	1
 R/tiers_module.R	No tienes permiso para gestionar invitaciones.	1
-R/tiers_module.R	Nombre	2
-R/tiers_module.R	Nombre completo del cliente	1
+R/tiers_module.R	Nombre	1
 R/tiers_module.R	Nombre de usuario	2
 R/tiers_module.R	Nombre del cliente	1
 R/tiers_module.R	Nombre para mostrar	2
-R/tiers_module.R	Notas	1
-R/tiers_module.R	Notas (opcional)	1
 R/tiers_module.R	Notificaciones	1
 R/tiers_module.R	Notificaciones del sistema	1
 R/tiers_module.R	Nueva contraseña (vacío = sin cambio)	1
 R/tiers_module.R	Nueva cuenta	5
 R/tiers_module.R	Nueva invitación	1
-R/tiers_module.R	Nueva solicitud	1
 R/tiers_module.R	Nuevo nombre	1
 R/tiers_module.R	Permisos granulares	1
 R/tiers_module.R	Permisos/tier de '	1
 R/tiers_module.R	Personal:	1
 R/tiers_module.R	Quedó en la cola de emails para reintentar. Mientras tanto,	1
 R/tiers_module.R	Razón / contexto (opcional):	1
-R/tiers_module.R	Rechazar	1
 R/tiers_module.R	Recibir alertas de límite de usuarios	1
 R/tiers_module.R	Registro de actividad del sistema	1
 R/tiers_module.R	Requiere permiso	1
-R/tiers_module.R	Revisar solicitud	1
 R/tiers_module.R	Se envió un correo a	1
 R/tiers_module.R	Seguridad	1
 R/tiers_module.R	Selecciona las cuentas que se mantendrán activas.	1
@@ -1365,11 +1350,9 @@ R/tiers_module.R	Sin límite	2
 R/tiers_module.R	Sin notificaciones.	1
 R/tiers_module.R	Sin personal Hopdesk/Dev registrado.	1
 R/tiers_module.R	Sin solicitudes pendientes.	1
-R/tiers_module.R	Solicitado por	1
 R/tiers_module.R	Solicitar acceso temporal	1
 R/tiers_module.R	Solicitar usuarios	1
 R/tiers_module.R	Solicitud de %s resuelta: %d aprobado(s), %d denegado(s).	1
-R/tiers_module.R	Solicitud de nuevo cliente	1
 R/tiers_module.R	Solicitud enviada	1
 R/tiers_module.R	Solicitudes pendientes (%d)	1
 R/tiers_module.R	Solo disponible para cuentas Hopdesk y Principal.	2

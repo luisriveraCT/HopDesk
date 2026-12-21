@@ -185,3 +185,11 @@ R/settings/settings_sincro.R	No se pudo guardar la agenda compartida:	descripci�
 R/settings/settings_sincro.R	No se pudo guardar la configuración de la sincronización:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
 R/settings/settings_sincro.R	No se pudo leer la agenda compartida:	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
 R/settings/settings_sincro.R	No se pudo leer la agenda de '	descripción de la bitácora (.sincro_fallo → log_action), no se muestra
+R/tiers_module.R	la cuenta no tiene can_approve_clients	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	ninguna solicitud abierta en la ventana	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	no se guardó client_registry	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	no se guardó client_requests	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	no se pudo leer client_registry	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	no se pudo leer client_requests	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	ya está en el registro	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	ya estaba	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
