@@ -1053,11 +1053,11 @@
   // Places a position: fixed element under the rect r (above it if it
   // doesn't fit below), always inside the window. The bubble and the filter
   // menus share it.
-  function colocar(el, r) {
-    var w = el.getBoundingClientRect();
-    var left = r.left, top = r.bottom + 4;
+  function colocar(el, r, hueco) {
+    var w = el.getBoundingClientRect(), g = hueco == null ? 4 : hueco;
+    var left = r.left, top = r.bottom + g;
     if (left + w.width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w.width - 8);
-    if (top + w.height > window.innerHeight - 8) top = Math.max(8, r.top - w.height - 4);
+    if (top + w.height > window.innerHeight - 8) top = Math.max(8, r.top - w.height - g);
     el.style.left = left + 'px';
     el.style.top = top + 'px';
     // A transformed ancestor (a modal while it animates) moves what's
@@ -1939,8 +1939,8 @@
         var nm = nodo('span', 'hdt-grupo-marcadas');
         nm.hidden = true;
         td.appendChild(nm);
-        if (st.grupoTit) td.appendChild(nodo('span', 'hdt-grupo-titulo', st.grupoTit[i0] || ''));
-        else if (comun) pintarCelda(st, td, j, i0);
+        if (st.grupoTit) { td.appendChild(nodo('span', 'hdt-grupo-titulo', st.grupoTit[i0] || '')); td._gc = j; td._gi = i0; td._gt = st.grupoTit[i0] || ''; }
+        else if (comun) { pintarCelda(st, td, j, i0); td._gc = j; td._gi = i0; }
       } else if (st.sumas && st.sumas.indexOf(j) >= 0) {
         td.textContent = sumaColumna(st, j, libres);
       } else if (j === st.suma) {
@@ -1953,7 +1953,7 @@
         marcarAprox(st, td, libres);   // a group total with an approximate amount (Día Resumen)
       } else if (j === st.colEt && st.p.etiquetas) {
         if (fuerte != null) pintarCelda(st, td, j, fuerte);
-      } else if (comun) pintarCelda(st, td, j, i0);
+      } else if (comun) { pintarCelda(st, td, j, i0); td._gc = j; td._gi = i0; }
       tr.appendChild(td);
     });
     var tonoG = tonoEtiqueta(st, fuerte);
@@ -2779,6 +2779,7 @@
     b.aviso.textContent = '';
     b.copia = texto;
     b.hidden = false;
+    b.td = td;   // typing in its cell doesn't close it
     colocar(b, td.getBoundingClientRect());
   }
   // texto: what to start with (a cell reopened after new data); else the
@@ -3094,10 +3095,21 @@
     TIP.appendChild(TIP.aviso);
     TIP.appendChild(TIP.boton);
     document.body.appendChild(TIP);
-    TIP.addEventListener('mouseover', function () { clearTimeout(tipOcultar); });
+    // The mouse on the bubble keeps it: no close, and no bubble of a cell
+    // crossed on the way taking its place (Luis 2026-12-21: "perseguir el
+    // botón").
+    TIP.addEventListener('mouseover', function () { clearTimeout(tipOcultar); clearTimeout(tipVer); });
     TIP.addEventListener('mouseout', function (e) { if (!TIP.contains(e.relatedTarget)) tipLuego(); });
     TIP.boton.addEventListener('click', copiar);
     window.addEventListener('scroll', function () { TIP.hidden = true; }, true);
+    // Esc, or a press outside the bubble and its cell, closes it.
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !TIP.hidden) { clearTimeout(tipVer); clearTimeout(tipOcultar); TIP.hidden = true; }
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (TIP.hidden || TIP.contains(e.target) || (TIP.td && TIP.td.contains(e.target))) return;
+      clearTimeout(tipVer); clearTimeout(tipOcultar); TIP.hidden = true;
+    }, true);
     // The bubble sits under its cell, over the next row. A plain click on it
     // -- not a drag (4 px, like the table), not on the copy button, leaving
     // no text selected -- closes it and goes to what's underneath: the
@@ -3134,14 +3146,15 @@
   function tipLuego() {
     clearTimeout(tipVer);
     clearTimeout(tipOcultar);
-    tipOcultar = setTimeout(function () { if (TIP) TIP.hidden = true; }, 200);
+    tipOcultar = setTimeout(function () { if (TIP) TIP.hidden = true; }, 300);   // time to cross to the bubble
   }
   function tipAbrir(st, td) {
-    var i = td.parentNode._i, j = td._c;
+    // A group's row: the value all its rows share (td._gc / td._gi).
+    var i = td.parentNode._i != null ? td.parentNode._i : td._gi, j = td._c != null ? td._c : td._gc;
     if (td.querySelector('input.hdt-ed-input')) return;   // being typed in
     if (j === st.colOp) return;                         // its buttons have their own title
     // A shortened value (a company's initials) shows whole in the bubble.
-    var texto = (st.celdas[j].completo && st.celdas[j].completo[i]) || st.celdas[j].mostrar[i];
+    var texto = td._gt || (st.celdas[j].completo && st.celdas[j].completo[i]) || st.celdas[j].mostrar[i];
     // An amount typed by hand: that amount, and why it's out of range.
     var e = j === st.colEd ? st.ed[st.ids[i]] : null;
     if (e) texto = montoCelda(st, i, e.valor);
@@ -3151,12 +3164,13 @@
     b.classList.toggle('hdt-tip-rango', !!(e && !e.valido));
     b.texto.textContent = texto;
     b.aviso.textContent = e && !e.valido ? avisoRango(st, i, e.valor) : '';
-    var copia = copiaCelda(st, j, i);
+    var copia = td._gt || copiaCelda(st, j, i);
     b.copia = copia == null ? String(texto) : String(copia);
     b.boton.classList.remove('hdt-hecho');
     b.boton.innerHTML = b.icono;
     b.hidden = false;
-    colocar(b, td.getBoundingClientRect());
+    b.td = td;
+    colocar(b, td.getBoundingClientRect(), 0);   // touching its cell: no gap to cross
   }
   function burbuja(st) {
     // mousemove, not mouseover: after a scroll the browser sends mouseover
@@ -3165,7 +3179,7 @@
     var ultimoTd = null;
     st.tbody.addEventListener('mousemove', function (e) {
       var td = e.target.closest('td');
-      if (!td || td._c == null || td === ultimoTd) return;
+      if (!td || (td._c == null && td._gc == null) || td === ultimoTd) return;
       ultimoTd = td;
       clearTimeout(tipOcultar);
       clearTimeout(tipVer);
