@@ -1,5 +1,32 @@
 archivo	texto	motivo
 R/empresas_module.R	No se pudo descifrar la credencial:	mensaje guardado en last_test_message (dato de la conexión)
+R/ledger_module.R	%d factura(s) enviada(s) a papelera (incluye %d provisión(es))	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	-- error S3:	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Agenda del día (Cobros)	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Agenda del día (Pagos)	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Codigo	nombre de columna de los datos
+R/ledger_module.R	Documento	nombre de columna de los datos
+R/ledger_module.R	Empresa	nombre de columna de los datos
+R/ledger_module.R	Etiqueta	nombre de columna de los datos
+R/ledger_module.R	FALLO AL GUARDAR (no se aplico realmente):	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Factura	nombre de columna de los datos
+R/ledger_module.R	Falso	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Fecha de contabilización	nombre de columna de los datos
+R/ledger_module.R	Fecha de vencimiento	nombre de columna de los datos
+R/ledger_module.R	Importe	nombre de columna de los datos
+R/ledger_module.R	Ledger	nombre de columna de los datos
+R/ledger_module.R	Manual	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Moneda	nombre de columna de los datos
+R/ledger_module.R	Movida	nombre de columna de los datos
+R/ledger_module.R	Notas	nombre de columna de los datos
+R/ledger_module.R	Parte	nombre de columna de los datos
+R/ledger_module.R	Políticas	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Tipo	nombre de columna de los datos
+R/ledger_module.R	modal-day-pill modal-day-pill--abono	clase CSS
+R/ledger_module.R	modal-day-pill modal-day-pill--saldo	clase CSS
+R/ledger_module.R	provisiones (no se pudieron leer)	detalle técnico del borrado parcial (también va a la bitácora)
+R/ledger_module.R	sin etiqueta	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	urgente e importante	descripción de la bitácora (log_action), no se muestra
 R/proveedores_module.R	Empresa	nombre de columna de los datos
 R/proveedores_module.R	Falló al agregar el proveedor	descripción de la bitácora (log_action), no se muestra
 R/proveedores_module.R	Falló al eliminar el proveedor	descripción de la bitácora (log_action), no se muestra

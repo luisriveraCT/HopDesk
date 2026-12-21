@@ -644,50 +644,6 @@ R/interco_module.R	Saldo vencido	8
 R/interco_module.R	Saldos abiertos entre empresas del grupo — fuente: snapshots SAP	1
 R/interco_module.R	Saldos por empresa y contraparte	1
 R/interco_module.R	Tabla	1
-R/ledger_module.R	%d factura(s) enviada(s) a papelera (incluye %d provisión(es))	1
-R/ledger_module.R	-- error S3:	1
-R/ledger_module.R	Agenda del día (Cobros)	1
-R/ledger_module.R	Agenda del día (Pagos)	1
-R/ledger_module.R	Cancelar	1
-R/ledger_module.R	Cargando...	1
-R/ledger_module.R	Cerrar	2
-R/ledger_module.R	Cliente	1
-R/ledger_module.R	Cobros — CxC	1
-R/ledger_module.R	Codigo	8
-R/ledger_module.R	Concepto / referencia de pago	1
-R/ledger_module.R	Conectando a SAP...	1
-R/ledger_module.R	Código de	1
-R/ledger_module.R	Documento	32
-R/ledger_module.R	Editar — SAP /	1
-R/ledger_module.R	Empresa	39
-R/ledger_module.R	Empresa y Documento son de solo lectura. Los datos originales de SAP se preservan intactos.	1
-R/ledger_module.R	Etiqueta	1
-R/ledger_module.R	FALLO AL GUARDAR (no se aplico realmente):	1
-R/ledger_module.R	Factura	4
-R/ledger_module.R	Falso	1
-R/ledger_module.R	Fecha de contabilización	4
-R/ledger_module.R	Fecha de vencimiento	2
-R/ledger_module.R	Guardar	1
-R/ledger_module.R	Importe	24
-R/ledger_module.R	Ledger	1
-R/ledger_module.R	Manual	2
-R/ledger_module.R	Moneda	32
-R/ledger_module.R	Movida	2
-R/ledger_module.R	No hay facturas para este día (sin datos SAP cargados aún).	1
-R/ledger_module.R	No hay facturas para este día con los filtros actuales.	1
-R/ledger_module.R	Notas	2
-R/ledger_module.R	Notas visibles solo en esta app...	1
-R/ledger_module.R	Pagos — CxP	1
-R/ledger_module.R	Parte	10
-R/ledger_module.R	Políticas	1
-R/ledger_module.R	Proveedor	1
-R/ledger_module.R	Sin movimientos –	2
-R/ledger_module.R	Tipo	1
-R/ledger_module.R	modal-day-pill modal-day-pill--abono	1
-R/ledger_module.R	modal-day-pill modal-day-pill--saldo	1
-R/ledger_module.R	provisiones (no se pudieron leer)	1
-R/ledger_module.R	sin etiqueta	1
-R/ledger_module.R	urgente e importante	1
 R/manual_entry_handlers.R	Agregar a Agenda de hoy	1
 R/manual_entry_handlers.R	Cancelar	1
 R/manual_entry_handlers.R	Cliente	2

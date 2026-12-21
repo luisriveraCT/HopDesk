@@ -82,7 +82,7 @@ ok("…and before .sap_ov_campos() and any store", length(i_ov) >= 1L && i_chk <
 # 3. The field.
 lm <- paste(readLines("R/ledger_module.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 ok("the modal's Importe is hd_numero_input(..., formato = \"monto\"), no numericInput",
-   grepl('hd_numero_input\\(ns\\("sap_edit_importe"\\), "Importe", formato = "monto"', lm) &&
+   grepl('hd_numero_input\\(ns\\("sap_edit_importe"\\), tr\\("tablas.dia.sap_edit.importe"\\), formato = "monto"', lm) &&
      !grepl('numericInput\\(ns\\("sap_edit_importe"', lm))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
