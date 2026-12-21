@@ -40,7 +40,7 @@ ok("and paints it only on a phone, only for an empresa column",
    grepl("if (c.tipo === 'empresa' && esMovil() && st.celdas[j].corto && st.celdas[j].corto[i]) v = st.celdas[j].corto[i];", js, fixed = TRUE))
 ok("the bubble still takes the full name (completo or mostrar, never corto)",
    grepl("var texto = (st.celdas[j].completo && st.celdas[j].completo[i]) || st.celdas[j].mostrar[i];", js, fixed = TRUE))
-ok("hd_table asks for the new script (cache)", grepl("hdtable.js?v=53", leer("R/hd_table.R"), fixed = TRUE))
+ok("hd_table asks for the new script (cache)", grepl("hdtable.js?v=54", leer("R/hd_table.R"), fixed = TRUE))
 
 bn <- leer("R/bancos_module.R")
 ok("Bancos' movements table passes shared$company_map() as iniciales_movil (never COMPANY_MAP)",
