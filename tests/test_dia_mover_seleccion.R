@@ -59,7 +59,8 @@ con_dia <- function(codigo, det = detalle) {
   testServer(modulo, args = list(ctx = ctx, shared = compartido()), { session$flushReact(); codigo(session) })
 }
 
-for (vista in c("resumen", "detalle")) {
+# One view since ac174ee6 (Resumen); Detalle is gone.
+for (vista in "resumen") {
   test_that(sprintf("%s: moving one row of a group moves that row only", vista), {
     con_dia(function(session) {
       accion(session, vista, "mover", id_de("10013"), "2027-01-31")
