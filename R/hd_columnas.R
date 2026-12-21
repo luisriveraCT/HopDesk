@@ -391,10 +391,22 @@ col_insignia <- function(campo, titulo = NULL, mapa = list(), opcional = FALSE, 
 # the full name (`completo`); sorting, copying and filters keep the value as
 # it came. The day modal gets names ("Networks Crossdocking Services") that
 # made its table scroll sideways (T09).
+# iniciales_movil (MÓVIL F2 punto 3): the same map, but the initials only on a
+# phone (<= 768 px, www/hdtable.js); a laptop shows the value as it came and
+# the bubble keeps the full name. Each row's initials travel as `corto`.
 col_empresa <- function(campo = "Empresa", titulo = NULL, opcional = FALSE, visible = TRUE, iniciales = NULL,
-                        fija = FALSE) {
+                        fija = FALSE, iniciales_movil = NULL) {
   col <- col_texto(campo, titulo, recorte = FALSE, opcional = opcional, visible = visible, fija = fija)
   col$tipo <- "empresa"
+  if (length(iniciales_movil) && !length(iniciales)) {
+    texto_m <- col$valores
+    col$valores <- function(x) {
+      v <- texto_m(x)
+      ini <- names(iniciales_movil)[match(v$copiar, unname(iniciales_movil))]
+      v$corto <- ifelse(is.na(ini), "", ini)
+      v
+    }
+  }
   if (length(iniciales)) {
     texto <- col$valores
     col$valores <- function(x) {
