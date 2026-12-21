@@ -37,6 +37,10 @@ source("tests/helpers/server_usuarios_archivos.R")
 cargar_server_usuarios()
 IS_ADMIN_DEPLOYMENT <- TRUE
 Sys.setenv(HOPDESK_APP_URL = "https://hopdesk.ejemplo.test/app/")   # the e-mails' link
+# [CAMBIA NAVIDAD] Not a test of the season: a day outside every theme window,
+# so a client born in Marca resolves to Marca any day of the year (in the
+# window it is Navidad: tests/test_tema_navidad.R; tema_hoy(), R/tema_registro.R).
+Sys.setenv(HD_TEMA_HOY = "2026-07-01")
 
 # What leaves: log rows, e-mails, notices, server-log lines.
 logs <- list(); correos <- list(); avisos <- character(); consola <- character()
