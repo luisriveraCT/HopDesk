@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 32L
+HD_TEMAS_CSS_VERSION <- 33L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -139,6 +139,8 @@ HD_TEMAS <- list(
       `barra-texto`      = "#FFFFFF",
       emblema            = "#FFFFFF",   # the Rosa on the bar: gold does not read on the bright blue
       `menu-acento`      = "#0A58CA",   # the ☰ menu's active item: its bar and a 14 % veil (Clásico's blue)
+      adorno             = "#B49444",   # a seasonal theme's ornament (www/hd_temporada.css); hidden here
+      `adorno-contenido` = "none",      # the ornament's CSS content: none (no box at all) in every theme without a season
       encabezado         = "#1E3A5F",   # 46, document and table headers (COBROS)
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#2A5080",
@@ -225,6 +227,8 @@ HD_TEMAS <- list(
       `barra-texto`      = "#FFFFFF",
       emblema            = "#C9AE6E",   # the Rosa on the navy bar: gold on navy
       `menu-acento`      = "#C9AE6E",   # the ☰ menu's active item: its bar and a 14 % veil (Marca's gold)
+      adorno             = "#C9AE6E",   # a seasonal theme's ornament; hidden here
+      `adorno-contenido` = "none",
       encabezado         = "#13213A",
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#24365A",
@@ -266,6 +270,90 @@ HD_TEMAS <- list(
       `sombra-flotante` = "0 1px 2px rgba(19, 33, 58, 0.06), 0 8px 24px rgba(19, 33, 58, 0.06)",   # TEMA7: the old wide shadow, only for what floats over the page (guardian, section 6c)
       foco             = "0 0 0 3px rgba(201, 174, 110, 0.55)",
       `foco-color`     = "#7A5F22"   # gold a 1-2 px outline can carry; TEMA7: >= 4.5 on the darker page (#8A6D2C fell to 4.13)
+    )
+  ),
+  # Navidad (2026-12-18): Marca for the holidays. A deeper navy, the brand's
+  # gold, fir green for what goes well and a contained wine for provisions
+  # and the Flujo's payments header; a fine ornament (the gold hairline under
+  # the bar, a star by «HopDesk» and by the greeting, a fir sprig on Clima:
+  # www/hd_temporada.css) that every other theme hides through adorno-contenido.
+  # `temporada` (month-day, both days included; the window may cross the new
+  # year) is when it applies: outside it the theme is not offered, a client
+  # or user who chose it sees `respaldo`, and nobody needs to touch code in
+  # January. `sobre`: during the window, whoever would see that theme without
+  # having chosen it themselves (their client's, or the default) sees this
+  # one; a user who picks Marca in «Mi tema» keeps Marca. Without `sobre`
+  # the theme is only chosen, never put on anyone.
+  navidad = list(
+    nombre = "comun.tema.navidad",
+    ofrecer = TRUE,
+    puente = TRUE,
+    temporada = list(desde = "12-20", hasta = "01-06", sobre = "marca", respaldo = "marca"),
+    tokens = list(
+      fondo              = "#EEECE5",
+      superficie         = "#FFFFFF",
+      `superficie-2`     = "#F3F1EA",
+      borde              = "#CFC8B6",
+      `borde-fuerte`     = "#B7C2D4",
+      `borde-control`    = "#7D8798",
+      `tabla-encabezado` = "#F1EEE6",
+      cebra              = "#FBFAF7",
+      texto              = "#1A2233",
+      `texto-2`          = "#5A6474",
+      `texto-tenue`      = "#5A6782",
+      `texto-inverso`    = "#FFFFFF",
+      primario           = "#0F1B31",   # a deeper navy than Marca's
+      `primario-hover`   = "#22345A",
+      `primario-texto`   = "#FFFFFF",
+      `primario-suave`   = "#E3E8F0",
+      acento             = "#C9AE6E",
+      `acento-texto`     = "#7A5F22",   # gold as text: >= 4.5 on the page too (Marca's #8A6D2C gives 4.13 here)
+      enlace             = "#1E5B63",
+      `barra-fondo`      = "#0B1528",   # midnight
+      `barra-texto`      = "#FFFFFF",
+      emblema            = "#D4BC80",   # the Rosa a touch brighter on the darker bar
+      `menu-acento`      = "#C9AE6E",
+      adorno             = "#D4BC80",   # champagne gold: the hairline, the stars, the sprig
+      `adorno-contenido` = "\"\"",        # the ornament is drawn (content: "")
+      encabezado         = "#0F1B31",
+      `encabezado-texto` = "#FFFFFF",
+      `encabezado-hover` = "#22345A",
+      `encabezado-borde` = "#070F1E",
+      `pago-encabezado`  = "#5C2230",   # wine
+      `oscuro-fondo`     = "#0F1B31",
+      `oscuro-fondo-2`   = "#0A1324",
+      `oscuro-borde`     = "#22345A",
+      `oscuro-texto`     = "#F3F1EA",
+      `oscuro-texto-2`   = "#B7C2D4",
+      `oscuro-exito`     = "#9CCBA8",
+      `oscuro-peligro`   = "#E6A383",
+      exito              = "#2C5B45", `exito-suave`   = "#E2EDE6", `exito-texto`   = "#2C5B45",   # fir
+      aviso              = "#C08A3E", `aviso-suave`   = "#F7E9E1", `aviso-texto`   = "#9A4524",
+      `aviso-fuerte`     = "#9A4524",
+      peligro            = "#B42318", `peligro-suave` = "#FDECEA", `peligro-texto` = "#B42318",
+      info               = "#1E5B63", `info-suave`    = "#E2EEEF",
+      cobro              = "#24508F",
+      pago               = "#2C5B45",   # fir
+      `modo-pago`        = "#9A4524",
+      `modo-pago-suave`  = "#F7E9E1",
+      `modo-pago-borde`  = "#E8CBBB",
+      `modo-pago-dato`   = "#D9B19C",
+      provision          = "#6B2A3A",   # wine
+      `moneda-1`         = "#9A4524",
+      `moneda-2`         = "#24508F",
+      `moneda-3`         = "#6B2A3A",   # wine
+      `moneda-otra`      = "#5A6474",
+      seleccion          = "#E3E8F0",
+      hover              = "#EDF1F8",
+      `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
+      `fuente-texto`   = "'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif",
+      `radio-sm`       = "12px",
+      `radio-md`       = "18px",
+      radio            = "24px",
+      sombra           = "0 1px 3px rgba(15, 27, 49, 0.10)",
+      `sombra-flotante` = "0 1px 2px rgba(15, 27, 49, 0.06), 0 8px 24px rgba(15, 27, 49, 0.06)",
+      foco             = "0 0 0 3px rgba(201, 174, 110, 0.55)",
+      `foco-color`     = "#7A5F22"
     )
   )
 )
@@ -609,19 +697,55 @@ tema_valido <- function(tema) {
   !is.na(t) && t %in% names(HD_TEMAS)
 }
 
+# ── Temporada (a theme with a window: Navidad) ───────────────────────────────
+# The day a season is judged on: Mexico City's, the clients' (the server runs
+# on UTC; a window must not open at 18:00 on the 19th).
+.HD_TEMPORADA_TZ <- "America/Mexico_City"
+tema_hoy <- function(ahora = Sys.time()) as.Date(format(ahora, "%Y-%m-%d", tz = .HD_TEMPORADA_TZ))
+
+# TRUE when `tema` applies on `hoy`: a theme without `temporada` always does;
+# one with it, between desde and hasta (month-day, both included; desde >
+# hasta crosses the new year).
+tema_en_temporada <- function(tema, hoy = tema_hoy()) {
+  v <- HD_TEMAS[[tolower(trimws(tema))]]$temporada
+  if (is.null(v)) return(TRUE)
+  md <- format(as.Date(hoy), "%m-%d")
+  if (v$desde <= v$hasta) md >= v$desde && md <= v$hasta else md >= v$desde || md <= v$hasta
+}
+
+# A valid theme as it stands on `hoy`: itself in its window, else its
+# `respaldo` (or the default), so a choice of Navidad is Marca in January.
+.tema_vigente <- function(t, hoy) {
+  t <- tolower(trimws(t))
+  if (tema_en_temporada(t, hoy)) return(t)
+  r <- HD_TEMAS[[t]]$temporada$respaldo
+  if (tema_valido(r) && tema_en_temporada(r, hoy)) tolower(trimws(r)) else HD_TEMA_OMISION
+}
+
+# The seasonal theme laid over `tema` on `hoy` (temporada$sobre), or `tema`.
+tema_de_temporada <- function(tema, hoy = tema_hoy()) {
+  for (n in names(HD_TEMAS)) {
+    v <- HD_TEMAS[[n]]$temporada
+    if (!is.null(v$sobre) && identical(v$sobre, tema) && tema_en_temporada(n, hoy)) return(n)
+  }
+  tema
+}
+
 # The theme a person sees: theirs, else their client's, else the system's.
 # Anything unknown (a theme removed later, a failed read passed as NULL) falls
-# through; it never errors.
-tema_resolver <- function(usuario = NULL, cliente = NULL) {
-  for (t in list(usuario, cliente)) if (tema_valido(t)) return(tolower(trimws(t)))
+# through; it never errors. A seasonal theme out of its window is its respaldo.
+tema_resolver <- function(usuario = NULL, cliente = NULL, hoy = tema_hoy()) {
+  for (t in list(usuario, cliente)) if (tema_valido(t)) return(.tema_vigente(t, hoy))
   HD_TEMA_OMISION
 }
 
-# The themes a client may choose (ofrecer = TRUE); HopDesk staff see every
-# theme, to try one on a test client before it is offered (TEMA stage 5).
-temas_ofrecidos <- function(es_staff = FALSE) {
+# The themes a client may choose (ofrecer = TRUE, and in season); HopDesk
+# staff see every theme, to try one on a test client before it is offered
+# (TEMA stage 5) or out of its season.
+temas_ofrecidos <- function(es_staff = FALSE, hoy = tema_hoy()) {
   if (isTRUE(es_staff)) return(names(HD_TEMAS))
-  names(HD_TEMAS)[vapply(HD_TEMAS, function(t) isTRUE(t$ofrecer), logical(1))]
+  si <- vapply(names(HD_TEMAS), function(n) isTRUE(HD_TEMAS[[n]]$ofrecer) && tema_en_temporada(n, hoy), logical(1))
+  names(HD_TEMAS)[si]
 }
 
 # TEMA 6-7: the themes a client's users may pick, from its group_config
@@ -630,12 +754,12 @@ temas_ofrecidos <- function(es_staff = FALSE) {
 # empresa»). Empty, NULL or nothing it knows = every offered theme, so a new
 # theme reaches everyone without anyone doing anything. The client's own theme
 # is always in: an organisation is never left without one. Registry order.
-temas_para_usuarios <- function(cfg = NULL) {
-  ofrec <- temas_ofrecidos(FALSE)
+temas_para_usuarios <- function(cfg = NULL, hoy = tema_hoy()) {
+  ofrec <- temas_ofrecidos(FALSE, hoy)
   marcados <- tolower(trimws(as.character(unlist(cfg[["opciones_tema"]] %||% character()))))
   marcados <- intersect(marcados[!is.na(marcados)], ofrec)
   base <- if (length(marcados)) marcados else ofrec
-  propio <- if (tema_valido(cfg[["tema"]])) tolower(trimws(cfg[["tema"]])) else character()
+  propio <- if (tema_valido(cfg[["tema"]]) && tema_en_temporada(cfg[["tema"]], hoy)) tolower(trimws(cfg[["tema"]])) else character()
   names(HD_TEMAS)[names(HD_TEMAS) %in% union(base, propio)]
 }
 
@@ -644,10 +768,13 @@ temas_para_usuarios <- function(cfg = NULL) {
 # member visiting a client (viendo_cliente = TRUE) sees the client's, to review
 # what the client sees. A choice the dev later unticks is not erased; it just
 # stops applying until it is allowed again.
-tema_de_usuario <- function(elegido = NULL, cfg = NULL, viendo_cliente = FALSE) {
+# In a season with `sobre` (Navidad over Marca), a session that did not pick
+# its own theme gets the seasonal one; a user's own choice is kept as it is.
+tema_de_usuario <- function(elegido = NULL, cfg = NULL, viendo_cliente = FALSE, hoy = tema_hoy()) {
   propio <- if (!isTRUE(viendo_cliente) && tema_valido(elegido) &&
-                tolower(trimws(elegido)) %in% temas_para_usuarios(cfg)) elegido else NULL
-  tema_resolver(usuario = propio, cliente = cfg[["tema"]])
+                tolower(trimws(elegido)) %in% temas_para_usuarios(cfg, hoy)) elegido else NULL
+  t <- tema_resolver(usuario = propio, cliente = cfg[["tema"]], hoy = hoy)
+  if (is.null(propio)) tema_de_temporada(t, hoy) else t
 }
 
 # The theme of a Shiny session, for colours drawn in R (SVG in data: URIs,
@@ -679,7 +806,7 @@ tema_elegido_cliente <- function(client_id) {
   if (is.null(leer)) return(NULL)
   cfg <- tryCatch(leer(client_id = client_id), error = function(e) NULL)
   t <- if (is.list(cfg)) cfg$tema else NULL
-  if (tema_valido(t)) tolower(trimws(t)) else NULL
+  if (tema_valido(t)) tema_resolver(cliente = t) else NULL   # out of season: its respaldo
 }
 
 # The theme of a mail about a client (TEMA 6-9): ONE rule for every mail with
@@ -1391,6 +1518,9 @@ tema_head <- function() {
     # The Bootstrap bridge: rules only under themes with puente = TRUE.
     htmltools::tags$link(rel = "stylesheet", type = "text/css",
                          href = paste0("hd_tema_bootstrap.css?v=", HD_TEMAS_CSS_VERSION)),
+    # A seasonal theme's ornament (Navidad): drawn only where --hd-adorno-contenido says.
+    htmltools::tags$link(rel = "stylesheet", type = "text/css",
+                         href = paste0("hd_temporada.css?v=", HD_TEMAS_CSS_VERSION)),
     htmltools::tags$script(htmltools::HTML(.tema_js())),
     hd_iconos_head()
   )
