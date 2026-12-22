@@ -647,3 +647,19 @@ R/hd_registro.R	Flujo de caja (vista previa)	nombre de la tabla en el registro: 
 R/hd_registro.R	Pasivos · Costo de la deuda	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
 R/hd_registro.R	Pasivos · Servicio de la deuda (12 meses)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
 R/hd_registro.R	Provisiones de una celda (Pasivos)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
+R/tema_registro.R	Lato, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif	valor CSS de font-family del tema, no se muestra
+R/tema_registro.R	www/hd_temas.css: GENERATED from R/tema_registro.R by	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	scripts/generar_temas_css.R. Do not edit by hand.	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Default theme on :root:	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Paleta: the same in every theme	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Comunes: the same in every theme	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Roles:	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	: the brand variables point at the theme's roles (TEMA 6-10)	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	by scripts/generar_temas_css.R. Do not edit by hand.	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Can only shrink (tests/test_temas_guardian.R).	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Every theme: the role	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	Clasico: today's exact value	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	color-mix(in srgb,	expresión CSS que arma el generador de temas, no se muestra
+R/tema_registro.R	Every theme first gets the common block (.HD_PUENTE_COMUN: the page and	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	at the theme's roles, only under the themes with puente = TRUE. Clasico	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/tema_registro.R	has no bridge: apart from the common block, Bootstrap stays as it is.	comentario que el generador escribe en www/hd_temas.css, no se muestra

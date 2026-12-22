@@ -136,22 +136,6 @@ R/s3_lote.R	sin destino o credenciales	1
 R/sap_api.R	Empresa	1
 R/sap_api.R	Invoices	1
 R/sync_bus.R	s=%s cid=%s	1
-R/tema_registro.R	: the brand variables point at the theme's roles (TEMA 6-10)	1
-R/tema_registro.R	Can only shrink (tests/test_temas_guardian.R).	1
-R/tema_registro.R	Clasico: today's exact value	1
-R/tema_registro.R	Comunes: the same in every theme	1
-R/tema_registro.R	Default theme on :root:	1
-R/tema_registro.R	Every theme first gets the common block (.HD_PUENTE_COMUN: the page and	1
-R/tema_registro.R	Every theme: the role	1
-R/tema_registro.R	Lato, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif	1
-R/tema_registro.R	Paleta: the same in every theme	1
-R/tema_registro.R	Roles:	2
-R/tema_registro.R	at the theme's roles, only under the themes with puente = TRUE. Clasico	1
-R/tema_registro.R	by scripts/generar_temas_css.R. Do not edit by hand.	2
-R/tema_registro.R	color-mix(in srgb,	2
-R/tema_registro.R	has no bridge: apart from the common block, Bootstrap stays as it is.	1
-R/tema_registro.R	scripts/generar_temas_css.R. Do not edit by hand.	1
-R/tema_registro.R	www/hd_temas.css: GENERATED from R/tema_registro.R by	1
 R/tiers_module.R	Accesos de Salto	2
 R/tiers_module.R	Acme Corporation S.A. de C.V.	1
 R/tiers_module.R	Actividad	2
