@@ -104,7 +104,10 @@ notif_cliente <- function(cid, ahora, prueba, url) {
       next
     }
     ya <- x$enviadas$usuario[x$enviadas$clave %in% fila$id & x$enviadas$estado %in% "enviada"]
-    d <- notif_correo_datos(fila, req, tema = tema, url = url,
+    # MÓVIL F3 (D2, OK del Coordinador): the button opens THIS requisition
+    # (app.R reads ?req=<id> once signed in); without an address, none.
+    url_req <- if (nzchar(url %||% "") && !is.na(req$id)) paste0(url, if (grepl("?", url, fixed = TRUE)) "&" else "?", "req=", utils::URLencode(req$id, reserved = TRUE)) else url
+    d <- notif_correo_datos(fila, req, tema = tema, url = url_req,
                             decision = if (tipo == "decision") x$aprob[x$aprob$id %in% fila$ref_id, , drop = FALSE])
     fallas <- 0L
     for (i in seq_len(nrow(dests))) {

@@ -116,7 +116,7 @@ ok("D.4 folio, amount with its code, requester, the letter, the button with the 
 ok("D.5 the subject says the letter and the folio, in each language",
    identical(notif_correo_asunto(dd, "es"), paste0("Etiqueta A: REQ-2026-0001 · ", req_malo$titulo)) &&
      startsWith(notif_correo_asunto(dd, "en"), "Tag A: "))
-ok("D.6 in English the texts are English", grepl("Open Requisitions", notif_correo_html(dd, list(idioma = "en")), fixed = TRUE))
+ok("D.6 in English the texts are English", grepl("Open the requisition", notif_correo_html(dd, list(idioma = "en")), fixed = TRUE))
 ok("D.7 the theme is restored after building (a later weekly email is not tinted)",
    { antes <- .cr_C; invisible(notif_correo_html(modifyList(dd, list(tema = "clasico")), list(idioma = "es"))); identical(.cr_C, antes) })
 

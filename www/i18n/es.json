@@ -303,7 +303,7 @@
   "avisos.notif.campo.empresa": "Empresa",
   "avisos.notif.campo.proveedor": "Proveedor",
   "avisos.notif.campo.solicitante": "La pidió",
-  "avisos.notif.boton": "Abrir Requisiciones",
+  "avisos.notif.boton": "Abrir la requisición",
   "avisos.notif.pie": "Te llega porque tienes Notificaciones encendidas en HopDesk o porque tú pediste esta requisición. Quien administra los usuarios las apaga en Usuarios, en «Recibir Notificaciones por correo».",
   "avisos.notif.aprob.asunto.por_aprobar": "Por aprobar: {folio} · {titulo}",
   "avisos.notif.aprob.asunto.aprobada": "Aprobada: {folio} · {titulo}",

@@ -72,7 +72,7 @@ reset <- function() {
 }
 enviados <- list(); envio_ok <- TRUE; falla_para <- character()
 send_email <- function(to, subject, html, queue_on_fail = TRUE) {
-  enviados[[length(enviados) + 1L]] <<- list(to = to, subject = subject, cola = queue_on_fail)
+  enviados[[length(enviados) + 1L]] <<- list(to = to, subject = subject, cola = queue_on_fail, html = html)
   if (envio_ok && !any(to %in% falla_para)) structure(TRUE, resend_id = paste0("re_", length(enviados))) else structure(FALSE, error = "simulated")
 }
 cuenta <- function(l, e) { x <- l[startsWith(l, paste0(e, "="))]; if (!length(x)) NA_integer_ else as.integer(sub("^[^=]+=", "", x)) }
@@ -138,6 +138,16 @@ ok("fallando más de NOTIF_VENCE_HORAS: la fila se cierra como vencida (no se re
    cuenta(l, "vencida") == 4L && all(registro()$estado %in% "vencida"))
 envio_ok <<- TRUE
 
+
+cat("-- 2b. MÓVIL F3: el botón abre ESA requisición (?req=<id>) --\n")
+viejo_url <- Sys.getenv("HOPDESK_APP_URL", unset = NA); Sys.setenv(HOPDESK_APP_URL = "https://app.ejemplo.invalid")
+reset(); invisible(correr())
+if (is.na(viejo_url)) Sys.unsetenv("HOPDESK_APP_URL") else Sys.setenv(HOPDESK_APP_URL = viejo_url)
+botones <- unlist(lapply(enviados, function(x) regmatches(x$html, gregexpr('href="https://app\\.ejemplo\\.invalid[^"]*"', x$html))[[1]]))
+ok(sprintf("cada correo lleva su requisición en el botón (%s)", paste(unique(botones), collapse = ", ")),
+   length(enviados) > 0L && length(botones) == length(enviados) &&
+     setequal(unique(botones), c('href="https://app.ejemplo.invalid?req=r1"', 'href="https://app.ejemplo.invalid?req=r2"')))
+ok("el botón dice «Abrir la requisición»", all(vapply(enviados, function(x) grepl("Abrir la requisición", x$html, fixed = TRUE), logical(1))))
 cat("-- 3. lectura fallida --\n")
 reset(); .mem_prohibido <<- .s3_key(REQ_KEYS$etiquetas, client_id = "beta")
 l <- correr()
