@@ -29,22 +29,6 @@ R/erp_connector_registry.R	Service Layer URL	1
 R/erp_connector_registry.R	Unknown erp_type or missing test_fn:	1
 R/erp_connector_registry.R	Usuario	1
 R/erp_connector_registry.R	Verificar certificado SSL	1
-R/forecasting_metric_registry.R	BCE (Banco Central Europeo)	1
-R/forecasting_metric_registry.R	Banxico SIE	1
-R/forecasting_metric_registry.R	Catálogo de fuentes: BCE y Fed de NY agregadas, Yahoo retirada	1
-R/forecasting_metric_registry.R	Catálogo de pronósticos:	3
-R/forecasting_metric_registry.R	Curva manual	1
-R/forecasting_metric_registry.R	Entrada manual	1
-R/forecasting_metric_registry.R	FRED (St. Louis Fed)	1
-R/forecasting_metric_registry.R	Fed de Nueva York	1
-R/forecasting_metric_registry.R	INEGI adapter not implemented in 6.1	1
-R/forecasting_metric_registry.R	Spot (más reciente)	1
-R/forecasting_metric_registry.R	Spot del día anterior	1
-R/forecasting_metric_registry.R	T116 F3: antes Yahoo	1
-R/forecasting_metric_registry.R	USD/MXN FIX	1
-R/forecasting_metric_registry.R	Yahoo Finance	1
-R/forecasting_metric_registry.R	métricas de Yahoo pasan a Banxico o al BCE	1
-R/forecasting_metric_registry.R	se agregaron métricas nuevas de la siembra	1
 R/forecasting_source_banxico.R	BANXICO_TOKEN not configured	1
 R/forecasting_source_banxico.R	JSON parse failed	1
 R/forecasting_source_banxico.R	missing serie in fetch_params	1
@@ -263,16 +247,6 @@ R/persistence.R	Moneda	5
 R/persistence.R	Parte	2
 R/persistence.R	Saldo vencido	1
 R/persistence.R	áàäâãéèëêíìïîóòöôõúùüûñç	1
-R/ppl_generator.R	Account is not a valid CLABE (nor a BanBajío account) for:	1
-R/ppl_generator.R	Latin-ASCII	2
-R/ppl_generator.R	Missing columns:	1
-R/ppl_generator.R	Zero/missing importe rows:	1
-R/ppl_generator.R	aeionu u	1
-R/ppl_generator.R	cuenta_origen debe tener al menos 11 dígitos	1
-R/ppl_generator.R	dolar americano	1
-R/ppl_generator.R	m n	1
-R/ppl_generator.R	moneda nacional	1
-R/ppl_generator.R	áéíóúñü	1
 R/s3_lote.R	Authorization	1
 R/s3_lote.R	cubeta no permitida	1
 R/s3_lote.R	el transporte fallo	1

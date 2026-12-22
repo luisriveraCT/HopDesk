@@ -550,3 +550,29 @@ R/notes_handlers.R	(Sin título)	título que se GUARDA en la nota cuando viene v
 R/ui_components.R	note-item mb-1 p-2 border rounded	clases CSS de una nota (técnico, no texto)
 R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura	razón de HD_BOTONES_SIN_ESPERA: documentación del registro que lee su guardián, no se muestra
 R/ui_components.R	Tarjeta entera de Hoy: solo navega a su pestaña, y el giro dejaría la tarjeta en blanco	razón de HD_BOTONES_SIN_ESPERA: documentación del registro que lee su guardián, no se muestra
+R/forecasting_metric_registry.R	Banxico SIE	etiqueta de la fuente en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	Yahoo Finance	etiqueta de la fuente en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	FRED (St. Louis Fed)	etiqueta de la fuente en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	Entrada manual	etiqueta de la fuente en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	BCE (Banco Central Europeo)	etiqueta de la fuente en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	Fed de Nueva York	etiqueta de la fuente en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	INEGI adapter not implemented in 6.1	nota guardada en la semilla de fuentes (columna notes), no se muestra
+R/forecasting_metric_registry.R	Spot (más reciente)	etiqueta del método en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	Spot del día anterior	etiqueta del método en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	Curva manual	etiqueta del método en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	USD/MXN FIX	etiqueta de la métrica en la semilla del catálogo (se guarda en S3; la pantalla lee la tabla)
+R/forecasting_metric_registry.R	se agregaron métricas nuevas de la siembra	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
+R/forecasting_metric_registry.R	métricas de Yahoo pasan a Banxico o al BCE	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
+R/forecasting_metric_registry.R	Catálogo de pronósticos:	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
+R/forecasting_metric_registry.R	Catálogo de fuentes: BCE y Fed de NY agregadas, Yahoo retirada	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
+R/forecasting_metric_registry.R	T116 F3: antes Yahoo	nota guardada en la métrica migrada (columna notes), no se muestra
+R/ppl_generator.R	Missing columns:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
+R/ppl_generator.R	Zero/missing importe rows:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
+R/ppl_generator.R	Account is not a valid CLABE (nor a BanBajío account) for:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
+R/ppl_generator.R	cuenta_origen debe tener al menos 11 dígitos	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
+R/ppl_generator.R	áéíóúñü	tabla de chartr para limpiar acentos en el archivo del banco
+R/ppl_generator.R	aeionu u	tabla de chartr para limpiar acentos en el archivo del banco
+R/ppl_generator.R	Latin-ASCII	transliterador de stringi, no se muestra
+R/ppl_generator.R	m n	palabra de moneda que se reconoce en datos del banco (ppl_moneda_palabra)
+R/ppl_generator.R	moneda nacional	palabra de moneda que se reconoce en datos del banco (ppl_moneda_palabra)
+R/ppl_generator.R	dolar americano	palabra de moneda que se reconoce en datos del banco (ppl_moneda_palabra)
