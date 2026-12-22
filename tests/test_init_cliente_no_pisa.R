@@ -147,7 +147,7 @@ for (e in parse("R/auth.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_load_usuarios", "auth_save_usuarios", ".usuarios_leer_estricto",
                                   ".usuarios_existe", ".usuarios_vacio_legitimo", "usuarios_vivos_nivel",
-                                  "usuarios_niveles_perdidos", "usuarios_cambios_nombre",
+                                  "usuarios_niveles_perdidos", "usuarios_promovidos_a_staff", "usuarios_cambios_nombre",
                                   "usuarios_altas_en_indice", "usuarios_conservar_limite"))
     eval(e, globalenv())
 if (!exists("niveles_unico_vivo", mode = "function")) source("R/tier_registry.R")

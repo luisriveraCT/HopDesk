@@ -468,6 +468,9 @@ ACCIONES_STAFF <- list(
   agregar_contacto        = list(clase = "S"),
   desactivar_contacto     = list(clase = "S"),
   solicitud_nuevo_cliente = list(clase = "S"),
+  # Luis 2026-12-21: giving a staff tier (or the refused try), in hd-admin.
+  otorgar_acceso_staff    = list(clase = "S"),
+  intento_acceso_staff    = list(clase = "S"),
   aprobacion_cliente      = list(clase = "S"),
   rechazo_cliente         = list(clase = "S"),
   # 2026-12-18: the new client's flow, step by step (hd-admin only).

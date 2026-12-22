@@ -29,7 +29,7 @@ source("R/tier_registry.R")
 for (e in parse("R/auth.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c("auth_load_usuarios", "auth_save_usuarios", ".usuarios_leer_estricto",
-                                  ".usuarios_existe", "usuarios_vivos_nivel", "usuarios_niveles_perdidos",
+                                  ".usuarios_existe", "usuarios_vivos_nivel", "usuarios_niveles_perdidos", "usuarios_promovidos_a_staff",
                                   "hash_password", "verify_password",
                                   # T166b: the save's index rule (alta reserved, baja given back, no rename)
                                   "usuarios_cambios_nombre", "usuarios_altas_en_indice",

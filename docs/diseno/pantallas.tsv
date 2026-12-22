@@ -120,6 +120,7 @@ tiers.salto	Accesos de Salto	subpestana	tiers	R/tiers_module.R	nav:hop_perms			a
 tiers.seguridad	Seguridad	subpestana	tiers	R/tiers_module.R	nav:security			cuentas_bloqueadas	pendiente	
 tiers.usuarios	Usuarios	subpestana	tiers	R/tiers_module.R	nav:usuarios			usuarios	pendiente	
 tiers.usuarios.eliminar	Eliminar cuenta	modal	tiers.usuarios	R/tiers_module.R	modal:tiersServer@usuarios_t$eliminar()				pendiente	
+tiers.usuarios.confirmar_staff	niveles.staff.confirmar.titulo	modal	tiers.usuarios	R/tiers_module.R	modal:pedir_confirmacion_staff				pendiente	Luis 2026-12-21: dar un nivel de staff, escribiendo el usuario
 emp	Empresas	pestana	grupo	app.R	nav:EMP			empresas	pendiente	
 emp.erp	Conexiones ERP de una empresa	modal	emp	R/empresas_module.R	modal:.abrir_erp				pendiente	
 emp.apagar_aprobacion	¿Apagar la aprobación de requisiciones?	modal	emp	R/empresas_module.R	modal:.emp_confirmar_apagado				pendiente	T165 §5: Guardar con la aprobación apagándose y requisiciones esperando

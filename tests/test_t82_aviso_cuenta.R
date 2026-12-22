@@ -100,7 +100,7 @@ hash_password <- function(x) "HASH-SECRETO"
 modificar_pending_invites <- function(cambio) { .inv <<- cambio(.inv); invisible(.inv) }
 reservar_usuario <- function(username, ...) username
 .hd_admin_agregar <- function(df, fila) dplyr::bind_rows(df, fila)
-auth_save_usuarios <- function(df, client_id, base = NULL, evento = NULL) assign(paste0(client_id, "/usuarios.rds"), df, envir = .mem)
+auth_save_usuarios <- function(df, client_id, base = NULL, evento = NULL, ...) assign(paste0(client_id, "/usuarios.rds"), df, envir = .mem)
 .usuarios_en_credenciales <- function() character()
 cupo_comprobar <- function(...) invisible(NULL)   # the seat (persistence.R): tests/test_cupo_usuarios.R
 res <- activar_invitacion(list(client_id = CID, tier = "analysis", email = "x@y.mx", token = "tk"),
@@ -128,7 +128,7 @@ i_av  <- grep("avisar_cuenta_nueva(invite$client_id, res$cuenta", app, fixed = T
 ok("6.1 la activación lo llama, después de su log", length(i_ev) == 1L && length(i_gu) == 1L && i_gu > i_ev &&
      length(i_ok) == 1L && length(i_av) == 1L && i_av > i_ok && i_av - i_ok < 8L)
 j_ev  <- grep('ev_alta <- list(accion = "crear_usuario"', tm, fixed = TRUE)
-j_gu  <- grep("ocupados = .usuarios_en_credenciales(), evento = ev_alta); \"ok\" }", tm, fixed = TRUE)
+j_gu  <- grep("guardar_cuenta_nueva(all_u, new_row, current_client_id(),", tm, fixed = TRUE)   # its save (2026-12-21: + acceso_staff)
 j_av  <- grep('avisar_cuenta_nueva(current_client_id(), new_row', tm, fixed = TRUE)
 ok("6.2 Usuarios lo llama, después de su log", length(j_ev) == 1L && length(j_gu) == 1L && j_gu > j_ev &&
      length(j_av) == 1L && j_av > j_gu)
