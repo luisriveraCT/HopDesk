@@ -249,6 +249,7 @@ facturas_payload <- function(df, ids) {
     # date) and whether it's already confirmed: agenda_filas_factura().
     fecha_factura = if ("Fecha de contabilización" %in% names(df))
                       txt(format(as.Date(df[["Fecha de contabilización"]][i]))) else "",
+    parcialidad  = if ("parcialidad" %in% names(df)) txt(format(as.Date(df$parcialidad[i]))) else "",
     confirmed    = isTRUE(as.logical(df$confirmed[i]))
   ))
 }

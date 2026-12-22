@@ -79,6 +79,9 @@ ledgerModuleServer <- function(id, config, shared) {
     df_with_moves <- reactive({
       df <- df_base()
       if (is.null(df) || !nrow(df)) return(df)
+      # Each row's installment (.parcialidad_filas()): what a move of the row
+      # writes -- dia_llaves(), the Vencidos/Buscar payloads, the SAP edit.
+      df$parcialidad <- .parcialidad_filas(df)
 
       moves        <- shared$moves_db()
       policy_moves <- tryCatch(shared$policy_moves_db(), error = function(e) NULL)
@@ -1763,6 +1766,7 @@ ledgerModuleServer <- function(id, config, shared) {
         Documento            = row[["Documento"]],
         # the invoice's posting date (T52b): the move is this invoice's only
         fecha_factura        = as.Date(row[["Fecha de contabilización"]] %||% NA_character_),
+        parcialidad          = as.Date(row[["parcialidad"]] %||% NA_character_),   # its installment
         FechaVenc_Proyectada = new_date,
         notas                = notas,
         moved_by             = shared$current_user(),

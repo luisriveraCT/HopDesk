@@ -284,6 +284,7 @@ handle_invoice_action <- function(payload, shared, session = NULL) {
     Fecha     = vapply(rows, `[[`, character(1), "fecha"),
     tipo      = vapply(rows, function(r) r[["tipo"]] %||% "", character(1)),
     fecha_factura = vapply(rows, function(r) as.character(r[["fecha_factura"]] %||% ""), character(1)),
+    parcialidad   = vapply(rows, function(r) as.character(r[["parcialidad"]] %||% ""), character(1)),
     confirmed = vapply(rows, function(r) isTRUE(r[["confirmed"]]), logical(1)),
     stringsAsFactors = FALSE
   )
@@ -460,6 +461,7 @@ handle_invoice_action <- function(payload, shared, session = NULL) {
       Documento            = .data$Documento,
       # the invoice's posting date (T52b): the move is this invoice's only
       fecha_factura        = .fecha_factura_de_llaves(.data$fecha_factura),
+      parcialidad          = .fecha_factura_de_llaves(.data$parcialidad),   # its installment
       FechaVenc_Proyectada = new_date,
       moved_by             = current_user,
       last_updated         = Sys.time()
@@ -490,7 +492,8 @@ handle_invoice_action <- function(payload, shared, session = NULL) {
       Empresa       = .data$Empresa,
       Moneda        = .data$Moneda,
       Documento     = .data$Documento,
-      fecha_factura = .fecha_factura_de_llaves(.data$fecha_factura)
+      fecha_factura = .fecha_factura_de_llaves(.data$fecha_factura),
+      parcialidad   = .fecha_factura_de_llaves(.data$parcialidad)
     )
     facturas <- politica_facturas(tryCatch(shared$sap_data(), error = function(e) list()))
     updated <- mudanzas_restaurar(shared$moves_db(), restore_keys, facturas)
