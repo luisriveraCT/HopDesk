@@ -54,7 +54,7 @@ html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado {
     url("navidad/pinos.svg") repeat-x left bottom / auto 64px,
     url("navidad/esferas.svg") no-repeat right 190px top / auto 100%,
     url("navidad/cielo.svg") repeat left top / 300px auto,
-    linear-gradient(180deg, var(--hd-primario-hover), var(--hd-primario));
+    linear-gradient(180deg, var(--hd-adorno-fondo-2), var(--hd-adorno-fondo));
 }
 /* Narrower than the baubles fit between the greeting and the buttons: no baubles. */
 @media (max-width: 1100px) {
@@ -62,7 +62,7 @@ html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado {
     background:
       url("navidad/pinos.svg") repeat-x left bottom / auto 56px,
       url("navidad/cielo.svg") repeat left top / 300px auto,
-      linear-gradient(180deg, var(--hd-primario-hover), var(--hd-primario));
+      linear-gradient(180deg, var(--hd-adorno-fondo-2), var(--hd-adorno-fondo));
   }
 }
 html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado > * { position: relative; z-index: 1; }
@@ -71,10 +71,10 @@ html[data-hd-tema="navidad"] .hd-panorama .pan-saludo    { color: var(--hd-oscur
 html[data-hd-tema="navidad"] .hd-panorama .pan-saludo em { color: var(--hd-adorno); }
 html[data-hd-tema="navidad"] .hd-panorama .pan-sap-linea { color: var(--hd-oscuro-texto); }
 html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado .pan-boton {
-  background: var(--hd-adorno); color: var(--hd-primario);
+  background: var(--hd-adorno); color: var(--hd-adorno-fondo);
 }
 html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado .pan-boton:hover {
-  background: var(--hd-oscuro-texto); color: var(--hd-primario);
+  background: var(--hd-oscuro-texto); color: var(--hd-adorno-fondo);
 }
 
 /* 2b. Snow over the band, behind its text: three layers of flakes in the

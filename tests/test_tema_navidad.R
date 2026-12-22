@@ -124,10 +124,10 @@ ok("3g the gold on Navidad's bar is visible (adorno and emblema >= 3:1 on barra-
 # text in roles that read on it, its drawing in www/navidad/.
 ok("3i the band's text reads on its pine (kicker, greeting, name, SAP line >= 4.5; button >= 4.5)",
    local({ tk <- tema_tokens("navidad"); c_ <- function(a, b) tema_contraste(tk[[a]], tk[[b]])
-     fondos <- c("primario", "primario-hover")
+     fondos <- c("adorno-fondo", "adorno-fondo-2")   # the band's own pine
      all(vapply(fondos, function(f) c_("barra-activa", f) >= 4.5 && c_("oscuro-texto", f) >= 4.5 &&
-                  c_("adorno", f) >= 4.5, logical(1))) && c_("primario", "adorno") >= 4.5 &&
-       c_("primario", "oscuro-texto") >= 4.5 }))
+                  c_("adorno", f) >= 4.5, logical(1))) && c_("adorno-fondo", "adorno") >= 4.5 &&
+       c_("adorno-fondo", "oscuro-texto") >= 4.5 }))
 ok("3j the band is Navidad's only, and its three drawings exist, self-contained (no external reference)",
    local({ urls <- unique(regmatches(sin_coment, gregexpr("navidad/[a-z]+\\.svg", sin_coment))[[1]])
      banda <- reglas[grepl("pan-encabezado", reglas)]

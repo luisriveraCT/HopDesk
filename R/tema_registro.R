@@ -142,6 +142,8 @@ HD_TEMAS <- list(
       `menu-acento`      = "#0A58CA",   # the ☰ menu's active item: its bar and a 14 % veil (Clásico's blue)
       adorno             = "#B49444",   # a seasonal theme's ornament (www/hd_temporada.css); hidden here
       `adorno-contenido` = "none",      # the ornament's CSS content: none (no box at all) in every theme without a season
+      `adorno-fondo`     = "#0A58CA",   # a seasonal illustration's own ground (Panorama's band); = barra-fondo here, unused
+      `adorno-fondo-2`   = "#0A58CA",
       encabezado         = "#1E3A5F",   # 46, document and table headers (COBROS)
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#2A5080",
@@ -231,6 +233,8 @@ HD_TEMAS <- list(
       `menu-acento`      = "#C9AE6E",   # the ☰ menu's active item: its bar and a 14 % veil (Marca's gold)
       adorno             = "#C9AE6E",   # a seasonal theme's ornament; hidden here
       `adorno-contenido` = "none",
+      `adorno-fondo`     = "#13213A",   # = barra-fondo here, unused
+      `adorno-fondo-2`   = "#13213A",
       encabezado         = "#13213A",
       `encabezado-texto` = "#FFFFFF",
       `encabezado-hover` = "#24365A",
@@ -303,73 +307,76 @@ HD_TEMAS <- list(
     puente = TRUE,
     temporada = list(desde = "12-20", hasta = "01-06", sobre = "marca", respaldo = "marca"),
     tokens = list(
-      # Navidad 2 «Bosque y nieve» (Luis, 2026-12-21): pine, Christmas red,
-      # bright gold, snow white and wood. No greys anywhere: what is grey in
-      # the other themes is warm cream, wood or pine here.
-      fondo              = "#F8F3EA",   # snow on a warm day
+      # Navidad 2 «Bosque y nieve», second pass (Luis, 2026-12-21): white
+      # grounds and dark text everywhere; colour only in solid, intentional
+      # accents -- deep red and bright gold as the luxury, pine in doses.
+      # Panorama's band keeps its pine night (adorno-fondo).
+      fondo              = "#F8F6F1",   # clean snow
       superficie         = "#FFFFFF",
-      `superficie-2`     = "#F4ECDD",
-      borde              = "#E6D9C2",
-      `borde-fuerte`     = "#CDB892",
-      `borde-control`    = "#8C6B47",   # wood
-      `tabla-encabezado` = "#F4ECDD",
-      cebra              = "#FCF8F1",
-      texto              = "#1E2A1F",   # pine ink
-      `texto-2`          = "#5C4330",   # wood
-      `texto-tenue`      = "#6B5444",
+      `superficie-2`     = "#F7F4EE",
+      borde              = "#ECE6DA",
+      `borde-fuerte`     = "#D9CDB6",
+      `borde-control`    = "#8C7556",
+      `tabla-encabezado` = "#F4EFE4",   # light and clean
+      cebra              = "#FCFBF8",
+      texto              = "#17140F",
+      `texto-2`          = "#463B30",
+      `texto-tenue`      = "#5A4C3E",
       `texto-inverso`    = "#FFFFFF",
-      primario           = "#16402C",   # pine
-      `primario-hover`   = "#1E5139",
+      primario           = "#8E1520",   # deep Christmas red: buttons, the open tab
+      `primario-hover`   = "#701019",
       `primario-texto`   = "#FFFFFF",
-      `primario-suave`   = "#E1EEE4",
-      acento             = "#D9A92E",   # gold
-      `acento-texto`     = "#7A5A12",   # gold that reads as text on the page
-      enlace             = "#1F5A38",
-      `barra-fondo`      = "#16402C",   # pine
+      `primario-suave`   = "#FBEAEB",
+      acento             = "#D4A72C",   # bright gold
+      `acento-texto`     = "#7A5A12",
+      enlace             = "#8E1520",
+      `barra-fondo`      = "#8E1520",   # deep red, with its gold edge
       `barra-texto`      = "#FFFFFF",
       `barra-activa`     = "#F6CF57",   # the open section's name in the bar: bright gold
-      emblema            = "#F6CF57",   # bright gold on the pine bar
+      emblema            = "#F6CF57",
       `menu-acento`      = "#C99A2E",
       adorno             = "#F6CF57",   # bright gold: the edge of the bar, the stars
       `adorno-contenido` = "\"\"",        # the ornament is drawn (content: "")
-      encabezado         = "#45281A",   # walnut: tier badges mix with it and must read at 4.5
+      `adorno-fondo`     = "#16402C",   # Panorama's band: the pine night Luis kept
+      `adorno-fondo-2`   = "#1E5139",
+      encabezado         = "#7A111B",   # solid deep red: Clima, the Cinta, dark headers
       `encabezado-texto` = "#FFFFFF",
-      `encabezado-hover` = "#5A361D",
-      `encabezado-borde` = "#2E1A0E",
-      `pago-encabezado`  = "#9E1B24",   # Christmas red
-      `oscuro-fondo`     = "#16402C",   # Clima: a pine night
-      `oscuro-fondo-2`   = "#0F2E20",
-      `oscuro-borde`     = "#1F4D36",
-      `oscuro-texto`     = "#FBF7EE",
-      `oscuro-texto-2`   = "#CFE6D6",
-      `oscuro-exito`     = "#9CD8AE",
-      `oscuro-peligro`   = "#F4A796",
-      exito              = "#1F5A38", `exito-suave`   = "#E1EEE4", `exito-texto`   = "#1F5A38",
-      aviso              = "#C9822B", `aviso-suave`   = "#FBEBD3", `aviso-texto`   = "#8A4510",
-      `aviso-fuerte`     = "#8A4510",
-      peligro            = "#9E1B24", `peligro-suave` = "#FBE3E3", `peligro-texto` = "#9E1B24",
-      info               = "#1E5B63", `info-suave`    = "#E0EEEE",
+      `encabezado-hover` = "#8E1520",
+      `encabezado-borde` = "#5A0C14",
+      `pago-encabezado`  = "#16402C",   # pine, in a dose
+      `oscuro-fondo`     = "#7A111B",
+      `oscuro-fondo-2`   = "#5A0C14",
+      `oscuro-borde`     = "#5E0D15",
+      `oscuro-texto`     = "#FFFFFF",
+      `oscuro-texto-2`   = "#F6DDB0",
+      `oscuro-exito`     = "#B5E3C2",
+      `oscuro-peligro`   = "#FFC2B3",
+      exito              = "#1F6B43", `exito-suave`   = "#E6F2EA", `exito-texto`   = "#1A5A38",
+      aviso              = "#B7791F", `aviso-suave`   = "#FCF1DE", `aviso-texto`   = "#7F4410",
+      `aviso-fuerte`     = "#7F4410",
+      peligro            = "#B4161E", `peligro-suave` = "#FDECEC", `peligro-texto` = "#A3141B",
+      info               = "#1E5B63", `info-suave`    = "#E4F0F1",
       cobro              = "#24508F",
-      pago               = "#1F5A38",
-      `modo-pago`        = "#8A4510",
-      `modo-pago-suave`  = "#FBEBD3",
-      `modo-pago-borde`  = "#EBCB9E",
+      pago               = "#1F6B43",
+      `modo-pago`        = "#7F4410",
+      `modo-pago-suave`  = "#FCF1DE",
+      `modo-pago-borde`  = "#EED3A8",
       `modo-pago-dato`   = "#D9A96E",
-      provision          = "#9E1B24",
-      `moneda-1`         = "#8A4510",
+      provision          = "#8E1520",
+      `moneda-1`         = "#7F4410",
       `moneda-2`         = "#24508F",
-      `moneda-3`         = "#9E1B24",
-      `moneda-otra`      = "#6B4226",
-      seleccion          = "#E1EEE4",
-      hover              = "#EEF5EF",
+      `moneda-3`         = "#8E1520",
+      `moneda-otra`      = "#463B30",
+      seleccion          = "#FCF3DC",   # a gold veil
+      hover              = "#F8F1E2",
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
       `fuente-texto`   = "'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif",
       `radio-sm`       = "12px",
       `radio-md`       = "18px",
       radio            = "24px",
-      sombra           = "0 1px 3px rgba(22, 64, 44, 0.10)",
-      `sombra-flotante` = "0 1px 2px rgba(22, 64, 44, 0.06), 0 8px 24px rgba(22, 64, 44, 0.08)",
-      foco             = "0 0 0 3px rgba(246, 207, 87, 0.60)",
+      sombra           = "0 1px 3px rgba(23, 20, 15, 0.08)",
+      `sombra-flotante` = "0 1px 2px rgba(23, 20, 15, 0.05), 0 8px 24px rgba(23, 20, 15, 0.07)",
+      foco             = "0 0 0 3px rgba(212, 167, 44, 0.55)",
       `foco-color`     = "#7A5A12"
     )
   )
