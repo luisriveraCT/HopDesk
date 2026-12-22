@@ -205,16 +205,19 @@ function Huella-Hash($Huella) {
 function Enviar-Http {
   param(
     [string]$Metodo, [string]$Url, [byte[]]$Cuerpo = $null, [string]$TipoContenido = 'application/json',
-    [hashtable]$Cabeceras = @{}, [int]$EsperaSeg = 30, [Net.CookieContainer]$Galletas = $null, [switch]$SinVerificarCert
+    [hashtable]$Cabeceras = @{}, [int]$EsperaSeg = 30, [string]$Galleta = $null, [switch]$SinVerificarCert
   )
-  $r = @{ estado = 0; texto = $null; error = $null }
+  $r = @{ estado = 0; texto = $null; error = $null; galletas = @{} }
   try {
     $req = [Net.HttpWebRequest]::Create($Url)
     $req.Method = $Metodo
     $req.Timeout = $EsperaSeg * 1000
     $req.ReadWriteTimeout = $EsperaSeg * 1000
     $req.UserAgent = "HopDesk-Actualizador/$VersionActualizador"
-    if ($Galletas) { $req.CookieContainer = $Galletas }
+    $req.ServicePoint.Expect100Continue = $false
+    # Las galletas del ERP van a mano (como httr en la app): CookieContainer de .NET no guardaba la
+    # B1SESSION que manda SAP B1 real.
+    if ($Galleta) { $req.Headers['Cookie'] = $Galleta }
     if ($SinVerificarCert) { $req.ServerCertificateValidationCallback = [HdActualizadorTls]::SinVerificar }
     foreach ($k in $Cabeceras.Keys) { $req.Headers[$k] = [string]$Cabeceras[$k] }
     if ($null -ne $Cuerpo) {
@@ -231,6 +234,7 @@ function Enviar-Http {
     }
     try {
       $r.estado = [int]$resp.StatusCode
+      $r.galletas = Leer-Galletas ([string]$resp.Headers['Set-Cookie'])
       $lector = New-Object IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
       $r.texto = $lector.ReadToEnd(); $lector.Close()
     } finally { $resp.Close() }
@@ -239,6 +243,32 @@ function Enviar-Http {
     $r.error = $e.Message
   }
   return $r
+}
+
+# El mensaje de error que manda el ERP (SAP: {"error":{"code":…,"message":{"value":…}}}), corto y en una
+# linea, para el registro. Nunca lleva el cuerpo que se envio.
+function Mensaje-Erp($Texto) {
+  if (-not $Texto) { return '' }
+  $j = $null; try { $j = $Texto | ConvertFrom-Json } catch { }
+  $m = ''
+  if ($j -and $j.error) {
+    $v = if ($j.error.message.value) { $j.error.message.value } elseif ($j.error.message) { $j.error.message } else { '' }
+    $m = ("{0} {1}" -f $j.error.code, $v).Trim()
+  } else { $m = [string]$Texto }
+  $m = ($m -replace '\s+', ' ').Trim()
+  if ($m.Length -gt 160) { $m = $m.Substring(0, 160) + '...' }
+  if ($m) { return " ($m)" } else { return '' }
+}
+
+# Set-Cookie (varias vienen unidas por comas) -> @{ nombre = valor }. Solo el primer par de cada galleta.
+function Leer-Galletas([string]$Cabecera) {
+  $g = @{}
+  if (-not $Cabecera) { return $g }
+  foreach ($parte in [regex]::Split($Cabecera, ',(?=\s*[A-Za-z0-9_.-]+=)')) {
+    $m = [regex]::Match($parte, '^\s*([A-Za-z0-9_.-]+)=([^;]*)')
+    if ($m.Success) { $g[$m.Groups[1].Value] = $m.Groups[2].Value.Trim() }
+  }
+  return $g
 }
 
 function Json-De($Texto) {
@@ -444,7 +474,7 @@ function Sustituir([string]$Texto, [hashtable]$Valores) {
 }
 
 # Trae un libro completo. Devuelve @{ok; filas; error; necesita_login}.
-function Traer-Libro($Base, $Libro, [int]$Pagina, [int]$PaginaSeg, [Net.CookieContainer]$Galletas, [bool]$SinVerificar) {
+function Traer-Libro($Base, $Libro, [int]$Pagina, [int]$PaginaSeg, [string]$Galleta, [bool]$SinVerificar) {
   $filas = New-Object Collections.ArrayList
   $partes = @()
   if ($Libro.filtro) { $partes += ('$filter=' + [Uri]::EscapeDataString([string]$Libro.filtro)) }
@@ -453,10 +483,10 @@ function Traer-Libro($Base, $Libro, [int]$Pagina, [int]$PaginaSeg, [Net.CookieCo
   $skip = 0; $referencia = 0
   for ($n = 0; $n -lt $MaxPaginas; $n++) {
     $url = $Base + $Libro.ruta + '?' + (($partes + @("`$top=$Pagina", "`$skip=$skip")) -join '&')
-    $r = Enviar-Http -Metodo 'GET' -Url $url -Cabeceras $cab -EsperaSeg $PaginaSeg -Galletas $Galletas -SinVerificarCert:$SinVerificar
+    $r = Enviar-Http -Metodo 'GET' -Url $url -Cabeceras $cab -EsperaSeg $PaginaSeg -Galleta $Galleta -SinVerificarCert:$SinVerificar
     if ($r.estado -eq 401) { return @{ ok = $false; necesita_login = $true; error = 'HTTP 401' } }
     if ($r.estado -ne 200) {
-      $msg = if ($r.error) { $r.error } else { "HTTP $($r.estado)" }
+      $msg = if ($r.error) { $r.error } else { "HTTP $($r.estado)$(Mensaje-Erp $r.texto)" }
       return @{ ok = $false; error = "$($Libro.ruta): $msg" }
     }
     $j = Json-De $r.texto
@@ -494,11 +524,14 @@ function Ejecutar-HttpOdata($Objetivo, $Credencial) {
 
   $galletas = $null
   $entrar = {
-    $script:_g = New-Object Net.CookieContainer
-    $r = Enviar-Http -Metodo 'POST' -Url ($base + $ex.login.ruta) -Cuerpo $bytesLogin -EsperaSeg $paginaSeg -Galletas $script:_g -SinVerificarCert:$sinVerificar
-    if ($r.estado -eq 200 -and $script:_g.GetCookies([Uri]$base)[$nombreGalleta]) { return @{ ok = $true } }
-    if ($r.estado -eq 401 -or $r.estado -eq 400 -or $r.estado -eq 403) { return @{ ok = $false; estado = 'error_login'; error = "login: HTTP $($r.estado)" } }
-    $msg = if ($r.error) { $r.error } elseif ($r.estado -eq 200) { "login sin la galleta $nombreGalleta" } else { "HTTP $($r.estado)" }
+    $script:_g = $null
+    $r = Enviar-Http -Metodo 'POST' -Url ($base + $ex.login.ruta) -Cuerpo $bytesLogin -EsperaSeg $paginaSeg -SinVerificarCert:$sinVerificar
+    if ($r.estado -eq 200 -and $r.galletas.ContainsKey($nombreGalleta)) {
+      $script:_g = (@($r.galletas.Keys | ForEach-Object { "$_=$($r.galletas[$_])" })) -join '; '
+      return @{ ok = $true }
+    }
+    if ($r.estado -eq 401 -or $r.estado -eq 400 -or $r.estado -eq 403) { return @{ ok = $false; estado = 'error_login'; error = "login: HTTP $($r.estado)$(Mensaje-Erp $r.texto)" } }
+    $msg = if ($r.error) { $r.error } elseif ($r.estado -eq 200) { "login sin la galleta $nombreGalleta" } else { "HTTP $($r.estado)$(Mensaje-Erp $r.texto)" }
     return @{ ok = $false; estado = 'error'; error = "login: $msg" }
   }
 
@@ -523,7 +556,7 @@ function Ejecutar-HttpOdata($Objetivo, $Credencial) {
     }
   } finally {
     if ($ex.logout -and $ex.logout.ruta) {
-      [void](Enviar-Http -Metodo 'POST' -Url ($base + $ex.logout.ruta) -Cuerpo ([byte[]]@()) -EsperaSeg $paginaSeg -Galletas $galletas -SinVerificarCert:$sinVerificar)
+      [void](Enviar-Http -Metodo 'POST' -Url ($base + $ex.logout.ruta) -Cuerpo ([byte[]]@()) -EsperaSeg $paginaSeg -Galleta $galletas -SinVerificarCert:$sinVerificar)
     }
   }
   if ($resultado) { return $resultado }

@@ -63,6 +63,10 @@ try {
   Ok '1h la credencial del ERP se guarda con DPAPI y se lee igual' ($c.user -eq 'usuario' -and $c.password -eq 'clave con ñ y "comillas"' -and -not ([IO.File]::ReadAllText((Join-Path $d1 'erp_c_x.bin')) -match 'usuario'))
   Ok '1i Hora-Ts: ISO-8601 UTC con Z y aplica el desfase' ((Hora-Ts 0) -match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$' -and ((Leer-HoraUtc (Hora-Ts 3600)) - [DateTime]::UtcNow).TotalSeconds -gt 3500)
 
+  $g = Leer-Galletas 'B1SESSION=abc-1; path=/b1s/v1; HttpOnly; Secure,ROUTEID=.node4; path=/b1s; expires=Wed, 23 Dec 2026 10:00:00 GMT'
+  Ok '1j las galletas de SAP se leen a mano: B1SESSION y ROUTEID, aunque la fecha traiga coma' ($g.Count -eq 2 -and $g['B1SESSION'] -eq 'abc-1' -and $g['ROUTEID'] -eq '.node4')
+  Ok '1k el mensaje de error de SAP va corto y sin saltos' ((Mensaje-Erp '{"error":{"code":-304,"message":{"lang":"en-us","value":"Fail to get DB\nCredentials"}}}') -eq ' (-304 Fail to get DB Credentials)')
+
   # ---------------------------------------------------------------- de punta a punta
   Write-Host '== 2. Activar -> corrida -> subida =='
   $d2 = Nuevo-Dir 'e2e'; $carpetas += $d2
