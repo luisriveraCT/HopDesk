@@ -87,17 +87,17 @@ ok("2i the weekly mails of a client that chose Navidad are Marca's after the sea
 
 # ── 3 the ornament ───────────────────────────────────────────────────────────
 css <- paste(readLines("www/hd_temporada.css", encoding = "UTF-8", warn = FALSE), collapse = "\n")
-sin_coment <- gsub("/\\*.*?\\*/", "", css, perl = TRUE)
+sin_coment <- gsub("(?s)/\\*.*?\\*/", "", css, perl = TRUE)   # [CAMBIA NAVIDAD 2] comments over several lines too
 ok("3a hd_temporada.css carries no colour of its own (no hex, rgb, hsl or named fill)",
    !grepl("#[0-9A-Fa-f]{3,8}\\b|rgba?\\(|hsla?\\(", sin_coment) &&
      !grepl("(background|color)[a-z-]*:\\s*(white|black|gold|red|green)", sin_coment))
-fuera_media <- sub("@media[^{]*\\{.*$", "", sin_coment)
+fuera_media <- gsub("@media[^{]*\\{(?:[^{}]*\\{[^{}]*\\})*[^{}]*\\}", "", sin_coment, perl = TRUE)   # [CAMBIA NAVIDAD 2] every @media block, not all after the first
 reglas <- regmatches(fuera_media, gregexpr("[^{}]+\\{[^{}]*\\}", fuera_media))[[1]]
 dibujo <- reglas[grepl("::after|::before", reglas)]
 ok(sprintf("3b every ornament (%d) is drawn only through --hd-adorno-contenido, and paints a role", length(dibujo)),
    length(dibujo) >= 3L &&
      all(grepl("content:\\s*var\\(--hd-adorno-contenido, none\\)", dibujo)) &&
-     all(grepl("var\\(--hd-(adorno|acento-texto)\\)", dibujo)))
+     all(grepl("var\\(--hd-(adorno|acento-texto|oscuro-texto)\\)", dibujo)))
 ok("3c adorno-contenido is none in every theme without a season, \"\" in a seasonal one",
    all(vapply(names(HD_TEMAS), function(n) {
      v <- HD_TEMAS[[n]]$tokens[["adorno-contenido"]]
@@ -107,15 +107,34 @@ ok("3d the generated sheet gives the ornament to Navidad only",
    local({ t <- readLines("www/hd_temas.css", warn = FALSE)
      sum(grepl("--hd-adorno-contenido: \"\";", t, fixed = TRUE)) == 1L &&
        sum(grepl("--hd-adorno-contenido: none;", t, fixed = TRUE)) == 2L }))
-ok("3e what moves stops under prefers-reduced-motion",
-   grepl("@media \\(prefers-reduced-motion: reduce\\)\\s*\\{[^}]*animation: none", sin_coment) &&
-     length(gregexpr("animation:\\s*hd-", sin_coment)[[1]]) == 1L)
+# [CAMBIA NAVIDAD 2] two things move now (the star and the snow): each one is
+# stopped, by its own selector, in the reduced-motion block.
+quieto <- sub("^.*@media \\(prefers-reduced-motion: reduce\\)\\s*\\{", "", sin_coment)
+se_mueven <- trimws(sub("\\{.*$", "", reglas[grepl("animation:\\s*hd-", reglas)]))
+ok(sprintf("3e what moves (%d) stops under prefers-reduced-motion", length(se_mueven)),
+   length(se_mueven) == 2L &&
+     all(vapply(se_mueven, function(sel) grepl(paste0(sel, " { animation: none"), quieto, fixed = TRUE), logical(1))))
 ok("3f tema_head() loads the sheet, versioned",
    grepl(paste0("hd_temporada.css?v=", HD_TEMAS_CSS_VERSION),
          paste(as.character(htmltools::renderTags(tema_head())$head), collapse = ""), fixed = TRUE))
 ok("3g the gold on Navidad's bar is visible (adorno and emblema >= 3:1 on barra-fondo)",
    local({ tk <- tema_tokens("navidad")
      tema_contraste(tk[["adorno"]], tk[["barra-fondo"]]) >= 3 && tema_contraste(tk[["emblema"]], tk[["barra-fondo"]]) >= 3 }))
+# [CAMBIA NAVIDAD 2] Panorama's header is a pine night in Navidad only, its
+# text in roles that read on it, its drawing in www/navidad/.
+ok("3i the band's text reads on its pine (kicker, greeting, name, SAP line >= 4.5; button >= 4.5)",
+   local({ tk <- tema_tokens("navidad"); c_ <- function(a, b) tema_contraste(tk[[a]], tk[[b]])
+     fondos <- c("primario", "primario-hover")
+     all(vapply(fondos, function(f) c_("barra-activa", f) >= 4.5 && c_("oscuro-texto", f) >= 4.5 &&
+                  c_("adorno", f) >= 4.5, logical(1))) && c_("primario", "adorno") >= 4.5 &&
+       c_("primario", "oscuro-texto") >= 4.5 }))
+ok("3j the band is Navidad's only, and its three drawings exist, self-contained (no external reference)",
+   local({ urls <- unique(regmatches(sin_coment, gregexpr("navidad/[a-z]+\\.svg", sin_coment))[[1]])
+     banda <- reglas[grepl("pan-encabezado", reglas)]
+     setequal(urls, paste0("navidad/", c("esferas", "pinos", "cielo"), ".svg")) &&
+       all(grepl("^\\s*html\\[data-hd-tema=\"navidad\"\\]", banda)) &&
+       all(vapply(file.path("www", urls), function(f) file.exists(f) &&
+         !grepl("(href|src)=|https?://(?!www\\.w3\\.org)", paste(readLines(f, warn = FALSE), collapse = ""), perl = TRUE), logical(1))) }))
 ok("3h the theme's name in both dictionaries",
    all(vapply(c("www/i18n/es.json", "www/i18n/en.json"), function(f)
      nzchar(jsonlite::fromJSON(f)[["comun.tema.navidad"]] %||% ""), logical(1))))

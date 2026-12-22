@@ -303,71 +303,74 @@ HD_TEMAS <- list(
     puente = TRUE,
     temporada = list(desde = "12-20", hasta = "01-06", sobre = "marca", respaldo = "marca"),
     tokens = list(
-      fondo              = "#EEECE5",
+      # Navidad 2 «Bosque y nieve» (Luis, 2026-12-21): pine, Christmas red,
+      # bright gold, snow white and wood. No greys anywhere: what is grey in
+      # the other themes is warm cream, wood or pine here.
+      fondo              = "#F8F3EA",   # snow on a warm day
       superficie         = "#FFFFFF",
-      `superficie-2`     = "#F3F1EA",
-      borde              = "#CFC8B6",
-      `borde-fuerte`     = "#B7C2D4",
-      `borde-control`    = "#7D8798",
-      `tabla-encabezado` = "#F1EEE6",
-      cebra              = "#FBFAF7",
-      texto              = "#1A2233",
-      `texto-2`          = "#5A6474",
-      `texto-tenue`      = "#5A6782",
+      `superficie-2`     = "#F4ECDD",
+      borde              = "#E6D9C2",
+      `borde-fuerte`     = "#CDB892",
+      `borde-control`    = "#8C6B47",   # wood
+      `tabla-encabezado` = "#F4ECDD",
+      cebra              = "#FCF8F1",
+      texto              = "#1E2A1F",   # pine ink
+      `texto-2`          = "#5C4330",   # wood
+      `texto-tenue`      = "#6B5444",
       `texto-inverso`    = "#FFFFFF",
-      primario           = "#0F1B31",   # a deeper navy than Marca's
-      `primario-hover`   = "#22345A",
+      primario           = "#16402C",   # pine
+      `primario-hover`   = "#1E5139",
       `primario-texto`   = "#FFFFFF",
-      `primario-suave`   = "#E3E8F0",
-      acento             = "#C9AE6E",
-      `acento-texto`     = "#7A5F22",   # gold as text: >= 4.5 on the page too (Marca's #8A6D2C gives 4.13 here)
-      enlace             = "#1E5B63",
-      `barra-fondo`      = "#0B1528",   # midnight
+      `primario-suave`   = "#E1EEE4",
+      acento             = "#D9A92E",   # gold
+      `acento-texto`     = "#7A5A12",   # gold that reads as text on the page
+      enlace             = "#1F5A38",
+      `barra-fondo`      = "#16402C",   # pine
       `barra-texto`      = "#FFFFFF",
       `barra-activa`     = "#F6CF57",   # the open section's name in the bar: bright gold
-      emblema            = "#F6CF57",   # bright gold on the festive bar
-      `menu-acento`      = "#C9AE6E",
+      emblema            = "#F6CF57",   # bright gold on the pine bar
+      `menu-acento`      = "#C99A2E",
       adorno             = "#F6CF57",   # bright gold: the edge of the bar, the stars
       `adorno-contenido` = "\"\"",        # the ornament is drawn (content: "")
-      encabezado         = "#0F1B31",
+      encabezado         = "#45281A",   # walnut: tier badges mix with it and must read at 4.5
       `encabezado-texto` = "#FFFFFF",
-      `encabezado-hover` = "#22345A",
-      `encabezado-borde` = "#070F1E",
-      `pago-encabezado`  = "#5C2230",   # wine
-      `oscuro-fondo`     = "#0F1B31",
-      `oscuro-fondo-2`   = "#0A1324",
-      `oscuro-borde`     = "#22345A",
-      `oscuro-texto`     = "#F3F1EA",
-      `oscuro-texto-2`   = "#B7C2D4",
-      `oscuro-exito`     = "#9CCBA8",
-      `oscuro-peligro`   = "#E6A383",
-      exito              = "#2C5B45", `exito-suave`   = "#E2EDE6", `exito-texto`   = "#2C5B45",   # fir
-      aviso              = "#C08A3E", `aviso-suave`   = "#F7E9E1", `aviso-texto`   = "#9A4524",
-      `aviso-fuerte`     = "#9A4524",
-      peligro            = "#B42318", `peligro-suave` = "#FDECEA", `peligro-texto` = "#B42318",
-      info               = "#1E5B63", `info-suave`    = "#E2EEEF",
+      `encabezado-hover` = "#5A361D",
+      `encabezado-borde` = "#2E1A0E",
+      `pago-encabezado`  = "#9E1B24",   # Christmas red
+      `oscuro-fondo`     = "#16402C",   # Clima: a pine night
+      `oscuro-fondo-2`   = "#0F2E20",
+      `oscuro-borde`     = "#1F4D36",
+      `oscuro-texto`     = "#FBF7EE",
+      `oscuro-texto-2`   = "#CFE6D6",
+      `oscuro-exito`     = "#9CD8AE",
+      `oscuro-peligro`   = "#F4A796",
+      exito              = "#1F5A38", `exito-suave`   = "#E1EEE4", `exito-texto`   = "#1F5A38",
+      aviso              = "#C9822B", `aviso-suave`   = "#FBEBD3", `aviso-texto`   = "#8A4510",
+      `aviso-fuerte`     = "#8A4510",
+      peligro            = "#9E1B24", `peligro-suave` = "#FBE3E3", `peligro-texto` = "#9E1B24",
+      info               = "#1E5B63", `info-suave`    = "#E0EEEE",
       cobro              = "#24508F",
-      pago               = "#2C5B45",   # fir
-      `modo-pago`        = "#9A4524",
-      `modo-pago-suave`  = "#F7E9E1",
-      `modo-pago-borde`  = "#E8CBBB",
-      `modo-pago-dato`   = "#D9B19C",
-      provision          = "#6B2A3A",   # wine
-      `moneda-1`         = "#9A4524",
+      pago               = "#1F5A38",
+      `modo-pago`        = "#8A4510",
+      `modo-pago-suave`  = "#FBEBD3",
+      `modo-pago-borde`  = "#EBCB9E",
+      `modo-pago-dato`   = "#D9A96E",
+      provision          = "#9E1B24",
+      `moneda-1`         = "#8A4510",
       `moneda-2`         = "#24508F",
-      `moneda-3`         = "#6B2A3A",   # wine
-      `moneda-otra`      = "#5A6474",
-      seleccion          = "#E3E8F0",
-      hover              = "#EDF1F8",
+      `moneda-3`         = "#9E1B24",
+      `moneda-otra`      = "#6B4226",
+      seleccion          = "#E1EEE4",
+      hover              = "#EEF5EF",
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
       `fuente-texto`   = "'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif",
       `radio-sm`       = "12px",
       `radio-md`       = "18px",
       radio            = "24px",
-      sombra           = "0 1px 3px rgba(15, 27, 49, 0.10)",
-      `sombra-flotante` = "0 1px 2px rgba(15, 27, 49, 0.06), 0 8px 24px rgba(15, 27, 49, 0.06)",
-      foco             = "0 0 0 3px rgba(201, 174, 110, 0.55)",
-      `foco-color`     = "#7A5F22"
+      sombra           = "0 1px 3px rgba(22, 64, 44, 0.10)",
+      `sombra-flotante` = "0 1px 2px rgba(22, 64, 44, 0.06), 0 8px 24px rgba(22, 64, 44, 0.08)",
+      foco             = "0 0 0 3px rgba(246, 207, 87, 0.60)",
+      `foco-color`     = "#7A5A12"
     )
   )
 )

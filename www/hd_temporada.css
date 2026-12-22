@@ -4,9 +4,12 @@
    --hd-adorno-contenido is `none` (no box at all) in every theme without a
    season and "" in Navidad (R/tema_registro.R). The colour is the role
    --hd-adorno; the shapes are CSS masks, so this file carries no colour.
-   Nothing here moves under prefers-reduced-motion.
+   Nothing here moves under prefers-reduced-motion (the star, the snow).
      1. the bar: a gold edge along its foot and a star by «HopDesk»
-     2. Panorama: a star after the greeting's name
+     2. Panorama: the header as a pine night (stars, baubles, pines, snow)
+        and a star after the greeting's name
+   The illustration's own colours live in its SVG files (www/navidad/); the
+   rules here paint roles only.
    Navidad 2 (2026-12-21, Luis: «muy triste»): a brighter gold, a real edge
    and a bigger star; the fine sprig on Clima is gone (it read as line art).
    ========================================================================== */
@@ -36,15 +39,74 @@ nav.navbar .navbar-brand::after {
   animation: hd-destello 6s ease-in-out infinite;
 }
 
-/* 2a. The same star after the greeting's name, in the gold that reads on
-   the page. */
+/* 2. Panorama's header as a pine night (Navidad 2 «Bosque y nieve»): the
+   gradient of the theme's pine, a sky of small gold stars, baubles hanging
+   between the greeting and the buttons, filled pine silhouettes along the
+   foot (www/navidad/*.svg, drawn by scripts/generar_navidad_svg.R) and snow.
+   Only Navidad has the band; its text takes the roles that read on dark. */
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 22px 28px 30px;
+  border-radius: var(--hd-radio-md);
+  background:
+    url("navidad/pinos.svg") repeat-x left bottom / auto 64px,
+    url("navidad/esferas.svg") no-repeat right 190px top / auto 100%,
+    url("navidad/cielo.svg") repeat left top / 300px auto,
+    linear-gradient(180deg, var(--hd-primario-hover), var(--hd-primario));
+}
+/* Narrower than the baubles fit between the greeting and the buttons: no baubles. */
+@media (max-width: 1100px) {
+  html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado {
+    background:
+      url("navidad/pinos.svg") repeat-x left bottom / auto 56px,
+      url("navidad/cielo.svg") repeat left top / 300px auto,
+      linear-gradient(180deg, var(--hd-primario-hover), var(--hd-primario));
+  }
+}
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado > * { position: relative; z-index: 1; }
+html[data-hd-tema="navidad"] .hd-panorama .pan-kicker    { color: var(--hd-barra-activa); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-saludo    { color: var(--hd-oscuro-texto); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-saludo em { color: var(--hd-adorno); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-sap-linea { color: var(--hd-oscuro-texto); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado .pan-boton {
+  background: var(--hd-adorno); color: var(--hd-primario);
+}
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado .pan-boton:hover {
+  background: var(--hd-oscuro-texto); color: var(--hd-primario);
+}
+
+/* 2b. Snow over the band, behind its text: three layers of flakes in the
+   snow role, each falling at its own pace. Still under reduced motion. */
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado::before {
+  content: var(--hd-adorno-contenido, none);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, var(--hd-oscuro-texto) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle, var(--hd-oscuro-texto) 0 1.1px, transparent 1.6px),
+    radial-gradient(circle, var(--hd-oscuro-texto) 0 2.2px, transparent 2.8px);
+  background-size: 140px 120px, 90px 80px, 230px 190px;
+  background-position: 10px 0, 50px 30px, 120px 60px;
+  opacity: 0.75;
+  animation: hd-nieve 14s linear infinite;
+}
+@keyframes hd-nieve {
+  from { background-position: 10px 0,     50px 30px,  120px 60px; }
+  to   { background-position: 40px 120px, 70px 190px, 160px 250px; }
+}
+
+/* 2c. The same star after the greeting's name, in the bright gold of the band. */
 .hd-panorama .pan-saludo em::after {
   content: var(--hd-adorno-contenido, none);
   display: inline-block;
   width: 0.3em; height: 0.3em;
   margin-left: 0.08em;
   vertical-align: 0.42em;   /* at cap height: higher, it touches the line above (1772 px) */
-  background-color: var(--hd-acento-texto);
+  background-color: var(--hd-adorno);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
@@ -56,4 +118,5 @@ nav.navbar .navbar-brand::after {
 
 @media (prefers-reduced-motion: reduce) {
   nav.navbar .navbar-brand::after { animation: none; opacity: 0.9; }
+  html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado::before { animation: none; }
 }
