@@ -47,8 +47,11 @@ notif_decidir <- function(fila, etiquetas, reqs, aprob = NULL, cfg = NULL) {
 # T165 §2: `aprobadores` = only those who may approve, with Notificaciones on,
 # never the requester; `solo_solicitante` = only the requester (unless they
 # or their tier turned Notificaciones off on purpose).
+# Correo del usuario (2): `sin_correo = TRUE` also brings, with the same
+# checks, the users with no valid e-mail (email NA, correos empty), whose
+# email the job keeps in their queue (R/correos_pendientes.R).
 notif_destinatarios <- function(usuarios, config = NULL, prefs = NULL, solicitante = NA_character_, autor = NA_character_,
-                                aprobadores = FALSE, solo_solicitante = FALSE) {
+                                aprobadores = FALSE, solo_solicitante = FALSE, sin_correo = FALSE) {
   vacio <- tibble::tibble(usuario = character(), email = character(), idioma = character(), correos = list())
   if (!is.data.frame(usuarios) || !nrow(usuarios)) return(vacio)
   col <- function(n, def) if (n %in% names(usuarios)) usuarios[[n]] else rep(def, nrow(usuarios))
@@ -61,7 +64,8 @@ notif_destinatarios <- function(usuarios, config = NULL, prefs = NULL, solicitan
   sol   <- tolower(trimws(solicitante %||% NA_character_))[1]
   aut   <- tolower(trimws(autor %||% NA_character_))[1]
   N <- "can_receive_notifications"
-  filas <- lapply(which(vivo & tier %in% niveles_cliente() & !is.na(email) & grepl(.CORREO_EMAIL_RE, email) &
+  valido <- !is.na(email) & grepl(.CORREO_EMAIL_RE, email)
+  filas <- lapply(which(vivo & tier %in% niveles_cliente() & (valido | isTRUE(sin_correo)) &
                           !is.na(user) & nzchar(user)), function(i) {
     if (!is.na(aut) && identical(user[i], aut)) return(NULL)
     if (isTRUE(solo_solicitante) && !identical(user[i], sol)) return(NULL)
@@ -75,8 +79,8 @@ notif_destinatarios <- function(usuarios, config = NULL, prefs = NULL, solicitan
       if (!(identical(user[i], sol) && !apagado_a_mano)) return(NULL)
     }
     idioma <- .correo_prefs(prefs, user[i])$idioma %||% "es"
-    correos_i <- .correo_todos(email[i], extra[i])   # before tibble(): a name there is the column just made
-    tibble::tibble(usuario = user[i], email = email[i], idioma = if (idioma %in% i18n_idiomas()) idioma else "es",
+    correos_i <- if (valido[i]) .correo_todos(email[i], extra[i]) else character()   # before tibble(): a name there is the column just made
+    tibble::tibble(usuario = user[i], email = if (valido[i]) email[i] else NA_character_, idioma = if (idioma %in% i18n_idiomas()) idioma else "es",
                    correos = list(correos_i))
   })
   out <- dplyr::bind_rows(vacio, filas)

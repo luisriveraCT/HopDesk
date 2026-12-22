@@ -25,6 +25,9 @@
 # Under avisos/: the jobs' role writes only there (scripts/avisos_job.R).
 CORREOS_PENDIENTES_KEY <- "avisos/correos_pendientes.rds"
 CORREOS_PENDIENTES_MAX <- 10L
+# How long a kept e-mail stays valid: the weekly one until the next of its
+# kind, a requisition notification a week (the jobs set `vence` with it).
+CORREOS_PENDIENTES_DIAS <- 7L
 
 .schema_correos_pendientes <- function() tibble::tibble(
   usuario = character(),

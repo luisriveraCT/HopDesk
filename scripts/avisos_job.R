@@ -41,7 +41,8 @@ AVISOS_JOB_ARCHIVOS <- c(
   "R/pasivos_persistence.R", "R/bancos_persistence.R", "R/cashflow_export_module.R", "R/fx_banxico.R",
   "R/fx_tipos.R", "R/email_service.R", "R/avisos.R", "R/agenda_filas.R", "R/panorama_datos.R", "R/ui_components.R",
   "R/avisos_umbrales.R", "R/avisos_correos.R", "R/avisos_datos.R", "R/avisos_logros.R", "R/avisos_archivo.R",
-  "R/avisos_correo_vigia.R", "R/policy_engine.R", "R/mercado.R", "R/avisos_inhabiles.R")   # T116 F2
+  "R/avisos_correo_vigia.R", "R/policy_engine.R", "R/mercado.R", "R/avisos_inhabiles.R",   # T116 F2
+  "R/correos_pendientes.R")   # Correo del usuario (2): the queue of an account with no e-mail
 
 # The only things the log may count.
 JOB_EVENTOS <- c(
@@ -50,7 +51,8 @@ JOB_EVENTOS <- c(
   "destinatarios", "enviado", "fallido", "ya_enviado", "prueba_html", "alertas_umbral",
   "archivados", "sin_llave_nueva", "moneda_base_omision", "historial_fallido", "ya_corrido",
   "avisos_inhabiles", "avisos_inhabiles_retirados", "inhabiles_regla_calculada",   # T116 F2
-  "prueba_no_escrito")   # T122: writes test mode skipped (it only writes avisos/prueba/*.html)
+  "prueba_no_escrito",   # T122: writes test mode skipped (it only writes avisos/prueba/*.html)
+  "en_cola", "en_cola_fallido")   # Correo del usuario (2): kept for a user with no e-mail
 
 .job <- new.env(parent = emptyenv())
 job_reiniciar <- function() .job$cuenta <- stats::setNames(integer(length(JOB_EVENTOS)), JOB_EVENTOS)
@@ -123,13 +125,16 @@ job_guardar_prueba <- function(cid, nombre, html) {
 # raw, not with auth_load_usuarios(): that one backfills account_code and
 # client_id and WRITES usuarios.rds, outside avisos/ (correo_destinatarios()
 # fills the columns it needs).
-job_destinatarios <- function(cid) {
+# sin_correo = TRUE (Correo del usuario, 2): also the users with no valid
+# e-mail (correos empty), whose email goes to their queue (job_encolar()).
+job_destinatarios <- function(cid, sin_correo = FALSE) {
   tryCatch({
     u    <- .s3_leer_para_escribir(S3_KEYS$usuarios, cid)
     if (!is.null(u) && !is.data.frame(u)) stop("usuarios.rds is not a table", call. = FALSE)
     conf <- .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)
     pref <- .s3_leer_para_escribir(.PREFERENCIAS_KEY, cid)
-    correo_destinatarios(u, if (is.list(conf)) conf else NULL, if (is.data.frame(pref)) pref else NULL)
+    correo_destinatarios(u, if (is.list(conf)) conf else NULL, if (is.data.frame(pref)) pref else NULL,
+                         sin_correo = sin_correo)
   }, error = function(e) NULL)
 }
 
@@ -176,6 +181,32 @@ job_enviar <- function(cid, modo, fecha, dests, construir, prueba) {
   }
 }
 
+# Correo del usuario (2): the users with no e-mail get the same email in
+# their queue (R/correos_pendientes.R), clave "semanal|<modo>": this week's
+# replaces last week's; valid CORREOS_PENDIENTES_DIAS days. Delivered when
+# they register an address. Test mode writes nothing (counted).
+job_encolar <- function(cid, modo, ahora, sin, construir, prueba) {
+  for (i in seq_len(nrow(sin))) {
+    if (prueba) { job_contar("prueba_no_escrito"); next }
+    dest <- sin[i, ]
+    ok <- tryCatch({
+      correo <- construir(dest)
+      correos_pendientes_guardar(cid, dest$usuario, paste0("semanal|", modo), correo$asunto, correo$html,
+                                 vence = as.POSIXct(ahora, tz = "UTC") + CORREOS_PENDIENTES_DIAS * 86400, ahora = ahora)
+    }, error = function(e) FALSE)
+    job_contar(if (isTRUE(ok)) "en_cola" else "en_cola_fallido")
+  }
+}
+
+# Splits job_destinatarios(cid, sin_correo = TRUE) into those with an
+# address (con) and those without (sin). NULL when it could not be read.
+job_destinatarios_partidos <- function(cid) {
+  todos <- job_destinatarios(cid, sin_correo = TRUE)
+  if (is.null(todos)) return(NULL)
+  tiene <- lengths(todos$correos) > 0L
+  list(con = todos[tiene, , drop = FALSE], sin = todos[!tiene, , drop = FALSE])
+}
+
 # ── Per client ───────────────────────────────────────────────────────────────
 
 # The client's base currency (Ajustes); the default if its config cannot be
@@ -214,16 +245,19 @@ job_lunes <- function(cid, hoy, ahora, prueba, url) {
   d <- correo_datos_lunes(x$df, sh, umbral_lunes(hoy), serie, alertas, x$sap_fecha, url = url,
                           moneda_base = base, tipos = job_tipos(x$df$Moneda, base), banco = avisos_banco(cid))
   if (prueba) job_contar("prueba_no_escrito") else correo_semana_guardar(cid, x$df, d)
-  dests <- job_destinatarios(cid)
-  if (is.null(dests)) return(job_contar("omitido_destinatarios"))
+  partes <- job_destinatarios_partidos(cid)
+  if (is.null(partes)) return(job_contar("omitido_destinatarios"))
+  dests <- partes$con
   job_contar("destinatarios", nrow(dests))
   avisos_df <- .normalizar(.avisos_leer_para_escribir(cid), .schema_avisos)
   tema <- correo_tema(cid)   # the theme the client chose, else Marca (TEMA 5a); never stored
-  job_enviar(cid, "lunes", hoy, dests, function(dest) {
+  construir <- function(dest) {
     di <- d; di$tambien <- correo_tambien(avisos_df, dest, cid)
     di$tema <- tema
     list(asunto = correo_lunes_asunto(di, dest$idioma), html = correo_lunes_html(di, dest))
-  }, prueba)
+  }
+  job_enviar(cid, "lunes", hoy, dests, construir, prueba)
+  job_encolar(cid, "lunes", ahora, partes$sin, construir, prueba)
   job_contar("clientes_ok")
 }
 
@@ -257,11 +291,14 @@ job_viernes <- function(cid, hoy, ahora, prueba, url) {
     if (!ok_h || !ok_p) job_contar("historial_fallido")
   }
   dv$tema <- correo_tema(cid)   # after the histories are kept: the theme is never stored (TEMA 5a)
-  dests <- job_destinatarios(cid)
-  if (is.null(dests)) return(job_contar("omitido_destinatarios"))
+  partes <- job_destinatarios_partidos(cid)
+  if (is.null(partes)) return(job_contar("omitido_destinatarios"))
+  dests <- partes$con
   job_contar("destinatarios", nrow(dests))
-  job_enviar(cid, "viernes", hoy, dests, function(dest)
-    list(asunto = correo_viernes_asunto(dv, dest$idioma), html = correo_viernes_html(dv, dest)), prueba)
+  construir <- function(dest)
+    list(asunto = correo_viernes_asunto(dv, dest$idioma), html = correo_viernes_html(dv, dest))
+  job_enviar(cid, "viernes", hoy, dests, construir, prueba)
+  job_encolar(cid, "viernes", ahora, partes$sin, construir, prueba)
   job_contar("clientes_ok")
 }
 
