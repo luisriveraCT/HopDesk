@@ -1050,10 +1050,13 @@ notas_enlace_mes <- function(enlace) {
 # lower case>, in the dictionary.
 PANORAMA_DESTINOS <- list(
   CAL_AR = list(tab = "CAL", ledger = "AR"),
-  CAL_AP = list(tab = "CAL", ledger = "AP"))
+  CAL_AP = list(tab = "CAL", ledger = "AP"),
+  # Correo del usuario (3): «Mi correo» (R/mi_correo.R), opened where the
+  # reader is -- no tab change (tab NA); `abrir` is the input that opens it.
+  MI_CUENTA = list(tab = NA_character_, ledger = NULL, abrir = "mic-abrir"))
 
-# The destino of an enlace: list(tab, ledger = NULL). A plain tab value is
-# its own tab.
+# The destino of an enlace: list(tab, ledger = NULL, abrir = NULL). A plain
+# tab value is its own tab.
 panorama_destino <- function(enlace) {
   d <- PANORAMA_DESTINOS[[enlace]]
   if (!is.null(d)) return(d)
@@ -1072,6 +1075,36 @@ panorama_enlace_ok <- function(enlace) {
   is.character(enlace) && length(enlace) == 1L && !is.na(enlace) &&
     (grepl("^[A-Z]{2,6}$", enlace) || enlace %in% names(PANORAMA_DESTINOS) ||
        grepl("^NOTA:[0-9]{4}-(0[1-9]|1[0-2])$", enlace))
+}
+
+# Correo del usuario (3): the notice of an account with no e-mail, computed
+# on read for that user only (like the weekly-email watcher, clave
+# "correo|...": a condition, always in Pendiente, never discarded). It shows
+# while the account was read and has no valid e-mail, and the user could
+# receive something by e-mail (the weekly e-mail or Notificaciones) or
+# already has e-mails waiting; it opens «Mi correo» (MI_CUENTA) and leaves
+# by itself once they register one. `usuario`: the session's user (user,
+# tier, permisos); `estado`: shared$mi_correo() (correo, leido);
+# `pendientes`: e-mails waiting (correos_pendientes_cuantos()), NA = unknown.
+panorama_correo_aviso <- function(usuario, estado, pendientes = NA_integer_, ahora = Sys.time()) {
+  vacio <- .schema_avisos()
+  if (is.null(usuario) || is.null(estado) || !isTRUE(estado$leido) || !is.na(estado$correo %||% NA)) return(vacio)
+  n <- suppressWarnings(as.integer(pendientes))[1]
+  recibe <- puede(usuario, "can_receive_weekly_email") || puede(usuario, "can_receive_notifications")
+  if (!recibe && !(isTRUE(n > 0L))) return(vacio)
+  u <- tolower(trimws(usuario$user %||% ""))
+  if (!nzchar(u)) return(vacio)
+  ahora <- as.POSIXct(ahora, tz = "UTC")
+  clave <- paste("correo", "registrar", u, sep = "|")
+  dplyr::bind_rows(vacio, tibble::tibble(
+    id = clave, tipo = "automatico", clase = NA_character_,
+    titulo = if (isTRUE(n > 0L)) tr_n("panorama.correo_registrar.titulo_n", n) else tr("panorama.correo_registrar.titulo"),
+    cuerpo = tr("panorama.correo_registrar.cuerpo"), severidad = "atencion",
+    niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
+    permiso = NA_character_, clave = clave, contador = 1L, enlace = "MI_CUENTA", creado_por = "sistema",
+    creado = ahora, actualizado = ahora, vence = as.POSIXct(NA, tz = "UTC"),
+    retirado = FALSE, retirado_por = NA_character_, retirado_en = as.POSIXct(NA, tz = "UTC"),
+    hechos = .json(character())))
 }
 
 # Checks the form and returns list(ok = TRUE, aviso = <for avisos_agregar or

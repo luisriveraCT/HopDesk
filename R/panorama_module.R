@@ -357,6 +357,16 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       if (!is.null(v) && !is.null(nv) && nrow(nv)) v <- dplyr::bind_rows(nv, v)
       rp <- req_pendientes()   # T95b2: cached; the clock re-runs this without reading requisiciones.rds
       if (!is.null(v) && !is.null(rp) && nrow(rp)) v <- dplyr::bind_rows(rp, v)
+      # Correo del usuario (3): «Registra tu correo» for this user only, at
+      # home (never while visiting a client); the count of waiting e-mails is
+      # read only while it shows.
+      mc <- tryCatch(shared$mi_correo(), error = function(e) NULL)
+      de_visita <- !is.null(tryCatch(shared$jump_client_id(), error = function(e) NULL))
+      if (!is.null(v) && !de_visita && isTRUE(mc$leido) && is.na(mc$correo %||% NA)) {
+        n <- tryCatch(correos_pendientes_cuantos(c, u$user), error = function(e) NA_integer_)
+        ca <- tryCatch(avisos_visibles(c, u, df = panorama_correo_aviso(u, mc, n)), error = function(e) NULL)
+        if (!is.null(ca) && nrow(ca)) v <- dplyr::bind_rows(ca, v)
+      }
       v
     })
 
@@ -817,7 +827,10 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
         # The exact place (PANORAMA_DESTINOS): the tab, then its view -- the
         # Calendar's ledger through its own pill input (app.R cal_ledger_toggle).
         d <- panorama_destino(tab)
-        ir_a(d$tab)
+        if (!is.na(d$tab %||% NA)) ir_a(d$tab)
+        # Correo del usuario (3): a destino that opens a dialog (MI_CUENTA -> «Mi correo»).
+        if (!is.null(d$abrir))
+          shinyjs::runjs(sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'});", d$abrir))
         if (!is.null(d$ledger))
           shinyjs::runjs(sprintf("Shiny.setInputValue('cal_ledger_toggle', '%s', {priority: 'event'});", d$ledger))
         return(invisible())

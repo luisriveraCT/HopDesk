@@ -118,8 +118,9 @@ ok("C4 el destino: CAL_AR = Calendario en Cobros, CAL_AP = en Pagos; una pestañ
    identical(panorama_destino("CAL_AR"), list(tab = "CAL", ledger = "AR")) &&
      identical(panorama_destino("CAL_AP"), list(tab = "CAL", ledger = "AP")) &&
      identical(panorama_destino("PSV"), list(tab = "PSV", ledger = NULL)))
-ok("C5 cada destino es una pestaña de la app y tiene su etiqueta en es y en",
-   all(vapply(PANORAMA_DESTINOS, function(d) d$tab %in% c("PAN", "CAL", "VEN", "PH", "BNC", "IC", "PSV", "REQ", "FC", "RPT"), logical(1))) &&
+ok("C5 cada destino es una pestaña de la app (o, sin pestaña, abre un diálogo: MI_CUENTA) y tiene su etiqueta en es y en",
+   all(vapply(PANORAMA_DESTINOS, function(d) isTRUE(d$tab %in% c("PAN", "CAL", "VEN", "PH", "BNC", "IC", "PSV", "REQ", "FC", "RPT")) ||
+                (is.na(d$tab) && is.character(d$abrir) && nzchar(d$abrir)), logical(1))) &&
      all(vapply(names(PANORAMA_DESTINOS), function(id) {
        cl <- paste0("panorama.destino.", tolower(id))
        !is.null(i18n_dict("es")[[cl]]) && !is.null(i18n_dict("en")[[cl]])
