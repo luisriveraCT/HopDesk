@@ -308,3 +308,6 @@ R/actualizador.R	Activar-Actualizador-HopDesk.cmd	nombre del archivo descargado 
 R/actualizador.R	Activar-Actualizador-HopDesk.plantilla.cmd	nombre de un archivo del repo (actualizador/equipo/)
 R/actualizador.R	Empresa	nombre de columna del snapshot del ERP
 R/erp_connector_registry.R	DocumentStatus eq 'bost_Open'	filtro OData que se manda a SAP, no se muestra
+R/panorama_datos.R	Cache-Control	encabezado HTTP de la imagen de una publicación, no se muestra
+R/panorama_datos.R	Referrer-Policy	encabezado HTTP de la imagen de una publicación, no se muestra
+R/panorama_datos.R	sin client_id	motivo interno de una lectura fallida (va al registro del servidor), no se muestra

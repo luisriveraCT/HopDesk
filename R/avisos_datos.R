@@ -433,14 +433,22 @@ CORREO_MAX_SOLICITUDES <- 2L
 # recipient may see -- avisos_visibles() first, as Panorama does, then B's
 # panorama_mis_solicitudes() / panorama_destacados(). Never the unfiltered
 # list: an aviso for Dev must not reach Admin by email (integrador).
-correo_tambien <- function(avisos_df, dest, cid) {
+# adjuntos (Publicar con imágenes, 2026-12-22): the client's attachments table
+# (panorama_pub_docs_leer()$tabla) or NULL; a destacado with documents carries
+# how many (x$adjuntos) and the email links to HopDesk -- never the image.
+correo_tambien <- function(avisos_df, dest, cid, adjuntos = NULL) {
   u <- list(user = dest$usuario, tier = dest$tier, permisos = dest$permisos[[1]])
   vis <- avisos_visibles(cid, u, avisos_df)
   if (!nrow(vis)) return(list())
   sol <- utils::head(panorama_mis_solicitudes(vis, dest$usuario), CORREO_MAX_SOLICITUDES)
   des <- panorama_destacados(vis)
+  n_adj <- if (is.null(adjuntos) || !nrow(des)) integer(nrow(des)) else {
+    docs <- panorama_pub_docs(adjuntos, des)
+    pid <- adj_publicacion_id(des$id, des$clave)
+    vapply(pid, function(p) sum(docs$entidad_id %in% p), integer(1), USE.NAMES = FALSE)
+  }
   c(lapply(sol$titulo, function(t) list(tipo = "solicitud", texto = t)),
-    lapply(des$titulo, function(t) list(tipo = "comunicado", texto = t)))
+    lapply(seq_len(nrow(des)), function(i) list(tipo = "comunicado", texto = des$titulo[i], adjuntos = n_adj[i])))
 }
 
 # ── Semana: lo que el lunes esperaba ─────────────────────────────────────────

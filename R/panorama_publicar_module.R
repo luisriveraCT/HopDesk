@@ -48,6 +48,18 @@ panoramaPublicarUI <- function(id) {
               shiny::tags$textarea(id = ns("mensaje"), class = "form-control shiny-input-textarea", rows = 4,
                                    maxlength = PANORAMA_MENSAJE_MAX, `data-contador` = ns("mensaje_n")),
               shiny::span(class = "pan-contador", id = ns("mensaje_n"), paste0("0 / ", PANORAMA_MENSAJE_MAX))),
+            shiny::div(class = "pan-campo pan-adjuntos",   # Luis 2026-12-22: images and tables
+              shiny::tags$head(
+                shiny::tags$link(rel = "stylesheet", href = "requisiciones.css?v=9"),
+                shiny::tags$script(src = "requisiciones_paste.js?v=2")),
+              shiny::div(class = "pan-etiqueta", tr("panorama.publicar.adjuntos.titulo")),
+              shiny::div(id = ns("adj_zona"), class = "hdreq-zona pan-adj-zona", tabindex = "0",
+                shiny::div(class = "hdreq-zona-texto", tr("panorama.publicar.adjuntos.zona")),
+                shiny::fileInput(ns("adj_archivo"), NULL, multiple = TRUE, width = "100%",
+                                 buttonLabel = tr("panorama.publicar.adjuntos.elegir"), placeholder = "",
+                                 accept = c(".png", ".jpg", ".jpeg", ".webp", ".pdf", ".xlsx", ".csv"))),
+              shiny::uiOutput(ns("adj_pegado")),
+              shiny::uiOutput(ns("adj_lista"))),
             shiny::uiOutput(ns("para")),
             shiny::div(class = "pan-campos-fila",
               shiny::div(class = "pan-campo",
@@ -140,7 +152,7 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
       shiny::updateSelectizeInput(session, "responsables", selected = character())
     }
     shiny::observeEvent(input$cancelar_edicion, {
-      editando(NULL); .limpiar_formulario(); .ver_seccion("publicadas")
+      editando(NULL); .limpiar_formulario(); adj_vaciar(); .ver_seccion("publicadas")
     }, ignoreInit = TRUE)
 
     # ── Kind ──────────────────────────────────────────────────────────────────
@@ -244,6 +256,20 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
     })
 
     # ── Preview ───────────────────────────────────────────────────────────────
+    # The attachments as Panorama will show them: the first image, then
+    # "Ver adjuntos (N)" when there is more (the ones it already has count).
+    .vista_adjuntos <- function() {
+      pend <- adj_pend(); ex <- adj_exist(); q <- adj_quitar()
+      n_ex <- if (is.data.frame(ex)) sum(!(ex$id %in% q)) else 0L
+      n <- length(pend) + n_ex
+      if (!n) return(NULL)
+      img <- Filter(function(p) .adj_es_imagen(p$prep), pend)
+      shiny::div(class = "pan-pub",
+        if (length(img)) shiny::div(class = "pan-pub-imagen",
+          shiny::tags$img(src = prev_url(img[[1]]), alt = tr("panorama.pub.imagen_alt", titulo = trimws(input$titulo %||% "")))),
+        if (n > 1L || !length(img)) shiny::span(class = "pan-enlace pan-pub-ver",
+          hd_icono("paperclip"), " ", tr("panorama.pub.ver_adjuntos", n = as.character(n))))
+    }
     output$vista <- shiny::renderUI({
       t <- tipo()
       tono <- switch(t, recordatorio = "ambar", urgente = "ambar", solicitud = "lila", reconocimiento = "lila", "salvia")
@@ -257,6 +283,7 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
           shiny::h2(class = "pan-destacado-titulo",
                     if (nzchar(titulo)) titulo else tr("panorama.publicar.titulo_vacio")),
           if (nzchar(mensaje)) shiny::p(class = "pan-destacado-cuerpo", mensaje),
+          .vista_adjuntos(),
           shiny::div(class = "pan-destacado-pie",
             shiny::span(class = "pan-autor", tr("panorama.publicar.autor_vista")),
             if (nzchar(enlace)) shiny::span(class = "pan-boton", tr(paste0("panorama.publicar.ir.", tolower(enlace)))))),
@@ -266,6 +293,201 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
                       tr(paste0("panorama.publicar.tipo.", t))),
           shiny::span(if (nzchar(titulo)) titulo else tr("panorama.publicar.titulo_vacio"))))
     })
+
+    # ── Imágenes y tablas (Luis 2026-12-22) ───────────────────────────────────
+    # What is added waits in the session (adj_pend) and is saved after the
+    # aviso, when it is published or the edit saved (.adj_guardar): the
+    # attachments layer (T106, entity "publicacion") needs the aviso to exist.
+    # Editing shows the documents it already has; their x marks them to go to
+    # the trash on Guardar (adj_quitar). Who may: can_publish_panorama, or the
+    # author editing their own publication (T91b, authorship checked when the
+    # edit opened).
+    ENT <- "publicacion"
+    adj_pend   <- shiny::reactiveVal(list())        # list(k, prep, titulo, encabezado)
+    adj_quitar <- shiny::reactiveVal(character())   # ids of documents it already has
+    adj_pegado <- shiny::reactiveVal(NULL)          # a pasted table (or CSV) awaiting its preview's OK
+    adj_enc    <- shiny::reactiveVal(TRUE)
+    puede_adj  <- shiny::reactive(isTRUE(puede_pub()) || !is.null(editando()))
+    prev_urls  <- new.env(parent = emptyenv())
+    prev_url <- function(p) {   # a pending image in the preview: by this session's URL, never inline
+      u <- get0(p$k, envir = prev_urls, inherits = FALSE)
+      if (is.null(u)) {
+        u <- session$registerDataObj(paste0("pubprev_", gsub("-", "", p$k)),
+                                     list(bytes = p$prep$bytes, mime = p$prep$mime, archivo = "vista"), .visor_respuesta)
+        assign(p$k, u, envir = prev_urls)
+      }
+      u
+    }
+    prev_soltar <- function(k) if (exists(k, envir = prev_urls, inherits = FALSE)) {
+      tryCatch(session$registerDataObj(paste0("pubprev_", gsub("-", "", k)), NULL, .visor_respuesta), error = function(e) NULL)
+      rm(list = k, envir = prev_urls)
+    }
+    adj_vaciar <- function() {
+      for (k in ls(prev_urls)) prev_soltar(k)
+      adj_pend(list()); adj_quitar(character()); adj_pegado(NULL)
+    }
+    adj_exist <- shiny::reactive({
+      e <- editando(); c <- cid()
+      if (is.null(e) || is.null(e$pub_id) || is.na(e$pub_id) || is.null(c)) return(NULL)
+      tryCatch(documentos_de(c, ENT, e$pub_id), error = function(err) {
+        message("[panorama] adjuntos de la publicación no leídos: ", conditionMessage(err)); "error" })
+    })
+    # A table: a CSV file (clase "tabla") or pasted cells (tabla_pegada_preparar() has no clase, only celdas).
+    .adj_clase <- function(prep) if (identical(prep$clase, "tabla") || is.matrix(prep$celdas)) "tabla" else "archivo"
+    .adj_es_imagen <- function(prep) .adj_clase(prep) == "archivo" && (prep$ext %||% "") %in% PANORAMA_PUB_IMG_EXT
+    .adj_pend_nombre <- function(p) if (.adj_clase(p$prep) == "tabla") {
+      t <- trimws(p$titulo %||% ""); if (nzchar(t)) t else tr("comun.adjuntos.tabla.sin_titulo") } else p$prep$nombre %||% ""
+    .adj_cabe <- function(clase) {
+      e <- adj_entidad(ENT); ex <- adj_exist(); q <- adj_quitar()
+      n <- (if (is.data.frame(ex)) sum(ex$clase %in% clase & !(ex$id %in% q)) else 0L) +
+        sum(vapply(adj_pend(), function(p) identical(.adj_clase(p$prep), clase), logical(1)))
+      if (n < .adjdoc_tope(e, clase)) return(TRUE)
+      shiny::showNotification(tr("panorama.publicar.adjuntos.limite", archivos = as.character(e$max_vivos),
+                                 tablas = as.character(e$max_tablas)), type = "warning", duration = 6)
+      FALSE
+    }
+    .adj_agregar <- function(prep, titulo = NULL, encabezado = NULL) {
+      if (identical(adj_exist(), "error")) {
+        shiny::showNotification(tr("panorama.publicar.adjuntos.error_leer"), type = "error", duration = 6); return(FALSE) }
+      if (!.adj_cabe(.adj_clase(prep))) return(FALSE)
+      adj_pend(c(adj_pend(), list(list(k = uuid::UUIDgenerate(), prep = prep, titulo = titulo, encabezado = encabezado))))
+      TRUE
+    }
+
+    # The paste zone, bound once its elements are in the page.
+    shiny::observe({
+      if (!isTRUE(abierta())) return()
+      session$onFlushed(function() session$sendCustomMessage("hdreq_bind",
+        list(zona = ns("adj_zona"), archivo = ns("adj_archivo"), texto = ns("adj_pegado_texto"),
+             origen = ns("adj_archivo_origen"), error = ns("adj_pegado_error"))), once = TRUE)
+    })
+    shiny::observeEvent(input$adj_pegado_error,
+      shiny::showNotification(input$adj_pegado_error$mensaje %||% "", type = "warning", duration = 6))
+
+    shiny::observeEvent(input$adj_archivo, {
+      f <- input$adj_archivo; if (is.null(f)) return()
+      on.exit(unlink(f$datapath))
+      if (!isTRUE(puede_adj())) { puede_o_avisa(shared, "can_publish_panorama"); return() }
+      origen <- if (identical(input$adj_archivo_origen, "pegado")) "pegado" else "archivo"
+      for (i in seq_len(nrow(f))) {
+        p <- tryCatch({
+          x <- adjdoc_preparar(f$datapath[i], f$name[i], origen)
+          if ((x$ext %||% "") %in% adj_entidad(ENT)$rechaza_ext) .adjdoc_error("panorama.publicar.adjuntos.error_tipo")
+          x
+        }, error = function(e) e)
+        if (inherits(p, "error")) {
+          msg <- if (inherits(p, "adjdoc_error")) conditionMessage(p) else tr("comun.adjuntos.error_leer")
+          shiny::showNotification(tr("comun.adjuntos.no_agregado", nombre = .adj_nombre_limpio(f$name[i]), motivo = msg),
+                                  type = "error", duration = 8)
+          next
+        }
+        if (identical(p$clase, "tabla")) { adj_enc(isTRUE(p$encabezado_sugerido)); adj_pegado(p); next }   # a CSV: preview first
+        .adj_agregar(p)
+      }
+    }, ignoreInit = TRUE)
+
+    shiny::observeEvent(input$adj_pegado_texto, {
+      if (!isTRUE(puede_adj())) { puede_o_avisa(shared, "can_publish_panorama"); return() }
+      p <- tryCatch(adjdoc_preparar_pegado(input$adj_pegado_texto$texto %||% ""), error = function(e) e)
+      if (inherits(p, "error")) {
+        shiny::showNotification(if (inherits(p, "adjdoc_error")) conditionMessage(p) else tr("comun.adjuntos.tabla.error_vacia"),
+                                type = "warning")
+        return()
+      }
+      adj_enc(isTRUE(p$encabezado_sugerido)); adj_pegado(p)
+    }, ignoreInit = TRUE)
+
+    t_pegada <- hd_table_server("adj_tabla", tabla = "evidencia_excel",
+      datos = shiny::reactive({ p <- adj_pegado(); if (is.null(p)) NULL else .reqm_pegada(p$celdas, adj_enc(), p$numericas)$datos }),
+      columnas = shiny::reactive({ p <- adj_pegado(); shiny::req(p); .reqm_pegada(p$celdas, adj_enc(), p$numericas)$columnas }),
+      encabezado = adj_enc,
+      aviso = shiny::reactive({ p <- adj_pegado(); if (is.null(p)) NULL else p$aviso }))
+    shiny::observeEvent(t_pegada$accion(), {
+      a <- t_pegada$accion()
+      if (identical(a$accion, "encabezado")) adj_enc(identical(a$ids, "si"))
+    })
+    output$adj_pegado <- shiny::renderUI({
+      p <- adj_pegado(); if (is.null(p)) return(NULL)
+      shiny::div(class = "hdreq-pegado",
+        shiny::div(class = "hdreq-pegado-cab",
+          shiny::textInput(ns("adj_pegado_titulo"), NULL, value = p$nombre %||% "",
+                           placeholder = tr("comun.adjuntos.tabla.titulo"), width = "100%"),
+          shiny::actionButton(ns("adj_pegado_agregar"), tr("comun.adjuntos.tabla.agregar"), class = "btn btn-primary btn-sm"),
+          shiny::actionButton(ns("adj_pegado_descartar"), tr("comun.adjuntos.tabla.descartar"), class = "btn btn-outline-secondary btn-sm")),
+        hd_table_ui(ns("adj_tabla"), alto = "220px"))
+    })
+    shiny::observeEvent(input$adj_pegado_descartar, adj_pegado(NULL))
+    shiny::observeEvent(input$adj_pegado_agregar, {
+      p <- adj_pegado(); if (is.null(p)) return()
+      if (.adj_agregar(p, titulo = input$adj_pegado_titulo %||% "", encabezado = adj_enc())) adj_pegado(NULL)
+    })
+
+    output$adj_lista <- shiny::renderUI({
+      pend <- adj_pend(); ex <- adj_exist(); q <- adj_quitar()
+      if (identical(ex, "error"))
+        return(shiny::div(class = "alert alert-warning py-1 small", tr("panorama.publicar.adjuntos.error_leer")))
+      ex <- if (is.data.frame(ex)) ex[!(ex$id %in% q), , drop = FALSE] else NULL
+      if (!length(pend) && (is.null(ex) || !nrow(ex))) return(NULL)
+      chip <- function(tipo, nombre, entrada, valor, nota = NULL) shiny::div(class = "hdreq-ev-item pan-adj-item",
+        shiny::span(class = "hdreq-doc",
+          shiny::span(class = "hdreq-ev-tipo", tipo),
+          shiny::span(class = "hdreq-ev-nombre", nombre),
+          if (!is.null(nota)) shiny::span(class = "hdreq-ev-tam", nota)),
+        shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-adj-quitar",
+          `aria-label` = tr("panorama.publicar.adjuntos.quitar", nombre = nombre), title = tr("panorama.publicar.adjuntos.quitar", nombre = nombre),
+          onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns(entrada), jsonlite::toJSON(valor, auto_unbox = TRUE)),
+          hd_icono("xmark")))
+      shiny::div(class = "hdreq-ev-galeria pan-adj-lista",
+        if (!is.null(ex)) lapply(seq_len(nrow(ex)), function(i) {
+          r <- ex[i, ]; tabla <- identical(r$clase, "tabla")
+          chip(if (tabla) tr("comun.adjuntos.tabla.tipo") else toupper(r$ext),
+               if (tabla) (if (!is.na(r$titulo)) r$titulo else tr("comun.adjuntos.tabla.sin_titulo")) else r$nombre,
+               "adj_quitar_exist", r$id)
+        }),
+        lapply(pend, function(p) chip(if (.adj_clase(p$prep) == "tabla") tr("comun.adjuntos.tabla.tipo") else toupper(p$prep$ext %||% ""),
+                                      .adj_pend_nombre(p), "adj_quitar_pend", p$k)))   # "se guardan al publicar": the zone says it
+    })
+    shiny::observeEvent(input$adj_quitar_pend, {
+      k <- as.character(input$adj_quitar_pend)[1]
+      adj_pend(Filter(function(p) !identical(p$k, k), adj_pend())); prev_soltar(k)
+    }, ignoreInit = TRUE)
+    shiny::observeEvent(input$adj_quitar_exist, {
+      id <- as.character(input$adj_quitar_exist)[1]; ex <- adj_exist()   # the id comes from the browser
+      if (is.data.frame(ex) && isTRUE(id %in% ex$id)) adj_quitar(unique(c(adj_quitar(), id)))
+    }, ignoreInit = TRUE)
+
+    # Saves what waits, once the publication exists (`pid`: its id in the
+    # attachments layer). Each document on its own: one that fails is named,
+    # never silent, and the publication stays. TRUE when everything was saved.
+    .adj_guardar <- function(c, pid, u) {
+      if (!length(adj_pend()) && !length(adj_quitar())) return(TRUE)
+      casa <- tryCatch(shared$home_client_id(), error = function(e) NULL)
+      fallidos <- character()
+      ex <- adj_exist()
+      for (id in adj_quitar()) {
+        r <- tryCatch(documento_papelera(c, id, u$user, home = casa), error = function(e) e)
+        if (inherits(r, "error")) {
+          message("[panorama] adjunto de publicación no quitado: ", conditionMessage(r))
+          fallidos <- c(fallidos, if (is.data.frame(ex)) (ex$titulo[ex$id %in% id] %|na|% ex$nombre[ex$id %in% id] %|na|% id) else id)
+        }
+      }
+      for (p in adj_pend()) {
+        r <- tryCatch(if (.adj_clase(p$prep) == "tabla")
+            documento_tabla_agregar(c, ENT, pid, p$prep, p$titulo %||% "", isTRUE(p$encabezado), "otro", u$user, home = casa,
+                                    accion = if (is.null(p$prep$nombre)) "pegar_tabla_documento" else "adjuntar_documento")
+          else documento_adjuntar(c, ENT, pid, p$prep, "otro", u$user, home = casa),
+          error = function(e) e)
+        if (inherits(r, "error")) {
+          message("[panorama] adjunto de publicación no guardado: ", conditionMessage(r))
+          fallidos <- c(fallidos, .adj_pend_nombre(p))
+        }
+      }
+      adj_vaciar()
+      if (length(fallidos))
+        shiny::showNotification(tr("panorama.publicar.adjuntos.no_guardados", nombres = paste(fallidos, collapse = ", ")),
+                                type = "error", duration = NULL)
+      !length(fallidos)
+    }
 
     # ── Publish ───────────────────────────────────────────────────────────────
     shiny::observeEvent(input$publicar, {
@@ -283,11 +505,14 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
         shiny::showNotification(tr(p$error), type = "warning", duration = 6)
         return()
       }
+      pid <- NA_character_   # its id in the attachments layer (adj_publicacion_id())
       res <- tryCatch({
         if (identical(tipo(), "solicitud")) {
-          a <- p$aviso; a$clave <- paste0("sol:", uuid::UUIDgenerate()); a$autor <- u$user
+          sol <- uuid::UUIDgenerate()
+          a <- p$aviso; a$clave <- paste0("sol:", sol); a$autor <- u$user
           avisos_personales(c, p$responsables, a)
-        } else avisos_agregar(c, p$aviso, por = u$user)
+          pid <- sol
+        } else pid <- avisos_agregar(c, p$aviso, por = u$user)
         TRUE
       }, error = function(e) e)
       tryCatch(log_action(
@@ -309,6 +534,7 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
       if (!identical(tipo(), "solicitud") && !es_staff())
         tryCatch(prefs_guardar(c, u$user, list(audiencia = p$aviso$niveles)),
                  error = function(e) message("[panorama] prefs_guardar falló: ", conditionMessage(e)))
+      if (!is.na(pid)) .adj_guardar(c, pid, u) else adj_vaciar()
       session$sendInputMessage("titulo", list(value = ""))
       session$sendInputMessage("mensaje", list(value = ""))
       shiny::updateSelectizeInput(session, "responsables", selected = character())
@@ -345,9 +571,11 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
         shiny::showNotification(tr("comun.error_guardar"), type = "error", duration = 6)
         return()   # the form keeps what was written
       }
+      hubo_adj <- length(adj_pend()) > 0L || length(adj_quitar()) > 0L
+      if (hubo_adj) .adj_guardar(c, e$pub_id, u)
       editando(NULL); .limpiar_formulario(); .ver_seccion("publicadas")
       version(version() + 1L); al_publicar()
-      shiny::showNotification(tr(if (isTRUE(res$cambiado)) "panorama.publicar.editada" else "panorama.publicar.sin_cambios"),
+      shiny::showNotification(tr(if (isTRUE(res$cambiado) || hubo_adj) "panorama.publicar.editada" else "panorama.publicar.sin_cambios"),
                               type = "message", duration = 4)
     }
 
@@ -441,8 +669,10 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
       x <- av[av$id %in% ids, , drop = FALSE]
       if (!nrow(x)) return()
       t <- if (identical(fila$tipo, "solicitud")) "solicitud" else if (x$severidad[1] %in% "urgente") "urgente" else avisos_clase(x[1, ])
+      adj_vaciar()
       editando(list(id = fila$id, tipo = t, titulo = x$titulo[1],
-                    responsables = unique(unlist(lapply(x$usuarios, .de_json)))))
+                    responsables = unique(unlist(lapply(x$usuarios, .de_json))),
+                    pub_id = adj_publicacion_id(x$id[1], x$clave[1])))
       tipo(t)
       session$sendInputMessage("titulo", list(value = x$titulo[1] %||% ""))
       session$sendInputMessage("mensaje", list(value = x$cuerpo[1] %||% ""))
@@ -456,6 +686,8 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
     # the form is not shown, and a suspended output came back stale (the
     # "Editando" band empty, the preview "Escribe un titulo"; Chrome).
     for (o in c("edicion", "vista", "tipos", "para", "alcance", "vence_ui"))
+      shiny::outputOptions(output, o, suspendWhenHidden = FALSE)
+    for (o in c("adj_lista", "adj_pegado"))   # the attachments of an edit, filled the same way
       shiny::outputOptions(output, o, suspendWhenHidden = FALSE)
 
     invisible(list(tabla = tabla))

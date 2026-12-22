@@ -592,7 +592,11 @@ correo_lunes_html <- function(d, dest) .correo_con_tema(d$tema, function() .corr
   tambien_html <- if (length(tambien)) paste0(
     .cr_seccion(.cr_t("avisos.correo.lunes.tambien", idioma)),
     .cr_fila(.cr_tabla(.cr_vinetas(lapply(tambien, function(x) paste0(
-      '<b>', .cr_t(paste0("avisos.correo.tambien.", x$tipo), idioma), '</b> ', .cr_e(x$texto)))),
+      '<b>', .cr_t(paste0("avisos.correo.tambien.", x$tipo), idioma), '</b> ', .cr_e(x$texto),
+      # Publicar con imágenes (2026-12-22): a link, never the image (Gmail).
+      if (isTRUE((x$adjuntos %||% 0L) > 0L) && nzchar(d$url %||% ""))
+        paste0(' &middot; <a href="', .cr_e(d$url), '" style="color:', .cr_C$marino, '">',
+               .cr_e(.cr_t("avisos.correo.tambien.con_adjuntos", idioma)), '</a>') else ""))),
       estilo = "font-size:14px;line-height:1.5"))) else ""
 
   cuerpo <- paste0(

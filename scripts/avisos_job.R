@@ -42,7 +42,8 @@ AVISOS_JOB_ARCHIVOS <- c(
   "R/fx_tipos.R", "R/email_service.R", "R/avisos.R", "R/agenda_filas.R", "R/panorama_datos.R", "R/ui_components.R",
   "R/avisos_umbrales.R", "R/avisos_correos.R", "R/avisos_datos.R", "R/avisos_logros.R", "R/avisos_archivo.R",
   "R/avisos_correo_vigia.R", "R/policy_engine.R", "R/mercado.R", "R/avisos_inhabiles.R",   # T116 F2
-  "R/correos_pendientes.R")   # Correo del usuario (2): the queue of an account with no e-mail
+  "R/correos_pendientes.R",   # Correo del usuario (2): the queue of an account with no e-mail
+  "R/adjuntos_almacen.R", "R/adjuntos_documentos.R", "R/adjuntos_registro.R")   # Publicar con imágenes: which destacados carry one
 
 # The only things the log may count.
 JOB_EVENTOS <- c(
@@ -52,7 +53,8 @@ JOB_EVENTOS <- c(
   "archivados", "sin_llave_nueva", "moneda_base_omision", "historial_fallido", "ya_corrido",
   "avisos_inhabiles", "avisos_inhabiles_retirados", "inhabiles_regla_calculada",   # T116 F2
   "prueba_no_escrito",   # T122: writes test mode skipped (it only writes avisos/prueba/*.html)
-  "en_cola", "en_cola_fallido")   # Correo del usuario (2): kept for a user with no e-mail
+  "en_cola", "en_cola_fallido",   # Correo del usuario (2): kept for a user with no e-mail
+  "adjuntos_no_leidos")   # Publicar con imágenes: the email goes without the link, never fails for it
 
 .job <- new.env(parent = emptyenv())
 job_reiniciar <- function() .job$cuenta <- stats::setNames(integer(length(JOB_EVENTOS)), JOB_EVENTOS)
@@ -250,9 +252,11 @@ job_lunes <- function(cid, hoy, ahora, prueba, url) {
   dests <- partes$con
   job_contar("destinatarios", nrow(dests))
   avisos_df <- .normalizar(.avisos_leer_para_escribir(cid), .schema_avisos)
+  adj <- if (panorama_pub_hay(avisos_df)) panorama_pub_docs_leer(cid) else list(ok = TRUE, tabla = NULL)
+  if (!isTRUE(adj$ok)) job_contar("adjuntos_no_leidos")
   tema <- correo_tema(cid)   # the theme the client chose, else Marca (TEMA 5a); never stored
   construir <- function(dest) {
-    di <- d; di$tambien <- correo_tambien(avisos_df, dest, cid)
+    di <- d; di$tambien <- correo_tambien(avisos_df, dest, cid, adjuntos = if (isTRUE(adj$ok)) adj$tabla)
     di$tema <- tema
     list(asunto = correo_lunes_asunto(di, dest$idioma), html = correo_lunes_html(di, dest))
   }

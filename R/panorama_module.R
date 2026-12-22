@@ -279,6 +279,75 @@ obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "
       shiny::modalButton(tr("panorama.observaciones.cerrar"))))
 }
 
+# ── Publicaciones con imágenes y tablas (Luis 2026-12-22) ─────────────────────
+# pd: the session's pub_datos() -- list(ok, docs, cid, url) or NULL. A read that
+# failed shows nothing extra (the aviso itself still shows; the server logs it).
+.pan_pub_docs_de <- function(a, pd) {
+  if (is.null(pd) || !isTRUE(pd$ok) || !nrow(pd$docs)) return(NULL)
+  pid <- adj_publicacion_id(a$id, if ("clave" %in% names(a)) a$clave else NA_character_)
+  if (is.na(pid)) return(NULL)
+  d <- pd$docs[pd$docs$entidad_id %in% pid, , drop = FALSE]
+  if (!nrow(d)) return(NULL)
+  attr(d, "pid") <- pid
+  d
+}
+.pan_pub_abrir_js <- function(ns, pid)
+  sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("pub_abrir"), jsonlite::toJSON(pid, auto_unbox = TRUE))
+
+# In a Destacado: its first image (tapping it opens the detail) and, when there
+# is more than that image, "Ver adjuntos (N)".
+.pan_pub_destacado <- function(a, pd, ns) {
+  d <- .pan_pub_docs_de(a, pd); if (is.null(d)) return(NULL)
+  img <- d[panorama_pub_es_imagen(d), , drop = FALSE]
+  abrir <- .pan_pub_abrir_js(ns, attr(d, "pid"))
+  shiny::div(class = "pan-pub",
+    if (nrow(img)) shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-pub-imagen", onclick = abrir,
+      shiny::tags$img(src = pd$url(img$id[1]), loading = "lazy", alt = tr("panorama.pub.imagen_alt", titulo = a$titulo))),
+    if (nrow(d) > 1L || !nrow(img)) shiny::tags$button(`data-hd-espera` = "no", type = "button",
+      class = "pan-enlace pan-pub-ver", onclick = abrir,
+      hd_icono("paperclip"), " ", tr("panorama.pub.ver_adjuntos", n = as.character(nrow(d)))))
+}
+
+# In the feed: the clip and the count, opening the detail.
+.pan_pub_feed_boton <- function(a, pd, ns) {
+  d <- .pan_pub_docs_de(a, pd); if (is.null(d)) return(NULL)
+  shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-pub-clip",
+    `aria-label` = tr("panorama.pub.adjuntos_n", n = as.character(nrow(d)), titulo = a$titulo),
+    onclick = .pan_pub_abrir_js(ns, attr(d, "pid")),
+    hd_icono("paperclip"), shiny::span(class = "pan-pub-clip-n", nrow(d)))
+}
+
+# The detail of a publication: its text, its images at full width, and its
+# tables and files as cards that open the viewer (a table shows there with
+# the table engine). The first table opens by itself when there is no image.
+pub_panel <- function(a, docs, url, ns, autor_txt = "") {
+  img <- docs[panorama_pub_es_imagen(docs), , drop = FALSE]
+  otros <- docs[!panorama_pub_es_imagen(docs), , drop = FALSE]
+  shiny::modalDialog(title = a$titulo, easyClose = TRUE, size = "l",
+    shiny::div(class = "hd-marca hd-panorama pan-pub-panel",
+      if (nzchar(a$cuerpo %||% "")) shiny::div(class = "pan-pub-cuerpo", a$cuerpo),
+      if (nzchar(autor_txt)) shiny::div(class = "pan-meta", autor_txt),
+      shiny::div(class = "pan-etiqueta", tr("panorama.pub.detalle.adjuntos")),
+      if (nrow(img)) shiny::div(class = "pan-pub-imagenes",
+        lapply(seq_len(nrow(img)), function(i) shiny::tags$img(class = "pan-pub-imagen-grande", src = url(img$id[i]),
+          loading = "lazy", alt = tr("panorama.pub.imagen_alt", titulo = a$titulo)))),
+      if (nrow(otros)) shiny::div(class = "hdreq-ev-galeria pan-pub-docs",
+        lapply(seq_len(nrow(otros)), function(i) {
+          r <- otros[i, ]
+          tabla <- identical(r$clase, "tabla")
+          nombre <- if (tabla) (if (!is.na(r$titulo)) r$titulo else tr("comun.adjuntos.tabla.sin_titulo")) else r$nombre
+          shiny::div(class = "hdreq-ev-item",
+            shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc", title = tr("comun.visor.ver"),
+              onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("pub_doc"),
+                                jsonlite::toJSON(r$id, auto_unbox = TRUE)),
+              shiny::tags$span(class = "hdreq-ev-tipo", if (tabla) tr("comun.adjuntos.tabla.tipo") else toupper(r$ext)),
+              shiny::tags$span(class = "hdreq-ev-nombre", nombre)))
+        })),
+      visor_documento_ui(ns("pub_visor")),
+      shiny::div(style = "display:none;", shiny::downloadLink(ns("pub_descargar"), ""))),
+    footer = shiny::modalButton(tr("panorama.pub.detalle.cerrar")))
+}
+
 panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = function(tab) NULL,
                            tz = shiny::reactive("America/Mexico_City")) {
   shiny::moduleServer(id, function(input, output, session) {
@@ -444,6 +513,77 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       panorama_mis_solicitudes(v, u$user)
     })
     pedidas <- shiny::reactive(panorama_solicitudes_pedidas(visibles()))   # T91a "Que pedí"
+
+    # ── Publicaciones con imágenes y tablas (Luis 2026-12-22) ─────────────────
+    # One read of the attachments table per refresh, and only when the
+    # session sees a publication. Images go by this session's own URLs
+    # (panorama_pub_imagenes(): the client and the visibility checked again
+    # at every request, the path unguessable).
+    pub_datos_r <- shiny::reactive({
+      v <- visibles(); c <- cid()
+      if (is.null(c) || !panorama_pub_hay(v)) return(NULL)
+      r <- panorama_pub_docs_leer(c)
+      if (!isTRUE(r$ok)) { message("[panorama] adjuntos de publicaciones no leídos: ", r$error); return(list(ok = FALSE)) }
+      list(ok = TRUE, docs = panorama_pub_docs(r$tabla, v), cid = c)
+    })
+    pub_img <- panorama_pub_imagenes(
+      registrar = function(nombre, datos, filtro) session$registerDataObj(nombre, datos, filtro),
+      cliente_actual = function() shiny::isolate(cid()),
+      permitidos = function() { p <- shiny::isolate(pub_datos_r()); if (isTRUE(p$ok)) p$docs$id else character() })
+    pub_datos <- shiny::reactive({
+      p <- pub_datos_r(); if (!isTRUE(p$ok)) return(p)
+      c <- p$cid; p$url <- function(doc_id) pub_img$url(c, doc_id); p
+    })
+    pub_abierta <- shiny::reactiveVal(NULL)
+    pub_descarga <- shiny::reactiveVal(NULL)
+    pub_vis_srv <- NULL
+    pub_vis <- function() {
+      if (is.null(pub_vis_srv)) pub_vis_srv <<- visor_documento_server("pub_visor", descargar = function(b) {
+        pub_descarga(b); session$sendCustomMessage("hdreq_descargar", list(id = ns("pub_descargar")))
+      })
+      pub_vis_srv
+    }
+    output$pub_descargar <- shiny::downloadHandler(
+      filename = function() {
+        b <- pub_descarga()
+        n <- sub("\\.[A-Za-z0-9]+$", "", b$nombre %||% "documento")
+        paste0(gsub("[^[:alnum:] ._-]", "_", n), ".", b$ext %||% "bin")
+      },
+      content = function(file) writeBin(pub_descarga()$bytes, file),
+      contentType = NULL)
+    shiny::outputOptions(output, "pub_descargar", suspendWhenHidden = FALSE)
+    pub_abrir_doc <- function(doc_id) {
+      p <- pub_datos(); pid <- pub_abierta()
+      if (!isTRUE(p$ok) || is.null(pid)) return()
+      fila <- p$docs[p$docs$id %in% doc_id & p$docs$entidad_id %in% pid, , drop = FALSE]   # the id comes from the browser
+      if (!nrow(fila)) return()
+      c <- p$cid
+      if (identical(fila$clase[1], "tabla")) {
+        pub_vis()$abrir(paste0("t_", doc_id), function() {
+          b <- documento_bytes(c, doc_id)
+          txt <- rawToChar(b$bytes); Encoding(txt) <- "UTF-8"
+          b$clase <- "tabla"; b$celdas <- .adjdoc_csv_leer(txt); b$encabezado <- isTRUE(fila$encabezado[1])
+          b
+        })
+      } else pub_vis()$abrir(doc_id, function() documento_bytes(c, doc_id))
+    }
+    shiny::observeEvent(input$pub_abrir, {
+      pid <- as.character(input$pub_abrir %||% "")[1]
+      v <- visibles(); p <- pub_datos()
+      ids <- if (is.null(v) || !nrow(v)) character() else adj_publicacion_id(v$id, v$clave)
+      if (is.na(pid) || !isTRUE(p$ok) || !pid %in% ids) {   # checked on the server: only what this session sees
+        shiny::showNotification(tr("panorama.pub.detalle.no_visible"), type = "warning", duration = 5)
+        return()
+      }
+      a <- v[which(ids %in% pid)[1], , drop = FALSE]
+      docs <- p$docs[p$docs$entidad_id %in% pid, , drop = FALSE]
+      pub_abierta(pid)
+      autor <- tr("panorama.destacados.autor", autor = a$creado_por %||% "", cuando = panorama_cuando(a$creado, tz = zona()))
+      shiny::showModal(pub_panel(a, docs, p$url, ns, autor_txt = autor))
+      tablas <- docs[docs$clase %in% "tabla", , drop = FALSE]
+      if (nrow(tablas) && !any(panorama_pub_es_imagen(docs))) pub_abrir_doc(tablas$id[1])
+    }, ignoreInit = TRUE)
+    shiny::observeEvent(input$pub_doc, pub_abrir_doc(as.character(input$pub_doc)[1]), ignoreInit = TRUE)
 
     # ── Data already in the session ───────────────────────────────────────────
     pagos  <- shiny::reactive(panorama_pagos_hoy(tryCatch(shared$pagar_hoy_db(), error = function(e) NULL), hoy(),
@@ -625,6 +765,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # ── Destacados ────────────────────────────────────────────────────────────
     output$destacados <- shiny::renderUI({
       v <- visibles(); d <- if (is.null(v)) NULL else panorama_destacados(v)
+      pd <- pub_datos()
       if (is.null(d) || !nrow(d)) {
         return(shiny::div(class = "pan-tarjeta pan-destacado pan-tono-salvia pan-destacado--vacio",
           shiny::div(class = "pan-etiqueta", tr("panorama.destacados.titulo_vacio")),
@@ -646,6 +787,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
               shiny::span(class = "pan-etiqueta", tr("panorama.destacados.contador", i = as.character(i), n = as.character(n)))),
             shiny::h2(class = "pan-destacado-titulo", a$titulo),
             if (nzchar(a$cuerpo %||% "")) shiny::p(class = "pan-destacado-cuerpo", a$cuerpo),
+            .pan_pub_destacado(a, pd, ns),
             shiny::div(class = "pan-destacado-pie",
               shiny::span(class = "pan-autor",
                 tr("panorama.destacados.autor", autor = a$creado_por %||% "",
@@ -852,7 +994,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
 
     # ── Lo que ha pasado ──────────────────────────────────────────────────────
     output$feed <- shiny::renderUI({
-      b <- bloques()
+      b <- bloques(); pd <- pub_datos()
       antes_fuera <- attr(b$antes, "fuera") %||% 0L   # what «Antes» left to the history
       uv <- visita()
       obs <- obs_feed_filas(rev_datos(), uv)   # T155: the open Observaciones
@@ -904,6 +1046,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
             else shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-item-titulo pan-enlace",
               onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("ir"), enlace),
               a$titulo),
+            .pan_pub_feed_boton(a, pd, ns),
             shiny::div(class = "pan-meta", paste(meta, collapse = " \u00b7 "))),
           shiny::div(class = "pan-item-fin",   # T95b: the time, Hecho and the x in the grid's last column
           shiny::span(class = "pan-item-hora", panorama_cuando(a$cuando, tz = zona())),

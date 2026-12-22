@@ -1284,3 +1284,99 @@ panorama_historial <- function(vis, usuario, ultima_visita = NULL, descartados_s
                     stringsAsFactors = FALSE, check.names = FALSE)
   out[order(out$cuando, decreasing = TRUE, na.last = TRUE), , drop = FALSE]
 }
+
+# ── Publicaciones con imágenes y tablas (Luis 2026-12-22) ─────────────────────
+# A publication's documents live in the attachments layer (T106) under the
+# entity "publicacion" (R/adjuntos_registro.R): its id is the aviso's, or a
+# solicitud's group uuid (adj_publicacion_id()). Panorama shows them only for
+# the avisos the session sees (avisos_visibles()): the first image in its
+# Destacado, an icon with the count in the feed, all of them in the detail.
+
+PANORAMA_PUB_IMG_EXT <- c("png", "jpg")   # what the layer stores an image as (WEBP is re-encoded)
+PANORAMA_PUB_CACHE   <- 12L                # image bytes kept per session (documents never change)
+
+# To SHOW (like load_revisiones()): the client's attachments table, the normal
+# read (preload and caches included). list(ok = TRUE, tabla) or
+# list(ok = FALSE, error): never an empty table for a read that failed. No
+# file yet = ok with no rows.
+panorama_pub_docs_leer <- function(client_id) {
+  if (is.null(client_id) || !nzchar(client_id)) return(list(ok = FALSE, error = "sin client_id"))
+  tryCatch({
+    x <- .s3_read_with(ADJDOC_KEY, client_id = client_id)
+    if (is.null(x) && !identical(.s3_existe(ADJDOC_KEY, client_id), FALSE))
+      stop("[S3] could not read ", ADJDOC_KEY, call. = FALSE)
+    list(ok = TRUE, tabla = .normalize(x, .schema_adjuntos_documentos))
+  }, error = function(e) list(ok = FALSE, error = conditionMessage(e)))
+}
+
+# Do these avisos include publications (the only ones that can carry documents)?
+panorama_pub_hay <- function(avisos) {
+  if (is.null(avisos) || !nrow(avisos)) return(FALSE)
+  clave <- if ("clave" %in% names(avisos)) avisos$clave else rep(NA_character_, nrow(avisos))
+  any(avisos$tipo %in% "publicado" | (!is.na(clave) & startsWith(clave, "sol:")))
+}
+
+# The live documents of the publications among `avisos` (rows with id and
+# clave), oldest first, with `pub_id` (= entidad_id). `tabla`: the attachments
+# table (panorama_pub_docs_leer()$tabla).
+panorama_pub_docs <- function(tabla, avisos) {
+  vacia <- .normalize(NULL, .schema_adjuntos_documentos)
+  if (is.null(tabla) || !nrow(tabla) || is.null(avisos) || !nrow(avisos)) return(vacia)
+  clave <- if ("clave" %in% names(avisos)) avisos$clave else rep(NA_character_, nrow(avisos))
+  ids <- unique(stats::na.omit(adj_publicacion_id(avisos$id, clave)))
+  t <- tabla[tabla$entidad %in% "publicacion" & tabla$entidad_id %in% ids & is.na(tabla$papelera_en), , drop = FALSE]
+  t[order(t$creado), , drop = FALSE]
+}
+
+# Which of these documents are images the page can show.
+panorama_pub_es_imagen <- function(docs) docs$clase %in% "archivo" & docs$ext %in% PANORAMA_PUB_IMG_EXT
+
+# The image URLs of a session. Each document gets ONE URL for the session
+# (registered once: the page keeps it across refreshes and the browser its
+# copy), named by a random token -- the document's id never appears in it, and
+# the session's own token is in the path too: it cannot be guessed. At every
+# request the server checks again that the document belongs to the client
+# the session is on now (cliente_actual()) and to a publication it sees now
+# (permitidos(): the doc ids of panorama_pub_docs() for its visible avisos):
+# a staff jump to another client, or a publication taken down, ends it (404).
+#   registrar(nombre, datos, filtro): session$registerDataObj (tests pass theirs)
+#   leer(client_id, doc_id): documento_bytes() (almacen_leer() refuses another
+#     client's key)
+# Returns list(url(client_id, doc_id), filtro).
+panorama_pub_imagenes <- function(registrar, cliente_actual, permitidos, leer = documento_bytes) {
+  urls <- new.env(parent = emptyenv())
+  bytes <- new.env(parent = emptyenv()); orden <- character()
+  no <- function() shiny::httpResponse(404L, "text/plain", "", headers = list("Cache-Control" = "no-store"))
+  filtro <- function(datos, req) {
+    if (is.null(datos) || is.null(datos$cid) || is.null(datos$doc_id)) return(no())
+    c <- tryCatch(cliente_actual(), error = function(e) NULL)
+    if (!identical(tolower(c %||% ""), tolower(datos$cid))) return(no())
+    if (!isTRUE(datos$doc_id %in% tryCatch(permitidos(), error = function(e) character()))) return(no())
+    k <- paste(datos$cid, datos$doc_id)
+    d <- get0(k, envir = bytes, inherits = FALSE)
+    if (is.null(d)) {
+      b <- tryCatch(leer(datos$cid, datos$doc_id), error = function(e) {
+        message("[panorama] imagen de publicación no leída: ", conditionMessage(e)); NULL })
+      mime <- if (is.null(b)) NULL else .visor_mime(b$bytes, "imagen")
+      if (is.null(mime)) return(no())
+      d <- list(bytes = b$bytes, mime = mime)
+      assign(k, d, envir = bytes); orden <<- c(setdiff(orden, k), k)
+      while (length(orden) > PANORAMA_PUB_CACHE) { rm(list = orden[1], envir = bytes); orden <<- orden[-1] }
+    }
+    shiny::httpResponse(200L, d$mime, d$bytes, headers = list(
+      "X-Content-Type-Options" = "nosniff",
+      "Cache-Control" = "private, max-age=86400",   # the URL is this session's, the document never changes
+      "Referrer-Policy" = "no-referrer"))
+  }
+  url <- function(client_id, doc_id) {
+    k <- paste(client_id, doc_id)
+    u <- get0(k, envir = urls, inherits = FALSE)
+    if (is.null(u)) {
+      nombre <- paste0("pubimg_", paste(sprintf("%02x", as.integer(openssl::rand_bytes(16))), collapse = ""))
+      u <- registrar(nombre, list(cid = client_id, doc_id = doc_id), filtro)
+      assign(k, u, envir = urls)
+    }
+    u
+  }
+  list(url = url, filtro = filtro)
+}
