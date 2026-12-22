@@ -1,12 +1,4 @@
 archivo	texto	veces
-R/adjuntos_cfdi.R	Emisor	1
-R/adjuntos_cfdi.R	Fecha	1
-R/adjuntos_cfdi.R	Folio	1
-R/adjuntos_cfdi.R	Receptor	1
-R/adjuntos_cfdi.R	Rfc	1
-R/adjuntos_cfdi.R	Serie	1
-R/adjuntos_cfdi.R	Total	1
-R/adjuntos_cfdi.R	Version	1
 R/adjuntos_s3.R	Type	1
 R/apertura_lecturas.R	[CTX] no leídas (T175)	1
 R/apertura_lecturas.R	[LOAD] no leídas (T171)	1
@@ -184,14 +176,6 @@ R/hd_table.R	has accion = TRUE	1
 R/hd_table.R	is a col_casilla()	1
 R/hd_table.R	is compacto or entero, or cero = "vacio"	1
 R/hd_table.R	is fija	1
-R/ic_mapa_llave.R	Codigo	2
-R/ic_mapa_llave.R	Código de proveedor	1
-R/ic_mapa_llave.R	Documento	1
-R/ic_mapa_llave.R	Factura	1
-R/ic_mapa_llave.R	Fecha de vencimiento	1
-R/ic_mapa_llave.R	Moneda	1
-R/ic_mapa_llave.R	Parte	1
-R/ic_mapa_llave.R	Saldo vencido	2
 R/mercado_datos.R	Divisas de Banxico	1
 R/mercado_datos.R	FIX de Banxico	1
 R/mercado_datos.R	Tasas de referencia de mercado	1
@@ -293,13 +277,6 @@ R/persistence.R	Moneda	5
 R/persistence.R	Parte	2
 R/persistence.R	Saldo vencido	1
 R/persistence.R	áàäâãéèëêíìïîóòöôõúùüûñç	1
-R/policy_engine.R	Date	1
-R/policy_engine.R	Documento	3
-R/policy_engine.R	Empresa	3
-R/policy_engine.R	Fecha de contabilización	1
-R/policy_engine.R	Fecha de vencimiento	1
-R/policy_engine.R	Moneda	3
-R/policy_engine.R	Parte	3
 R/ppl_generator.R	Account is not a valid CLABE (nor a BanBajío account) for:	1
 R/ppl_generator.R	Latin-ASCII	2
 R/ppl_generator.R	Missing columns:	1
@@ -470,11 +447,6 @@ R/tiers_module.R	panel para desactivar cuentas antes de confirmar.	1
 R/tiers_module.R	pero hay que compartirlo a mano. Ver docs/EMAIL_SERVICE_RUNBOOK.md.	1
 R/tiers_module.R	que se aplican encima del tier.	1
 R/tiers_module.R	— buscar cliente —	1
-R/treasury_map_module.R	Documento	1
-R/treasury_map_module.R	Factura	3
-R/treasury_map_module.R	Fecha de vencimiento	2
-R/treasury_map_module.R	Moneda	3
-R/treasury_map_module.R	Saldo vencido	6
 R/ui_components.R	(Sin título)	1
 R/ui_components.R	Cancelar	1
 R/ui_components.R	Detalle	1

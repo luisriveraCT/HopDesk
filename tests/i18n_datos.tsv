@@ -518,3 +518,31 @@ R/staging_browse_module.R	Moneda	nombre de columna de SAP/ERP o de la tabla del 
 R/staging_browse_module.R	Parte	nombre de columna de SAP/ERP o de la tabla del motor (también el max = "Saldo" de la edición): se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
 R/staging_browse_module.R	Saldo	nombre de columna de SAP/ERP o de la tabla del motor (también el max = "Saldo" de la edición): se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
 R/staging_browse_module.R	Saldo vencido	nombre de columna de SAP/ERP o de la tabla del motor (también el max = "Saldo" de la edición): se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/treasury_map_module.R	Documento	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/treasury_map_module.R	Factura	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/treasury_map_module.R	Fecha de vencimiento	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/treasury_map_module.R	Moneda	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/treasury_map_module.R	Saldo vencido	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/policy_engine.R	Date	clase de R que se revisa con inherits() (técnico, no texto)
+R/policy_engine.R	Documento	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/policy_engine.R	Empresa	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/policy_engine.R	Fecha de contabilización	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/policy_engine.R	Fecha de vencimiento	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/policy_engine.R	Moneda	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/policy_engine.R	Parte	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Codigo	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Código de proveedor	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Documento	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Factura	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Fecha de vencimiento	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Moneda	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Parte	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/ic_mapa_llave.R	Saldo vencido	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/adjuntos_cfdi.R	Emisor	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Fecha	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Folio	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Receptor	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Rfc	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Serie	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Total	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/adjuntos_cfdi.R	Version	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
