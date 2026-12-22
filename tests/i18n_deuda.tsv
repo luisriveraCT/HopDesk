@@ -1,9 +1,5 @@
 archivo	texto	veces
-R/adjuntos_s3.R	Type	1
 R/auth.R	Esta cuenta ha sido bloqueada. Contacta a tu administrador.	1
-R/avisos_correos.R	Fraunces,Georgia,serif	1
-R/avisos_correos.R	Lato,Arial,sans-serif	1
-R/avisos_umbrales.R	Código de cliente	1
 R/monedas.R	Moneda	1
 R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	1
 R/panorama_datos.R	Código de cliente	1

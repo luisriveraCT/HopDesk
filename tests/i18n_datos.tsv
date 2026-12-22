@@ -784,3 +784,7 @@ R/sync_bus.R	s=%s cid=%s	línea de diagnóstico a stderr, no se muestra
 R/visor_documentos.R	Cache-Control	nombre de encabezado HTTP, no se muestra
 R/visor_documentos.R	Content-Disposition	nombre de encabezado HTTP, no se muestra
 R/visor_documentos.R	Referrer-Policy	nombre de encabezado HTTP, no se muestra
+R/adjuntos_s3.R	Type	atributo XML de la respuesta de S3, no se muestra
+R/avisos_correos.R	Fraunces,Georgia,serif	pila de fuentes CSS del correo, no se muestra
+R/avisos_correos.R	Lato,Arial,sans-serif	pila de fuentes CSS del correo, no se muestra
+R/avisos_umbrales.R	Código de cliente	nombre de columna de los datos, no se muestra
