@@ -467,6 +467,8 @@
   "comun.calendario.hoy": "Today",
   "comun.calendario.notas": "Month notes",
   "comun.calendario.mas": "+ {n} more",
+  "comun.calendario.movil_ver_dia": "Open the day",
+  "comun.calendario.movil_sin": "No invoices on this day.",
   "comun.bitacora.saldo_no_disponible": "not available per currency (earlier record)",
   "comun.sap.fecha_semana": "{dia} {n}, {hora}",
   "comun.sap.fecha_mes": "{dia}, {mes} {n}, {hora}",
