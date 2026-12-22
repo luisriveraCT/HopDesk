@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 33L
+HD_TEMAS_CSS_VERSION <- 34L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -137,6 +137,7 @@ HD_TEMAS <- list(
       enlace             = "#0A58CA",
       `barra-fondo`      = "#0A58CA",   # the navbar flatly paints today
       `barra-texto`      = "#FFFFFF",
+      `barra-activa`     = "#FFFFFF",   # the open section's name in the bar (= barra-texto here)
       emblema            = "#FFFFFF",   # the Rosa on the bar: gold does not read on the bright blue
       `menu-acento`      = "#0A58CA",   # the ☰ menu's active item: its bar and a 14 % veil (Clásico's blue)
       adorno             = "#B49444",   # a seasonal theme's ornament (www/hd_temporada.css); hidden here
@@ -225,6 +226,7 @@ HD_TEMAS <- list(
       enlace             = "#1E5B63",
       `barra-fondo`      = "#13213A",
       `barra-texto`      = "#FFFFFF",
+      `barra-activa`     = "#FFFFFF",   # the open section's name in the bar
       emblema            = "#C9AE6E",   # the Rosa on the navy bar: gold on navy
       `menu-acento`      = "#C9AE6E",   # the ☰ menu's active item: its bar and a 14 % veil (Marca's gold)
       adorno             = "#C9AE6E",   # a seasonal theme's ornament; hidden here
@@ -322,9 +324,10 @@ HD_TEMAS <- list(
       enlace             = "#1E5B63",
       `barra-fondo`      = "#0B1528",   # midnight
       `barra-texto`      = "#FFFFFF",
-      emblema            = "#D4BC80",   # the Rosa a touch brighter on the darker bar
+      `barra-activa`     = "#F6CF57",   # the open section's name in the bar: bright gold
+      emblema            = "#F6CF57",   # bright gold on the festive bar
       `menu-acento`      = "#C9AE6E",
-      adorno             = "#D4BC80",   # champagne gold: the hairline, the stars, the sprig
+      adorno             = "#F6CF57",   # bright gold: the edge of the bar, the stars
       `adorno-contenido` = "\"\"",        # the ornament is drawn (content: "")
       encabezado         = "#0F1B31",
       `encabezado-texto` = "#FFFFFF",

@@ -219,7 +219,7 @@ app_styles <- function() {
     #hd-barra-activa {
       order: 2; min-width: 0;
       display: inline-flex; align-items: center; gap: .35em;
-      color: var(--hd-barra-texto); font-weight: 600; font-size: .95rem;
+      color: var(--hd-barra-activa); font-weight: 600; font-size: .95rem;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #hd-barra-activa .svg-inline--fa { flex-shrink: 0; height: 1em; width: 1.25em; }

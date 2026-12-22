@@ -177,7 +177,7 @@ contraste <- tema$tema_contraste
   # footnotes): readable on every surface.
   c("texto-tenue", "superficie"), c("texto-tenue", "fondo"), c("texto-tenue", "superficie-2"),
   c("primario-texto", "primario"), c("primario-texto", "primario-hover"),
-  c("texto-inverso", "barra-fondo"), c("barra-texto", "barra-fondo"),
+  c("texto-inverso", "barra-fondo"), c("barra-texto", "barra-fondo"), c("barra-activa", "barra-fondo"),
   c("encabezado-texto", "encabezado"), c("enlace", "superficie"),
   c("acento-texto", "superficie"),
   c("exito", "superficie"), c("peligro", "superficie"), c("info", "superficie"),

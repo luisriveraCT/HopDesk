@@ -129,6 +129,7 @@
   --hd-enlace: #0A58CA;
   --hd-barra-fondo: #0A58CA;
   --hd-barra-texto: #FFFFFF;
+  --hd-barra-activa: #FFFFFF;
   --hd-emblema: #FFFFFF;
   --hd-menu-acento: #0A58CA;
   --hd-adorno: #B49444;
@@ -204,6 +205,7 @@
   --hd-enlace: #1E5B63;
   --hd-barra-fondo: #13213A;
   --hd-barra-texto: #FFFFFF;
+  --hd-barra-activa: #FFFFFF;
   --hd-emblema: #C9AE6E;
   --hd-menu-acento: #C9AE6E;
   --hd-adorno: #C9AE6E;
@@ -279,9 +281,10 @@
   --hd-enlace: #1E5B63;
   --hd-barra-fondo: #0B1528;
   --hd-barra-texto: #FFFFFF;
-  --hd-emblema: #D4BC80;
+  --hd-barra-activa: #F6CF57;
+  --hd-emblema: #F6CF57;
   --hd-menu-acento: #C9AE6E;
-  --hd-adorno: #D4BC80;
+  --hd-adorno: #F6CF57;
   --hd-adorno-contenido: "";
   --hd-encabezado: #0F1B31;
   --hd-encabezado-texto: #FFFFFF;

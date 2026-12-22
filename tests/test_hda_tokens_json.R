@@ -95,9 +95,10 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
   # seasonal ornament; none outside Navidad). The themes origin/master has
   # keep every other value; the CSS of those themes, without the new roles'
   # lines and Navidad's blocks, is origin/master's.
-  NUEVOS_ROSA <- c("emblema", "menu-acento", "adorno", "adorno-contenido")
+  # [CAMBIA NAVIDAD 2] barra-activa (the open section's name in the bar) joins them.
+  NUEVOS_ROSA <- c("emblema", "menu-acento", "adorno", "adorno-contenido", "barra-activa")
   TEMAS_NUEVOS <- "navidad"
-  viejos <- intersect(names(HD_TEMAS), names(base$HD_TEMAS))
+  viejos <- setdiff(intersect(names(HD_TEMAS), names(base$HD_TEMAS)), TEMAS_NUEVOS)   # [CAMBIA NAVIDAD 2] Navidad is in origin/master and is being redone
   sin_rosa <- function(tk) tk[setdiff(names(tk), NUEVOS_ROSA)]
   # Drops a new theme's sections (from its "/* … navidad … */" header to the
   # next header), the new roles' lines and the blank lines.
@@ -110,7 +111,7 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
     l[nzchar(trimws(l))]
   }
   ok("4b los tokens de cada tema son los de origin/master [CAMBIA ROSA: + emblema, menu-acento] [CAMBIA NAVIDAD: + navidad, adorno, adorno-contenido]",
-     identical(setdiff(names(HD_TEMAS), TEMAS_NUEVOS), names(base$HD_TEMAS)) &&
+     identical(setdiff(names(HD_TEMAS), TEMAS_NUEVOS), setdiff(names(base$HD_TEMAS), TEMAS_NUEVOS)) &&
      all(vapply(viejos, function(t)
        all(NUEVOS_ROSA %in% names(tema_tokens(t))) &&
          identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))))

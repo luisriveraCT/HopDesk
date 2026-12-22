@@ -95,7 +95,7 @@ fuera_media <- sub("@media[^{]*\\{.*$", "", sin_coment)
 reglas <- regmatches(fuera_media, gregexpr("[^{}]+\\{[^{}]*\\}", fuera_media))[[1]]
 dibujo <- reglas[grepl("::after|::before", reglas)]
 ok(sprintf("3b every ornament (%d) is drawn only through --hd-adorno-contenido, and paints a role", length(dibujo)),
-   length(dibujo) >= 4L &&
+   length(dibujo) >= 3L &&
      all(grepl("content:\\s*var\\(--hd-adorno-contenido, none\\)", dibujo)) &&
      all(grepl("var\\(--hd-(adorno|acento-texto)\\)", dibujo)))
 ok("3c adorno-contenido is none in every theme without a season, \"\" in a seasonal one",
