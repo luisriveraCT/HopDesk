@@ -161,5 +161,14 @@ sm <- leer("R/search_module.R")
 ok("6d Vencidos/Buscar send it to agenda_filas_factura()",
    grepl("libro$parcialidad <- keys$parcialidad %||% rep(NA_character_, nrow(keys))", sm, fixed = TRUE))
 
+# Found by the Chrome case agenda_parcialidad (2026-12-21): the day's two
+# fixed column lists dropped `parcialidad`, so in the real app dia_llaves()
+# never had it and moving one installment moved the whole invoice.
+lml <- strsplit(lm, "\n", fixed = TRUE)[[1]]
+listas <- vapply(grep("keep <- intersect(", lml, fixed = TRUE), function(k) paste(lml[k:min(k + 10L, length(lml))], collapse = " "), "")
+listas <- listas[grepl('"FechaVenc_Original"', listas, fixed = TRUE)]
+ok("6e every fixed column list of ledger_module.R that keeps FechaVenc_Original keeps parcialidad (the day's detail)",
+   length(listas) >= 2L && all(grepl('"parcialidad"', listas, fixed = TRUE)))
+
 cat(sprintf("\n=== %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

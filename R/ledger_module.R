@@ -652,6 +652,7 @@ ledgerModuleServer <- function(id, config, shared) {
             "Movida","Etiqueta","source","Tipo","Codigo","notas","confirmed",
             "has_sap_override","provision_id","id","is_ghost","is_paid_ghost",
             "aprox","importe_aprox",       # Día's "≈" amount (fix-aprox-pantallas, T168)
+            "parcialidad",                 # each row's installment: what its move writes (dia_llaves(), 43975ecc)
             "Fecha de contabilización"),   # each invoice's tags by its posting date (T52d)
           names(d)
         )
@@ -823,6 +824,7 @@ ledgerModuleServer <- function(id, config, shared) {
           "Movida","Etiqueta","source","Tipo","Codigo","notas","confirmed",
           "has_sap_override","provision_id","id","is_ghost","is_paid_ghost",
           "aprox","importe_aprox",       # Día's "≈" amount (fix-aprox-pantallas, T168)
+          "parcialidad",                 # each row's installment: what its move writes (dia_llaves(), 43975ecc)
           "Fecha de contabilización"),   # each invoice's tags by its posting date (T52d)
         names(detail)
       )
