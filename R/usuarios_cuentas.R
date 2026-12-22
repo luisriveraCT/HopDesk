@@ -421,3 +421,61 @@ cuentas_alguien_recibe_aviso <- function(client_id, nuevo = "") {
     TRUE
   })
 }
+
+# ── Every client has a Dev (Luis, 2026-12-21) ────────────────────────────────
+# The client's IT tier (nivel_ti(), "Dev") is the only one that opens every
+# client function. A client without a live Dev and without a pending Dev
+# invitation gets a notice (Usuarios of the client, Clientes for the staff),
+# and approving a client invites its Dev at once (invitar_dev_cliente()).
+
+# Has `usuarios` (a client's usuarios.rds) a live account of the IT tier?
+dev_vivo <- function(usuarios) {
+  if (!is.data.frame(usuarios) || !nrow(usuarios) || !"tier" %in% names(usuarios)) return(FALSE)
+  vivo <- !(usuarios[["deleted"]] %in% TRUE) & !(usuarios[["activo"]] %in% FALSE)
+  if (!length(vivo)) vivo <- rep(TRUE, nrow(usuarios))
+  any(usuarios[["tier"]] %in% nivel_ti() & vivo)
+}
+
+# Is there a pending, unexpired IT-tier invitation for `cid` in `invites`?
+invitacion_dev_pendiente <- function(invites, cid, ahora = Sys.time()) {
+  if (!is.data.frame(invites) || !nrow(invites)) return(FALSE)
+  m <- invites[["client_id"]] %in% cid & invites[["tier"]] %in% nivel_ti() & invites[["status"]] %in% "pending"
+  if (!any(m)) return(FALSE)
+  any(invitacion_vencida(invites[["expires_at"]][m], ahora) %in% FALSE)
+}
+
+# Of `cids`, the ones without a live Dev nor a pending Dev invitation.
+# A folder that cannot be read is never said to have no Dev: it goes to
+# no_leidos (a failed read is not an empty table).
+clientes_sin_dev <- function(cids, leer_usuarios = function(cid) auth_load_usuarios(client_id = cid),
+                             invites = read_pending_invites(), ahora = Sys.time()) {
+  sin <- character(); no_leidos <- character()
+  for (cid in setdiff(unique(as.character(cids)), c(NA, "", "hd-admin"))) {
+    u <- tryCatch(leer_usuarios(cid), error = function(e) e)
+    if (inherits(u, "error")) { no_leidos <- c(no_leidos, cid); next }
+    if (!dev_vivo(u) && !invitacion_dev_pendiente(invites, cid, ahora)) sin <- c(sin, cid)
+  }
+  list(sin_dev = sin, no_leidos = no_leidos)
+}
+
+# Invite the Dev of a newly approved client: an IT-tier invitation to the
+# request's contact e-mail, and its mail. Only who may send an IT-tier
+# invitation (niveles_invitables_por(), the top tier) -- otherwise NULL and
+# nothing is written. Returns list(token, url, enviado) or NULL; a failed
+# mail keeps the invitation (send_email queues it), as Enviar does.
+invitar_dev_cliente <- function(cliente, nombre_cliente, correo, por, por_nivel,
+                                invitador_nombre = "", session = NULL, evento = NULL) {
+  correo <- tolower(trimws(as.character(correo %||% "")))
+  if (is.na(correo) || !grepl("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", correo)) return(NULL)
+  if (!nivel_ti() %in% niveles_invitables_por(por_nivel)) return(NULL)
+  nombre <- tr("clientes.dev.invitado")
+  token <- create_invite(email = correo, display_name = nombre, client_id = cliente,
+                         tier = nivel_ti(), invited_by = por, evento = evento)
+  url <- invite_activation_url(token, session)
+  enviado <- tryCatch(send_email(
+    to = correo, subject = tr("clientes.dev.asunto", cliente = nombre_cliente),
+    html = email_invite_html(nombre, nombre_cliente, url, inviter_name = invitador_nombre,
+                             tema = tryCatch(correo_tema(cliente), error = function(e) NULL))),
+    error = function(e) { message("[CLIENTS] Dev invitation mail failed: ", conditionMessage(e)); FALSE })
+  list(token = token, url = url, enviado = isTRUE(enviado))
+}

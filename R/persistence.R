@@ -4210,13 +4210,14 @@ read_pending_invites <- function() {
 # cambio(invites) -> invites, on S3's current table (CM13).
 # T83: once written, open Invitaciones tabs re-read: staff's (hd-admin) and
 # those of each client whose invitations changed.
-modificar_pending_invites <- function(cambio) {
+# evento: the action's log row (T72), when the caller has one.
+modificar_pending_invites <- function(cambio, evento = NULL) {
   tocados <- character()
   r <- modificar_hd_admin("pending_invites.rds", .schema_pending_invites, function(inv) {
     nuevo <- cambio(inv)
     tocados <<- .invitaciones_clientes_tocados(inv, nuevo)
     nuevo
-  })
+  }, evento = evento)
   if (exists("avisar_senal", mode = "function")) avisar_senal("invitaciones_db", c(.HD_ADMIN_CID, tocados))
   r
 }
@@ -4297,7 +4298,7 @@ cupo_lleno_registrar <- function(accion, modulo, usuario, cid, home, cupo, targe
 # it here (auth_load_usuarios, which stop()s on a failed read), once and only
 # if the client has a limit.
 create_invite <- function(email, display_name, client_id, tier, invited_by,
-                          expires_hours = 48, usuarios = NULL) {
+                          expires_hours = 48, usuarios = NULL, evento = NULL) {
   if (is.null(usuarios)) {
     leidos <- NULL
     usuarios <- function() {
@@ -4329,7 +4330,7 @@ create_invite <- function(email, display_name, client_id, tier, invited_by,
                      !(invitacion_vencida(inv$expires_at) %in% TRUE))
     cupo_comprobar(usuarios, client_id, apartados = apartados)
     .hd_admin_agregar(inv, new_row)
-  })
+  }, evento = evento)
   token
 }
 

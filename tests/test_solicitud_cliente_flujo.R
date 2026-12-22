@@ -127,10 +127,12 @@ res <- tryCatch(withCallingHandlers(testServer(tiersServer, args = list(shared =
   ok("2 la línea aprobacion_cliente con nombre, límite, contacto y quién la pidió",
      !is.null(f) && identical(f$client_id, CID) && identical(f$metadata$cliente, CID) &&
        identical(f$metadata$solicitado_por, "luis") && isTRUE(f$metadata$estado_guardado))
-  ok("2 sus escrituras son /parte (registro, solicitud y tema); ninguna sin_evento",
-     sum(acciones() == "aprobacion_cliente/parte") == 3L && !"sin_evento" %in% acciones())
-  ok("2 el correo de cliente aprobado al staff",
-     length(correos) == 1L && grepl("aprobado", correos[[1]]$subject, ignore.case = TRUE) &&
+  ok("2 sus escrituras son /parte (registro, solicitud, tema e invitación Dev); ninguna sin_evento",
+     sum(acciones() == "aprobacion_cliente/parte") == 4L && !"sin_evento" %in% acciones())
+  # Luis 2026-12-21: plus the Dev invitation to the contact (test_dev_por_cliente.R).
+  ok("2 el correo de cliente aprobado al staff, y la invitación Dev al contacto",
+     length(correos) == 2L && grepl("aprobado", correos[[1]]$subject, ignore.case = TRUE) &&
+       identical(correos[[2]]$to, "contacto@ejemplo.com") &&
        identical(fila_de("aviso_staff_correo")$metadata$tipo, "aprobado"))
   ok("2 una línea [CLIENTS] al entrar y otra al terminar",
      any(grepl("[CLIENTS] aprobacion_cliente: luis", consola, fixed = TRUE)) &&

@@ -92,6 +92,7 @@ tiers_ir_a <- function(url_search) {
       value = "usuarios",
       div(
         class = "mt-3",
+        uiOutput(ns("sin_dev_ui")),   # Luis 2026-12-21: this client has no Dev
         fluidRow(
           column(
             width = 7,
@@ -2364,6 +2365,7 @@ tiersServer <- function(id, shared) {
     # ── Clientes panel (principal + hopdesk) ─────────────────────────────────
 
     clients_refresh         <- reactiveVal(0L)
+    clientes_sin_dev_refresh <- reactiveVal(0L)
     requests_refresh        <- reactiveVal(0L)
     activity_refresh        <- reactiveVal(0L)
     solicitar_usuarios_sent <- reactiveVal(FALSE)  # session-level: TRUE after request sent
@@ -2518,6 +2520,44 @@ tiersServer <- function(id, shared) {
       activity_refresh(activity_refresh() + 1L)
     }, ignoreInit = TRUE)
 
+    # ── Every client has a Dev (Luis, 2026-12-21) ──────────────────────────
+    # Staff, in Clientes: the active clients without a live Dev nor a pending
+    # Dev invitation (one read per client, only while this tab is open).
+    output$clientes_sin_dev_ui <- renderUI({
+      clients_refresh(); clientes_sin_dev_refresh(); input$btn_clients_refresh
+      req(isTRUE(viewer_is_staff()))
+      reg <- tryCatch(leer_hd_admin("client_registry.rds", .schema_client_registry), error = function(e) NULL)
+      if (is.null(reg)) return(NULL)
+      activos <- reg[reg$status %in% "active", , drop = FALSE]
+      r <- clientes_sin_dev(activos$client_id)
+      if (!length(r$sin_dev)) return(NULL)
+      nombres <- vapply(r$sin_dev, function(c) {
+        n <- activos$display_name[match(c, activos$client_id)]; if (is.na(n) || !nzchar(n)) c else n
+      }, character(1))
+      div(class = "alert alert-warning d-flex gap-2 align-items-start py-2",
+          icon("triangle-exclamation", class = "mt-1"),
+          div(tags$strong(tr("clientes.dev.sin_dev_staff_titulo", n = as.character(length(nombres)))),
+              tags$div(class = "small", paste(nombres, collapse = ", ")),
+              tags$div(class = "small text-muted", tr("clientes.dev.sin_dev_staff_texto"))))
+    })
+    # Usuarios of a client: the same notice for that client, to whoever sees
+    # the panel (its words say who can fix it).
+    output$sin_dev_ui <- renderUI({
+      cid <- current_client_id(); clientes_sin_dev_refresh()
+      req(nzchar(cid %||% ""), !identical(cid, "hd-admin"))
+      u <- all_usuarios_rv()
+      req(is.data.frame(u))
+      if (dev_vivo(u)) return(NULL)
+      inv <- tryCatch(read_pending_invites(), error = function(e) NULL)
+      if (invitacion_dev_pendiente(inv, cid)) return(NULL)
+      clave <- if (nivel_ti() %in% niveles_invitables_por(current_tier())) "clientes.dev.sin_dev_tope"
+               else if (isTRUE(viewer_is_staff())) "clientes.dev.sin_dev_staff_cliente" else "clientes.dev.sin_dev_cliente"
+      div(class = "alert alert-warning d-flex gap-2 align-items-start py-2 mb-3",
+          icon("triangle-exclamation", class = "mt-1"),
+          div(tags$strong(tr("clientes.dev.sin_dev_titulo", nivel = nivel_nombre(nivel_ti()))),
+              tags$div(class = "small", tr(clave, nivel = nivel_nombre(nivel_ti())))))
+    })
+
     output$clients_section <- renderUI({
       if (!isTRUE(is_hopdesk()) && !isTRUE(is_principal())) {
         return(div(class = "alert alert-warning mt-3",
@@ -2542,6 +2582,7 @@ tiersServer <- function(id, shared) {
                        tagList(icon("arrows-rotate")),
                        class = "btn btn-outline-secondary btn-sm")
         ),
+        uiOutput(ns("clientes_sin_dev_ui")),   # Luis 2026-12-21
 
         # ── Pending requests (principal only) ─────────────────────────────
         # Always there for Principal, with its own "none" message (T28 P8).
@@ -2878,6 +2919,26 @@ tiersServer <- function(id, shared) {
       session$userData$reviewing_req_id <- NULL
       avisar_staff_alta("aprobado", list(cliente = row$display_name, id = cliente, contacto = row$contact_email,
                                          limite = row$max_users, por = reviewer), quien = reviewer, casa = v$casa)
+      # Every client has a Dev (Luis, 2026-12-21): the approval invites it, to
+      # the request's contact e-mail. Never stops the approval (the client is
+      # already created): without it, the "sin Dev" notice says what is missing.
+      dev <- tryCatch(invitar_dev_cliente(cliente, row$display_name, row$contact_email, por = reviewer,
+                                          por_nivel = current_tier(), session = session,
+                                          evento = evento_parte_de("aprobacion_cliente", "clientes", reviewer, v$casa)),
+                      error = function(e) { message("[CLIENTS] Dev invitation failed: ", conditionMessage(e)); NULL })
+      if (is.null(dev)) {
+        showNotification(tr("clientes.dev.no_invitado"), type = "warning", duration = 10)
+      } else {
+        showNotification(tr(if (dev$enviado) "clientes.dev.invitado_ok" else "clientes.dev.invitado_sin_correo",
+                            correo = tolower(trimws(row$contact_email))), type = "message", duration = 8)
+        tryCatch(log_action(user = reviewer, module = "clientes", action = "invitacion_dev_cliente",
+                            description = tr("clientes.dev.log", cliente = cliente),
+                            target_id = cliente, s3_key = "hd-admin/pending_invites.rds",
+                            metadata = list(cliente = cliente, tier = nivel_ti(), correo_enviado = dev$enviado),
+                            client_id = cliente, viewer_home_client_id = v$casa),
+                 error = function(e) message("[CLIENTS] Dev invitation not logged: ", conditionMessage(e)))
+      }
+      clientes_sin_dev_refresh(clientes_sin_dev_refresh() + 1L)
     }, ignoreInit = TRUE)
 
     observeEvent(input$btn_reject_req, {
