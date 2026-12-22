@@ -731,11 +731,13 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       # lasts, seen or not, until it expires or the person takes it off their view
       # (descartados never reach «Antes»). Before, it went to «Antes» on the
       # first render and the Clima said «Despejado» with an Urgente on screen.
-      if (NROW(b$antes)) f <- dplyr::bind_rows(f, b$antes[panorama_clase_vista(b$antes) %in% "urgente", , drop = FALSE])
+      # Only a PUBLISHED Urgente: an urgent solicitud stays a solicitud (T91a).
+      urg_pub <- function(d) d$tipo %in% "publicado" & panorama_clase_vista(d) %in% "urgente"
+      if (NROW(b$antes)) f <- dplyr::bind_rows(f, b$antes[urg_pub(b$antes), , drop = FALSE])
       ms <- mis_sol(); p <- pagos()
       # T91a: what the user published is shown, never counted as theirs to attend
       # -- except an Urgente (Luis 2026-12-22): it clouds its author's Clima too.
-      if ("propia" %in% names(f)) f <- f[!(f$propia %in% TRUE) | panorama_clase_vista(f) %in% "urgente", , drop = FALSE]
+      if ("propia" %in% names(f)) f <- f[!(f$propia %in% TRUE) | urg_pub(f), , drop = FALSE]
       cl <- panorama_clima(f, n_solicitudes = if (is.null(ms)) 0L else nrow(ms),
                            n_pagos_hoy = sum(p$n), sap = sap(), tz = zona())
       icono <- switch(cl$clima, despejado = "sun", medio = "cloud-sun", nublado = "cloud", neblina = "smog")

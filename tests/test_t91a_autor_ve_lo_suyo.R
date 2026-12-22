@@ -20,7 +20,8 @@ source("tests/helpers/s3_memoria.R")
 suppressPackageStartupMessages(library(shiny))
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 for (f in c("R/i18n.R", "R/monedas.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R", "R/agenda_filas.R",
-            "R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/panorama_publicar_module.R"))
+            "R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/adjuntos_documentos.R",
+            "R/panorama_publicar_module.R"))
   suppressMessages(source(f))
 for (e in parse("R/notes_handlers.R", keep.source = FALSE))
   if (is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "nota_es_autor"))
