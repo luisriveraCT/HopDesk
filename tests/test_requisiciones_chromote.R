@@ -80,7 +80,7 @@ ok("Sin provisión rows are pinned on top", length(unlist(ev(sprintf("HDT.estado
 # ── Compras never sees convert-to-payment ────────────────────────────────────
 ok("no row or bar button converts to payment (provision / ⚡)",
    isTRUE(ev("document.querySelectorAll('[data-accion=\"provision\"], .hdt-prov').length === 0")) &&
-   !grepl("⚡", ev("document.body.innerText")) &&
+   isTRUE(ev("document.querySelectorAll('.fa-bolt').length === 0")) &&
    !grepl("Convertir provisión|convertir en pago", ev("document.body.innerHTML"), ignore.case = TRUE))
 
 # ── "+ Nueva requisición" and the paste ─────────────────────────────────────

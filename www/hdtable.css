@@ -311,6 +311,14 @@ table.hdt-tabla { border-collapse: separate; border-spacing: 0; width: 100%; fon
 .hdt-accion-hueco { display: inline-block; visibility: hidden; }
 .hdt-acc-molde { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
 .hdt-acc-molde .hdt-accion { display: inline-block; }
+/* "fa:" icons (hdtable.js nodoIcono): centred in their button, no gap after;
+   their colour is the theme's icon role (hd_icono()), the hover's accent wins. */
+.hdt-accion .hd-ic, .hdt-celda-btn .hd-ic { margin-right: 0; }
+.hdt-adjuntos .hd-ic { margin-right: .25em; }
+.hdt-accion .hd-ic-oro, .hdt-celda-btn .hd-ic-oro { color: var(--hd-icono-oro); }
+.hdt-accion .hd-ic-rojo { color: var(--hd-icono-rojo); }
+.hdt-accion .hd-ic-verde { color: var(--hd-icono-verde); }
+.hdt-accion:hover .hd-ic { color: inherit; }
 
 /* Row marks: already in Agenda de Hoy (a check) and the attachments clip. */
 .hdt-agregado { color: var(--hdt-t-exito); font-weight: 800; margin: 0 4px; vertical-align: middle; }

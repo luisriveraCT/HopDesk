@@ -280,7 +280,7 @@ test_that("row actions: catalog order, crear_provision first and as text, unknow
   expect_identical(names(HD_ACCIONES_FILA)[1], "crear_provision")
   expect_identical(HD_ACCIONES_FILA$crear_provision$estilo, "texto")
   expect_true(all(vapply(HD_ACCIONES_FILA[-1], function(a) identical(a$estilo, "icono"), logical(1))))
-  expect_identical(utf8ToInt(HD_ACCIONES_FILA$provision$icono), 0x26a1L)
+  expect_identical(HD_ACCIONES_FILA$provision$icono, "fa:bolt:oro")
   expect_true(HD_ACCIONES_FILA$eliminar$confirmar)
   expect_error(hd_acciones_fila_validar(c("editar", "volar")), "unknown row action\\(s\\): volar")
   expect_error(hd_acciones_fila_validar(character(0)), "character vector")
@@ -308,8 +308,9 @@ test_that("deshacer confirms (Bancos, T12 P5: one click put a paid item back in 
 test_that("row actions for Administración (T28): contactos, desbloquear, reintentar, revocar", {
   nuevas <- c("contactos", "desbloquear", "reintentar", "revocar")
   expect_true(all(nuevas %in% names(HD_ACCIONES_FILA)))
-  expect_identical(utf8ToInt(HD_ACCIONES_FILA$contactos$icono),   0x1f4c7L)   # 📇
-  expect_identical(utf8ToInt(HD_ACCIONES_FILA$desbloquear$icono), 0x1f513L)   # 🔓
+  # Font Awesome, never an emoji (Luis, 2026-12-21; tests/test_sin_emojis.R).
+  expect_identical(HD_ACCIONES_FILA$contactos$icono,   "fa:address-card")
+  expect_identical(HD_ACCIONES_FILA$desbloquear$icono, "fa:lock-open")
   expect_identical(utf8ToInt(HD_ACCIONES_FILA$reintentar$icono),  0x21bbL)    # ↻
   expect_identical(utf8ToInt(HD_ACCIONES_FILA$revocar$icono),     0x2298L)    # ⊘
   # revocar takes access away: it confirms, like eliminar (Luis, T28 P2);

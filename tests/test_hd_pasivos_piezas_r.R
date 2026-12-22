@@ -65,7 +65,7 @@ test_that("accion_celda = list(clic): an action name; it needs the piece; marks 
   m <- hd_accion_celda_meta(list(clic = "editar_celda"), "pasivos_tabla", "accion_celda")
   expect_identical(m$clic, "editar_celda")
   expect_identical(names(m$marcas), c("pendiente", "vencida", "confirmada"))
-  expect_identical(m$botones$provision, list(icono = "⚡", titulo = tr("tablas.accion.provision")))
+  expect_identical(m$botones$provision, list(icono = "fa:bolt:oro", titulo = tr("tablas.accion.provision")))
   expect_identical(m$botones$comprobante$titulo, tr("tablas.accion.comprobante"))
   expect_null(hd_accion_celda_meta(NULL, "flujo_caja", character()))
   expect_null(hd_accion_celda_meta(list(clic = "a")$x, "flujo_caja", "semaforo"))

@@ -86,7 +86,7 @@ ronda <- function(w, h) {
      identical(unlist(e$visibles), c("orphan_p0", "lib1", "lib2", "lib2_fee_1", "lib2_fee_2", "lib3", "lib'4")) &&
        identical(grep("^banda", unlist(e$lista), value = TRUE), c("banda:1:MXN", "banda:1:USD", "banda:1:EUR", "banda:1:CAD")))
   ok(paste(et, "B2: a name with <b> is text: no <b> or <i> element inside the table (C25)"),
-     isTRUE(ev(sprintf("!document.querySelector('#%s tbody b, #%s tbody i')", T, T))))
+     isTRUE(ev(sprintf("!document.querySelector('#%s tbody b, #%s tbody i:not(.hd-ic)')", T, T))))   # .hd-ic: the engine's icons
   n <- eco()$n %||% 0L
   clic(paste0(td("lib1", 5), ".querySelector('button.hdt-celda-btn')"))
   ok(paste(et, "B3: ⚡ sends pasivos_convert_request with the provision's id (C7)"), espera_eco("pasivos_convert_request", "p1d", n))

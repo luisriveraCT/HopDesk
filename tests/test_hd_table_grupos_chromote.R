@@ -501,7 +501,10 @@ ok("on a row not in the Agenda it is still '＋', sending accion 'agregar'",
    poll_until(function() { u <- ultima(); identical(u$accion, "agregar") && identical(u$ids, sin_ag) }, timeout_s = 8))
 ok("adjuntos: a clip with the count on the rows that have attachments",
    all(vapply(dm$id, function(id) { x <- marca(id)$clip; n <- dm$.adjuntos[dm$id == id]
-     if (n > 0) identical(x, sprintf("\U0001f4ce %d", n)) else identical(x, "") }, logical(1))))
+     if (n > 0) identical(x, sprintf(" %d", n)) else identical(x, "") }, logical(1))))
+# The clip is a Font Awesome icon, not an emoji: once the font is in, it has a width.
+ok("adjuntos: the clip is Font Awesome's paperclip (hd_icono), drawn", poll_until(function()
+   isTRUE(ev(sprintf("(function(){ var i = HDT.fila('%s', '%s').querySelector('.hdt-adjuntos i.fa-paperclip'); return !!i && i.getBoundingClientRect().width > 4; })()", A, con_clip[1]))), timeout_s = 10))
 clic(sprintf("HDT.fila('%s', '%s').querySelector('.hdt-adjuntos')", A, con_clip[1]))
 ok("the clip sends accion 'adjuntos' with that row's id, without marking it",
    poll_until(function() { u <- ultima(); identical(u$accion, "adjuntos") && identical(u$ids, con_clip[1]) }, timeout_s = 8) &&

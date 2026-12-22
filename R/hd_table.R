@@ -54,13 +54,13 @@ hd_table_deps <- function() {
   # without tema_head(). get0: a fixture may load this file without
   # R/tema_registro.R.
   v_tema <- get0("HD_TEMAS_CSS_VERSION", ifnotfound = 0L)
-  htmltools::singleton(htmltools::tags$head(
+  htmltools::tagList(htmltools::singleton(htmltools::tags$head(
     i18n_head(),
     htmltools::tags$link(rel = "stylesheet", href = paste0("hd_temas.css?v=", v_tema)),
     htmltools::tags$link(rel = "stylesheet", href = paste0("hd_clasico_legado.css?v=", v_tema)),
-    htmltools::tags$link(rel = "stylesheet", href = "hdtable.css?v=37"),
-    htmltools::tags$script(src = "hdtable.js?v=60")
-  ))
+    htmltools::tags$link(rel = "stylesheet", href = "hdtable.css?v=38"),
+    htmltools::tags$script(src = "hdtable.js?v=61")
+  )), fontawesome::fa_html_dependency())   # the actions' "fa:" icons, on any page
 }
 
 # alto: height of the scrolling area (the totals footer sits below it).
@@ -414,25 +414,26 @@ hd_grupo_payload <- function(grupo, datos, columnas, titulos = FALSE) {
 }
 
 # ── Row actions (acc_fila) ──────────────────────────────────────────────────
-# Fixed catalog: icon, dictionary key for the title, and the order the
+# Fixed catalog: icon ("fa:<name>[:<color>]" is a Font Awesome icon with an
+# hd_icono() colour, drawn by hdtable.js; never an emoji), dictionary key for the title, and the order the
 # buttons always appear in, right-aligned. "provision" only shows on rows
 # with .provision = TRUE.
 HD_ACCIONES_FILA <- list(
   crear_provision = list(icono = "",       clave = "tablas.accion.crear_provision", estilo = "texto"),
   agregar         = list(icono = "\uff0b", clave = "tablas.accion.agregar",   estilo = "icono", grupo = TRUE),
   cambiar_cuenta  = list(icono = "\u21d5", clave = "tablas.accion.cambiar_cuenta", estilo = "icono"),
-  buscar          = list(icono = "\U0001f50d", clave = "tablas.accion.buscar", estilo = "icono"),
+  buscar          = list(icono = "fa:magnifying-glass", clave = "tablas.accion.buscar", estilo = "icono"),
   editar          = list(icono = "\u270e", clave = "tablas.accion.editar",    estilo = "icono"),
   # T28 (Administration): a client's contacts, after its edit button.
-  contactos       = list(icono = "\U0001f4c7", clave = "tablas.accion.contactos", estilo = "icono"),
-  provision       = list(icono = "\u26a1", clave = "tablas.accion.provision", estilo = "icono"),
+  contactos       = list(icono = "fa:address-card", clave = "tablas.accion.contactos", estilo = "icono"),
+  provision       = list(icono = "fa:bolt:oro", clave = "tablas.accion.provision", estilo = "icono"),
   # T17b (P4): a converted provision's receipt (the return arrow of Pasivos' cells), on a row.
   comprobante     = list(icono = "\u21a9", clave = "tablas.accion.comprobante", estilo = "icono"),
-  inactivar       = list(icono = "\U0001f6ab", clave = "tablas.accion.inactivar", estilo = "icono"),
-  reactivar       = list(icono = "\U0001f504", clave = "tablas.accion.reactivar", estilo = "icono"),
+  inactivar       = list(icono = "fa:ban:rojo", clave = "tablas.accion.inactivar", estilo = "icono"),
+  reactivar       = list(icono = "fa:rotate:verde", clave = "tablas.accion.reactivar", estilo = "icono"),
   # T28: unlock an account (Seguridad); its own word, "Reactivar" there confuses.
-  desbloquear     = list(icono = "\U0001f513", clave = "tablas.accion.desbloquear", estilo = "icono"),
-  erp             = list(icono = "\U0001f50c", clave = "tablas.accion.erp",   estilo = "icono"),
+  desbloquear     = list(icono = "fa:lock-open", clave = "tablas.accion.desbloquear", estilo = "icono"),
+  erp             = list(icono = "fa:plug", clave = "tablas.accion.erp",   estilo = "icono"),
   deshacer        = list(icono = "\u21b6", clave = "tablas.accion.deshacer",  estilo = "icono",
                          confirmar = TRUE),
   detalle         = list(icono = "\u2139", clave = "tablas.accion.detalle",   estilo = "icono"),
