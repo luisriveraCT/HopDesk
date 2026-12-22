@@ -33,21 +33,21 @@ intercoUI <- function(id) {
     div(class = "d-flex align-items-center justify-content-between mb-3",
       div(
         tags$h5(class = "mb-1 fw-semibold",
-                tagList(icon("arrows-left-right"), " Intercompany")),
+                tagList(icon("arrows-left-right"), " ", tr("tablas.interco.titulo"))),
         tags$p(class = "text-muted small mb-0",
-               "Saldos abiertos entre empresas del grupo \u2014 fuente: snapshots SAP")
+               tr("tablas.interco.subtitulo"))
       ),
       div(class = "d-flex gap-2 align-items-center",
         div(class = "btn-group btn-group-sm",
           actionButton(ns("view_table_btn"),
-                       tagList(icon("table-cells"), " Tabla"),
+                       tagList(icon("table-cells"), " ", tr("tablas.interco.vista_tabla")),
                        class = "btn btn-outline-secondary active"),
           actionButton(ns("view_map_btn"),
-                       tagList(icon("diagram-project"), " Mapa IC"),
+                       tagList(icon("diagram-project"), " ", tr("tablas.interco.vista_mapa")),
                        class = "btn btn-outline-secondary")
         ),
         actionButton(ns("ic_refresh"),
-                     tagList(icon("rotate"), " Actualizar"),
+                     tagList(icon("rotate"), " ", tr("tablas.interco.actualizar")),
                      class = "btn btn-outline-secondary btn-sm")
       )
     ),
@@ -309,9 +309,9 @@ intercoServer <- function(id, shared) {
         return(div(
           class = "text-center text-muted py-5",
           tags$p(icon("circle-info")),
-          tags$p("No hay facturas IC en los snapshots SAP."),
+          tags$p(tr("tablas.interco.sin_facturas")),
           tags$p(class = "small",
-                 "Configura los c\u00f3digos IC en Configuraci\u00f3n \u203a Intercompany y recarga los datos SAP.")
+                 tr("tablas.interco.sin_facturas_ayuda"))
         ))
       }
       tagList(
@@ -319,7 +319,7 @@ intercoServer <- function(id, shared) {
 
         # ── Matrix ───────────────────────────────────────────────────────
         tags$h6(class = "fw-semibold mb-1",
-                tagList(icon("table-cells"), " Saldos por empresa y contraparte")),
+                tagList(icon("table-cells"), " ", tr("tablas.interco.saldos"))),
         tags$p(class = "text-muted small mb-2", tr("tablas.interco.saldos_ayuda")),
         hd_table_ui(ns("saldos_t")),
 
@@ -351,19 +351,19 @@ intercoServer <- function(id, shared) {
         column(5,
           div(class = "border rounded p-3 mb-3 bg-primary-subtle",
             tags$p(class = "small fw-semibold mb-1 text-primary-emphasis",
-                   tagList(icon("arrow-circle-down"), " CxC Intercompany (cobros)")),
+                   tagList(icon("arrow-circle-down"), " ", tr("tablas.interco.cxc"))),
             tags$p(class = "fw-bold mb-0 fs-6", .fmt_totals(dat$ar)),
             tags$small(class = "text-muted",
-                       sprintf("%d factura%s", n_ar, if (n_ar == 1) "" else "s"))
+                       tr_n("tablas.interco.facturas", n_ar))
           )
         ),
         column(5,
           div(class = "border rounded p-3 mb-3 bg-danger-subtle",
             tags$p(class = "small fw-semibold mb-1 text-danger-emphasis",
-                   tagList(icon("arrow-circle-up"), " CxP Intercompany (pagos)")),
+                   tagList(icon("arrow-circle-up"), " ", tr("tablas.interco.cxp"))),
             tags$p(class = "fw-bold mb-0 fs-6", .fmt_totals(dat$ap)),
             tags$small(class = "text-muted",
-                       sprintf("%d factura%s", n_ap, if (n_ap == 1) "" else "s"))
+                       tr_n("tablas.interco.facturas", n_ap))
           )
         )
       )
@@ -434,7 +434,7 @@ intercoServer <- function(id, shared) {
       pair <- selected_pair()
       if (is.null(pair)) return(NULL)
 
-      tipo_lbl <- if (pair$ledger == "AR") "CxC \u2014 Cobro" else "CxP \u2014 Pago"
+      tipo_lbl <- tr(if (pair$ledger == "AR") "tablas.interco.tipo_cxc" else "tablas.interco.tipo_cxp")
 
       div(class = "mt-4",
         tags$hr(),
@@ -444,7 +444,7 @@ intercoServer <- function(id, shared) {
                           pair$empresa, pair$ini, pair$counterpart, tipo_lbl)),
           actionButton(ns("ic_close_detail"), icon("xmark"),
                        class = "btn btn-sm btn-outline-secondary ms-auto",
-                       title = "Cerrar detalle")
+                       title = tr("tablas.interco.cerrar_detalle"))
         ),
         hd_table_ui(ns("detalle_t"))
       )

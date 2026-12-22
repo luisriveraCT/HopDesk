@@ -204,27 +204,6 @@ R/ic_mapa_llave.R	Fecha de vencimiento	1
 R/ic_mapa_llave.R	Moneda	1
 R/ic_mapa_llave.R	Parte	1
 R/ic_mapa_llave.R	Saldo vencido	2
-R/interco_module.R	Actualizar	1
-R/interco_module.R	Cerrar detalle	1
-R/interco_module.R	Codigo	2
-R/interco_module.R	Configura los códigos IC en Configuración › Intercompany y recarga los datos SAP.	1
-R/interco_module.R	CxC Intercompany (cobros)	1
-R/interco_module.R	CxP Intercompany (pagos)	1
-R/interco_module.R	Código de cliente	3
-R/interco_module.R	Código de proveedor	3
-R/interco_module.R	Documento	2
-R/interco_module.R	Empresa	1
-R/interco_module.R	Factura	1
-R/interco_module.R	Fecha de contabilización	1
-R/interco_module.R	Fecha de vencimiento	2
-R/interco_module.R	Intercompany	1
-R/interco_module.R	Mapa IC	1
-R/interco_module.R	Moneda	1
-R/interco_module.R	No hay facturas IC en los snapshots SAP.	1
-R/interco_module.R	Saldo vencido	8
-R/interco_module.R	Saldos abiertos entre empresas del grupo — fuente: snapshots SAP	1
-R/interco_module.R	Saldos por empresa y contraparte	1
-R/interco_module.R	Tabla	1
 R/manual_entry_handlers.R	Agregar a Agenda de hoy	1
 R/manual_entry_handlers.R	Cancelar	1
 R/manual_entry_handlers.R	Cliente	2
