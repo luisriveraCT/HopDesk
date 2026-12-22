@@ -496,3 +496,15 @@ R/search_module.R	Moneda	nombre de columna de SAP/ERP o de la tabla: se lee por 
 R/search_module.R	Parte	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
 R/search_module.R	sin etiqueta	descripción de la bitácora (log_action vía .log_ledger_action), no se muestra
 R/search_module.R	urgente e importante	descripción de la bitácora (log_action vía .log_ledger_action), no se muestra
+R/dia_module.R	Documento	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Empresa	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Factura	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Falso	valor de la columna Movida que llega de data_pipeline; aquí se compara y se convierte en su clave (tablas.dia.movida_*); dato
+R/dia_module.R	Fecha de contabilización	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Importe	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	ImporteVer.aprox	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Manual	valor de la columna Movida que llega de data_pipeline; aquí se compara y se convierte en su clave (tablas.dia.movida_*); dato
+R/dia_module.R	Moneda	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Movida	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Parte	nombre de columna de SAP/ERP o de la tabla del motor: se lee por ese nombre y su título sale de su clave; dato, no texto de pantalla
+R/dia_module.R	Políticas	valor de la columna Movida que llega de data_pipeline; aquí se compara y se convierte en su clave (tablas.dia.movida_*); dato

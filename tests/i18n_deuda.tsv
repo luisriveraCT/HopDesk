@@ -28,18 +28,6 @@ R/avisos_umbrales.R	Código de cliente	1
 R/cashflow_preview_module.R	Moneda	1
 R/cashflow_preview_module.R	Tipo	1
 R/cashflow_preview_module.R	dd MMM	1
-R/dia_module.R	Documento	3
-R/dia_module.R	Empresa	5
-R/dia_module.R	Factura	1
-R/dia_module.R	Falso	1
-R/dia_module.R	Fecha de contabilización	2
-R/dia_module.R	Importe	1
-R/dia_module.R	ImporteVer.aprox	1
-R/dia_module.R	Manual	1
-R/dia_module.R	Moneda	5
-R/dia_module.R	Movida	1
-R/dia_module.R	Parte	2
-R/dia_module.R	Políticas	1
 R/diagnostico_cliente.R	s=%s cid=%s	1
 R/diagnostico_cliente.R	vivas=%d abriendo=%d/max=%d solape=%.1fs bloqueado=%.1fs	1
 R/erp_connector_registry.R	Company (CompanyDB)	1
