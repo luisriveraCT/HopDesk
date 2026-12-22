@@ -1892,3 +1892,11 @@ HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
             "Ficha de un documento en el detalle de una publicación: abre el visor; dos veces muestra lo mismo y el giro escondería la ficha",
             "Quitar un adjunto en espera en Publicar: solo lo marca en el formulario (nada se guarda hasta Publicar); el giro escondería la ficha"),
   stringsAsFactors = FALSE))
+
+# Publicar: Urgente y «Ver más» (2026-12-22): in Lo que ha pasado, the title
+# of a person's publication and its discreet «Ver más» open its detail.
+HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
+  id = rep(".pan_pub_abrir_js(ns, pid)", 2L), archivo = rep("R/panorama_module.R", 2L), pantalla = rep("pan", 2L),
+  razon = c("Título de una publicación en Lo que ha pasado: abre su detalle con el texto completo; repetirlo da lo mismo y el giro escondería el título",
+            "«Ver más» de una publicación cuyo texto se cortó: abre su detalle; repetirlo da lo mismo y el giro escondería el enlace"),
+  stringsAsFactors = FALSE))

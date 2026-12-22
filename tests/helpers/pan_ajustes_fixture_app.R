@@ -15,7 +15,7 @@ for (f in c("R/tier_registry.R", "R/permisos.R", "R/i18n.R", "R/hd_registro.R", 
             "R/hd_columnas.R", "R/hd_table.R", "R/mercado.R", "R/pasivos_engine.R", "R/tema_registro.R", "R/zona.R",
             "R/requisiciones_persistence.R", "R/empresas_module.R"))
   suppressMessages(source(f, encoding = "UTF-8"))
-for (e in parse("R/panorama_datos.R", keep.source = FALSE, encoding = "UTF-8"))
+for (e in parse("R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) &&
       grepl("^(PANORAMA_ANTES_|REQ_RECORDAR_|\\.pan_entero_cfg$|panorama_ajustes$)", as.character(e[[2]])))
     eval(e, envir = globalenv())

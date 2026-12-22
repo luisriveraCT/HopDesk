@@ -75,6 +75,8 @@
 .hd-panorama .pan-tono-ambar  { background: var(--hd-ambar-bg);  border-color: var(--hd-ambar-bd);  --pan-fg: var(--hd-ambar-fg);  --pan-tag: var(--hd-ambar-tag); }
 .hd-panorama .pan-tono-salvia { background: var(--hd-salvia-bg); border-color: var(--hd-salvia-bd); --pan-fg: var(--hd-salvia-fg); --pan-tag: var(--hd-salvia-tag); }
 .hd-panorama .pan-tono-lila   { background: var(--hd-lila-bg);   border-color: var(--hd-lila-bd);   --pan-fg: var(--hd-lila-fg);   --pan-tag: var(--hd-lila-tag); }
+/* An Urgente (Luis 2026-12-22): copper, as its pill in Publicar -- to everyone, its author too. */
+.hd-panorama .pan-tono-urgente { background: var(--hd-ambar-bg); border-color: var(--hd-sube); border-left: 5px solid var(--hd-sube); --pan-fg: var(--hd-sube-tinta); --pan-tag: var(--hd-sube); }
 .hd-panorama .pan-tono-olivo  { background: var(--hd-olivo-bg);  border-color: var(--hd-olivo-bd);  --pan-fg: var(--hd-olivo-fg);  --pan-tag: var(--hd-olivo-tag); }
 .hd-panorama [class*="pan-tono-"] .pan-tag { background: var(--pan-tag); color: var(--pan-fg); }
 
@@ -605,3 +607,12 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
   .hd-panorama .pan-adj-quitar { width: 36px; height: 36px; right: 2px; }   /* a finger, not a cursor */
   .hd-panorama .pan-adj-item .hdreq-doc { padding-right: 42px; height: 42px; }
 }
+
+/* Urgente in the feed: its icon in copper. "Ver más": only when the line was
+   cut (www/panorama.js marks the row pan-item--cortado). */
+.hd-panorama .pan-item--urgente .pan-item-icono { background: var(--hd-sube); color: var(--hd-sube-tinta); }
+.hd-panorama .pan-pub-vermas { display: none; padding: 0; border: 0; background: none; color: var(--hd-marino); font-size: 12px; font-weight: 600; cursor: pointer; }
+.hd-panorama .pan-item--cortado .pan-pub-vermas { display: inline; }
+.hd-panorama .pan-pub-vermas:hover { text-decoration: underline; }
+.hd-panorama .pan-pub-vermas:focus-visible { outline: none; box-shadow: var(--hd-foco); }
+.hd-panorama .pan-pub-tag { background: none; border: 0; margin-bottom: 8px; }
