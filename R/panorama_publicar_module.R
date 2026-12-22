@@ -272,7 +272,7 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
     }
     output$vista <- shiny::renderUI({
       t <- tipo()
-      tono <- switch(t, recordatorio = "ambar", urgente = "ambar", solicitud = "lila", reconocimiento = "lila", "salvia")
+      tono <- switch(t, recordatorio = "ambar", urgente = "urgente", solicitud = "lila", reconocimiento = "lila", "salvia")   # as Panorama shows it (panorama_clase_vista())
       titulo <- trimws(input$titulo %||% ""); mensaje <- trimws(input$mensaje %||% "")
       enlace <- input$enlace %||% ""
       shiny::div(class = "pan-vista",

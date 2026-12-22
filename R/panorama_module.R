@@ -321,13 +321,21 @@ obs_panel <- function(a, ns, puede_resolver, fecha_txt = function(d) format(d, "
 # tables and files as cards that open the viewer (a table shows there with
 # the table engine). The first table opens by itself when there is no image.
 pub_panel <- function(a, docs, url, ns, autor_txt = "") {
+  fallo <- identical(docs, "error")
+  if (!is.data.frame(docs)) docs <- data.frame(clase = character(), ext = character(), id = character())
   img <- docs[panorama_pub_es_imagen(docs), , drop = FALSE]
   otros <- docs[!panorama_pub_es_imagen(docs), , drop = FALSE]
+  vista <- panorama_clase_vista(a)
   shiny::modalDialog(title = a$titulo, easyClose = TRUE, size = "l",
     shiny::div(class = "hd-marca hd-panorama pan-pub-panel",
+      if (!is.na(vista)) shiny::div(class = paste0("pan-pub-tag pan-tono-",
+                                                   switch(vista, urgente = "urgente", recordatorio = "ambar",
+                                                          reconocimiento = "lila", solicitud = "lila", "salvia")),
+        shiny::span(class = "pan-tag", tr(paste0("panorama.clase.", vista)))),
       if (nzchar(a$cuerpo %||% "")) shiny::div(class = "pan-pub-cuerpo", a$cuerpo),
       if (nzchar(autor_txt)) shiny::div(class = "pan-meta", autor_txt),
-      shiny::div(class = "pan-etiqueta", tr("panorama.pub.detalle.adjuntos")),
+      if (fallo) shiny::div(class = "pan-meta", tr("comun.adjuntos.error_leer_lista")),
+      if (nrow(docs)) shiny::div(class = "pan-etiqueta", tr("panorama.pub.detalle.adjuntos")),
       if (nrow(img)) shiny::div(class = "pan-pub-imagenes",
         lapply(seq_len(nrow(img)), function(i) shiny::tags$img(class = "pan-pub-imagen-grande", src = url(img$id[i]),
           loading = "lazy", alt = tr("panorama.pub.imagen_alt", titulo = a$titulo)))),
@@ -571,17 +579,20 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       pid <- as.character(input$pub_abrir %||% "")[1]
       v <- visibles(); p <- pub_datos()
       ids <- if (is.null(v) || !nrow(v)) character() else adj_publicacion_id(v$id, v$clave)
-      if (is.na(pid) || !isTRUE(p$ok) || !pid %in% ids) {   # checked on the server: only what this session sees
+      if (is.na(pid) || !pid %in% ids) {   # checked on the server: only what this session sees
         shiny::showNotification(tr("panorama.pub.detalle.no_visible"), type = "warning", duration = 5)
         return()
       }
       a <- v[which(ids %in% pid)[1], , drop = FALSE]
-      docs <- p$docs[p$docs$entidad_id %in% pid, , drop = FALSE]
+      # The full text always opens; its documents when they could be read.
+      docs <- if (isTRUE(p$ok)) p$docs[p$docs$entidad_id %in% pid, , drop = FALSE] else "error"
       pub_abierta(pid)
       autor <- tr("panorama.destacados.autor", autor = a$creado_por %||% "", cuando = panorama_cuando(a$creado, tz = zona()))
       shiny::showModal(pub_panel(a, docs, p$url, ns, autor_txt = autor))
-      tablas <- docs[docs$clase %in% "tabla", , drop = FALSE]
-      if (nrow(tablas) && !any(panorama_pub_es_imagen(docs))) pub_abrir_doc(tablas$id[1])
+      if (is.data.frame(docs)) {
+        tablas <- docs[docs$clase %in% "tabla", , drop = FALSE]
+        if (nrow(tablas) && !any(panorama_pub_es_imagen(docs))) pub_abrir_doc(tablas$id[1])
+      }
     }, ignoreInit = TRUE)
     shiny::observeEvent(input$pub_doc, pub_abrir_doc(as.character(input$pub_doc)[1]), ignoreInit = TRUE)
 
@@ -716,9 +727,15 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # ── Clima de hoy ──────────────────────────────────────────────────────────
     output$clima <- shiny::renderUI({
       b <- bloques(); f <- dplyr::bind_rows(b$pendiente, b$nuevo)   # T95b: what is seen does not count
+      # ...except a live Urgente (Luis 2026-12-22): it clouds the Clima while it
+      # lasts, seen or not, until it expires or the person takes it off their view
+      # (descartados never reach «Antes»). Before, it went to «Antes» on the
+      # first render and the Clima said «Despejado» with an Urgente on screen.
+      if (NROW(b$antes)) f <- dplyr::bind_rows(f, b$antes[panorama_clase_vista(b$antes) %in% "urgente", , drop = FALSE])
       ms <- mis_sol(); p <- pagos()
-      # T91a: what the user published is shown, never counted as theirs to attend.
-      if ("propia" %in% names(f)) f <- f[!(f$propia %in% TRUE), , drop = FALSE]
+      # T91a: what the user published is shown, never counted as theirs to attend
+      # -- except an Urgente (Luis 2026-12-22): it clouds its author's Clima too.
+      if ("propia" %in% names(f)) f <- f[!(f$propia %in% TRUE) | panorama_clase_vista(f) %in% "urgente", , drop = FALSE]
       cl <- panorama_clima(f, n_solicitudes = if (is.null(ms)) 0L else nrow(ms),
                            n_pagos_hoy = sum(p$n), sap = sap(), tz = zona())
       icono <- switch(cl$clima, despejado = "sun", medio = "cloud-sun", nublado = "cloud", neblina = "smog")
@@ -777,13 +794,14 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
         lapply(seq_len(n), function(i) {
           a <- d[i, ]
           editado <- isTRUE(panorama_editado(a, usr()$tier))   # T91b
-          tono <- switch(a$clase, recordatorio = "ambar", reconocimiento = "lila", "salvia")
+          vista <- panorama_clase_vista(a)   # an Urgente looks urgent, to its author too
+          tono <- switch(vista, urgente = "urgente", recordatorio = "ambar", reconocimiento = "lila", "salvia")
           shiny::tags$article(
             class = paste("pan-tarjeta pan-destacado", paste0("pan-tono-", tono), if (i == 1) "activa"),
             `aria-roledescription` = "slide",
             `aria-label` = tr("panorama.destacados.n_de", i = as.character(i), n = as.character(n)),
             shiny::div(class = "pan-destacado-cabeza",
-              shiny::span(class = "pan-tag", tr(paste0("panorama.clase.", a$clase))),
+              shiny::span(class = "pan-tag", tr(paste0("panorama.clase.", vista))),
               shiny::span(class = "pan-etiqueta", tr("panorama.destacados.contador", i = as.character(i), n = as.character(n)))),
             shiny::h2(class = "pan-destacado-titulo", a$titulo),
             if (nzchar(a$cuerpo %||% "")) shiny::p(class = "pan-destacado-cuerpo", a$cuerpo),
@@ -1010,8 +1028,10 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
                         sol = "clipboard-check", req = "clipboard-list", obs = "magnifying-glass", "bullhorn")
         # A published recordatorio or reconocimiento says so (its chip is
         # still Comunicados).
-        etiqueta <- if (a$tipo_feed == "com" && isTRUE(a$clase_ok %in% c("recordatorio", "reconocimiento")))
-          paste0("panorama.clase.", a$clase_ok) else paste0("panorama.feed.tipo.", a$tipo_feed)
+        vista <- panorama_clase_vista(a)
+        etiqueta <- if (a$tipo_feed == "com" && isTRUE(vista %in% c("recordatorio", "reconocimiento", "urgente")))
+          paste0("panorama.clase.", vista) else paste0("panorama.feed.tipo.", a$tipo_feed)
+        pid <- panorama_pub_id_persona(a)   # a person's publication: its detail has the full text
         # T91a: what the user published says so ("Tuya"); their own
         # solicitud, how it stands with its recipients.
         propia <- isTRUE(a$propia %in% TRUE)
@@ -1032,6 +1052,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
         id_attr <- htmltools::htmlEscape(a$id, attribute = TRUE)
         hecho_btn <- bloque == "pendiente" && avisos_clase(a) %in% "solicitud"
         shiny::tags$li(class = paste("pan-item", if (isTRUE(a$nuevo) && bloque != "antes") "pan-item--nuevo",
+                                     if (identical(vista, "urgente")) "pan-item--urgente",
                                      if (vencida) "pan-item--vencida", if (mas) "pan-item--mas"),
           hidden = if (mas) NA,
           `data-tipo` = a$tipo_feed, `data-id` = id_attr,
@@ -1042,12 +1063,19 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
             if (identical(a$tipo_feed, "obs")) shiny::tags$button(`data-hd-espera` = "no", type = "button",   # T155
               class = "pan-item-titulo pan-enlace",
               onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("obs_abrir"), id_attr), a$titulo)
+            else if (is.null(enlace) && !is.na(pid)) shiny::tags$button(`data-hd-espera` = "no", type = "button",
+              class = "pan-item-titulo pan-enlace", onclick = .pan_pub_abrir_js(ns, pid), a$titulo)   # its detail
             else if (is.null(enlace)) shiny::div(class = "pan-item-titulo", a$titulo)
             else shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-item-titulo pan-enlace",
               onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'})", ns("ir"), enlace),
               a$titulo),
             .pan_pub_feed_boton(a, pd, ns),
-            shiny::div(class = "pan-meta", paste(meta, collapse = " \u00b7 "))),
+            shiny::div(class = "pan-meta", paste(meta, collapse = " \u00b7 ")),
+            # Only when the browser cut the line (www/panorama.js marks the row
+            # pan-item--cortado): the list stays as clean as before.
+            if (!is.na(pid)) shiny::tags$button(`data-hd-espera` = "no", type = "button", class = "pan-pub-vermas",
+              `aria-label` = tr("panorama.pub.ver_mas_de", titulo = a$titulo), onclick = .pan_pub_abrir_js(ns, pid),
+              tr("panorama.pub.ver_mas"))),
           shiny::div(class = "pan-item-fin",   # T95b: the time, Hecho and the x in the grid's last column
           shiny::span(class = "pan-item-hora", panorama_cuando(a$cuando, tz = zona())),
           if (hecho_btn) shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "pan-boton pan-item-hecho",
@@ -1407,7 +1435,10 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       items <- list()
       add <- function(badge, texto, delta = NULL, tono = NULL)
         items[[length(items) + 1L]] <<- list(badge = badge, texto = texto, delta = delta, tono = tono)
+      vista_f <- if (nrow(f)) panorama_clase_vista(f) else character()
       if (nrow(f)) {
+        for (i in utils::head(which(vista_f %in% "urgente"), 1L))   # an Urgente first, in copper
+          add(tr("panorama.clase.urgente"), f$titulo[i], tono = "fuerte")
         for (i in which(f$clase_ok %in% "recordatorio")[seq_len(min(1L, sum(f$clase_ok %in% "recordatorio")))])
           add(tr("panorama.clase.recordatorio"), f$titulo[i], tono = "fuerte")
         for (i in utils::head(which(f$tipo_feed == "ale"), 2L)) add(tr("panorama.cinta.alerta"), f$titulo[i])
@@ -1428,7 +1459,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       }
       if (nrow(f)) {
         for (i in utils::head(which(f$tipo_feed == "act"), 2L)) add(tr("panorama.cinta.equipo"), f$titulo[i])
-        for (i in utils::head(which(f$tipo_feed == "com" & f$clase_ok %in% "comunicado"), 1L))
+        for (i in utils::head(which(f$tipo_feed == "com" & f$clase_ok %in% "comunicado" & !(vista_f %in% "urgente")), 1L))
           add(tr("panorama.clase.comunicado"), f$titulo[i])
       }
       if (!length(items)) return(NULL)

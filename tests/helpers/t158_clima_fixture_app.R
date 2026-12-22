@@ -12,7 +12,7 @@
 raiz <- normalizePath(".", winslash = "/")
 invisible(source(file.path(raiz, "tests/helpers/agenda_fixture_app.R"), local = FALSE))
 for (f in c("R/tier_registry.R", "R/permisos.R", "R/avisos.R", "R/avisos_alertas_module.R", "R/avisos_correo_vigia.R",
-            "R/panorama_datos.R", "R/panorama_publicar_module.R", "R/panorama_historial_module.R", "R/panorama_module.R",
+            "R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/panorama_publicar_module.R", "R/panorama_historial_module.R", "R/panorama_module.R",
             "R/requisiciones_persistence.R"))   # T95b2: Pendiente asks it which requisitions wait for the user
   suppressMessages(sys.source(file.path(raiz, f), envir = globalenv()))
 source(file.path(raiz, "tests/helpers/ic_filtro_piezas.R"))

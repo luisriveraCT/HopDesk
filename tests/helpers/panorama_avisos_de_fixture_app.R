@@ -13,7 +13,7 @@ assign("%||%", function(x, y) if (is.null(x) || length(x) == 0L || (length(x) ==
        envir = globalenv())
 for (f in c("R/i18n.R", "R/monedas.R", "R/ui_components.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R",
             "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R", "R/avisos_alertas_module.R", "R/avisos_correo_vigia.R",
-            "R/panorama_datos.R", "R/panorama_publicar_module.R", "R/panorama_historial_module.R", "R/panorama_module.R",
+            "R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/panorama_publicar_module.R", "R/panorama_historial_module.R", "R/panorama_module.R",
             "R/requisiciones_persistence.R"))   # T95b2: Pendiente asks it which requisitions wait for the user
   suppressMessages(sys.source(file.path(raiz, f), envir = globalenv()))
 source(file.path(raiz, "tests/helpers/ic_filtro_piezas.R"))   # T89: panorama_filas_vigentes() needs the IC filter

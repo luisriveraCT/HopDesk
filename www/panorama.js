@@ -223,3 +223,27 @@
     }
   };
 })();
+
+// Panorama › Lo que ha pasado (Luis 2026-12-22): a row whose title or line the
+// browser cut gets pan-item--cortado, and only then its discreet "Ver más"
+// (panorama.css) shows -- the list stays as clean as before. Measured after
+// each render of the feed and when the window changes size.
+(function () {
+  function marcar() {
+    document.querySelectorAll('.hd-panorama .pan-item').forEach(function (li) {
+      var cortado = false;
+      li.querySelectorAll('.pan-item-titulo, .pan-meta').forEach(function (e) {
+        if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) cortado = true;
+      });
+      li.classList.toggle('pan-item--cortado', cortado);
+    });
+  }
+  var t = null;
+  function luego() { clearTimeout(t); t = setTimeout(marcar, 60); }
+  if (window.jQuery) {
+    jQuery(document).on('shiny:value', function (e) { if (/feed$/.test(e.name || '')) luego(); });
+    jQuery(document).on('shown.bs.tab shiny:visualchange', luego);
+  }
+  window.addEventListener('resize', luego);
+  window.hdPanMarcarCortados = marcar;
+})();
