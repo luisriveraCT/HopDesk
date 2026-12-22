@@ -174,3 +174,6 @@ correo.reset	Correo: restablecer contraseña	correo		R/auth_reset.R	correo:email
 correo.solicitud_usuarios	Correo: solicitud de más usuarios	correo		R/email_service.R	correo:email_user_request_html				pendiente	
 correo.staff_alta	Correo al staff: solicitud de cliente, alta aprobada o cuenta nueva	correo		R/email_service.R	correo:email_staff_alta_html				pendiente	Un solo diseño para los tres tipos (STAFF_ALTA_TIPOS)
 correo.viernes	Correo del viernes (lo que pasó)	correo		R/avisos_correos.R	correo:correo_viernes_html				pendiente	
+boton.mi_correo	cuentas.mi_correo.registrar	boton		R/mi_correo.R	texto:ns("abrir_boton")				pendiente	Correo del usuario (4): en la barra del usuario (y en la hoja ⋯ del teléfono); Panorama lo abre con el destino MI_CUENTA
+mi_correo.paso1	cuentas.mi_correo.titulo	modal	boton.mi_correo	R/mi_correo.R	modal:paso1				pendiente	Escribir el correo y mandar el código
+mi_correo.paso2	cuentas.mi_correo.titulo	modal	boton.mi_correo	R/mi_correo.R	modal:paso2				pendiente	Confirmar el código; al guardar entrega los correos pendientes
