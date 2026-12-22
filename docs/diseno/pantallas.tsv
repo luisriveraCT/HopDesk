@@ -52,8 +52,8 @@ bnc.eliminar_conf	¿Eliminar esta confirmación?	modal	bnc.historial.confirmacio
 bnc.eliminar_mov	¿Eliminar movimientos?	modal	bnc.libro	R/bancos_module.R	modal:.bnc_pedir_eliminar			eliminar_mov	pendiente	
 bnc.eliminar_sesion	¿Eliminar sesión de importación?	modal	bnc.importar	R/bancos_module.R	modal:bancosServer@input$btn_eliminar_sesion				pendiente	
 bnc.historial	Historial / Papelera	subpestana	bnc	R/bancos_module.R	nav:historial				pendiente	
-bnc.historial.confirmaciones	Historial de confirmaciones	subpestana	bnc.historial	R/bancos_module.R	nav:Historial de confirmaciones			historial_conf	pendiente	
-bnc.historial.papelera	Papelera	subpestana	bnc.historial	R/bancos_module.R	nav:Papelera			papelera	pendiente	
+bnc.historial.confirmaciones	Historial de confirmaciones	subpestana	bnc.historial	R/bancos_module.R	nav:tablas.bancos.ui.historial_confirmaciones			historial_conf	pendiente	
+bnc.historial.papelera	Papelera	subpestana	bnc.historial	R/bancos_module.R	nav:tablas.bancos.ui.papelera			papelera	pendiente	
 bnc.importar	Importar TXT	subpestana	bnc	R/bancos_module.R	nav:importar			importar_txt	pendiente	
 bnc.libro	Libro de Banco	subpestana	bnc	R/bancos_module.R	nav:libro			libro_banco	pendiente	
 bnc.libro.excel	Libro de Banco en Excel	excel	bnc.libro	R/bancos_module.R	descarga:download_libro				pendiente	
