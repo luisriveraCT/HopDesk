@@ -527,9 +527,14 @@ app_styles <- function() {
       display: none;
     }
     .cal-notes-btn { margin-left: 8px; flex: none; }
+    /* An opaque face in every theme (Luis, 2026-12-21): the button floats
+       over whatever is under it -- with the \u2630 menu open, its dark foot,
+       where a transparent face and the header blue/navy text did not show
+       until hovered. On superficie the text reads >= 4.5 and the edge
+       (borde-control) >= 3 in every theme; tests/test_notas_boton.R. */
     .notes-bar-btn {
-      background: transparent;
-      border: 1px solid var(--hd-leg-borde-fuerte-c5d0e6);
+      background: var(--hd-superficie);
+      border: 1px solid var(--hd-borde-control);
       border-radius: 20px;
       color: var(--hd-leg-encabezado-hover-4a6fa5);
       font-size: 0.78rem;
