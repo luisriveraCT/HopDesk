@@ -5,6 +5,9 @@
 #   esferas.svg  baubles hanging from the top at different lengths, two stars
 #   pinos.svg    a tile of clean, filled pine silhouettes (repeat-x at the foot)
 #   cielo.svg    a tile of small gold stars (repeat)
+#   rombos.svg   the top bar's texture: a fine diamond lattice in shadow only
+#                (black at low opacity, so the white text only gains contrast)
+#                with a gold point where the diamonds meet
 # The snow is not here: it is CSS (www/hd_temporada.css), so it can stop under
 # prefers-reduced-motion. Run from the repo root:
 #   Rscript --vanilla scripts/generar_navidad_svg.R
@@ -93,4 +96,12 @@ svg_cielo <- c(
   estrella(240, 40, 4, ESTRELLA),
   '</svg>')
 writeLines(svg_cielo, "www/navidad/cielo.svg", useBytes = TRUE)
-cat("Escrito: www/navidad/esferas.svg, pinos.svg, cielo.svg\n")
+# ── rombos.svg: a 28 x 36 tile of the bar's texture ─────────────────────────
+svg_rombos <- c(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" width="28" height="36">',
+  '<path d="M14 0 L28 18 L14 36 L0 18Z" fill="#000000" fill-opacity=".10"/>',
+  '<path d="M14 0 L28 18 L14 36 L0 18Z" fill="none" stroke="#000000" stroke-opacity=".22" stroke-width=".8"/>',
+  sprintf('<circle cx="%s" cy="%s" r=".9" fill="%s" fill-opacity=".55"/>', c(14, 28, 14, 0), c(0, 18, 36, 18), ESTRELLA),
+  '</svg>')
+writeLines(svg_rombos, "www/navidad/rombos.svg", useBytes = TRUE)
+cat("Escrito: www/navidad/esferas.svg, pinos.svg, cielo.svg, rombos.svg\n")

@@ -309,19 +309,21 @@ HD_TEMAS <- list(
     tokens = list(
       # Navidad 2 «Bosque y nieve», second pass (Luis, 2026-12-21): white
       # grounds and dark text everywhere; colour only in solid, intentional
-      # accents -- deep red and bright gold as the luxury, pine in doses.
+      # accents -- deep red and bright gold as the luxury; pine and wood
+      # back as intentional accents (Luis, third pass): links, the menu,
+      # cobros, pagos, edges and controls. Visible edges, warm shadows.
       # Panorama's band keeps its pine night (adorno-fondo).
-      fondo              = "#F8F6F1",   # clean snow
+      fondo              = "#FAF4E8",   # warm ivory: its own, not Marca's stone
       superficie         = "#FFFFFF",
-      `superficie-2`     = "#F7F4EE",
-      borde              = "#ECE6DA",
-      `borde-fuerte`     = "#D9CDB6",
-      `borde-control`    = "#8C7556",
-      `tabla-encabezado` = "#F4EFE4",   # light and clean
-      cebra              = "#FCFBF8",
+      `superficie-2`     = "#F6EEDF",
+      borde              = "#DCC9A8",
+      `borde-fuerte`     = "#BFA27A",
+      `borde-control`    = "#7A5A3A",
+      `tabla-encabezado` = "#F3E9D6",   # light and clean
+      cebra              = "#FDF9F1",
       texto              = "#17140F",
-      `texto-2`          = "#463B30",
-      `texto-tenue`      = "#5A4C3E",
+      `texto-2`          = "#4F3A28",
+      `texto-tenue`      = "#5E4632",
       `texto-inverso`    = "#FFFFFF",
       primario           = "#8E1520",   # deep Christmas red: buttons, the open tab
       `primario-hover`   = "#701019",
@@ -329,12 +331,12 @@ HD_TEMAS <- list(
       `primario-suave`   = "#FBEAEB",
       acento             = "#D4A72C",   # bright gold
       `acento-texto`     = "#7A5A12",
-      enlace             = "#8E1520",
+      enlace             = "#1F5A3F",
       `barra-fondo`      = "#8E1520",   # deep red, with its gold edge
       `barra-texto`      = "#FFFFFF",
       `barra-activa`     = "#F6CF57",   # the open section's name in the bar: bright gold
       emblema            = "#F6CF57",
-      `menu-acento`      = "#C99A2E",
+      `menu-acento`      = "#1F5A3F",
       adorno             = "#F6CF57",   # bright gold: the edge of the bar, the stars
       `adorno-contenido` = "\"\"",        # the ornament is drawn (content: "")
       `adorno-fondo`     = "#16402C",   # Panorama's band: the pine night Luis kept
@@ -355,27 +357,27 @@ HD_TEMAS <- list(
       aviso              = "#B7791F", `aviso-suave`   = "#FCF1DE", `aviso-texto`   = "#7F4410",
       `aviso-fuerte`     = "#7F4410",
       peligro            = "#B4161E", `peligro-suave` = "#FDECEC", `peligro-texto` = "#A3141B",
-      info               = "#1E5B63", `info-suave`    = "#E4F0F1",
-      cobro              = "#24508F",
-      pago               = "#1F6B43",
-      `modo-pago`        = "#7F4410",
+      info               = "#1F5A3F", `info-suave`    = "#E4EFE7",
+      cobro              = "#1F5A3F",
+      pago               = "#7A4A26",
+      `modo-pago`        = "#7A4A26",
       `modo-pago-suave`  = "#FCF1DE",
       `modo-pago-borde`  = "#EED3A8",
       `modo-pago-dato`   = "#D9A96E",
       provision          = "#8E1520",
-      `moneda-1`         = "#7F4410",
-      `moneda-2`         = "#24508F",
+      `moneda-1`         = "#7A4A26",
+      `moneda-2`         = "#1F5A3F",
       `moneda-3`         = "#8E1520",
-      `moneda-otra`      = "#463B30",
+      `moneda-otra`      = "#4F3A28",
       seleccion          = "#FCF3DC",   # a gold veil
-      hover              = "#F8F1E2",
+      hover              = "#F7EEDC",
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
       `fuente-texto`   = "'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif",
       `radio-sm`       = "12px",
       `radio-md`       = "18px",
       radio            = "24px",
-      sombra           = "0 1px 3px rgba(23, 20, 15, 0.08)",
-      `sombra-flotante` = "0 1px 2px rgba(23, 20, 15, 0.05), 0 8px 24px rgba(23, 20, 15, 0.07)",
+      sombra           = "0 1px 2px rgba(92, 61, 32, 0.12), 0 2px 6px rgba(92, 61, 32, 0.08)",
+      `sombra-flotante` = "0 2px 4px rgba(92, 61, 32, 0.10), 0 10px 28px rgba(92, 61, 32, 0.12)",
       foco             = "0 0 0 3px rgba(212, 167, 44, 0.55)",
       `foco-color`     = "#7A5A12"
     )

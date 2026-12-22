@@ -498,11 +498,11 @@ html[data-hd-tema="navidad"] {
   --bs-emphasis-color: var(--hd-texto);
   --bs-emphasis-color-rgb: 23, 20, 15;
   --bs-secondary-color: var(--hd-texto-2);
-  --bs-secondary-color-rgb: 70, 59, 48;
+  --bs-secondary-color-rgb: 79, 58, 40;
   --bs-heading-color: var(--hd-texto);
   --bs-border-color: var(--hd-borde);
   --bs-link-color: var(--hd-enlace);
-  --bs-link-color-rgb: 142, 21, 32;
+  --bs-link-color-rgb: 31, 90, 63;
   --bs-link-hover-color: var(--hd-primario);
   --bs-link-hover-color-rgb: 142, 21, 32;
   --bs-focus-ring-color: rgba(122, 90, 18, 0.35);
@@ -524,17 +524,17 @@ html[data-hd-tema="navidad"] {
   --bs-warning-bg-subtle: var(--hd-aviso-suave);
   --bs-warning-border-subtle: var(--hd-borde-fuerte);
   --bs-info: var(--hd-info);
-  --bs-info-rgb: 30, 91, 99;
+  --bs-info-rgb: 31, 90, 63;
   --bs-info-text-emphasis: var(--hd-info);
   --bs-info-bg-subtle: var(--hd-info-suave);
   --bs-info-border-subtle: var(--hd-borde-fuerte);
   --bs-secondary: var(--hd-texto-2);
-  --bs-secondary-rgb: 70, 59, 48;
+  --bs-secondary-rgb: 79, 58, 40;
   --bs-secondary-text-emphasis: var(--hd-texto);
   --bs-secondary-bg-subtle: var(--hd-superficie-2);
   --bs-secondary-border-subtle: var(--hd-borde);
   --bs-light: var(--hd-superficie-2);
-  --bs-light-rgb: 247, 244, 238;
+  --bs-light-rgb: 246, 238, 223;
   --bs-light-text-emphasis: var(--hd-texto-2);
   --bs-light-bg-subtle: var(--hd-superficie);
   --bs-light-border-subtle: var(--hd-borde);
@@ -544,9 +544,9 @@ html[data-hd-tema="navidad"] {
   --bs-dark-bg-subtle: var(--hd-primario-suave);
   --bs-dark-border-subtle: var(--hd-borde-fuerte);
   --bs-secondary-bg: var(--hd-superficie-2);
-  --bs-secondary-bg-rgb: 247, 244, 238;
+  --bs-secondary-bg-rgb: 246, 238, 223;
   --bs-tertiary-bg: var(--hd-fondo);
-  --bs-tertiary-bg-rgb: 248, 246, 241;
+  --bs-tertiary-bg-rgb: 250, 244, 232;
   --bs-border-color-translucent: var(--hd-borde);
 }
 html[data-hd-tema="navidad"] .alert-light {
@@ -845,7 +845,7 @@ html[data-hd-tema="navidad"] .btn-info {
   --bs-btn-hover-color: var(--hd-texto-inverso);
   --bs-btn-hover-bg: color-mix(in srgb, var(--hd-info) 85%, black);
   --bs-btn-hover-border-color: color-mix(in srgb, var(--hd-info) 85%, black);
-  --bs-btn-focus-shadow-rgb: 30, 91, 99;
+  --bs-btn-focus-shadow-rgb: 31, 90, 63;
   --bs-btn-active-color: var(--hd-texto-inverso);
   --bs-btn-active-bg: color-mix(in srgb, var(--hd-info) 80%, black);
   --bs-btn-active-border-color: color-mix(in srgb, var(--hd-info) 80%, black);
@@ -911,7 +911,7 @@ html[data-hd-tema="navidad"] .btn-outline-info {
   --bs-btn-hover-color: var(--hd-texto-inverso);
   --bs-btn-hover-bg: var(--hd-info);
   --bs-btn-hover-border-color: var(--hd-info);
-  --bs-btn-focus-shadow-rgb: 30, 91, 99;
+  --bs-btn-focus-shadow-rgb: 31, 90, 63;
   --bs-btn-active-color: var(--hd-texto-inverso);
   --bs-btn-active-bg: var(--hd-info);
   --bs-btn-active-border-color: var(--hd-info);

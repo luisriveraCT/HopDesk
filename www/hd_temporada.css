@@ -5,7 +5,8 @@
    season and "" in Navidad (R/tema_registro.R). The colour is the role
    --hd-adorno; the shapes are CSS masks, so this file carries no colour.
    Nothing here moves under prefers-reduced-motion (the star, the snow).
-     1. the bar: a gold edge along its foot and a star by «HopDesk»
+     1. the bar: a gold edge along its foot, a star by «HopDesk» and a
+        diamond texture (Navidad)
      2. Panorama: the header as a pine night (stars, baubles, pines, snow)
         and a star after the greeting's name
    The illustration's own colours live in its SVG files (www/navidad/); the
@@ -22,6 +23,15 @@ nav.navbar::after {
   height: 3px;
   pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--hd-adorno) 4%, var(--hd-adorno) 96%, transparent);
+}
+
+/* 1c. The bar's texture (Navidad only): a fine diamond lattice drawn in
+   shadow over the bar's own colour, with a gold point where diamonds meet.
+   Darker only, so the bar's white text only gains contrast. */
+html[data-hd-tema="navidad"] nav.navbar {
+  background-image: url("navidad/rombos.svg");
+  background-size: 28px 36px;
+  background-repeat: repeat;
 }
 
 /* 1b. A four-point star after «HopDesk», raised like an asterism; it glints

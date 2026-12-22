@@ -128,10 +128,10 @@ ok("3i the band's text reads on its pine (kicker, greeting, name, SAP line >= 4.
      all(vapply(fondos, function(f) c_("barra-activa", f) >= 4.5 && c_("oscuro-texto", f) >= 4.5 &&
                   c_("adorno", f) >= 4.5, logical(1))) && c_("adorno-fondo", "adorno") >= 4.5 &&
        c_("adorno-fondo", "oscuro-texto") >= 4.5 }))
-ok("3j the band is Navidad's only, and its three drawings exist, self-contained (no external reference)",
+ok("3j the band and the bar's texture are Navidad's only, and the four drawings exist, self-contained (no external reference)",
    local({ urls <- unique(regmatches(sin_coment, gregexpr("navidad/[a-z]+\\.svg", sin_coment))[[1]])
-     banda <- reglas[grepl("pan-encabezado", reglas)]
-     setequal(urls, paste0("navidad/", c("esferas", "pinos", "cielo"), ".svg")) &&
+     banda <- reglas[grepl("pan-encabezado|rombos", reglas)]   # [CAMBIA NAVIDAD 2] + the bar's texture
+     setequal(urls, paste0("navidad/", c("esferas", "pinos", "cielo", "rombos"), ".svg")) &&
        all(grepl("^\\s*html\\[data-hd-tema=\"navidad\"\\]", banda)) &&
        all(vapply(file.path("www", urls), function(f) file.exists(f) &&
          !grepl("(href|src)=|https?://(?!www\\.w3\\.org)", paste(readLines(f, warn = FALSE), collapse = ""), perl = TRUE), logical(1))) }))
