@@ -1878,3 +1878,17 @@ HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
   id = "abrir_boton", archivo = "R/mi_correo.R", pantalla = NA_character_,
   razon = "Mi correo (panel ☰): solo abre su diálogo; repetirlo da lo mismo y el giro escondería el correo",
   stringsAsFactors = FALSE))
+
+# Publicar con imágenes y tablas (2026-12-22): what opens a publication's
+# detail or its documents, and the chip that takes an attachment off before
+# publishing. The two «abrir» are the Destacado's image and its «Ver adjuntos».
+HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
+  id = c("abrir", "abrir", '.pan_pub_abrir_js(ns, attr(d, "pid"))', "pub_doc", "entrada"),
+  archivo = c(rep("R/panorama_module.R", 4L), "R/panorama_publicar_module.R"),
+  pantalla = c("pan", "pan", "pan", "pan.publicacion", "pan.publicar"),
+  razon = c("Imagen de una publicación en Destacados: abre su detalle; repetirlo da lo mismo y el giro escondería la imagen",
+            "«Ver adjuntos» de una publicación en Destacados: abre su detalle; repetirlo da lo mismo y el giro escondería el enlace",
+            "Clip de una publicación en Lo que ha pasado: abre su detalle; repetirlo da lo mismo y el giro escondería la cuenta",
+            "Ficha de un documento en el detalle de una publicación: abre el visor; dos veces muestra lo mismo y el giro escondería la ficha",
+            "Quitar un adjunto en espera en Publicar: solo lo marca en el formulario (nada se guarda hasta Publicar); el giro escondería la ficha"),
+  stringsAsFactors = FALSE))
