@@ -129,7 +129,7 @@ ok("arranque_app.R revisa después de leerlos y antes de setwd(raiz)",
    length(l_chk) >= 1L && length(l_set) == 1L && any(l_chk > l_env & l_chk < l_set))
 ok("arranque_app.R deja a sus hijos sin .Renviron de usuario (antes de setwd)",
    length(l_usr) >= 1L && any(l_usr < l_set))
-l_app <- grep('source(file.path(raiz, "app.R"))', arr, fixed = TRUE)
+l_app <- grep('source(file.path(raiz, "app.R"), local = ', arr, fixed = TRUE)   # HOTFIX2: in its own env, as shinyapps
 ok("arranque_app.R revisa otra vez después de app.R (que corre global.R y su readRenviron)",
    length(l_app) == 1L && any(l_chk > l_app))
 local({

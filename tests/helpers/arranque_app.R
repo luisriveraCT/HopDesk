@@ -410,7 +410,16 @@ if (nzchar(Sys.getenv("ARR_TRAZA_SETWD")))
     "[SETWD] ", getwd(), " -> ", dir, " | ",
     paste(utils::head(rev(vapply(sys.calls(), function(cl) paste(deparse(cl[[1]], nlines = 1L), collapse = ""), "")), 9)[-(1:3)],
           collapse = " < "), "\n", sep = "", file = stderr())))
-app <- source(file.path(raiz, "app.R"))$value   # app.R expects the global env (S3_KEYS, ...)
+# HOTFIX2 (2026-12-22): app.R runs the way shinyapps runs it -- in its OWN
+# environment, a child of shiny's sharedEnv, itself a child of globalenv
+# (shiny::shinyAppDir: sourceUTF8(app.R, envir = new.env(parent = sharedEnv))).
+# R/ still loads into globalenv (app.R's source() calls). Run in globalenv, as
+# before, a name app.R defines only at its top level was visible to R/'s
+# functions here and not in prod: HD_PESTANAS_FINANCIERAS killed every prod
+# session after sign-in through three batches. test_simbolos_solo_app.R is the
+# static guard of the same thing.
+.arr_compartido <- new.env(parent = globalenv())
+app <- source(file.path(raiz, "app.R"), local = new.env(parent = .arr_compartido))$value
 cubeta <- tryCatch(.s3_bucket(), error = function(e) Sys.getenv("S3_BUCKET"))
 if (!identical(cubeta, "antiguedad-rds-dev"))
   stop("[ARRANQUE] the app is not on the dev bucket (", cubeta, "): refusing to start")

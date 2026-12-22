@@ -28,7 +28,7 @@ ARR <- "tests/helpers/arranque_app.R"
 ex <- as.list(parse(ARR, keep.source = FALSE, encoding = "UTF-8"))
 txt <- vapply(ex, function(e) paste(deparse(e, width.cutoff = 500L), collapse = " "), "")
 i_perilla <- which(grepl("ARR_MERCADO_RED", txt, fixed = TRUE) & grepl("mercado_datos_refrescar", txt, fixed = TRUE))
-i_app     <- which(grepl("source(file.path(raiz, \"app.R\"))", txt, fixed = TRUE))
+i_app     <- which(grepl("source(file.path(raiz, \"app.R\"), local = ", txt, fixed = TRUE))   # HOTFIX2: in its own env, as shinyapps
 
 # ── 1 · where it is ──────────────────────────────────────────────────────────
 ok("1.1 the harness has the knob, once", length(i_perilla) == 1L)
