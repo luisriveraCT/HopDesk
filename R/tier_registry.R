@@ -191,6 +191,10 @@ HD_PESTANA_PERMISO <- list(
   EMP   = "can_manage_empresas"
 )
 
+# MÓVIL F2: what each tab is on a phone by default (each person may change it,
+# R/movil_pestanas.R). A tab not here starts hidden on a phone.
+HD_PESTANA_TELEFONO <- list(PAN = TRUE, CAL = TRUE, REQ = TRUE, RPT = TRUE)
+
 # The selectors never use .nav-link: bslib adds that class with its own
 # JavaScript after the first paint (T87-M7).
 HD_MENU_CSS_OCULTO <- ".navbar a[data-value],.navbar li:has(> a[data-value]){display:none!important}"

@@ -8,8 +8,9 @@
    sizes are F1, in a tablas/ branch. */
 
 /* The "⋯" of the control bar and the menu's "Notas del mes" exist only on
-   a phone. */
-.cb-mas, .hd-solo-movil { display: none !important; }
+   a phone. F2: so do the band's ⋯, the filters' summary and the sheet
+   (www/hd_barra_movil.js); on a laptop none of them shows. */
+.cb-mas, .hd-solo-movil, .hd-band-mas, .hd-resumen-filtros { display: none !important; }
 
 @media (max-width: 768px) {
   /* ── The control bar in one line: companies (scroll) · IC · ⋯ ───────── */
@@ -20,18 +21,103 @@
   .cb-zone-emp { flex: 1 1 0; min-width: 0; }
   .cb-zone-controls { padding: 2px 4px; justify-self: auto; flex: none; }
   .cb-zone-controls .btn { min-height: 44px; padding: 0 10px; font-size: .9rem; }
-  .cb-mas { display: inline-flex !important; align-items: center; justify-content: center;
-            width: 44px; height: 44px; flex: none; font-size: 1.25rem; line-height: 1; }
-  /* The actions drop to their own line only when "⋯" is open. */
+  /* The actions show only inside the sheet (F2: the bar's own ⋯ is gone). */
   .cb-zone-actions { display: none !important; }
   .control-bar.hd-cb-abierta .cb-zone-actions {
-    display: flex !important; flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end;
+    display: flex !important; flex-basis: 100%; flex-wrap: wrap; justify-content: flex-start;
   }
   .cb-act { width: 44px !important; height: 44px !important; }
 
-  /* ── "Notas del mes" lives in the menu, not floating over the content ── */
+  /* ── "Notas del mes" lives in ⋯, not floating over the content ─────── */
   .hd-solo-movil { display: block !important; }
   .notes-toggle-bar { display: none !important; }
+
+  /* ── F2: the band keeps ☰ and ⋯; everything else is in the sheet ───── */
+  /* The control bar shows only inside the sheet; in its place, one line.
+     Out of sight but still laid out, never display:none: Shiny suspends a
+     hidden output, and the company pills (empresa_ui) would never be drawn
+     until the sheet opened -- nor the summary know them. */
+  .control-bar:not(.hd-en-hoja) {
+    position: absolute !important; left: -200vw; top: 0; width: 100vw;
+    visibility: hidden; pointer-events: none;
+  }
+  /* ☰ is the tabs only: Notas, the account and Salir are in ⋯. Their rows
+     (rows with no tab; the tab rows are menu_js_pintar()'s, T87-M8) leave
+     the panel the same way, laid out: the account is an output too. */
+  nav.navbar .navbar-collapse .nav-item:not(:has(a[data-value])) {
+    position: absolute !important; left: 0; width: 100%; height: 1px; overflow: hidden;
+    visibility: hidden; pointer-events: none;
+  }
+  /* «Menú en este teléfono» (R/movil_pestanas.R): an entry the person hid
+     leaves the panel the same way. Only a class on its li (www/hd_barra_movil.js);
+     the inline display stays menu_js_pintar()'s. Outside this query: nothing. */
+  nav.navbar .navbar-collapse li.hd-tel-oculta {
+    position: absolute !important; left: 0; width: 100%; height: 1px; overflow: hidden;
+    visibility: hidden; pointer-events: none;
+  }
+  /* ⋯ at the band's right end, drawn like ☰ (.hd-menu-btn, R/ui_components.R);
+     38 px tall: the band is 43 (--hd-barra-alto). */
+  nav.navbar .navbar-header { flex: 1 1 auto; }
+  .hd-band-mas {
+    order: 3; margin-left: auto; flex: none;
+    display: inline-flex !important; align-items: center; justify-content: center;
+    width: 44px; height: 38px; padding: 0; font-size: 1.4rem; line-height: 1;
+    background: transparent; color: var(--hd-barra-texto); cursor: pointer;
+    border: 1px solid color-mix(in srgb, var(--hd-barra-texto) 55%, transparent); border-radius: 8px;
+  }
+  .hd-band-mas:focus-visible { outline: 2px solid var(--hd-barra-texto); outline-offset: 2px; }
+  .hd-menu-btn { height: 38px; width: 44px; }
+  .hd-resumen-filtros {
+    display: block !important; width: 100%; min-height: 36px; padding: 8px 14px;
+    border: 0; border-bottom: 1px solid var(--hd-borde); background: var(--hd-superficie);
+    color: var(--hd-texto-2); font-size: .875rem; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hd-resumen-filtros[hidden] { display: none !important; }
+  .hd-resumen-filtros:empty { display: none !important; }
+
+  /* The sheet: full screen, under the modals (1055) and the notifications. */
+  .hd-hoja {
+    position: fixed; inset: 0; z-index: 1045; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--hd-superficie); padding: 0 16px 32px;
+  }
+  .hd-hoja[hidden] { display: none; }
+  .hd-hoja-cabeza {
+    position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 10px 0; background: var(--hd-superficie); border-bottom: 1px solid var(--hd-borde);
+  }
+  .hd-hoja-titulo { font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--hd-encabezado); }
+  .hd-hoja-cerrar { width: 44px; height: 44px; font-size: 1.2rem; }
+  .hd-hoja-sec { padding: 14px 0 4px; }
+  .hd-hoja-sub {
+    font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--hd-texto-2); margin: 0 0 10px;
+  }
+  .hd-hoja-vacio { color: var(--hd-texto-2); margin: 0; }
+  html.hd-hoja-abierta, html.hd-hoja-abierta body { overflow: hidden; }
+  /* What moved in: laid out for a column of 44 px rows. */
+  .hd-hoja .control-bar { display: block; border: 0; box-shadow: none; padding: 0; position: static; }
+  .hd-hoja .cb-row { flex-direction: column; align-items: stretch; padding: 0; gap: 12px; }
+  .hd-hoja .emp-strip-outer, .hd-hoja .emp-strip { overflow: visible; }
+  .hd-hoja .emp-strip .d-flex { flex-wrap: wrap; gap: 8px !important; }
+  .hd-hoja .cb-zone-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hd-hoja .cb-zone-controls > * { flex: 1 1 100%; }
+  .hd-hoja .hd-solo-movil, .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { display: flex !important; align-items: center; }
+  .hd-hoja .hd-solo-movil { color: var(--hd-encabezado); padding: 0; min-height: 44px; }
+  /* Drawn for the blue band (light text): on the sheet's white, the band's
+     text colour becomes the ink. */
+  .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { --hd-barra-texto: var(--hd-encabezado); }
+  .hd-hoja #btn_logout { margin: 8px 0 0 !important; opacity: 1 !important; min-width: 44px;
+    color: var(--hd-encabezado) !important; border-color: var(--hd-borde) !important; background: transparent !important; }
+  /* «Menú en este teléfono», in «Tu cuenta». */
+  .hd-tel { margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hd-borde); }
+  .hd-tel [hidden] { display: none !important; }
+  .hd-tel-titulo { font-size: 1rem; font-weight: 700; margin: 0 0 4px; color: var(--hd-texto); }
+  .hd-tel-ayuda, .hd-tel-visita { font-size: .875rem; color: var(--hd-texto-2); margin: 0 0 8px; }
+  .hd-tel-fila { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; padding-left: 0; }
+  .hd-tel-fila .form-check-input { width: 2.6em; height: 1.4em; margin: 0 0 0 0; flex: 0 0 auto; float: none; }
+  .hd-tel-fila .form-check-label { color: var(--hd-texto); flex: 1 1 auto; }
+  .hd-tel-defecto { margin-top: 8px; }
 
   /* ── 16 px text and 44 px targets on the page's own controls ───────── */
   body { font-size: 16px; }
