@@ -127,7 +127,7 @@ pagarHoyUI <- function(id) {
       div(class = "vr"),
       uiOutput(ns("global_total_ui")),
       actionButton(ns("load_bancos_saldos"),
-        tagList(icon("download"), " Cargar saldos de Bancos"),
+        tagList(icon("download"), paste0(" ", tr("tablas.agenda.cargar_saldos"))),
         class = "btn btn-sm btn-outline-info"
       ),
       div(class = "ms-auto d-flex gap-2",
@@ -1276,7 +1276,7 @@ pagarHoyServer <- function(id, shared) {
     # ── Global totals bar ────────────────────────────────────────────────────
     output$global_total_ui <- renderUI({
       s <- active_staged()   # pending-only for position calculation
-      if (!nrow(s)) return(tags$span(class = "text-muted small", "Sin elementos en agenda"))
+      if (!nrow(s)) return(tags$span(class = "text-muted small", tr("tablas.agenda.sin_elementos")))
       ap <- s |> dplyr::filter(ledger == "AP") |>
         dplyr::group_by(Moneda) |> dplyr::summarise(t = sum(Importe, na.rm = TRUE), .groups = "drop")
       ar <- s |> dplyr::filter(ledger == "AR") |>
@@ -1296,7 +1296,7 @@ pagarHoyServer <- function(id, shared) {
         )
       })
       div(class = "d-flex align-items-center gap-1 flex-wrap",
-        tags$span(class = "text-muted small me-1", "Posici\u00f3n neta:"), !!!pills)
+        tags$span(class = "text-muted small me-1", tr("tablas.agenda.posicion_neta")), !!!pills)
     })
 
     # ── Company tab panels — rebuilt when company list changes.
@@ -1326,11 +1326,11 @@ pagarHoyServer <- function(id, shared) {
             div(class = "d-flex align-items-center gap-4 mb-3 px-3 py-2 rounded bg-light border",
               div(class = "d-flex gap-3 align-items-center",
                 div(
-                  tags$label("Moneda", class = "form-label small text-muted mb-1"),
+                  tags$label(tr("tablas.agenda.moneda"), class = "form-label small text-muted mb-1"),
                   uiOutput(ns(paste0("cur_sel_", emp)))
                 ),
                 div(
-                  tags$label("Saldo apertura", class = "form-label small text-muted mb-1"),
+                  tags$label(tr("tablas.agenda.saldo_apertura"), class = "form-label small text-muted mb-1"),
                   hd_numero_input(ns(paste0("bal_", emp)), NULL, formato = "monto",
                                   value = 0, step = 1000, width = "180px")   # no min: an overdraft (T66_E2_min0)
                 )
@@ -1408,23 +1408,23 @@ pagarHoyServer <- function(id, shared) {
         net     <- bal_val - tp + tc
         div(class = "d-flex gap-4 align-items-center small",
           div(class = "text-center",
-            div(class = "text-muted mb-0", "Saldo apertura"),
+            div(class = "text-muted mb-0", tr("tablas.agenda.saldo_apertura")),
             div(class = "fw-bold fs-6", monto_moneda(bal_val, cur_sel))),
           div(class = "text-center",
-            div(class = "text-danger mb-0", paste0("\u2212 Pagos (", cur_sel, ")")),
+            div(class = "text-danger mb-0", tr("tablas.agenda.menos_pagos", moneda = cur_sel)),
             div(class = "fw-bold text-danger", monto_moneda(tp, cur_sel))),
           div(class = "text-center",
-            div(class = "text-success mb-0", paste0("+ Cobros (", cur_sel, ")")),
+            div(class = "text-success mb-0", tr("tablas.agenda.mas_cobros", moneda = cur_sel)),
             div(class = "fw-bold text-success", monto_moneda(tc, cur_sel))),
           div(class = "text-center",
-            div(class = "text-muted mb-0", "Posici\u00f3n proyectada"),
+            div(class = "text-muted mb-0", tr("tablas.agenda.posicion_proyectada")),
             div(class = paste("fw-bold fs-5", if (net < 0) "text-danger" else "text-success"),
                 monto_moneda(net, cur_sel))),
           actionButton(
             ns(paste0("open_icmap_", emp)),
-            tagList(icon("diagram-project"), " Mapa IC"),
+            tagList(icon("diagram-project"), paste0(" ", tr("tablas.agenda.mapa_ic"))),
             class = "btn btn-sm btn-outline-secondary ms-auto",
-            title = paste("Abrir mapa intercompany para", emp)
+            title = tr("tablas.agenda.abrir_mapa_ic", empresa = emp)
           )
         )
       })
@@ -1496,16 +1496,16 @@ pagarHoyServer <- function(id, shared) {
         n_no  <- sum(ann$ppl_status == "no_match")
 
         div(class = "d-flex gap-3 align-items-center mb-2 px-1",
-          tags$span(class = "small text-muted", "Archivo de pagos:"),
+          tags$span(class = "small text-muted", tr("tablas.agenda.leyenda_archivo")),
           tags$span(class = "ph-legend-dot ph-ok"),
-          tags$span(class = "small", paste0(n_ok, " incluido(s)")),
+          tags$span(class = "small", tr("tablas.agenda.n_incluidos", n = as.character(n_ok))),
           if (n_par > 0) tagList(
             tags$span(class = "ph-legend-dot ph-partial"),
-            tags$span(class = "small text-warning", paste0(n_par, " sin CLABE"))
+            tags$span(class = "small text-warning", tr("tablas.agenda.n_sin_clabe", n = as.character(n_par)))
           ) else NULL,
           if (n_no > 0) tagList(
             tags$span(class = "ph-legend-dot ph-nomatch"),
-            tags$span(class = "small text-danger", paste0(n_no, " sin catálogo"))
+            tags$span(class = "small text-danger", tr("tablas.agenda.n_sin_catalogo", n = as.character(n_no)))
           ) else NULL
         )
       })
@@ -1528,30 +1528,30 @@ pagarHoyServer <- function(id, shared) {
 
         conf_pill <- if (nrow(s_conf) > 0)
           tags$span(class = "badge bg-secondary ms-1",
-            title = "Pagos ya confirmados - tachados en tabla, esperando cierre SAP",
-            paste0(nrow(s_conf), " confirmado(s)"))
+            title = tr("tablas.agenda.pagos_confirmados_titulo"),
+            tr("tablas.agenda.n_confirmados", n = as.character(nrow(s_conf))))
         else NULL
 
         div(class = "ph-section-header d-flex align-items-center gap-2 mb-1",
-          tags$span(class = "badge bg-danger", "\u2193 Pagos"),
+          tags$span(class = "badge bg-danger", tr("tablas.agenda.pagos")),
           tags$span(class = "text-muted small",
             if (nrow(s_pend))
-              paste0(nrow(s_pend), " pendiente(s) \u2014 ", monto_moneda(tp, cur_sel))
-            else paste0("Sin pagos pendientes para ", cur_sel)),
+              tr("tablas.agenda.n_pendientes", n = as.character(nrow(s_pend)), monto = monto_moneda(tp, cur_sel))
+            else tr("tablas.agenda.sin_pagos_pendientes", moneda = cur_sel)),
           conf_pill,
           if (nrow(s_cur))
             div(class = "ms-auto d-flex gap-2",
-              actionButton(ns(paste0("remove_ap_", emp)), "\u2715 Quitar",
+              actionButton(ns(paste0("remove_ap_", emp)), tr("tablas.agenda.quitar"),
                            class = "btn btn-sm btn-outline-secondary"),
               actionButton(ns(paste0("dl_preview_", emp)),
                            tagList(icon("file-arrow-down"),
-                             paste0(" Archivo de pagos (", n_ok, ")")),
+                             paste0(" ", tr("tablas.agenda.boton_archivo", n = as.character(n_ok)))),
                            class = if (n_ok > 0) "btn btn-sm btn-outline-primary"
                                    else "btn btn-sm btn-outline-secondary disabled",
                            title = if (n_ok < nrow(s_pend))
-                             paste0(nrow(s_pend) - n_ok, " proveedor(es) sin alias en catálogo")
-                           else "Todos los proveedores encontrados"),
-              actionButton(ns(paste0("confirm_ap_", emp)), "\u2713 Confirmar pagos",
+                             tr("tablas.agenda.n_sin_alias", n = as.character(nrow(s_pend) - n_ok))
+                           else tr("tablas.agenda.todos_encontrados")),
+              actionButton(ns(paste0("confirm_ap_", emp)), tr("tablas.agenda.confirmar_pagos"),
                            class = "btn btn-sm btn-success")
             ) else NULL
         )
@@ -1567,22 +1567,22 @@ pagarHoyServer <- function(id, shared) {
         tc      <- sum(s_pend$Importe, na.rm = TRUE)
         conf_pill <- if (nrow(s_conf) > 0)
           tags$span(class = "badge bg-secondary ms-1",
-            title = "Cobros ya confirmados - tachados en tabla, esperando cierre SAP",
-            paste0(nrow(s_conf), " confirmado(s)"))
+            title = tr("tablas.agenda.cobros_confirmados_titulo"),
+            tr("tablas.agenda.n_confirmados", n = as.character(nrow(s_conf))))
         else NULL
 
         div(class = "ph-section-header d-flex align-items-center gap-2 mb-1",
-          tags$span(class = "badge bg-success", "\u2191 Cobros esperados"),
+          tags$span(class = "badge bg-success", tr("tablas.agenda.cobros_esperados")),
           tags$span(class = "text-muted small",
             if (nrow(s_pend))
-              paste0(nrow(s_pend), " pendiente(s) \u2014 ", monto_moneda(tc, cur_sel))
-            else paste0("Sin cobros pendientes para ", cur_sel)),
+              tr("tablas.agenda.n_pendientes", n = as.character(nrow(s_pend)), monto = monto_moneda(tc, cur_sel))
+            else tr("tablas.agenda.sin_cobros_pendientes", moneda = cur_sel)),
           conf_pill,
           if (nrow(s_cur))
             div(class = "ms-auto d-flex gap-2",
-              actionButton(ns(paste0("remove_ar_", emp)), "\u2715 Quitar",
+              actionButton(ns(paste0("remove_ar_", emp)), tr("tablas.agenda.quitar"),
                            class = "btn btn-sm btn-outline-secondary"),
-              actionButton(ns(paste0("confirm_ar_", emp)), "\u2713 Confirmar cobros",
+              actionButton(ns(paste0("confirm_ar_", emp)), tr("tablas.agenda.confirmar_cobros"),
                            class = "btn btn-sm btn-primary")
             ) else NULL
         )
@@ -1788,7 +1788,7 @@ pagarHoyServer <- function(id, shared) {
 
         showModal(modalDialog(
           title = tagList(icon("file-arrow-down"),
-                          paste0(" Archivo de pagos — ", emp, " ", cur_sel)),
+                          paste0(" ", tr("tablas.agenda.archivo_titulo", empresa = emp, moneda = cur_sel))),
           size  = "m",
           easyClose = TRUE,
 
@@ -1798,16 +1798,16 @@ pagarHoyServer <- function(id, shared) {
             div(class = "d-flex gap-3 mb-3",
               div(class = "text-center px-3 py-2 rounded bg-success-subtle border border-success-subtle",
                 div(class = "fs-4 fw-bold text-success", nrow(ok)),
-                div(class = "small text-success", "incluido(s)")),
+                div(class = "small text-success", tr("tablas.agenda.incluidos"))),
               div(class = "text-center px-3 py-2 rounded bg-danger-subtle border border-danger-subtle",
                 div(class = "fs-4 fw-bold text-danger", nrow(skip)),
-                div(class = "small text-danger", "excluido(s)"))
+                div(class = "small text-danger", tr("tablas.agenda.excluidos")))
             ),
 
             # Included list
             if (nrow(ok)) tagList(
               tags$p(class = "fw-semibold text-success mb-1",
-                     icon("circle-check"), " Se incluirán en el archivo:"),
+                     icon("circle-check"), paste0(" ", tr("tablas.agenda.se_incluiran"))),
               tags$ul(class = "list-unstyled ms-2 small mb-3",
                 lapply(seq_len(nrow(ok)), function(i)
                   tags$li(
@@ -1823,7 +1823,7 @@ pagarHoyServer <- function(id, shared) {
             # Excluded list
             if (nrow(skip)) tagList(
               tags$p(class = "fw-semibold text-danger mb-1",
-                     icon("circle-xmark"), " Se EXCLUIRÁN (sin alias/CLABE en catálogo):"),
+                     icon("circle-xmark"), paste0(" ", tr("tablas.agenda.se_excluiran"))),
               tags$ul(class = "list-unstyled ms-2 small mb-3",
                 lapply(seq_len(nrow(skip)), function(i)
                   tags$li(class = "text-danger",
@@ -1880,7 +1880,7 @@ pagarHoyServer <- function(id, shared) {
               )
             } else
               radioButtons(
-                ns(paste0("ppl_cuenta_", emp)), "Cuenta origen:",
+                ns(paste0("ppl_cuenta_", emp)), tr("tablas.agenda.cuenta_origen"),
                 choiceNames = lapply(seq_len(nrow(cuenta_data)), function(i) {
                   cd <- cuenta_data[i, ]
                   div(class = "d-flex align-items-center gap-2 py-1",
@@ -1893,7 +1893,7 @@ pagarHoyServer <- function(id, shared) {
                             tags$span(class = "badge bg-secondary ms-1 fw-normal", cd$alias),
                           if (isTRUE(cd$is_ppl_default))
                             tags$span(class = "badge bg-primary-subtle border border-primary-subtle text-primary ms-1 fw-normal",
-                                      "predeterminado"))
+                                      tr("tablas.agenda.predeterminado")))
                     )
                   )
                 }),
@@ -1906,7 +1906,7 @@ pagarHoyServer <- function(id, shared) {
           ),
 
           footer = tagList(
-            modalButton("Cancelar"),
+            modalButton(tr("comun.cancelar")),
             if (nrow(ok) > 0 && origen_ok)
               downloadButton(ns(paste0("dl_ppl_", emp)),
                              tr("tablas.pagos.descargar_n", n = nrow(ok)), icon = hd_icono("download"),
@@ -2254,7 +2254,7 @@ pagarHoyServer <- function(id, shared) {
           else load_ctas_cuentas(client_id = shared$effective_client_id()),
           error = function(e) NULL
         )
-        if (is.null(cts_raw) || !nrow(cts_raw)) return(c("Sin cuenta registrada" = ""))
+        if (is.null(cts_raw) || !nrow(cts_raw)) return(stats::setNames("", tr("tablas.agenda.sin_cuenta_registrada")))
         ini      <- names(shared$company_map())[unname(shared$company_map()) == emp_name]
         emp_keys <- unique(c(emp_name, ini))
         act <- dplyr::filter(cts_raw, activa == TRUE,
@@ -2274,13 +2274,13 @@ pagarHoyServer <- function(id, shared) {
           if (nrow(extra)) act <- dplyr::bind_rows(act, extra)
         }
 
-        if (!nrow(act)) return(c("Sin cuenta registrada" = ""))
+        if (!nrow(act)) return(stats::setNames("", tr("tablas.agenda.sin_cuenta_registrada")))
         # Resolve bank names for readable labels
         bnk     <- tryCatch(load_ctas_bancos(client_id = shared$effective_client_id()), error = function(e) .schema_ctas_bancos())
         bnk_map <- setNames(bnk$nombre, bnk$id)
         setNames(act$id,
                  paste0(act$alias, " \u2014 ",
-                        dplyr::coalesce(bnk_map[act$banco_id], "Banco")))
+                        dplyr::coalesce(bnk_map[act$banco_id], tr("tablas.agenda.banco"))))
       }
 
       # The rows a Confirmar acts on, for the four confirm handlers (the modal
@@ -2311,11 +2311,11 @@ pagarHoyServer <- function(id, shared) {
 
         no_cta_ap <- all(unname(cuenta_choices) == "")
         showModal(modalDialog(
-          title = paste0("Confirmar pagos \u2014 ", emp), size = "m", easyClose = TRUE,
+          title = tr("tablas.agenda.confirmar_pagos_titulo", empresa = emp), size = "m", easyClose = TRUE,
           # T104: every confirmation carries its origin account -- without one
           # in this currency there is nothing to confirm with (the server
           # refuses it too, .ph_cuenta_confirmacion()).
-          footer = tagList(modalButton("Cancelar"), if (!no_cta_ap)
+          footer = tagList(modalButton(tr("comun.cancelar")), if (!no_cta_ap)
             tags$button(`data-hd-espera` = "auto",
               type    = "button",
               class   = "btn btn-success",
@@ -2323,25 +2323,25 @@ pagarHoyServer <- function(id, shared) {
                 "Shiny.setInputValue('%s', {nonce: Math.random()}, {priority:'event'})",
                 ns(paste0("do_confirm_ap_", emp))
               ),
-              paste0("\u2713 Confirmar ", nrow(rows), " pago(s)")
+              tr("tablas.agenda.boton_confirmar_pagos", n = as.character(nrow(rows)))
             )),
           .ph_marcas_parcial(rows),
           div(class = "mb-2 p-2 bg-light rounded border-start border-3 border-success",
             tags$span(class = "fw-semibold", emp),
             tags$span(class = "badge bg-secondary ms-2", cur)
           ),
-          p(paste0(nrow(rows), " factura(s) \u2014 ",
-                   monto_moneda(sum(rows$Importe, na.rm = TRUE), cur))),
+          p(tr("tablas.agenda.n_facturas", n = as.character(nrow(rows)),
+                   monto = monto_moneda(sum(rows$Importe, na.rm = TRUE), cur))),
           div(class = "row g-2 mb-2",
             div(class = "col-md-7",
-              tags$label("Cuenta bancaria", class = "form-label small"),
+              tags$label(tr("tablas.agenda.cuenta_bancaria"), class = "form-label small"),
               selectInput(ns(paste0("conf_cuenta_ap_", emp)), NULL,
                           choices = cuenta_choices, width = "100%", selectize = FALSE),
               if (no_cta_ap) tags$small(class = "text-danger d-block mt-1",
                 tr("tablas.agenda.confirmar.sin_cuenta", empresa = emp, moneda = cur)) else NULL
             ),
             div(class = "col-md-5",
-              tags$label("Fecha de pago", class = "form-label small"),
+              tags$label(tr("tablas.agenda.fecha_pago"), class = "form-label small"),
               dateInput(ns(paste0("conf_fecha_ap_", emp)), NULL,
                         value = hoy(), format = "dd/mm/yyyy",
                         language = "es", width = "100%")
@@ -2392,8 +2392,8 @@ pagarHoyServer <- function(id, shared) {
 
         no_cta_ar <- all(unname(cuenta_choices) == "")
         showModal(modalDialog(
-          title = paste0("Confirmar cobros \u2014 ", emp), size = "m", easyClose = TRUE,
-          footer = tagList(modalButton("Cancelar"),
+          title = tr("tablas.agenda.confirmar_cobros_titulo", empresa = emp), size = "m", easyClose = TRUE,
+          footer = tagList(modalButton(tr("comun.cancelar")),
             tags$button(`data-hd-espera` = "auto",
               type    = "button",
               class   = "btn btn-primary",
@@ -2401,26 +2401,25 @@ pagarHoyServer <- function(id, shared) {
                 "Shiny.setInputValue('%s', {nonce: Math.random()}, {priority:'event'})",
                 ns(paste0("do_confirm_ar_", emp))
               ),
-              paste0("\u2713 Confirmar ", nrow(rows), " cobro(s)")
+              tr("tablas.agenda.boton_confirmar_cobros", n = as.character(nrow(rows)))
             )),
           .ph_marcas_parcial(rows),
           div(class = "mb-2 p-2 bg-light rounded border-start border-3 border-primary",
             tags$span(class = "fw-semibold", emp),
             tags$span(class = "badge bg-secondary ms-2", cur)
           ),
-          p(paste0(nrow(rows), " factura(s) \u2014 ",
-                   monto_moneda(sum(rows$Importe, na.rm = TRUE), cur))),
+          p(tr("tablas.agenda.n_facturas", n = as.character(nrow(rows)),
+                   monto = monto_moneda(sum(rows$Importe, na.rm = TRUE), cur))),
           div(class = "row g-2 mb-2",
             div(class = "col-md-7",
-              tags$label("Cuenta bancaria", class = "form-label small"),
+              tags$label(tr("tablas.agenda.cuenta_bancaria"), class = "form-label small"),
               selectInput(ns(paste0("conf_cuenta_ar_", emp)), NULL,
                           choices = cuenta_choices, width = "100%", selectize = FALSE),
               if (no_cta_ar) tags$small(class = "text-warning d-block mt-1",
-                paste0("Sin cuentas ", cur, " registradas para ", emp,
-                       ". Se confirmar\u00e1 sin cuenta bancaria.")) else NULL
+                tr("tablas.agenda.sin_cuentas_cobro", moneda = cur, empresa = emp)) else NULL
             ),
             div(class = "col-md-5",
-              tags$label("Fecha de cobro", class = "form-label small"),
+              tags$label(tr("tablas.agenda.fecha_cobro"), class = "form-label small"),
               dateInput(ns(paste0("conf_fecha_ar_", emp)), NULL,
                         value = hoy(), format = "dd/mm/yyyy",
                         language = "es", width = "100%")
@@ -2839,20 +2838,20 @@ pagarHoyServer <- function(id, shared) {
       ]
 
       if (nrow(hits) == 0)
-        return(tags$p(class = "small text-muted fst-italic", "Sin resultados."))
+        return(tags$p(class = "small text-muted fst-italic", tr("tablas.agenda.sin_resultados")))
 
       mk_link_btn <- function(prov_row, is_linked = FALSE) {
         ali <- prov_row$alias %||% ""
         if (can_link) {
           if (is_linked)
             tags$button(class = "btn btn-sm btn-outline-danger ph-unlink-btn ms-auto",
-                        `data-parte` = q_parte, `data-emp` = "", "Desvincular")
+                        `data-parte` = q_parte, `data-emp` = "", tr("tablas.agenda.desvincular"))
           else
             tags$button(class = "btn btn-sm btn-success ph-link-btn ms-auto",
                         `data-parte` = q_parte, `data-alias` = ali, `data-emp` = "",
-                        "Vincular")
+                        tr("tablas.agenda.vincular"))
         } else {
-          tags$span(class = "text-muted small ms-auto fst-italic", "Solo lectura")
+          tags$span(class = "text-muted small ms-auto fst-italic", tr("tablas.agenda.solo_lectura"))
         }
       }
 
@@ -2939,7 +2938,7 @@ pagarHoyServer <- function(id, shared) {
               class    = "btn btn-sm btn-outline-danger ph-unlink-btn ms-auto",
               `data-parte` = q_parte,
               `data-emp`   = "",
-              "Desvincular"
+              tr("tablas.agenda.desvincular")
             )
           } else {
             tags$button(
@@ -2947,11 +2946,11 @@ pagarHoyServer <- function(id, shared) {
               `data-parte` = q_parte,
               `data-alias` = ali,
               `data-emp`   = "",
-              "Vincular"
+              tr("tablas.agenda.vincular")
             )
           }
         } else {
-          tags$span(class = "text-muted small ms-auto fst-italic", "Solo lectura")
+          tags$span(class = "text-muted small ms-auto fst-italic", tr("tablas.agenda.solo_lectura"))
         }
 
         div(class = paste("border rounded p-2 mb-2",
@@ -2992,7 +2991,7 @@ pagarHoyServer <- function(id, shared) {
         if (!is.null(prov_row)) {
           tagList(
             tags$h6(class = "fw-semibold text-success mb-2",
-                    tagList(icon("link"), " Vínculo actual")),
+                    tagList(icon("link"), paste0(" ", tr("tablas.agenda.vinculo_actual")))),
             .result_card(prov_row, score = NA, is_linked = TRUE),
             tags$hr()
           )
@@ -3002,38 +3001,38 @@ pagarHoyServer <- function(id, shared) {
       auto_ui <- if (!is.null(auto_matches) && nrow(auto_matches)) {
         tagList(
           tags$h6(class = "fw-semibold text-muted mb-2",
-                  paste0("Sugerencias automáticas (", nrow(auto_matches), ")")),
+                  tr("tablas.agenda.sugerencias", n = as.character(nrow(auto_matches)))),
           lapply(seq_len(nrow(auto_matches)), function(i) {
             .result_card(auto_matches[i, ], score = auto_matches$.score[i])
           })
         )
       } else {
         tags$p(class = "small text-muted fst-italic",
-               "Sin sugerencias automáticas para este proveedor.")
+               tr("tablas.agenda.sin_sugerencias"))
       }
 
       search_ui <- tagList(
         tags$hr(),
         tags$h6(class = "fw-semibold text-muted mb-2",
-                tagList(icon("magnifying-glass"), " Buscar en catálogo activo")),
+                tagList(icon("magnifying-glass"), paste0(" ", tr("tablas.agenda.buscar_catalogo")))),
         textInput(NS(id, "ph_lookup_search"),
                   NULL,
                   value       = "",
-                  placeholder = "Nombre, alias, RFC, No. Cuenta...",
+                  placeholder = tr("tablas.agenda.buscar_placeholder"),
                   width       = "100%"),
         uiOutput(NS(id, "ph_lookup_results"))
       )
 
       tier_note <- if (!can_link) {
         div(class = "alert alert-secondary small py-1 px-2 mb-2",
-            icon("lock"), " Vinculación disponible para administradores.")
+            icon("lock"), paste0(" ", tr("tablas.agenda.vincular_solo_admin")))
       } else NULL
 
       showModal(modalDialog(
-        title     = tagList(icon("link"), paste0(" Vincular proveedor: ", q_parte)),
+        title     = tagList(icon("link"), paste0(" ", tr("tablas.agenda.vincular_titulo", parte = q_parte))),
         size      = "m",
         easyClose = TRUE,
-        footer    = modalButton("Cerrar"),
+        footer    = modalButton(tr("comun.cerrar")),
         div(style = "max-height: 60vh; overflow-y: auto;",
           tier_note,
           current_link_ui,
@@ -3649,10 +3648,10 @@ pagarHoyServer <- function(id, shared) {
     # ── Clear all ────────────────────────────────────────────────────────────
     observeEvent(input$clear_all, {
       showModal(modalDialog(
-        title = "\u00bfVaciar toda la agenda?", size = "s", easyClose = TRUE,
-        footer = tagList(modalButton("Cancelar"),
-          actionButton(ns("do_clear_all"), "S\u00ed, vaciar", class = "btn btn-danger")),
-        "Esto quitar\u00e1 todos los pagos y cobros de la agenda de hoy."
+        title = tr("tablas.agenda.vaciar_titulo"), size = "s", easyClose = TRUE,
+        footer = tagList(modalButton(tr("comun.cancelar")),
+          actionButton(ns("do_clear_all"), tr("tablas.agenda.vaciar_si"), class = "btn btn-danger")),
+        tr("tablas.agenda.vaciar_pregunta")
       ))
     }, ignoreInit = TRUE)
 

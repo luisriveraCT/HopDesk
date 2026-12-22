@@ -1150,6 +1150,10 @@ empresasServer <- function(id, shared) {
     # notice and retype them.
     .erp_render_field <- function(prefix, field, value = NULL, secret = FALSE) {
       input_id <- ns(paste0(prefix, "_", field$name))
+      # The registry's label is the fallback; the field's name picks the
+      # dictionary's (tablas.empresas.ui.erp.campo.<name>).
+      clave <- paste0("tablas.empresas.ui.erp.campo.", field$name)
+      field$label <- if (!is.null(i18n_dict("es")[[clave]])) tr(clave) else field$label
       if (identical(field$type, "checkbox")) {
         checkboxInput(input_id, field$label, value = if (is.null(value)) TRUE else isTRUE(value))
       } else if (secret) {

@@ -189,23 +189,23 @@ audit_modulo_opciones <- function(mods) {
   det    <- .audit_normalize_pagos(meta[[key]])
   fecha  <- meta$fecha_pago %||% meta$fecha_cobro %||% NA_character_
   header <- div(class = "mb-2 small",
-    tags$div(tags$strong("Empresa: "),  meta$empresa   %||% ""),
-    tags$div(tags$strong("Moneda: "),   meta$moneda    %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresa"), " ")),  meta$empresa   %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.moneda"), " ")),   meta$moneda    %||% ""),
     # T104: the account masked, never its id: the snapshot the log keeps, or
     # the id looked up by the viewer (.cuenta_texto), or "No registrada".
     tags$div(tags$strong(tr(if (identical(key, "cobros")) "tablas.actividad.cuenta_cobro" else "tablas.actividad.cuenta_origen"), " "),
              meta$.cuenta_texto %||% cuenta_confirmacion_texto(meta$cuenta_origen, meta$cuenta_id)),
-    tags$div(tags$strong("Fecha: "),    if (!is.na(fecha)) fecha else "")
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.fecha"), " ")),    if (!is.na(fecha)) fecha else "")
   )
   if (!nrow(det)) {
     tagList(header, tags$p(class = "text-muted small",
-                           sprintf("Sin detalle de %s registrado.", tolower(label))))
+                           tr("tablas.actividad.detalle.sin_detalle_de", que = tolower(label))))
   } else {
     tagList(header,
       tags$table(class = "table table-sm table-hover small",
         tags$thead(class = "table-light",
-          tags$tr(tags$th("Socio"), tags$th("Documento"),
-                  tags$th(class = "text-end", "Importe"), tags$th("Moneda"))),
+          tags$tr(tags$th(tr("tablas.actividad.detalle.col.socio")), tags$th(tr("tablas.actividad.detalle.col.documento")),
+                  tags$th(class = "text-end", tr("tablas.actividad.detalle.col.importe")), tags$th(tr("tablas.actividad.detalle.col.moneda")))),
         tags$tbody(
           lapply(seq_len(nrow(det)), function(i)
             tags$tr(
@@ -225,10 +225,10 @@ audit_modulo_opciones <- function(mods) {
   pol_names <- meta$policy_names %||% character(0)
   partes    <- meta$partes       %||% character(0)
   tagList(
-    tags$div(tags$strong("Política(s) aplicada(s): "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.politicas"), " ")),
              if (length(pol_names)) paste(pol_names, collapse = ", ") else "—"),
-    tags$div(tags$strong("Documentos calculados: "), as.character(meta$n_moves %||% "")),
-    tags$div(tags$strong("Socios afectados: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.documentos_calculados"), " ")), as.character(meta$n_moves %||% "")),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.socios"), " ")),
              if (length(partes)) paste(partes, collapse = ", ") else "—")
   )
 }
@@ -240,9 +240,10 @@ audit_modulo_opciones <- function(mods) {
 # detail above -- there's no beneficiary/bank-level data in a cash flow
 # report the way there is for a payment file, so a full receipt-style view
 # isn't warranted here.
-.CF_IC_LABELS <- c(exclude = "Sin transacciones entre compañías",
-                   include = "Con transacciones entre compañías",
-                   only    = "Sólo transacciones entre compañías")
+# Keys of the dictionary, translated where shown.
+.CF_IC_LABELS <- c(exclude = "tablas.actividad.detalle.ic.sin",
+                   include = "tablas.actividad.detalle.ic.con",
+                   only    = "tablas.actividad.detalle.ic.solo")
 .CF_FORMATO_LABELS <- c(pdf = "PDF", word = "Word", excel = "Excel")
 
 .audit_detail_cashflow_export <- function(meta) {
@@ -250,13 +251,13 @@ audit_modulo_opciones <- function(mods) {
   ic_lbl   <- unname(.CF_IC_LABELS[as.character(meta$ic_mode %||% "")])
   fmt_lbl  <- unname(.CF_FORMATO_LABELS[as.character(meta$formato %||% "")])
   tagList(
-    tags$div(tags$strong("Rango: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.rango"), " ")),
              sprintf("%s — %s", meta$date_from %||% "—", meta$date_to %||% "—")),
-    tags$div(tags$strong("Empresas: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresas"), " ")),
              if (length(empresas)) paste(empresas, collapse = ", ") else "—"),
-    tags$div(tags$strong("Intercompañía: "), if (is.na(ic_lbl)) (meta$ic_mode %||% "—") else ic_lbl),
-    tags$div(tags$strong("Modo de moneda: "), meta$currency_mode %||% "—"),
-    tags$div(tags$strong("Formato: "), if (is.na(fmt_lbl)) (meta$formato %||% "—") else fmt_lbl)
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.intercompania"), " ")), if (is.na(ic_lbl)) (meta$ic_mode %||% "—") else tr(ic_lbl)),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.modo_moneda"), " ")), meta$currency_mode %||% "—"),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.formato"), " ")), if (is.na(fmt_lbl)) (meta$formato %||% "—") else fmt_lbl)
   )
 }
 
@@ -286,11 +287,11 @@ audit_modulo_opciones <- function(mods) {
 # masked. Used both by the single-file view and, per bundled file, by the
 # ZIP/bulk aggregate view below.
 .audit_beneficiarios_table <- function(det, moneda = NA_character_) {
-  if (!nrow(det)) return(tags$p(class = "text-muted small", "Sin beneficiarios registrados."))
+  if (!nrow(det)) return(tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_beneficiarios")))
   tags$table(class = "table table-sm table-hover small",
     tags$thead(class = "table-light",
-      tags$tr(tags$th("Beneficiario"), tags$th("CLABE"), tags$th("Banco"),
-              tags$th(class = "text-end", "Importe"), tags$th("Concepto"))),
+      tags$tr(tags$th(tr("tablas.actividad.detalle.col.beneficiario")), tags$th(tr("tablas.actividad.detalle.col.clabe")), tags$th(tr("tablas.actividad.detalle.col.banco")),
+              tags$th(class = "text-end", tr("tablas.actividad.detalle.col.importe")), tags$th(tr("tablas.actividad.detalle.col.concepto")))),
     tags$tbody(
       lapply(seq_len(nrow(det)), function(i)
         tags$tr(
@@ -308,26 +309,25 @@ audit_modulo_opciones <- function(mods) {
 .audit_detail_payment_file <- function(meta) {
   det <- .audit_normalize_beneficiarios(meta$beneficiarios)
   source_label <- switch(as.character(meta$source %||% ""),
-                         individual = "Individual", zip_bulk = "ZIP (todos)",
+                         individual = tr("tablas.actividad.detalle.origen_individual"), zip_bulk = tr("tablas.actividad.detalle.origen_zip"),
                          as.character(meta$source %||% "—"))
   header <- div(class = "mb-2 small",
-    tags$div(tags$strong("Empresa: "), meta$empresa %||% ""),
-    tags$div(tags$strong("Moneda: "), meta$moneda %||% ""),
-    tags$div(tags$strong("Cuenta origen: "), meta$cuenta_origen %||% ""),
-    tags$div(tags$strong("Banco origen: "), meta$banco_origen %||% "—"),
-    tags$div(tags$strong("Total: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresa"), " ")), meta$empresa %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.moneda"), " ")), meta$moneda %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.cuenta_origen"), " ")), meta$cuenta_origen %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.banco_origen"), " ")), meta$banco_origen %||% "—"),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.total"), " ")),
              monto_moneda(as.numeric(meta$total %||% NA), meta$moneda %||% NA_character_),
-             sprintf(" (%s pago(s))", as.character(meta$n_pagos %||% nrow(det)))),
-    tags$div(tags$strong("Origen: "), source_label),
-    tags$div(tags$strong("Archivo: "), meta$archivo %||% "")
+             " ", tr("tablas.actividad.detalle.n_pagos", n = as.character(meta$n_pagos %||% nrow(det)))),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.origen"), " ")), source_label),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.archivo"), " ")), meta$archivo %||% "")
   )
   if (!nrow(det)) {
     tagList(header, .audit_beneficiarios_table(det, meta$moneda %||% NA_character_))
   } else {
     tagList(header,
       tags$p(class = "small text-muted mb-1", icon("circle-info"),
-             " Las cuentas se muestran enmascaradas; el recibo completo (con CLABE sin enmascarar) ",
-             "está disponible en \"Ver archivos de pago\"."),
+             " ", tr("tablas.actividad.detalle.enmascaradas")),
       .audit_beneficiarios_table(det, meta$moneda %||% NA_character_)
     )
   }
@@ -358,15 +358,15 @@ audit_modulo_opciones <- function(mods) {
   else list()
 
   header <- div(class = "mb-3 small",
-    tags$div(tags$strong("Archivos generados: "), as.character(meta$n_archivos %||% length(archivos_list))),
-    tags$div(tags$strong("Empresas: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.archivos_generados"), " ")), as.character(meta$n_archivos %||% length(archivos_list))),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresas"), " ")),
              paste(meta$empresas %||% character(0), collapse = ", ")),
-    tags$div(tags$strong("Pagos totales: "), as.character(meta$n_pagos_total %||% "")),
-    tags$div(tags$strong("Total general: "), .audit_zip_total_por_moneda(archivos_list))
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.pagos_totales"), " ")), as.character(meta$n_pagos_total %||% "")),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.total_general"), " ")), .audit_zip_total_por_moneda(archivos_list))
   )
 
   if (!length(archivos_list))
-    return(tagList(header, tags$p(class = "text-muted small", "Sin archivos registrados.")))
+    return(tagList(header, tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_archivos"))))
 
   blocks <- lapply(seq_along(archivos_list), function(i) {
     a   <- archivos_list[[i]]
@@ -374,15 +374,15 @@ audit_modulo_opciones <- function(mods) {
     tagList(
       tags$hr(),
       tags$div(class = "small fw-semibold mb-1",
-               sprintf("Archivo %d de %d — %s (%s)", i, length(archivos_list),
-                       a$empresa %||% "", a$moneda %||% "")),
+               tr("tablas.actividad.detalle.archivo_n", i = as.character(i), n = as.character(length(archivos_list)),
+                  empresa = a$empresa %||% "", moneda = a$moneda %||% "")),
       div(class = "mb-1 small",
-        tags$div(tags$strong("Cuenta origen: "), a$cuenta_origen %||% "",
-                 " · ", tags$strong("Banco: "), a$banco_origen %||% "—"),
-        tags$div(tags$strong("Total: "),
+        tags$div(tags$strong(paste0(tr("tablas.actividad.cuenta_origen"), " ")), a$cuenta_origen %||% "",
+                 " · ", tags$strong(paste0(tr("tablas.actividad.detalle.campo.banco"), " ")), a$banco_origen %||% "—"),
+        tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.total"), " ")),
                  monto_moneda(as.numeric(a$total %||% NA), a$moneda %||% NA_character_),
-                 sprintf(" (%s pago(s))", as.character(a$n_pagos %||% nrow(det)))),
-        tags$div(tags$strong("Archivo: "), a$archivo %||% "")
+                 " ", tr("tablas.actividad.detalle.n_pagos", n = as.character(a$n_pagos %||% nrow(det)))),
+        tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.archivo"), " ")), a$archivo %||% "")
       ),
       .audit_beneficiarios_table(det, a$moneda %||% NA_character_)
     )
@@ -391,28 +391,27 @@ audit_modulo_opciones <- function(mods) {
   tagList(
     header,
     tags$p(class = "small text-muted mb-1", icon("circle-info"),
-           " Las cuentas se muestran enmascaradas; el recibo completo de cada archivo ",
-           "está disponible en \"Ver archivos de pago\"."),
+           " ", tr("tablas.actividad.detalle.enmascaradas_zip")),
     blocks
   )
 }
 
 .audit_detail_login <- function(meta) {
   tagList(
-    tags$div(tags$strong("Usuario: "), meta$user %||% ""),
-    tags$div(tags$strong("Nivel (tier): "), meta$tier %||% ""),
-    tags$div(tags$strong("Personal Hopdesk: "), if (isTRUE(meta$is_staff)) "Sí" else "No")
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.usuario"), " ")), meta$user %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.nivel"), " ")), meta$tier %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.personal_hopdesk"), " ")), tr(if (isTRUE(meta$is_staff)) "tablas.actividad.detalle.si" else "tablas.actividad.detalle.no"))
   )
 }
 
 .audit_detail_logout <- function(meta) {
   dur_val <- suppressWarnings(as.numeric(meta$duration_seconds %||% NA_real_))
   tagList(
-    tags$div(tags$strong("Usuario: "), meta$user %||% ""),
-    tags$div(tags$strong("Duración activa: "),
-             if (!is.na(dur_val)) format_session_duration(dur_val) else "Desconocida"),
-    tags$div(tags$strong("Inicio de sesión: "), meta$login_ts  %||% "Desconocido"),
-    tags$div(tags$strong("Cierre de sesión: "), meta$logout_ts %||% "")
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.usuario"), " ")), meta$user %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.duracion_activa"), " ")),
+             if (!is.na(dur_val)) format_session_duration(dur_val) else tr("tablas.actividad.detalle.desconocida")),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.inicio_sesion"), " ")), meta$login_ts  %||% tr("tablas.actividad.detalle.desconocido")),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.cierre_sesion"), " ")), meta$logout_ts %||% "")
   )
 }
 
@@ -441,16 +440,16 @@ audit_modulo_opciones <- function(mods) {
   n_total <- suppressWarnings(as.integer(meta$n_total %||% nrow(det)))
   header  <- if (isTRUE(meta$truncated))
     tags$p(class = "small text-muted mb-1", icon("circle-info"),
-           sprintf(" Mostrando los primeros %d de %d movimiento(s).", nrow(det), n_total))
+           " ", tr("tablas.actividad.detalle.primeros", n = as.character(nrow(det)), total = as.character(n_total)))
   else NULL
   if (!nrow(det)) {
-    tagList(header, tags$p(class = "text-muted small", "Sin detalle de movimientos registrado."))
+    tagList(header, tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_movimientos")))
   } else {
     tagList(header,
       tags$table(class = "table table-sm table-hover small",
         tags$thead(class = "table-light",
-          tags$tr(tags$th("Fecha"), tags$th("Parte"), tags$th("Concepto"), tags$th("Tipo"),
-                  tags$th(class = "text-end", "Cargo"), tags$th(class = "text-end", "Abono"))),
+          tags$tr(tags$th(tr("tablas.actividad.detalle.col.fecha")), tags$th(tr("tablas.actividad.detalle.col.parte")), tags$th(tr("tablas.actividad.detalle.col.concepto")), tags$th(tr("tablas.actividad.detalle.col.tipo")),
+                  tags$th(class = "text-end", tr("tablas.actividad.detalle.col.cargo")), tags$th(class = "text-end", tr("tablas.actividad.detalle.col.abono")))),
         tags$tbody(
           lapply(seq_len(nrow(det)), function(i)
             tags$tr(
@@ -476,15 +475,16 @@ audit_modulo_opciones <- function(mods) {
   after <- meta$after
   if (is.null(after)) {
     return(tagList(
-      tags$div(tags$strong("Cuenta: "), meta$cuenta_id %||% ""),
-      tags$div(tags$strong("Tipo: "), meta$tipo %||% ""),
-      tags$div(tags$strong("Cargo: "), monto_moneda(as.numeric(meta$cargo %||% 0), NA_character_)),
-      tags$div(tags$strong("Abono: "), monto_moneda(as.numeric(meta$abono %||% 0), NA_character_))
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.cuenta"), " ")), meta$cuenta_id %||% ""),
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.tipo"), " ")), meta$tipo %||% ""),
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.cargo"), " ")), monto_moneda(as.numeric(meta$cargo %||% 0), NA_character_)),
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.abono"), " ")), monto_moneda(as.numeric(meta$abono %||% 0), NA_character_))
     ))
   }
   before <- meta$before %||% list()
-  fields <- c(cuenta_id = "Cuenta", fecha = "Fecha", tipo = "Tipo", parte = "Parte",
-             concepto = "Concepto", cargo = "Cargo", abono = "Abono", notas = "Notas")
+  fields <- c(cuenta_id = "cuenta", fecha = "fecha", tipo = "tipo", parte = "parte",
+             concepto = "concepto", cargo = "cargo", abono = "abono", notas = "notas")
+  fields[] <- vapply(fields, function(k) tr(paste0("tablas.actividad.detalle.col.", k)), "")
   rows <- Filter(Negate(is.null), lapply(names(fields), function(f) {
     b <- before[[f]]; a <- after[[f]]
     b_s <- if (is.null(b) || is.na(b)) "" else as.character(b)
@@ -493,9 +493,9 @@ audit_modulo_opciones <- function(mods) {
     tags$tr(tags$td(fields[[f]]), tags$td(b_s), tags$td(a_s))
   }))
   if (!length(rows))
-    return(tags$p(class = "text-muted small", "Sin cambios de valor detectados."))
+    return(tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_cambios")))
   tags$table(class = "table table-sm table-hover small",
-    tags$thead(class = "table-light", tags$tr(tags$th("Campo"), tags$th("Antes"), tags$th("Después"))),
+    tags$thead(class = "table-light", tags$tr(tags$th(tr("tablas.actividad.req.campo")), tags$th(tr("tablas.actividad.req.antes")), tags$th(tr("tablas.actividad.req.despues")))),
     tags$tbody(rows)
   )
 }
@@ -524,8 +524,8 @@ audit_modulo_opciones <- function(mods) {
   target_kind <- as.character(meta$target_kind %||% "")
   empresa     <- as.character(meta$empresa %||% "")
   header <- div(class = "mb-2 small",
-    if (nzchar(target_kind)) tags$div(tags$strong("Tipo: "), target_kind) else NULL,
-    if (nzchar(empresa) && !identical(empresa, "NA")) tags$div(tags$strong("Empresa: "), empresa) else NULL
+    if (nzchar(target_kind)) tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.tipo"), " ")), target_kind) else NULL,
+    if (nzchar(empresa) && !identical(empresa, "NA")) tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresa"), " ")), empresa) else NULL
   )
   before <- meta$before
   after  <- meta$after
@@ -541,7 +541,7 @@ audit_modulo_opciones <- function(mods) {
 
   if (is.null(before)) {
     if (!length(after))
-      return(tagList(header, tags$p(class = "text-muted small", "Sin detalle adicional registrado.")))
+      return(tagList(header, tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_detalle"))))
     rows <- lapply(names(after), function(k)
       tags$tr(tags$td(class = "fw-semibold", k), tags$td(.audit_generic_fmt_val(after[[k]]))))
     return(tagList(header, tags$table(class = "table table-sm small", tags$tbody(rows))))
@@ -555,10 +555,10 @@ audit_modulo_opciones <- function(mods) {
     tags$tr(tags$td(f), tags$td(b), tags$td(a))
   }))
   if (!length(diff_rows))
-    return(tagList(header, tags$p(class = "text-muted small", "Sin cambios de valor detectados.")))
+    return(tagList(header, tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_cambios"))))
   tagList(header,
     tags$table(class = "table table-sm table-hover small",
-      tags$thead(class = "table-light", tags$tr(tags$th("Campo"), tags$th("Antes"), tags$th("Después"))),
+      tags$thead(class = "table-light", tags$tr(tags$th(tr("tablas.actividad.req.campo")), tags$th(tr("tablas.actividad.req.antes")), tags$th(tr("tablas.actividad.req.despues")))),
       tags$tbody(diff_rows)
     )
   )
@@ -583,13 +583,13 @@ audit_modulo_opciones <- function(mods) {
 .audit_detail_reporte_export <- function(meta) {
   empresas <- meta$empresas %||% character(0)
   tagList(
-    tags$div(tags$strong("Formato: "), toupper(as.character(meta$formato %||% ""))),
-    tags$div(tags$strong("Rango: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.formato"), " ")), toupper(as.character(meta$formato %||% ""))),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.rango"), " ")),
              sprintf("%s — %s", meta$desde %||% "—", meta$hasta %||% "—")),
-    tags$div(tags$strong("Empresas: "),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresas"), " ")),
              if (length(empresas)) paste(empresas, collapse = ", ") else "—"),
-    tags$div(tags$strong("Cuentas incluidas: "), as.character(meta$n_cuentas %||% "")),
-    tags$div(tags$strong("Saldo total: "), .audit_saldo_por_moneda(meta)),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.cuentas_incluidas"), " ")), as.character(meta$n_cuentas %||% "")),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.saldo_total"), " ")), .audit_saldo_por_moneda(meta)),
     if (!is.null(meta$nota) && !is.na(meta$nota) && nzchar(meta$nota %||% ""))
       tags$div(class = "text-muted small mt-1", icon("circle-info"), " ", meta$nota)
     else NULL
@@ -651,7 +651,7 @@ audit_modulo_opciones <- function(mods) {
 }
 
 .audit_detail_generic <- function(meta) {
-  if (!length(meta)) return(tags$p(class = "text-muted small", "Sin detalle adicional registrado."))
+  if (!length(meta)) return(tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_detalle")))
   tags$table(class = "table table-sm small",
     tags$tbody(
       lapply(names(meta), function(k)
@@ -671,19 +671,19 @@ audit_modulo_opciones <- function(mods) {
   kind <- .audit_detail_kind(row$module[1], row$action[1])
   target_id <- row$target_id[1]
   common <- div(class = "mb-3 small",
-    tags$div(tags$strong("Usuario: "), row$user[1] %||% ""),
-    tags$div(tags$strong("Fecha: "), format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S")),
-    tags$div(tags$strong("Módulo: "), audit_modulo_nombre(row$module[1] %||% "")),   # T156
-    tags$div(tags$strong("Acción: "), row$action[1] %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.usuario"), " ")), row$user[1] %||% ""),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.fecha"), " ")), format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S")),
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.modulo"), " ")), audit_modulo_nombre(row$module[1] %||% "")),   # T156
+    tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.accion"), " ")), row$action[1] %||% ""),
     # Whole, as written: the table cuts a long one (T10). Not in the PDF's
     # inline blocks (.audit_detail_body_by_kind), whose row already shows it.
     if ("description" %in% names(row) && !is.na(row$description[1]) && nzchar(row$description[1]))
       tags$div(tags$strong(tr("tablas.actividad.detalle_descripcion"), " "),
                tags$span(style = "white-space: pre-wrap; word-break: break-word;", row$description[1])),
     if (identical(mode, "multi_client") && "client_id" %in% names(row))
-      tags$div(tags$strong("Cliente: "), row$client_id[1] %||% ""),
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.cliente"), " ")), row$client_id[1] %||% ""),
     if (!is.na(target_id) && nzchar(target_id %||% ""))
-      tags$div(tags$strong("ID destino: "), target_id)
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.id_destino"), " ")), target_id)
   )
   tagList(common, .audit_detail_body_by_kind(kind, meta, row))
 }
@@ -695,8 +695,8 @@ audit_modulo_opciones <- function(mods) {
 .audit_detail_body_by_kind <- function(kind, meta, row = NULL) {
   switch(kind,
     requisiciones = .audit_detail_requisiciones(meta, row),
-    payment_pago  = .audit_detail_payment(meta, "pagos",  "Pago(s)"),
-    payment_cobro = .audit_detail_payment(meta, "cobros", "Cobro(s)"),
+    payment_pago  = .audit_detail_payment(meta, "pagos",  tr("tablas.actividad.detalle.pagos")),
+    payment_cobro = .audit_detail_payment(meta, "cobros", tr("tablas.actividad.detalle.cobros")),
     payment_file  = .audit_detail_payment_file(meta),
     payment_file_zip = .audit_detail_payment_file_zip(meta),
     cashflow_export = .audit_detail_cashflow_export(meta),
@@ -773,7 +773,7 @@ audit_modulo_opciones <- function(mods) {
 # overlapping ranges just because volume shifted).
 .audit_module_summary <- function(df) {
   if (is.null(df) || !nrow(df)) return(data.frame(module = character(), n = integer()))
-  mods <- ifelse(is.na(df$module) | !nzchar(df$module), "(sin módulo)", df$module)
+  mods <- ifelse(is.na(df$module) | !nzchar(df$module), tr("tablas.actividad.pdf.sin_modulo"), df$module)
   tab  <- sort(table(mods))
   data.frame(module = names(tab), n = as.integer(tab), stringsAsFactors = FALSE)[
     order(names(tab)), , drop = FALSE]
@@ -793,7 +793,7 @@ audit_modulo_opciones <- function(mods) {
                      row$user[1] %||% "", row$action[1] %||% "")),
     tags$div(class = "edesc", row$description[1] %||% ""),
     if (!is.na(target_id) && nzchar(target_id %||% ""))
-      tags$div(class = "edesc", tags$strong("ID destino: "), target_id),
+      tags$div(class = "edesc", tags$strong(paste0(tr("tablas.actividad.detalle.campo.id_destino"), " ")), target_id),
     .audit_detail_body_by_kind(kind, meta, row)
   )
 }
@@ -813,18 +813,20 @@ generate_audit_log_html_doc <- function(export_df, meta_info = list(), tema = NU
     df$ts, method = "radix", decreasing = c(FALSE, TRUE)
   ), , drop = FALSE]
 
-  fmt_filter <- function(x) if (is.null(x) || identical(x, "Todos") || !nzchar(x %||% "")) "Todos" else x
+  # "Todos" is the filters' value for all (never shown as is): its label is translated.
+  todos <- tr("tablas.actividad.modulos.todos")
+  fmt_filter <- function(x) if (is.null(x) || identical(x, "Todos") || !nzchar(x %||% "")) todos else x
   meta_rows <- list(
-    c("Rango exportado", sprintf("%s — %s",
+    c(tr("tablas.actividad.pdf.rango"), sprintf("%s — %s",
       format(as.POSIXct(meta_info$date_from %||% Sys.time()), "%d/%m/%Y %H:%M"),
       format(as.POSIXct(meta_info$date_to   %||% Sys.time()), "%d/%m/%Y %H:%M"))),
-    c("Módulo (filtro)",  fmt_filter(meta_info$modulo_filter)),
-    c("Acción (filtro)",  fmt_filter(meta_info$accion_filter)),
-    c("Usuario (filtro)", if (nzchar(meta_info$usuario_filter %||% "")) meta_info$usuario_filter else "Todos"),
-    c("Cliente",          meta_info$client_label %||% "—"),
-    c("Generado por",     meta_info$generated_by %||% "—"),
-    c("Fecha de generación", format(Sys.time(), "%d/%m/%Y %H:%M:%S")),
-    c("Total de entradas", as.character(nrow(df)))
+    c(tr("tablas.actividad.pdf.filtro_modulo"),  fmt_filter(meta_info$modulo_filter)),
+    c(tr("tablas.actividad.pdf.filtro_accion"),  fmt_filter(meta_info$accion_filter)),
+    c(tr("tablas.actividad.pdf.filtro_usuario"), if (nzchar(meta_info$usuario_filter %||% "")) meta_info$usuario_filter else todos),
+    c(tr("tablas.actividad.cliente"),            meta_info$client_label %||% "—"),
+    c(tr("tablas.actividad.pdf.generado_por"),   meta_info$generated_by %||% "—"),
+    c(tr("tablas.actividad.pdf.fecha_generacion"), format(Sys.time(), "%d/%m/%Y %H:%M:%S")),
+    c(tr("tablas.actividad.pdf.total_entradas"), as.character(nrow(df)))
   )
   meta_html <- tags$table(class = "meta-tbl",
     lapply(meta_rows, function(r) tags$tr(tags$td(class = "k", r[1]), tags$td(class = "v", r[2]))))
@@ -832,31 +834,30 @@ generate_audit_log_html_doc <- function(export_df, meta_info = list(), tema = NU
   summ <- .audit_module_summary(df)
   summary_html <- if (!nrow(summ)) NULL else
     tags$table(class = "audit-tbl", style = "max-width:520px; margin:10px auto;",
-      tags$thead(tags$tr(tags$th("Módulo"), tags$th("Entradas"))),
+      tags$thead(tags$tr(tags$th(tr("tablas.actividad.modulo")), tags$th(tr("tablas.actividad.detalle.col.entradas")))),
       tags$tbody(lapply(seq_len(nrow(summ)), function(i)
         tags$tr(tags$td(summ$module[i]), tags$td(as.character(summ$n[i]))))))
 
   cover <- tags$div(class = "cover pb",
     tags$div(class = "wordmark", "HOPDESK"),
-    tags$h1("Registro Oficial de Actividad"),
-    tags$h2("Documento generado automáticamente por el sistema"),
+    tags$h1(tr("tablas.actividad.pdf.titulo")),
+    tags$h2(tr("tablas.actividad.pdf.subtitulo")),
     meta_html,
     summary_html,
     tags$div(class = "conf",
-      "Este documento refleja exactamente lo registrado en la bitácora del sistema al momento de su ",
-      "generación, a partir de un registro permanente e inmutable. Cualquier alteración posterior a su ",
-      "descarga no queda reflejada aquí.")
+      tr("tablas.actividad.pdf.nota"))
   )
 
-  mods <- unique(ifelse(is.na(df$module) | !nzchar(df$module), "(sin módulo)", df$module))
+  sin_modulo <- tr("tablas.actividad.pdf.sin_modulo")
+  mods <- unique(ifelse(is.na(df$module) | !nzchar(df$module), sin_modulo, df$module))
   mods <- sort(mods)
   sections <- lapply(mods, function(m) {
-    sub <- df[ifelse(is.na(df$module) | !nzchar(df$module), "(sin módulo)", df$module) == m, , drop = FALSE]
+    sub <- df[ifelse(is.na(df$module) | !nzchar(df$module), sin_modulo, df$module) == m, , drop = FALSE]
     quick_tbl <- tags$table(class = "audit-tbl",
       tags$colgroup(tags$col(style="width:15%"), tags$col(style="width:12%"),
                     tags$col(style="width:16%"), tags$col(style="width:42%"), tags$col(style="width:15%")),
-      tags$thead(tags$tr(tags$th("Hora"), tags$th("Usuario"), tags$th("Acción"),
-                         tags$th("Descripción"), tags$th("ID destino"))),
+      tags$thead(tags$tr(tags$th(tr("tablas.actividad.hora")), tags$th(tr("tablas.actividad.usuario")), tags$th(tr("tablas.actividad.accion")),
+                         tags$th(tr("tablas.actividad.descripcion")), tags$th(tr("tablas.actividad.id_destino")))),
       tags$tbody(lapply(seq_len(nrow(sub)), function(i)
         tags$tr(
           tags$td(format(as.POSIXct(sub$ts[i]), "%d/%m/%Y %H:%M:%S")),
@@ -869,7 +870,7 @@ generate_audit_log_html_doc <- function(export_df, meta_info = list(), tema = NU
     cards <- tagList(lapply(seq_len(nrow(sub)), function(i) .audit_pdf_entry_card(sub[i, , drop = FALSE])))
     tagList(
       tags$div(class = "pb"),
-      tags$div(class = "sec-hdr", sprintf("%s (%d entrada%s)", m, nrow(sub), if (nrow(sub) == 1) "" else "s")),
+      tags$div(class = "sec-hdr", tr_n("tablas.actividad.pdf.seccion", nrow(sub), modulo = m)),
       quick_tbl,
       cards
     )
@@ -877,14 +878,14 @@ generate_audit_log_html_doc <- function(export_df, meta_info = list(), tema = NU
 
   if (!nrow(df)) sections <- list(tagList(
     tags$div(class = "pb"),
-    tags$div(class = "sec-hdr", "Sin entradas"),
-    tags$div(class = "no-data", "No hay entradas en el rango/filtros exportados.")
+    tags$div(class = "sec-hdr", tr("tablas.actividad.pdf.sin_entradas")),
+    tags$div(class = "no-data", tr("tablas.actividad.pdf.sin_entradas_texto"))
   ))
 
   html_doc <- tags$html(
     tags$head(
       tags$meta(charset = "UTF-8"),
-      tags$title("Registro Oficial de Actividad — HopDesk"),
+      tags$title(tr("tablas.actividad.pdf.titulo_doc")),
       tags$style(HTML(documento_fuentes_css())),   # T136: Lato embedded
       tags$style(HTML(tema_pintar(.AUDIT_PDF_CSS, tema)))
     ),
@@ -1165,7 +1166,7 @@ auditLogViewerServer <- function(id, shared, mode,
       base <- .resolve_param(allowed_client_ids)
       if (is.null(base)) base <- character(0)
       if (isTRUE(.resolve_param(include_staff_log)))
-        base <- c("Hopdesk (interno)" = "hd-admin", base)
+        base <- c(stats::setNames("hd-admin", tr("tablas.actividad.hopdesk_interno")), base)
       base
     })
 
@@ -1205,7 +1206,7 @@ auditLogViewerServer <- function(id, shared, mode,
     observeEvent(input$audit_live_toggle, {
       live_refresh_on(!isTRUE(live_refresh_on()))
       msg <- if (isTRUE(live_refresh_on()))
-        "Actualización en vivo activada" else "Actualización en vivo desactivada"
+        tr("tablas.actividad.vivo.activada") else tr("tablas.actividad.vivo.desactivada")
       shinyjs::html(id = "live_toggle_msg", html = msg)
       shinyjs::show("live_toggle_msg")
       shinyjs::delay(1800, shinyjs::hide("live_toggle_msg"))
@@ -1221,9 +1222,9 @@ auditLogViewerServer <- function(id, shared, mode,
         icon(if (on) "toggle-on" else "toggle-off"),
         class = paste("btn btn-sm", if (on) "btn-outline-success" else "btn-outline-secondary"),
         title = if (on)
-          "Actualización en vivo: activada (cada 20s) — clic para desactivar"
+          tr("tablas.actividad.vivo.boton_activada")
         else
-          "Actualización en vivo: desactivada — usa el botón de actualizar, o clic aquí para activarla"
+          tr("tablas.actividad.vivo.boton_desactivada")
       )
     })
 
@@ -1353,14 +1354,15 @@ auditLogViewerServer <- function(id, shared, mode,
       mods <- sort(unique(df$module[!is.na(df$module) & nzchar(df$module)]))
       accs <- sort(unique(df$action[!is.na(df$action) & nzchar(df$action)]))
       users <- sort(unique(df$user[!is.na(df$user) & nzchar(df$user)]))
+      todos <- stats::setNames("Todos", tr("tablas.actividad.modulos.todos"))   # value "Todos": the filters' "all"
       updateSelectInput(session, "audit_user_sel",
-                        choices = c("Todos", users),
+                        choices = c(todos, users),
                         selected = if (isTRUE(input$audit_user_sel %in% users)) input$audit_user_sel else "Todos")
       updateSelectInput(session, "audit_mod_sel",
                         choices = audit_modulo_opciones(mods),   # T156: names, not codes
                         selected = if (isTRUE(input$audit_mod_sel %in% mods)) input$audit_mod_sel else "Todos")
       updateSelectInput(session, "audit_accion_sel",
-                        choices = c("Todos", accs),
+                        choices = c(todos, accs),
                         selected = if (isTRUE(input$audit_accion_sel %in% accs)) input$audit_accion_sel else "Todos")
     })
 
@@ -1401,10 +1403,11 @@ auditLogViewerServer <- function(id, shared, mode,
     output$panel <- renderUI({
       if (identical(mode, "multi_client") && !isTRUE(viewer_perms()$can_view_client_audit_logs)) {
         return(div(class = "alert alert-warning mt-3", icon("lock"),
-                   " Requiere permiso ", tags$code("can_view_client_audit_logs"), "."))
+                   " ", tr("tablas.actividad.requiere_permiso"), " ", tags$code("can_view_client_audit_logs")))
       }
 
       choices <- client_choices()
+      todos <- stats::setNames("Todos", tr("tablas.actividad.modulos.todos"))   # value "Todos": the filters' "all"
 
       tagList(
         tags$style(HTML(.AUDIT_STICKY_CSS)),
@@ -1416,13 +1419,13 @@ auditLogViewerServer <- function(id, shared, mode,
               class = "d-flex align-items-end gap-2 flex-wrap",
               if (identical(mode, "multi_client"))
                 div(style = "min-width:170px;",
-                    tags$label("Cliente", class = "form-label small fw-semibold mb-1"),
+                    tags$label(tr("tablas.actividad.cliente"), class = "form-label small fw-semibold mb-1"),
                     selectInput(ns("audit_client_sel"), NULL,
                                choices  = choices,
                                selected = if (length(choices)) choices[[1]] else NULL,
                                width    = "100%")),
               div(style = "min-width:330px;",
-                  tags$label("Rango (fecha y hora)", class = "form-label small fw-semibold mb-1"),
+                  tags$label(tr("tablas.actividad.filtro.rango"), class = "form-label small fw-semibold mb-1"),
                   shinyWidgets::airDatepickerInput(
                     ns("audit_range"), label = NULL,
                     range = TRUE, timepicker = TRUE,
@@ -1431,22 +1434,22 @@ auditLogViewerServer <- function(id, shared, mode,
                     language = "es",
                     update_on = "close", width = "100%")),
               div(style = "min-width:130px;",
-                  tags$label("Módulo", class = "form-label small fw-semibold mb-1"),
-                  selectInput(ns("audit_mod_sel"), NULL, choices = c("Todos"), width = "100%")),
+                  tags$label(tr("tablas.actividad.modulo"), class = "form-label small fw-semibold mb-1"),
+                  selectInput(ns("audit_mod_sel"), NULL, choices = todos, width = "100%")),
               div(style = "min-width:130px;",
-                  tags$label("Acción", class = "form-label small fw-semibold mb-1"),
-                  selectInput(ns("audit_accion_sel"), NULL, choices = c("Todos"), width = "100%")),
+                  tags$label(tr("tablas.actividad.accion"), class = "form-label small fw-semibold mb-1"),
+                  selectInput(ns("audit_accion_sel"), NULL, choices = todos, width = "100%")),
               div(style = "min-width:150px;",
-                  tags$label("Usuario", class = "form-label small fw-semibold mb-1"),
-                  selectInput(ns("audit_user_sel"), NULL, choices = c("Todos"), width = "100%")),
+                  tags$label(tr("tablas.actividad.usuario"), class = "form-label small fw-semibold mb-1"),
+                  selectInput(ns("audit_user_sel"), NULL, choices = todos, width = "100%")),
               div(class = "d-flex gap-2 align-items-center",
                   actionButton(ns("audit_refresh"), icon("rotate"),
-                              class = "btn btn-sm btn-outline-secondary", title = "Actualizar"),
+                              class = "btn btn-sm btn-outline-secondary", title = tr("tablas.actividad.actualizar")),
                   uiOutput(ns("live_toggle_btn"), inline = TRUE),
-                  downloadButton(ns("audit_export_pdf"), " Exportar PDF",
+                  downloadButton(ns("audit_export_pdf"), paste0(" ", tr("tablas.actividad.exportar_pdf")),
                                 class = "btn btn-sm btn-outline-primary",
                                 icon = icon("file-pdf"),
-                                title = "Exportar a PDF el rango y filtros actuales"),
+                                title = tr("tablas.actividad.exportar_pdf_ayuda")),
                   # Bare text, no background/border/box -- a quick transient
                   # confirmation when the live-refresh toggle is clicked, shown
                   # briefly then auto-hidden. Not a showNotification() toast
@@ -1486,7 +1489,7 @@ auditLogViewerServer <- function(id, shared, mode,
     output$audit_results <- renderUI({
       if (isTRUE(error_state())) {
         return(div(class = "alert alert-warning mt-2", icon("lock"),
-                   " No tienes permiso para ver esta bitácora."))
+                   " ", tr("tablas.actividad.sin_permiso")))
       }
       hd_table_ui(ns("audit_t"))
     })
@@ -1545,10 +1548,10 @@ auditLogViewerServer <- function(id, shared, mode,
       if (is.na(k)) return()
       row_data <- raw_sorted[k, , drop = FALSE]
       showModal(modalDialog(
-        title = tagList(icon("circle-info"), " Detalle de la actividad"),
+        title = tagList(icon("circle-info"), " ", tr("tablas.actividad.detalle.titulo")),
         size = "l", easyClose = TRUE,
         .audit_detail_modal_body(row_data, mode),
-        footer = modalButton("Cerrar")
+        footer = modalButton(tr("comun.cerrar"))
       ))
     })
 
@@ -1572,7 +1575,7 @@ auditLogViewerServer <- function(id, shared, mode,
       content = function(file) {
         showNotification(
           tagList(tags$span(class = "spinner-border spinner-border-sm me-1"),
-                  "Generando PDF… (puede tomar unos segundos)"),
+                  tr("tablas.actividad.generando_pdf")),
           id = "audit_export_notif", type = "message", duration = NULL)
         on.exit(removeNotification("audit_export_notif"), add = TRUE)
 
@@ -1605,9 +1608,9 @@ auditLogViewerServer <- function(id, shared, mode,
         if (!requireNamespace("pagedown", quietly = TRUE)) {
           file.copy(html_path, file, overwrite = TRUE)
           showNotification(
-            tagList(tags$strong("Instala pagedown primero:"), tags$br(),
+            tagList(tags$strong(tr("tablas.actividad.instala_pagedown")), tags$br(),
                    tags$code('install.packages("pagedown")'), tags$br(),
-                   tags$small("Se descargó el reporte como HTML mientras tanto.")),
+                   tags$small(tr("tablas.actividad.descargado_html"))),
             type = "warning", duration = 15)
           return(invisible(NULL))
         }
@@ -1626,7 +1629,7 @@ auditLogViewerServer <- function(id, shared, mode,
         }, error = function(e) {
           file.copy(html_path, file, overwrite = TRUE)
           showNotification(
-            tagList(tags$strong("No se pudo generar el PDF (¿Chrome instalado?):"), tags$br(),
+            tagList(tags$strong(tr("tablas.actividad.pdf_fallo")), tags$br(),
                    tags$code(conditionMessage(e)), tags$br(),
                    tags$small("Se descargó el reporte como HTML en su lugar.")),
             type = "warning", duration = 15)
