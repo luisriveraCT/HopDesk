@@ -68,8 +68,11 @@ ok("2.3 a failed or broken send: FALSE, never throws, logged as not sent",
 cat("== 3. the staff mails ==\n")
 hs <- tryCatch(email_staff_alta_html("solicitud", list(cliente = "X")), error = function(e) conditionMessage(e))
 ha <- tryCatch(email_staff_alta_html("aprobado", list(cliente = "X")), error = function(e) conditionMessage(e))
-ok("3.1 both staff mails paint with the celebratory words",
-   !grepl("rol desconocido", paste(hs, ha)) && grepl("&#127881;", hs, fixed = TRUE) && grepl("&#127881;", ha, fixed = TRUE))
+# [CAMBIA ICONOS] the celebration is the mail's star icon (&#9733; in a gold
+# circle), no longer the party emoji (Luis, 2026-12-21: no emojis).
+ok("3.1 both staff mails paint with the celebratory words and the star icon",
+   !grepl("rol desconocido", paste(hs, ha)) && grepl("&#9733;", hs, fixed = TRUE) && grepl("&#9733;", ha, fixed = TRUE) &&
+     !grepl("&#127881;", paste(hs, ha), fixed = TRUE))
 
 cat("== 4. guardian: no character above U+FFFF in mail HTML texts ==\n")
 for (lang in c("es", "en")) {

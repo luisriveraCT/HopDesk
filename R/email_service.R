@@ -474,6 +474,32 @@ invite_activation_url <- function(token, session = NULL) {
     tono_suave, tono_suave, tono, .EMAIL_SANS, tono, texto)
 }
 
+# A mail's icon (Luis, 2026-12-21: no emojis -- an Android emoji looks
+# unprofessional): a coloured circle with a white typographic glyph. Only
+# glyphs that no mail client turns into an emoji picture (none has the Emoji
+# property: no U+FE0F needed, none added), in Arial/Helvetica, which every
+# client has. Colours: the icono-* roles (the same vivid set in every theme).
+EMAIL_ICONOS <- list(
+  invitacion = c(glifo = "+",                     rol = "icono-violeta"),
+  bienvenida = c(glifo = "&#10003;",              rol = "icono-verde"),   # check mark
+  contrasena = c(glifo = "&#8226;&#8226;&#8226;", rol = "icono-azul"),    # a password's dots
+  aviso      = c(glifo = "!",                     rol = "icono-ambar"),
+  tope       = c(glifo = "&#215;",                rol = "icono-rojo"),    # multiplication sign
+  solicitud  = c(glifo = "&#8593;",               rol = "icono-azul"),    # up arrow: more seats
+  sube       = c(glifo = "&#8593;",               rol = "icono-verde"),
+  baja       = c(glifo = "&#8595;",               rol = "icono-rojo"),
+  fiesta     = c(glifo = "&#9733;",               rol = "icono-oro"),     # black star: a celebration
+  cuenta     = c(glifo = "+",                     rol = "icono-violeta"))
+
+.email_icono <- function(clave) {
+  ic <- EMAIL_ICONOS[[clave]]
+  stopifnot(!is.null(ic))
+  tam <- if (grepl("8226", ic[["glifo"]], fixed = TRUE)) 13L else 22L
+  sprintf(
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" valign="middle" width="44" height="44" bgcolor="{{%s}}" style="width:44px;height:44px;background:{{%s}};border-radius:50%%;font-family:Arial,Helvetica,sans-serif;font-size:%dpx;font-weight:bold;line-height:44px;color:{{icono-texto}};">%s</td></tr></table>',
+    ic[["rol"]], ic[["rol"]], tam, ic[["glifo"]])
+}
+
 # A seat meter: one bar, the used share in the state colour. Proportional (not
 # one cell per seat) so a limit of 200 draws as well as one of 5.
 .email_medidor <- function(usados, total, tono, idioma = NULL) {
@@ -520,12 +546,16 @@ invite_activation_url <- function(token, session = NULL) {
 # the state colour and its tint.
 .email_shell <- function(body, preheader = "", footer = "", tema = NULL, idioma = NULL,
                          etiqueta = NULL, titulo = NULL,
-                         tono = "acento-texto", tono_suave = "superficie") {
+                         tono = "acento-texto", tono_suave = "superficie", icono = NULL) {
   cabeza <- paste0(
     if (!is.null(etiqueta)) .email_etiqueta(etiqueta, tono, tono_suave) else "",
     if (!is.null(titulo)) sprintf(
       '<h1 style="margin:0 0 14px;font-family:Georgia,\'Times New Roman\',serif;font-size:25px;line-height:1.25;font-weight:normal;color:{{leg-encabezado-07090d}};">%s</h1>',
       titulo) else "")
+  # icono: a key of EMAIL_ICONOS, its circle to the left of the pill and title.
+  if (!is.null(icono)) cabeza <- sprintf(
+    '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td width="60" valign="top" style="width:60px;padding:2px 16px 0 0;">%s</td><td valign="top">%s</td></tr></table>',
+    .email_icono(icono), cabeza)
   .email_pintar(sprintf(
     '<div style="margin:0;padding:0;background:{{fondo}};">
   <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:{{fondo}};">%s</div>
@@ -604,7 +634,7 @@ email_invite_html <- function(display_name, client_name, invite_url,
     body,
     tema = tema,
     idioma = idioma,
-    etiqueta = .email_t("etiqueta.invitacion", idioma),
+    etiqueta = .email_t("etiqueta.invitacion", idioma), icono = "invitacion",
     titulo = .email_t("saludo", idioma, nombre = display_name),
     preheader = tr("niveles.correo.invitacion.preheader", horas = horas, idioma = idioma %||% hd_idioma()),
     footer = .email_footer_default(.email_t("invitacion.pie", idioma), idioma))
@@ -641,7 +671,7 @@ email_welcome_html <- function(display_name, username, client_name, app_url, tem
     body,
     tema = tema,
     idioma = idioma,
-    etiqueta = .email_t("etiqueta.bienvenida", idioma),
+    etiqueta = .email_t("etiqueta.bienvenida", idioma), icono = "bienvenida",
     titulo = .email_t("bienvenida.titulo", idioma, nombre = display_name),
     tono = "exito-texto", tono_suave = "exito-suave",
     preheader = tr("niveles.correo.bienvenida.preheader", usuario = username, idioma = idioma %||% hd_idioma()),
@@ -665,7 +695,7 @@ email_password_reset_html <- function(display_name, reset_url, expires_hours = 2
     body,
     tema = tema,
     idioma = idioma,
-    etiqueta = .email_t("etiqueta.contrasena", idioma),
+    etiqueta = .email_t("etiqueta.contrasena", idioma), icono = "contrasena",
     titulo = .email_t("saludo", idioma, nombre = display_name),
     tono = "primario", tono_suave = "primario-suave",
     preheader = tr("niveles.correo.contrasena.preheader", horas = horas, idioma = idioma %||% hd_idioma()),
@@ -690,7 +720,7 @@ email_user_limit_warning_html <- function(client_name, current_users, max_users,
       list(.email_t("limite.disponibles", idioma), remaining, "aviso-texto"))),
     .email_nota(paste0(.email_t("limite.dev_incluida", idioma), "<br>", .email_t("aviso.nota", idioma))))
   .email_shell(body, tema = tema, idioma = idioma,
-               etiqueta = .email_t("etiqueta.aviso", idioma),
+               etiqueta = .email_t("etiqueta.aviso", idioma), icono = "aviso",
                titulo = tr_n("niveles.correo.aviso.hecho", remaining, cliente = .email_esc(client_name),
                              idioma = idioma %||% hd_idioma()),
                tono = "aviso-texto", tono_suave = "aviso-suave",
@@ -709,7 +739,7 @@ email_user_limit_reached_html <- function(client_name, current_users, max_users,
     sprintf('<p style="margin:14px 0 0;">%s</p>', .email_t("tope.bloqueo", idioma)),
     .email_nota(paste0(.email_t("limite.dev_incluida", idioma), "<br>", .email_t("tope.nota", idioma))))
   .email_shell(body, tema = tema, idioma = idioma,
-               etiqueta = .email_t("etiqueta.tope", idioma),
+               etiqueta = .email_t("etiqueta.tope", idioma), icono = "tope",
                titulo = .email_t("tope.hecho", idioma, cliente = client_name),
                tono = "peligro-texto", tono_suave = "peligro-suave",
                preheader = tr("niveles.correo.tope.titulo", idioma = idioma %||% hd_idioma()),
@@ -730,7 +760,7 @@ email_user_request_html <- function(client_name, current_users, max_users, conta
       .EMAIL_SANS, .email_t("solicitud.contacto", idioma), correo, correo),
     .email_nota(.email_t("solicitud.nota", idioma)))
   .email_shell(body, tema = tema, idioma = idioma,
-               etiqueta = .email_t("etiqueta.solicitud", idioma),
+               etiqueta = .email_t("etiqueta.solicitud", idioma), icono = "solicitud",
                titulo = .email_t("solicitud.hecho", idioma, cliente = client_name),
                tono = "primario", tono_suave = "primario-suave",
                preheader = tr("niveles.correo.solicitud.titulo", idioma = idioma %||% hd_idioma()),
@@ -810,7 +840,7 @@ email_limit_change_html <- function(client_name, old_limit, new_limit,
     deact_section,
     .email_nota(.email_t("cambio.nota", idioma)))
   .email_shell(body, tema = tema, idioma = idioma,
-               etiqueta = .email_t("etiqueta.cambio", idioma),
+               etiqueta = .email_t("etiqueta.cambio", idioma), icono = if (sube) "sube" else "baja",
                titulo = .email_t("cambio.hecho", idioma, cliente = client_name,
                                  antes = as.integer(old_limit), despues = as.integer(new_limit)),
                tono = tono, tono_suave = if (sube) "exito-suave" else "peligro-suave",
@@ -895,7 +925,7 @@ email_staff_alta_html <- function(tipo, datos, tema = NULL, idioma = NULL) {
   }
   .email_shell(cuerpo, preheader = tr(paste0("niveles.correo.staff_alta.", tipo, ".titulo"), idioma = idioma %||% hd_idioma()),
                footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma,
-               etiqueta = .email_t("etiqueta.staff_alta", idioma),
+               etiqueta = .email_t("etiqueta.staff_alta", idioma), icono = if (tipo == "cuenta") "cuenta" else "fiesta",
                titulo = .email_t(paste0("staff_alta.", tipo, ".titulo"), idioma),
                tono = if (tipo == "cuenta") "primario" else "exito-texto",
                tono_suave = if (tipo == "cuenta") "primario-suave" else "exito-suave")
@@ -916,7 +946,7 @@ email_cliente_alta_html <- function(tipo, cliente, tema = NULL, idioma = NULL) {
   .email_shell(cuerpo, preheader = tr(paste0("niveles.correo.cliente_alta.", tipo, ".preheader"), cliente = cliente,
                                       idioma = idioma %||% hd_idioma()),
                footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma,
-               etiqueta = .email_t("etiqueta.cliente_alta", idioma),
+               etiqueta = .email_t("etiqueta.cliente_alta", idioma), icono = "fiesta",
                titulo = .email_t(paste0("cliente_alta.", tipo, ".titulo"), idioma, cliente = cliente),
                tono = "exito-texto", tono_suave = "exito-suave")
 }
