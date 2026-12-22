@@ -78,8 +78,19 @@ i18n_parece_texto <- function(v) {
   tiene & !tecnico & prosa
 }
 
+# The R files that don't parse, with the parser's error. A file that doesn't
+# parse has no strings to the scanner, and --actualizar would take its debt as
+# paid (TANDA111: a ☰ in a comment of R/ui_components.R): the guardian stops
+# on any of these first, and the scanner itself refuses one.
+i18n_archivos_rotos <- function(archivos = c("app.R", list.files("R", pattern = "\\.R$", recursive = TRUE, full.names = TRUE))) {
+  err <- vapply(archivos, function(f) tryCatch({ parse(f, keep.source = FALSE, encoding = "UTF-8"); "" },
+                                               error = function(e) conditionMessage(e)), "", USE.NAMES = FALSE)
+  data.frame(archivo = archivos, error = err, stringsAsFactors = FALSE)[nzchar(err), , drop = FALSE]
+}
+
 .i18n_un_archivo <- function(f) {
-  pd <- tryCatch(utils::getParseData(parse(f, keep.source = TRUE, encoding = "UTF-8")), error = function(e) NULL)
+  pd <- tryCatch(utils::getParseData(parse(f, keep.source = TRUE, encoding = "UTF-8")),
+                 error = function(e) stop(sprintf("%s no parsea: %s", f, conditionMessage(e)), call. = FALSE))
   if (is.null(pd) || !nrow(pd)) return(NULL)
   s_idx <- which(pd$token == "STR_CONST")
   if (!length(s_idx)) return(NULL)
