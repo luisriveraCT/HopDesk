@@ -290,11 +290,21 @@ actualizador_promover <- function(cid, cmap, almacen, deps, registro = ERP_CONNE
           if (!is.na(previa) && !(gen > previa)) next   # nunca un dato más viejo
           filas_emp <- list()
           bien <- TRUE
+          crudas <- 0L; quedan <- 0L
           for (lib in c("AR", "AP")) {
-            df <- tryCatch(.act_homologar(o$libros[[lib]] %||% list(), lib, o$erp_type, registro),
+            filas <- o$libros[[lib]] %||% list()
+            df <- tryCatch(.act_homologar(filas, lib, o$erp_type, registro),
                            error = function(e) { message("[ACT] ", emp, " ", lib, " no homologa: ", conditionMessage(e)); bien <<- FALSE; NULL })
             if (!is.null(df) && nrow(df)) df$Empresa <- nombre
             filas_emp[[lib]] <- df
+            crudas <- crudas + length(filas); quedan <- quedan + if (is.null(df)) 0L else nrow(df)
+          }
+          # El ERP mandó facturas y la conversión no dejó ninguna: algo cambió en
+          # el formato (fechas, montos). Se conserva lo que había, nunca se vacía
+          # la empresa. 0 facturas que llegan como 0 sí la vacían (todo pagado).
+          if (bien && crudas > 0L && quedan == 0L) {
+            message(sprintf("[ACT] %s: %d filas del ERP y ninguna pasó la conversión; se conserva el snapshot", emp, crudas))
+            bien <- FALSE
           }
           if (!bien) { resumen$rechazados <- resumen$rechazados + 1L; next }
           for (lib in c("AR", "AP")) {

@@ -219,6 +219,13 @@ invisible(actualizador_promover("networks", cmap, a, e$deps, registro = registro
 ok("G9 NG respondió con 0 facturas: sale del snapshot (como hoy fetch_all_companies)",
    setequal(e$snap$AR$Documento, "30"))
 
+paquete(a, "20261222T203000Z_gggggg", "2026-12-22T20:30:00Z", list(obj("NL", list(fila(40, 1), fila(41, 2)))))
+homologar_falso_vacio <- function(df, ledger) homologar_falso(df, ledger)[0, ]
+r12 <- actualizador_promover("networks", cmap, a, e$deps,
+                             registro = list(sap_b1_service_layer = list(homologate_fn = "homologar_falso_vacio")))
+ok("G12 llegan facturas y la conversión no deja ninguna: se rechaza y NL conserva lo que tenía",
+   r12$rechazados == 1L && setequal(e$snap$AR$Documento, "30") && !length(r12$empresas))
+
 # Las marcas solo avanzan.
 e$deps$guardar_estado(tibble(id = "empresa:NG", valor = "2000-01-01T00:00:00Z"))
 ok("G10 las marcas de estado nunca retroceden",
