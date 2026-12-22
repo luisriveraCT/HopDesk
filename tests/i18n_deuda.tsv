@@ -318,16 +318,6 @@ R/s3_lote.R	no se pudo firmar	1
 R/s3_lote.R	sin destino o credenciales	1
 R/sap_api.R	Empresa	1
 R/sap_api.R	Invoices	1
-R/staging_browse_module.R	Código de cliente	1
-R/staging_browse_module.R	Código de proveedor	1
-R/staging_browse_module.R	Documento	1
-R/staging_browse_module.R	Empresa	3
-R/staging_browse_module.R	Factura	1
-R/staging_browse_module.R	Fecha de contabilización	1
-R/staging_browse_module.R	Moneda	2
-R/staging_browse_module.R	Parte	2
-R/staging_browse_module.R	Saldo	1
-R/staging_browse_module.R	Saldo vencido	6
 R/sync_bus.R	s=%s cid=%s	1
 R/tema_registro.R	: the brand variables point at the theme's roles (TEMA 6-10)	1
 R/tema_registro.R	Can only shrink (tests/test_temas_guardian.R).	1
