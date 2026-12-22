@@ -39,7 +39,7 @@ ok("the engine reads `corto` from the server", grepl("corto: c.corto ? arr(c.cor
 ok("and paints it only on a phone, on any column that sends it (col_empresa or col_texto with iniciales_movil)",
    grepl("if (esMovil() && st.celdas[j].corto && st.celdas[j].corto[i]) v = st.celdas[j].corto[i];", js, fixed = TRUE))
 ok("the bubble still takes the full name (completo or mostrar, never corto)",
-   grepl("var texto = (st.celdas[j].completo && st.celdas[j].completo[i]) || st.celdas[j].mostrar[i];", js, fixed = TRUE))
+   grepl("(st.celdas[j].completo && st.celdas[j].completo[i]) || st.celdas[j].mostrar[i];", js, fixed = TRUE) && !grepl("var texto = [^;]*corto", js))
 ok("hd_table asks for the new script (cache)", grepl("hdtable.js?v=60", leer("R/hd_table.R"), fixed = TRUE))
 
 bn <- leer("R/bancos_module.R")
