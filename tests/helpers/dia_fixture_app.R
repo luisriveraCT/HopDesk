@@ -32,7 +32,7 @@ cargar("R/erp_connector_registry.R", "SAP_B1_ERP_TYPE")
 cargar("R/global.R", c("fmt_money", "is_erp_sourced"))
 cargar("R/persistence.R", c("tag_label", "set_invoice_tags"))
 cargar("R/pasivos_capabilities.R", c("PASIVOS_CAPABILITIES", "has_capability"))
-cargar("R/ui_components.R", "app_styles")
+cargar("R/ui_components.R", c("app_styles", "HD_ICONO_COLORES", "hd_icono"))   # hd_icono: En Agenda y SAP del Día (3ea7d00c)
 cargar("R/ui_components.R", c("HD_NUMERO_FORMATOS", ".hd_numero_decimales", "hd_numero_texto", "hd_numero_deps",
                               "hd_numero_input", "hd_numero_update", "hd_numero_revisar"))   # T66
 # Tags by posting date since T52d: etiquetas_por_factura() and its day, hoy_en() (R/zona.R) (T53)

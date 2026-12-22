@@ -24,7 +24,7 @@ cargar("R/global.R", c("strip_accents"))
 cargar("R/settings/settings_helpers.R", ".BANCOS_MX_CHOICES")
 cargar("R/proveedores_match.R", "parse_activo_hasta")
 cargar("R/persistence.R", c(".schema_proveedores", ".normalize"))
-cargar("R/ui_components.R", "app_styles")
+cargar("R/ui_components.R", c("app_styles", "HD_ICONO_COLORES", "hd_icono"))   # hd_icono: el resumen de importación (3ea7d00c)
 local({
   owd <- setwd(raiz); on.exit(setwd(owd))
   for (f in c("R/i18n.R", "R/monedas.R", "R/zona.R", "R/ppl_generator.R", "R/pagos_layouts.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
