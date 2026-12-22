@@ -149,8 +149,14 @@ ok("G3: the group's row counts 2 (the paid one doesn't) and adds 20,000.00",
 clic(sprintf("%s.querySelector('.hdt-grupo-abrir')", g_acme))
 ok("G5: ▶ opens it and marks nothing", any(startsWith(lista(), "grupo:abierto:")) && !length(sel()))
 clic(sprintf("%s.querySelector('.hdt-grupo-abrir')", g_acme))
+# Since f2dfb883 (prod bug «mover 1 de un grupo mueve todas»): a click on the
+# group's name opens it; only its box marks every row.
 clic(sprintf("%s.children[3]", g_acme))
-ok("G6: a click on the closed group marks its open invoices, never the paid one",
+ok("G6: a click on the closed group's name opens it and marks nothing",
+   any(startsWith(lista(), "grupo:abierto:")) && !length(sel()))
+clic(sprintf("%s.querySelector('.hdt-grupo-abrir')", g_acme))
+clic(sprintf("%s.querySelector('input.hdt-cbx-grupo')", g_acme))
+ok("G6: the closed group's box marks its open invoices, never the paid one",
    setequal(sel(), acme[1:2]) && !acme[3] %in% sel())
 deseleccionar()
 clic(sprintf("document.querySelector('#%s .hdt-grupos-todos')", A))
