@@ -93,9 +93,37 @@ escritura_403 <- identical(Sys.getenv("ARR_ESCRITURA"), "403")
     invisible(TRUE)
   }
 }
+# ARR_ESCRIBIBLE = "<client>" (Calendario e2e, INTEGRADOR 2026-12-21): the
+# writes to THAT client's folder in the DEV bucket go through for real, so a
+# test can read back what an action saved (tests/test_calendario_operaciones_chromote.R,
+# which backs those files up first and restores them after). Every other
+# write -- another client, hd-admin, any other bucket, no bucket named -- is
+# voided (or denied) as always, and logged. Unset: exactly as before.
+escribible <- Sys.getenv("ARR_ESCRIBIBLE")
+if (nzchar(escribible) && (grepl("/", escribible, fixed = TRUE) || identical(escribible, "hd-admin")))
+  stop("[ARRANQUE] ARR_ESCRIBIBLE must be one client's folder name, not hd-admin: ", escribible)
+.arr_reales <- list()
+.arr_escritura <- function(nombre) {
+  omitida <- .arr_omitida(nombre); force(nombre)
+  if (!nzchar(escribible)) return(omitida)
+  real <- .arr_reales[[nombre]]
+  function(...) {
+    a <- list(...)
+    llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
+    llave <- if (is.character(llave)) llave[1] else "?"
+    cubeta <- a$bucket
+    if (identical(as.character(cubeta)[1], "antiguedad-rds-dev") && startsWith(llave, paste0(escribible, "/"))) {
+      .arr_linea("[ARRANQUE] escritura real (ARR_ESCRIBIBLE) %s %s", nombre, llave)
+      return(real(...))
+    }
+    omitida(...)
+  }
+}
 for (f in c("s3saveRDS", "put_object", "s3write_using", "s3save", "delete_object", "copy_object", "put_bucket"))
-  if (exists(f, envir = asNamespace("aws.s3"), inherits = FALSE))
-    utils::assignInNamespace(f, .arr_omitida(f), "aws.s3")
+  if (exists(f, envir = asNamespace("aws.s3"), inherits = FALSE)) {
+    .arr_reales[[f]] <- get(f, envir = asNamespace("aws.s3"))
+    utils::assignInNamespace(f, .arr_escritura(f), "aws.s3")
+  }
 
 # Reads: only the dev bucket, by name. (Production's bucket name has no
 # "prod" in it, so a pattern on the name protects nothing.) Anything else,
