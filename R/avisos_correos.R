@@ -76,8 +76,11 @@ delayedAssign("CORREO_COLORES", .correo_colores())
 # and correos (T124, a list column: the main e-mail first, then the user's
 # valid other ones from emails_extra -- the email goes to all of them, in ONE
 # message).
+# Correo del usuario (2): `sin_correo = TRUE` also brings, with the same
+# checks, the users with no valid e-mail -- email NA, correos empty -- so the
+# job keeps their email in their queue (R/correos_pendientes.R).
 # Pure: the job reads the three files (strictly) and passes them in.
-correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL) {
+correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL, sin_correo = FALSE) {
   vacio <- tibble::tibble(usuario = character(), email = character(), tier = character(),
                           idioma = character(), ver_cxc = logical(), permisos = list(), correos = list())
   if (!is.data.frame(usuarios) || !nrow(usuarios)) return(vacio)
@@ -88,8 +91,9 @@ correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL) {
   user  <- tolower(trimws(as.character(col("username", NA_character_))))
   perm  <- as.character(col("permisos", "{}"))
   extra <- as.character(col("emails_extra", NA_character_))
-  filas <- lapply(which(vivo & tier %in% niveles_cliente() & !is.na(email) &
-                          grepl(.CORREO_EMAIL_RE, email) & !is.na(user) & nzchar(user)), function(i) {
+  valido <- !is.na(email) & grepl(.CORREO_EMAIL_RE, email)
+  filas <- lapply(which(vivo & tier %in% niveles_cliente() & (valido | isTRUE(sin_correo)) &
+                          !is.na(user) & nzchar(user)), function(i) {
     u <- list(user = user[i], tier = tier[i],
               permisos = permisos_resueltos(tier[i], if (is.na(perm[i])) "{}" else perm[i], config))
     if (!puede(u, "can_receive_weekly_email")) return(NULL)
@@ -102,8 +106,8 @@ correo_destinatarios <- function(usuarios, config = NULL, prefs = NULL) {
     idioma <- p$idioma %||% "es"
     # Values first: inside tibble() a name refers to the column just made.
     t_i <- tier[i]; cxc <- is.null(nivel_calendario(t_i))
-    correos_i <- .correo_todos(email[i], extra[i])   # T124: before tibble() (see above)
-    tibble::tibble(usuario = user[i], email = email[i], tier = t_i,
+    correos_i <- if (valido[i]) .correo_todos(email[i], extra[i]) else character()   # T124: before tibble() (see above)
+    tibble::tibble(usuario = user[i], email = if (valido[i]) email[i] else NA_character_, tier = t_i,
                    idioma = if (idioma %in% i18n_idiomas()) idioma else "es",
                    ver_cxc = cxc, permisos = list(u$permisos),
                    correos = list(correos_i))

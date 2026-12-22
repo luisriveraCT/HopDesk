@@ -39,7 +39,8 @@ NOTIF_JOB_ARCHIVOS <- c("R/requisiciones_persistence.R", "R/notificaciones.R", "
 NOTIF_EVENTOS <- c(
   "clientes", "clientes_ok", "omitido_lectura", "error_cliente", "pendientes",
   "enviado", "fallido", "ya_enviado", "descartada", "procesada", "vencida", "sin_destinatarios",
-  "prueba_html", "prueba_no_escrito")
+  "prueba_html", "prueba_no_escrito",
+  "en_cola", "en_cola_fallido")   # Correo del usuario (2): kept for a user with no e-mail
 
 .notif <- new.env(parent = emptyenv())
 notif_reiniciar <- function() .notif$cuenta <- stats::setNames(integer(length(NOTIF_EVENTOS)), NOTIF_EVENTOS)
@@ -97,7 +98,8 @@ notif_cliente <- function(cid, ahora, prueba, url) {
     req <- x$reqs[x$reqs$id %in% fila$requisicion_id, , drop = FALSE][1, ]
     tipo <- notif_tipo(fila$tipo %||% NA_character_)[1]
     dests <- notif_destinatarios(x$usuarios, x$config, x$prefs, solicitante = req$creado_por, autor = fila$por,
-                                 aprobadores = tipo == "por_aprobar", solo_solicitante = tipo == "decision")
+                                 aprobadores = tipo == "por_aprobar", solo_solicitante = tipo == "decision",
+                                 sin_correo = TRUE)   # Correo del usuario (2): those with no e-mail go to their queue
     if (!nrow(dests)) {
       if (prueba) notif_contar("prueba_no_escrito") else notif_registrar(cid, fila$id, NA_character_, "procesada", "sin_destinatarios")
       notif_contar("sin_destinatarios")
@@ -111,6 +113,19 @@ notif_cliente <- function(cid, ahora, prueba, url) {
       dest <- dests[i, ]
       if (dest$usuario %in% ya) { notif_contar("ya_enviado"); next }
       html <- notif_correo_html(d, dest)
+      # Correo del usuario (2): no address -> their queue (R/correos_pendientes.R),
+      # clave notif|<row id>, valid CORREOS_PENDIENTES_DIAS days; delivered when
+      # they register one. Kept is not a failure (the row closes); a keep
+      # that failed is one (the row is tried again, nothing lost).
+      if (!length(dest$correos[[1]])) {
+        if (prueba) { notif_contar("prueba_no_escrito"); next }
+        ok <- tryCatch(correos_pendientes_guardar(cid, dest$usuario, paste0("notif|", fila$id),
+                                                  notif_correo_asunto(d, dest$idioma), html,
+                                                  vence = as.POSIXct(ahora, tz = "UTC") + CORREOS_PENDIENTES_DIAS * 86400,
+                                                  ahora = ahora), error = function(e) FALSE)
+        if (isTRUE(ok)) notif_contar("en_cola") else { fallas <- fallas + 1L; notif_contar("en_cola_fallido") }
+        next
+      }
       if (prueba) {
         n_html <- n_html + 1L
         job_guardar_prueba(cid, sprintf("notif_%s_%d.html", format(ahora, "%Y%m%d%H%M", tz = "UTC"), n_html), html)
