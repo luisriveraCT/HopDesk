@@ -14,6 +14,9 @@
 #      queue sends nothing and writes nothing;
 #   C. "Nueva cuenta" on the real tiersServer: an optional e-mail is saved
 #      in lowercase; empty is NA; a bad one is refused with nothing saved.
+#   D. the account editor: giving an account with no e-mail its address
+#      delivers its queue (and says so); a save that does not change the
+#      e-mails delivers nothing.
 # S3 is the in-memory store of tests/helpers/s3_memoria.R (no network);
 # send_email and log_action are local stand-ins.
 # Run from project root:  Rscript tests/test_correo_usuario.R
@@ -30,7 +33,6 @@ ok <- function(label, expr) {
 }
 source("tests/helpers/server_usuarios_archivos.R")
 cargar_server_usuarios()
-source("R/correos_pendientes.R")
 IS_ADMIN_DEPLOYMENT <- TRUE
 registro <- list()
 log_action <- function(...) { registro[[length(registro) + 1L]] <<- list(...); invisible(NULL) }
@@ -161,6 +163,8 @@ s3_memoria_reset(); assign(KEY, TABLA, envir = .mem)
 assign(K_I, data.frame(username = c("dev1", "ana"), home_folder = "acme", account_code = c("U0001", "U0002"),
                        created_at = "", active = TRUE, stringsAsFactors = FALSE), envir = .mem)
 s3 <- function() get(KEY, envir = .mem)
+cola_ana <- function() { q <- get0(paste0("acme/", CORREOS_PENDIENTES_KEY), envir = .mem)
+  if (is.null(q)) .schema_correos_pendientes() else q[q$usuario == "ana", , drop = FALSE] }
 .al_final <- FALSE
 res <- tryCatch(testServer(tiersServer, args = list(shared = shared), {
   session$flushReact()
@@ -181,6 +185,30 @@ res <- tryCatch(testServer(tiersServer, args = list(shared = shared), {
   nueva(new_display_name = "Elena", new_username = "elena", new_email = "")
   e <- s3()[s3()$username %in% "elena", ]
   ok("C3: sin correo la cuenta se crea igual, con el correo vacío (NA)", nrow(e) == 1L && is.na(e$email))
+
+  # ── D. The account editor delivers the queue ──
+  correos_pendientes_guardar("acme", "ana", "semanal|lunes", "Tu semana", "<p>s</p>",
+                             vence = Sys.time() + 86400, ahora = Sys.time() - 60)
+  clic <- function(a, id, n) { session$setInputs(`usuarios-tabla-accion` = list(accion = a, ids = id, nonce = n)); session$flushReact() }
+  guardar <- local({ n <- 0L; function(...) {
+    n <<- n + 1L
+    session$setInputs(edit_tier = "admin", edit_activo = TRUE, edit_password = "", edit_password2 = "", ...)
+    session$setInputs(btn_save_perms = n); session$flushReact() } })
+  enviados <<- list(); avisos <<- character(0)
+  clic("editar", "ana", 1)
+  guardar(edit_display_name = "ANA", edit_puesto = "", edit_email = "")
+  ok("D1: guardar sin cambiar los correos no entrega nada", !length(enviados) && nrow(cola_ana()) == 1L)
+  clic("editar", "ana", 2)
+  guardar(edit_display_name = "ANA", edit_puesto = "", edit_email = "Ana@Empresa.mx")
+  ok("D2: al ponerle correo desde el editor se entrega su cola, a su correo nuevo",
+     length(enviados) == 1L && identical(enviados[[1]]$to, "ana@empresa.mx") && !nrow(cola_ana()))
+  ok("D3: y lo dice", any(grepl(tr_n("cuentas.correos_pendientes.entregados", 1L), avisos, fixed = TRUE)))
+  correos_pendientes_guardar("acme", "ana", "notif|x", "Otra", "<p>o</p>", vence = Sys.time() + 86400)
+  enviados <<- list()
+  clic("editar", "ana", 3)
+  guardar(edit_display_name = "Ana R", edit_puesto = "", edit_email = "ana@empresa.mx")
+  ok("D4: con correo ya puesto, un guardado que no cambia los correos no toca la cola (ni la lee)",
+     !length(enviados) && nrow(cola_ana()) == 1L)
   .al_final <<- TRUE
 }), error = function(e) { message("  ERROR testServer: ", conditionMessage(e)); FALSE })
 ok("C: el módulo corrió hasta el final", isTRUE(.al_final))

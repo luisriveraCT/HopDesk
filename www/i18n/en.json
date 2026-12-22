@@ -2706,6 +2706,8 @@
   "cuentas.usuarios.correo_opcional_ayuda": "Without an e-mail, their notices wait and reach them once they register one.",
   "cuentas.correos_pendientes.log": "Pending e-mails of {usuario}: {enviar} to send, {vencidos} expired and dropped.",
   "cuentas.correos_pendientes.guardado": "E-mail kept for {usuario}: no e-mail registered; it will reach them once they register one.",
+  "cuentas.correos_pendientes.entregados.uno": "{n} e-mail that was waiting for this account's address was sent.",
+  "cuentas.correos_pendientes.entregados.otros": "{n} e-mails that were waiting for this account's address were sent.",
   "cuentas.usuarios.correo_principal": "Main e-mail",
   "cuentas.usuarios.correos_extra": "Other e-mails",
   "cuentas.usuarios.correo_extra": "Other e-mail",

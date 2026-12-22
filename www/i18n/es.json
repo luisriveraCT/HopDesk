@@ -2706,6 +2706,8 @@
   "cuentas.usuarios.correo_opcional_ayuda": "Sin correo, sus avisos lo esperan y le llegan cuando lo registre.",
   "cuentas.correos_pendientes.log": "Correos pendientes de {usuario}: {enviar} por mandar, {vencidos} vencidos descartados.",
   "cuentas.correos_pendientes.guardado": "Correo guardado para {usuario}: no tiene correo registrado; le llegará cuando lo registre.",
+  "cuentas.correos_pendientes.entregados.uno": "Se mandó {n} correo que esperaba a que la cuenta tuviera correo.",
+  "cuentas.correos_pendientes.entregados.otros": "Se mandaron {n} correos que esperaban a que la cuenta tuviera correo.",
   "cuentas.usuarios.correo_principal": "Correo principal",
   "cuentas.usuarios.correos_extra": "Otros correos",
   "cuentas.usuarios.correo_extra": "Otro correo",

@@ -2198,6 +2198,17 @@ tiersServer <- function(id, shared) {
         }
         .usuarios_local(all_u)
         tryCatch(shared$permisos_version(shared$permisos_version() + 1L), error = function(e) NULL)
+        # Correo del usuario (2): a new address delivers the account's queue
+        # (R/correos_pendientes.R); never stops the save.
+        if (!identical(cl(correos_antes), cl(correos_despues)) && length(usuario_correos(all_u[full_idx, , drop = FALSE]))) {
+          ent <- tryCatch(correos_pendientes_entregar(current_client_id(), target_user,
+                                                      usuario_correos(all_u[full_idx, , drop = FALSE]),
+                                                      quien = shared$current_user(),
+                                                      home = tryCatch(shared$home_client_id(), error = function(e) NULL)),
+                          error = function(e) { message("[TIERS] pending e-mails not delivered: ", e$message); NULL })
+          if (!is.null(ent) && ent$enviados > 0L)
+            showNotification(tr_n("cuentas.correos_pendientes.entregados", ent$enviados), type = "message", duration = 4)
+        }
         # T133: one's OWN password, saved: this session renews its login
         # moment (any other session of the account closes). Another
         # account's password: nothing here -- its sessions close.
