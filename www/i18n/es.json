@@ -493,6 +493,8 @@
   "comun.calendario.hoy": "Hoy",
   "comun.calendario.notas": "Notas del mes",
   "comun.calendario.mas": "+ {n} más",
+  "comun.calendario.movil_ver_dia": "Ver el día",
+  "comun.calendario.movil_sin": "Sin facturas este día.",
   "comun.bitacora.saldo_no_disponible": "no disponible por moneda (registro anterior)",
   "comun.sap.fecha_semana": "{dia} {n}, {hora}",
   "comun.sap.fecha_mes": "{dia} {n} de {mes}, {hora}",

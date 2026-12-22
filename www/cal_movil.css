@@ -1,0 +1,53 @@
+/* =============================================================================
+   www/cal_movil.css  (MÓVIL F2 punto 4) -- the Calendario on a phone
+   A compact month: each day is a small square with its number and a dot when
+   it has invoices (the dot takes the day's tag colour); the chosen day's
+   invoices are listed under the month (www/cal_movil.js). Only at 768 px or
+   less: a laptop sees the calendar exactly as before. Colours by role only.
+   ============================================================================= */
+@media (max-width: 768px) {
+  .cal-outer .cal-week, .cal-outer .cal-dow-row { gap: 2px; }
+  .cal-outer .cal-dow { font-size: 0.62rem; letter-spacing: 0; padding: 2px 0; }
+  .cal-outer .cal-tile {
+    min-height: 0; aspect-ratio: 1 / 1; padding: 4px 2px 3px;
+    align-items: center; justify-content: flex-start; position: relative;
+  }
+  .cal-outer .cal-tile-header { justify-content: center; margin: 0; }
+  .cal-outer .cal-tile-header > :not(.cal-daynum),
+  .cal-outer .cal-tile > :not(.cal-tile-header) { display: none !important; }
+  .cal-outer .cal-daynum { font-size: 0.85rem; }
+  .cal-outer .cal-tile.cal-tile--today .cal-daynum { padding: 2px 5px; margin: -2px 0 0 0; }
+  /* The dot: a day with invoices. */
+  .cal-outer .cal-tile--has-data::after {
+    content: ""; position: absolute; left: 50%; bottom: 18%; width: 6px; height: 6px;
+    margin-left: -3px; border-radius: 50%; background: var(--hd-primario);
+  }
+  .cal-outer .cal-theme-ap .cal-tile--has-data::after { background: var(--hd-modo-pago); }
+  .cal-outer .cal-tile--urgent::after    { background: var(--hd-peligro) !important; }
+  .cal-outer .cal-tile--important::after { background: var(--hd-aviso) !important; }
+  .cal-outer .cal-tile--both::after      { background: var(--hd-aviso-fuerte) !important; }
+  /* The chosen day. */
+  .cal-outer .cal-tile.cal-movil-sel { box-shadow: 0 0 0 2px var(--hd-foco-color); z-index: 2; }
+
+  /* The chosen day's list, under the month. */
+  .cal-movil-dia {
+    margin-top: var(--hd-esp-3); border: 1px solid var(--hd-borde); border-radius: var(--hd-radio);
+    background: var(--hd-superficie); padding: var(--hd-esp-2) var(--hd-esp-3);
+  }
+  .cal-movil-dia-titulo { font-weight: 700; color: var(--hd-texto); margin-bottom: var(--hd-esp-2); text-transform: capitalize; }
+  .cal-movil-dia .cal-rows { display: block; }
+  .cal-movil-dia .cal-row {
+    display: flex; justify-content: space-between; gap: var(--hd-esp-2);
+    padding: 6px 0; border-bottom: 1px solid var(--hd-borde); font-size: 0.9rem;
+  }
+  .cal-movil-dia .cal-party { color: var(--hd-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cal-movil-dia .cal-amount { color: var(--hd-texto); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cal-movil-dia .cal-more { color: var(--hd-texto-2); font-size: 0.85rem; padding: 6px 0; }
+  .cal-movil-dia .cal-divider { display: none; }
+  .cal-movil-dia .cal-total {
+    display: flex; justify-content: space-between; font-weight: 700; color: var(--hd-texto); padding-top: 6px;
+  }
+  .cal-movil-dia-vacio { color: var(--hd-texto-2); font-size: 0.9rem; }
+  .cal-movil-dia-ver { margin-top: var(--hd-esp-2); width: 100%; }
+}
+@media (min-width: 769px) { .cal-movil-dia { display: none !important; } }
