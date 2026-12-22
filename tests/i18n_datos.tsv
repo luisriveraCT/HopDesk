@@ -479,3 +479,5 @@ R/reporte_module.R	Proveedor	nombre de columna de SAP/ERP (o un alias para recon
 R/reporte_module.R	Saldo vencido	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
 R/reporte_module.R	Socio de negocios	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
 R/reporte_module.R	Vendor	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/manual_entry_handlers.R	Moneda	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/manual_entry_handlers.R	Empresa	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla

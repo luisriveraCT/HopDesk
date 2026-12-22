@@ -204,21 +204,6 @@ R/ic_mapa_llave.R	Fecha de vencimiento	1
 R/ic_mapa_llave.R	Moneda	1
 R/ic_mapa_llave.R	Parte	1
 R/ic_mapa_llave.R	Saldo vencido	2
-R/manual_entry_handlers.R	Agregar a Agenda de hoy	1
-R/manual_entry_handlers.R	Cancelar	1
-R/manual_entry_handlers.R	Cliente	2
-R/manual_entry_handlers.R	Código de	2
-R/manual_entry_handlers.R	Editar –	1
-R/manual_entry_handlers.R	Empresa	4
-R/manual_entry_handlers.R	Fecha de vencimiento	2
-R/manual_entry_handlers.R	Guardar	1
-R/manual_entry_handlers.R	Importe	2
-R/manual_entry_handlers.R	Moneda	3
-R/manual_entry_handlers.R	Notas	2
-R/manual_entry_handlers.R	Proveedor	2
-R/manual_entry_handlers.R	Solo visible en esta app.	2
-R/manual_entry_handlers.R	✎ Editando entrada manual	1
-R/manual_entry_handlers.R	✎ Entrada manual	1
 R/mercado_datos.R	Divisas de Banxico	1
 R/mercado_datos.R	FIX de Banxico	1
 R/mercado_datos.R	Tasas de referencia de mercado	1
