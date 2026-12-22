@@ -190,19 +190,9 @@ dc_identidad <- function() {
   r <- tryCatch(initialize_client_folder(CID, created_by = "sistema:demo_colibri"), error = function(e) e)
   cat("  carpeta:", if (inherits(r, "error")) paste("sin cambios (", class(r)[1], ")") else "sembrada", "\n")
   dc_grupo_empresas()
-  # initialize_client_folder() seeds an EMPTY usuarios.rds, and the strict
-  # reader (.usuarios_leer_estricto, R/auth.R) takes "exists but empty" for a
-  # failed read: no first account could be created (found 2026-12-18, sent to
-  # the Coordinador). Until that is fixed, an empty one of a demo client is
-  # removed so the first account goes in as "no file yet". Never a file with rows.
-  uk <- paste0(CID, "/usuarios.rds")
-  u0 <- NULL
-  invisible(utils::capture.output(u0 <- tryCatch(suppressMessages(aws.s3::s3readRDS(object = uk, bucket = B)),
-                                                 error = function(e) NULL)))
-  if (is.data.frame(u0) && !nrow(u0) && CID %in% DC_DEMOS) {
-    invisible(utils::capture.output(aws.s3::delete_object(object = uk, bucket = B)))
-    cat("  usuarios.rds vacío de la siembra: quitado (ver el comentario)\n")
-  }
+  # Accounts only through guardar_cuenta_nueva() -> auth_save_usuarios() (the
+  # user-name index rule). initialize_client_folder() no longer seeds an empty
+  # users file (TANDA110), so the first account goes in as "no file yet".
   clave <- Sys.getenv("DEMO_CLAVE")
   for (nivel in niveles_invitables()) {
     usuarios <- NULL   # aws.s3 PRINTS a 404 in full: never on screen

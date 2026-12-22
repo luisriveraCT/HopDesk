@@ -72,13 +72,14 @@ ok(all(grepl("^[A-Z]{3}[0-9]{6}XX0$", c(emp$rfc, x$contrapartes$clientes$rfc, x$
    "E1: every RFC has the homoclave XX0, which the SAT never assigns")
 codigo <- unlist(lapply(c("app.R", list.files(c("R", "tests"), "[.]R$", recursive = TRUE, full.names = TRUE)),
   function(f) if (!grepl("demo_colibri", f)) readLines(f, warn = FALSE, encoding = "UTF-8")))
-texto <- toupper(paste(codigo, collapse = "\n"))
+# Line by line, perl: one 13 MB string made toupper() and the TRE regex take minutes (batería TANDA111, rc=124).
+lineas <- toupper(codigo[grepl("\"", codigo, fixed = TRUE) | grepl("[0-9]{6}", codigo)])
 nombres <- toupper(unique(c(x$contrapartes$clientes$nombre, x$contrapartes$proveedores$nombre, emp$razon_social)))
 # Every string literal of the repo, once (one regex pass, not one search per name).
-literales <- unique(gsub('^"|"$', "", regmatches(texto, gregexpr('"[^"\n]{6,200}"', texto))[[1]]))
+literales <- unique(gsub("^\"|\"$", "", unlist(regmatches(lineas, gregexpr("\"[^\"]{6,200}\"", lineas, perl = TRUE)))))
 ok(!any(nombres %in% literales) && !any(vapply(x$empresas$nombre_corto, function(n) any(grepl(toupper(n), literales, fixed = TRUE)), logical(1))),
    "E2: no demo name is a string in the repo's code or fixtures")
-rfc_repo <- unique(regmatches(texto, gregexpr("\\b[A-Z&Ñ]{3}[0-9]{6}[A-Z0-9]{3}\\b", texto))[[1]])
+rfc_repo <- unique(unlist(regmatches(lineas, gregexpr("\\b[A-Z&Ñ]{3}[0-9]{6}[A-Z0-9]{3}\\b", lineas, perl = TRUE))))
 ok(!length(intersect(rfc_repo, c(emp$rfc, x$contrapartes$clientes$rfc, x$contrapartes$proveedores$rfc))),
    "E3: no demo RFC is one the repo knows")
 ok(!any(emp$initials %in% c("NCS", "NTS", "NL", "NRS", "NG", "PL")), "E4: no company initials of the real group")
