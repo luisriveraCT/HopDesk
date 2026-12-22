@@ -679,3 +679,10 @@ R/erp_connector_registry.R	Usuario	etiqueta de respaldo del registro; Empresas l
 R/erp_connector_registry.R	Contraseña	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
 R/erp_connector_registry.R	SAP Business One — Service Layer	nombre del producto del conector (marca), no se traduce
 R/erp_connector_registry.R	Unknown erp_type or missing test_fn:	mensaje guardado en last_test_message (dato de la conexión); error de programación
+R/hd_table.R	Date	clase de R para inherits(), no se muestra
+R/hd_table.R	is fija	mensaje de stop() para quien programa una tabla (error de desarrollo), no se muestra
+R/hd_table.R	has a tono or destacar	mensaje de stop() para quien programa una tabla (error de desarrollo), no se muestra
+R/hd_table.R	is compacto or entero, or cero = "vacio"	mensaje de stop() para quien programa una tabla (error de desarrollo), no se muestra
+R/hd_table.R	has accion = TRUE	mensaje de stop() para quien programa una tabla (error de desarrollo), no se muestra
+R/hd_table.R	is a col_casilla()	mensaje de stop() para quien programa una tabla (error de desarrollo), no se muestra
+R/hd_table.R	bar action '%s'	mensaje de stop() para quien programa una tabla (error de desarrollo), no se muestra

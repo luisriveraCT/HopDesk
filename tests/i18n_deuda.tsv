@@ -76,13 +76,6 @@ R/hd_piezas.R	Empty, empty-with-search and loading messages are always shown.	1
 R/hd_piezas.R	New data keeps scroll, sort, search and selection (minus ids that no longer exist).	1
 R/hd_piezas.R	Rows are identified by id, never by position.	1
 R/hd_piezas.R	Sorting uses each cell's real value, not its formatted text.	1
-R/hd_table.R	Date	1
-R/hd_table.R	bar action '%s'	1
-R/hd_table.R	has a tono or destacar	1
-R/hd_table.R	has accion = TRUE	1
-R/hd_table.R	is a col_casilla()	1
-R/hd_table.R	is compacto or entero, or cero = "vacio"	1
-R/hd_table.R	is fija	1
 R/mercado_datos.R	Divisas de Banxico	1
 R/mercado_datos.R	FIX de Banxico	1
 R/mercado_datos.R	Tasas de referencia de mercado	1
