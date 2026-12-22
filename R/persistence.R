@@ -1463,6 +1463,7 @@ modificar_indice_huellas <- function(username, home_folder, huella, solo_na = FA
   Moneda               = character(),
   Documento            = character(),
   fecha_factura        = as.Date(character()),   # the invoice's posting date (T52b): Documento is reused across years
+  parcialidad          = as.Date(character()),   # the installment's original due date, NA = the whole invoice (.parcialidad_filas())
   FechaVenc_Proyectada = as.Date(character()),
   notas                = character(),
   moved_by             = character(),
@@ -1805,20 +1806,26 @@ save_moves <- function(df, client_id = NULL) {
 # Empresa + Moneda + Documento + fecha_factura (the posting date, T52b: the
 # ERP reuses a DocNum in another year). Rows without the date (written
 # before T52b, or rows that are not ERP invoices) match each other as before.
+# parcialidad (an invoice paid in installments, .parcialidad_filas()): a row
+# with it replaces only its installment's row; a row without it is the whole
+# invoice and replaces every row of the invoice, its installments' too --
+# otherwise an installment's older row would still win over it
+# (fila_por_factura()).
 upsert_moves <- function(db, new_rows) {
   if (!nrow(new_rows)) return(db)
   sin_fecha <- function(d) as.Date(rep(NA_character_, nrow(d)))
-  if (!"fecha_factura" %in% names(new_rows)) new_rows$fecha_factura <- sin_fecha(new_rows)
-  if (!"fecha_factura" %in% names(db))       db$fecha_factura       <- sin_fecha(db)
-  new_rows$fecha_factura <- as.Date(new_rows$fecha_factura)
-  db$fecha_factura       <- as.Date(db$fecha_factura)
+  fecha <- function(d, col) if (col %in% names(d)) as.Date(d[[col]]) else sin_fecha(d)
+  new_rows$fecha_factura <- fecha(new_rows, "fecha_factura"); new_rows$parcialidad <- fecha(new_rows, "parcialidad")
+  db$fecha_factura       <- fecha(db, "fecha_factura");       db$parcialidad       <- fecha(db, "parcialidad")
   keys <- c("ledger","Empresa","Moneda","Documento","fecha_factura")
   # Dedup new_rows before upserting — if the same invoice appears twice (e.g.,
   # two Vencidos rows with different FechaVenc_Original), keep the latest date.
   new_rows <- dplyr::arrange(new_rows, dplyr::desc(FechaVenc_Proyectada))
-  new_rows <- dplyr::distinct(new_rows, ledger, Empresa, Moneda, Documento, fecha_factura,
+  new_rows <- dplyr::distinct(new_rows, ledger, Empresa, Moneda, Documento, fecha_factura, parcialidad,
                                .keep_all = TRUE)
-  db <- anti_join(db, new_rows, by = keys)
+  entera <- is.na(new_rows$parcialidad)
+  db <- anti_join(db, new_rows[entera, , drop = FALSE], by = keys)
+  db <- anti_join(db, new_rows[!entera, , drop = FALSE], by = c(keys, "parcialidad"))
   bind_rows(db, new_rows)
 }
 

@@ -249,7 +249,11 @@ politica_por_factura <- function(df, policy_moves_df, ledger) {
 # its document -- with solo_unica, only while the document is one invoice.
 # When several rows reach a row, the latest `valor` wins, as the old joins'
 # arrange(desc()) |> distinct().
-fila_por_factura <- function(df, tabla, ledger, valor, solo_unica = TRUE) {
+# parcialidad (only the moves, mudanza_por_factura()): a row of `tabla` with
+# its installment (tabla$parcialidad, .parcialidad_filas()) reaches only the
+# row of its invoice whose FechaVenc_Original is that date, and wins over a
+# row of the whole invoice.
+fila_por_factura <- function(df, tabla, ledger, valor, solo_unica = TRUE, parcialidad = FALSE) {
   n   <- if (is.data.frame(df)) nrow(df) else 0L
   out <- rep(NA_integer_, n)
   if (!n || !is.data.frame(tabla) || !nrow(tabla)) return(out)
@@ -259,19 +263,29 @@ fila_por_factura <- function(df, tabla, ledger, valor, solo_unica = TRUE) {
   tv <- as.Date(tabla[[valor]][idx])
   tf <- if ("fecha_factura" %in% names(tabla)) as.Date(tabla$fecha_factura[idx]) else as.Date(rep(NA_character_, length(idx)))
   tk <- .politica_doc(tabla$Empresa[idx], tabla$Moneda[idx], tabla$Documento[idx])
+  tp <- if (parcialidad && "parcialidad" %in% names(tabla)) as.Date(tabla$parcialidad[idx]) else as.Date(rep(NA_character_, length(idx)))
   o  <- order(tv, decreasing = TRUE, na.last = TRUE)       # match() takes the first: the latest
-  idx <- idx[o]; tf <- tf[o]; tk <- tk[o]
+  idx <- idx[o]; tf <- tf[o]; tk <- tk[o]; tp <- tp[o]
 
   fc <- df[["Fecha de contabilización"]]
   fc <- if (is.null(fc)) NULL else tryCatch(as.Date(fc), error = function(e) NULL)
   if (is.null(fc)) fc <- as.Date(rep(NA_character_, n))
   dk <- .politica_doc(df$Empresa, df$Moneda, df$Documento)
 
-  # Its own row: same document and posting date.
-  propia  <- !is.na(tk) & !is.na(tf)
-  k_prop  <- paste(tk[propia], format(tf[propia]), sep = "\r")
+  # Its own row: same document and posting date -- first the row of its
+  # installment (same original due date), then the whole invoice's.
   dk_prop <- ifelse(is.na(dk) | is.na(fc), NA_character_, paste(dk, format(fc), sep = "\r"))
-  out     <- idx[propia][match(dk_prop, k_prop)]
+  if (any(!is.na(tp))) {
+    dp     <- if ("FechaVenc_Original" %in% names(df)) as.Date(df$FechaVenc_Original) else as.Date(rep(NA_character_, n))
+    parc   <- !is.na(tk) & !is.na(tf) & !is.na(tp)
+    k_parc <- paste(tk[parc], format(tf[parc]), format(tp[parc]), sep = "\r")
+    dk_parc <- ifelse(is.na(dk_prop) | is.na(dp), NA_character_, paste(dk_prop, format(dp), sep = "\r"))
+    out    <- idx[parc][match(dk_parc, k_parc)]
+  }
+  propia  <- !is.na(tk) & !is.na(tf) & is.na(tp)
+  k_prop  <- paste(tk[propia], format(tf[propia]), sep = "\r")
+  sin     <- is.na(out)
+  out[sin] <- idx[propia][match(dk_prop[sin], k_prop)]
 
   # Undated rows, on the document alone -- with solo_unica only while the
   # document is one invoice: a single posting date among df's rows. With two
@@ -284,6 +298,32 @@ fila_por_factura <- function(df, tabla, ledger, valor, solo_unica = TRUE) {
   out
 }
 
+# The installment of each row of df: an invoice paid in installments is one
+# Documento and posting date with several due dates (dedupe_invoices() keeps
+# them apart by FechaVenc_Original). Its original due date when its invoice
+# has more than one; NA otherwise (one due date, a provision, a row without
+# the posting date). A move writes it (moves$parcialidad) so it reaches that
+# installment only; an invoice of one due date keeps the move on the
+# invoice, so it still holds when the ERP changes that date.
+.parcialidad_filas <- function(df) {
+  n   <- if (is.data.frame(df)) nrow(df) else 0L
+  out <- as.Date(rep(NA_character_, n))
+  if (!n || !"FechaVenc_Original" %in% names(df)) return(out)
+  fc <- df[["Fecha de contabilización"]]
+  fc <- if (is.null(fc)) NULL else tryCatch(as.Date(fc), error = function(e) NULL)
+  if (is.null(fc)) return(out)
+  fo <- tryCatch(as.Date(df$FechaVenc_Original), error = function(e) as.Date(rep(NA_character_, n)))
+  k  <- .politica_doc(df$Empresa, df$Moneda, df$Documento)
+  ok <- !is.na(k) & !is.na(fc) & !is.na(fo) & !.fila_es_provision(df)
+  if (!any(ok)) return(out)
+  inv   <- paste(k, format(fc), sep = "\r")
+  pares <- unique(data.frame(inv = inv[ok], fo = as.numeric(fo[ok])))
+  n_fo  <- table(pares$inv)
+  varias <- ok & inv %in% names(n_fo)[n_fo > 1L]
+  out[varias] <- fo[varias]
+  out
+}
+
 # The date moved by hand (moves.rds) of each row of df, and its note: a list
 # of FechaVenc_Proyectada (Date) and notas (character, or NULL when the
 # moves table has no notas column), one per row (T52b; see fila_por_factura()).
@@ -291,7 +331,7 @@ fila_por_factura <- function(df, tabla, ledger, valor, solo_unica = TRUE) {
 # invoice: with a reused number nobody can tell whose it is, so it reaches
 # neither and the user moves the right one again.
 mudanza_por_factura <- function(df, moves_df, ledger) {
-  i <- fila_por_factura(df, moves_df, ledger, "FechaVenc_Proyectada", solo_unica = TRUE)
+  i <- fila_por_factura(df, moves_df, ledger, "FechaVenc_Proyectada", solo_unica = TRUE, parcialidad = TRUE)
   i[.fila_es_provision(df)] <- NA_integer_   # a provision keeps its own date (above)
   hay <- is.data.frame(moves_df)
   list(
@@ -379,11 +419,20 @@ mudanzas_mover <- function(db, nuevas, facturas = NULL) {
          kd %in% km)
 }
 
+# llaves$parcialidad (an installment, .parcialidad_filas()): its row and the
+# whole invoice's leave, the other installments' stay; a key without it
+# removes every row of the invoice.
 mudanzas_restaurar <- function(db, llaves, facturas = NULL) {
   if (!is.data.frame(db) || !nrow(db) || !is.data.frame(llaves) || !nrow(llaves)) return(db)
+  parc  <- function(d) if ("parcialidad" %in% names(d)) as.Date(d$parcialidad) else as.Date(rep(NA_character_, nrow(d)))
   k_db  <- paste(.mudanza_doc(db), format(.mudanza_fecha(db)), sep = "\r")
   k_ll  <- paste(.mudanza_doc(llaves), format(.mudanza_fecha(llaves)), sep = "\r")
-  propia <- k_db %in% k_ll                                       # same invoice (or both undated)
+  p_db  <- parc(db); p_ll <- parc(llaves)
+  entera <- k_ll[is.na(p_ll)]
+  de_parc <- paste(k_ll, format(p_ll), sep = "\r")[!is.na(p_ll)]
+  propia <- k_db %in% entera |                                   # same invoice (or both undated)
+            (k_db %in% k_ll & is.na(p_db)) |                     # the whole invoice's row
+            paste(k_db, format(p_db), sep = "\r") %in% de_parc  # its installment's
   viejas <- .mudanza_viejas(db, llaves, facturas)
   db[!(propia | viejas), , drop = FALSE]
 }

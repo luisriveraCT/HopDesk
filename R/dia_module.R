@@ -33,7 +33,7 @@ dia_llaves <- function(detail, ids) {
   fc <- d[["Fecha de contabilización"]]
   d$fecha_factura <- if (is.null(fc)) as.Date(rep(NA_character_, nrow(d))) else as.Date(fc)
   campos <- intersect(c("Empresa", "Moneda", "Documento", "Importe", "Parte", "provision_id", "source",
-                        "fecha_factura", "Fecha de contabilización"), names(d))
+                        "fecha_factura", "parcialidad", "Fecha de contabilización"), names(d))
   unique(d[filas, campos, drop = FALSE])
 }
 
