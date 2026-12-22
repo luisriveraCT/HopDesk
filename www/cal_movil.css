@@ -7,6 +7,9 @@
    ============================================================================= */
 @media (max-width: 768px) {
   .cal-outer .cal-week, .cal-outer .cal-dow-row { gap: 2px; }
+  /* A sideways slide on the month changes it (www/cal_movil.js), so the browser
+     must not take it as a scroll or a page back: only up and down are its own. */
+  .cal-outer .cal-grid { touch-action: pan-y; }
   .cal-outer .cal-dow { font-size: 0.62rem; letter-spacing: 0; padding: 2px 0; }
   .cal-outer .cal-tile {
     min-height: 0; aspect-ratio: 1 / 1; padding: 4px 2px 3px;
