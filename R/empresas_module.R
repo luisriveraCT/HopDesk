@@ -1646,8 +1646,8 @@ empresasServer <- function(id, shared) {
                 column(6,
                   tags$label(etiqueta, `for` = ns(id), class = "form-label small fw-semibold"),
                   tags$p(class = "text-muted small mb-1", ayuda),
-                  numericInput(ns(id), NULL, value = if (length(v) && !is.na(v)) v else NA,
-                               min = rango[1], max = rango[2], step = 1, width = "100%"))
+                  hd_numero_input(ns(id), NULL, formato = "entero", value = if (length(v) && !is.na(v)) v else NA,
+                                  min = rango[1], max = rango[2], step = 1, width = "100%"))
               }
               tagList(
                 tags$h6(class = "small fw-semibold text-uppercase text-muted mt-2 mb-1", tr("panorama.ajustes.titulo")),
