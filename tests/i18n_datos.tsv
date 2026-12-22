@@ -722,3 +722,65 @@ R/global.R	Nr ref. kontrahenta	encabezado de columna de SAP en cualquier idioma 
 R/global.R	Cobros esperados	valor por omisión de title_prefix en calendar_html(); el único llamador (ledger_module) siempre lo pasa
 R/global.R	Empresa	nombre de columna de los datos, no se muestra
 R/global.R	Documento	nombre de columna de los datos, no se muestra
+R/apertura_lecturas.R	[LOAD] no leídas (T171)	etiqueta de message() de arranque (stderr), no se muestra
+R/apertura_lecturas.R	[CTX] no leídas (T175)	etiqueta de message() de arranque (stderr), no se muestra
+R/apertura_lecturas.R	[LOAD] no leídas (T188)	etiqueta de message() de arranque (stderr), no se muestra
+R/app_audit.R	HD Staff	firma fija que sustituye nombres de staff en textos ya guardados de auditoría (dato)
+R/cashflow_preview_module.R	dd MMM	código de formato del selector de fecha, no se muestra
+R/cashflow_preview_module.R	Moneda	nombre de columna de los datos, no se muestra
+R/cashflow_preview_module.R	Tipo	nombre de columna de los datos, no se muestra
+R/diagnostico_cliente.R	s=%s cid=%s	línea de diagnóstico a stderr, no se muestra
+R/diagnostico_cliente.R	vivas=%d abriendo=%d/max=%d solape=%.1fs bloqueado=%.1fs	línea de diagnóstico a stderr, no se muestra
+R/forecasting_source_banxico.R	missing serie in fetch_params	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_banxico.R	BANXICO_TOKEN not configured	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_banxico.R	no response from Banxico	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_banxico.R	JSON parse failed	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_ecb.R	no response from the ECB	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_ecb.R	no TIME_PERIOD/OBS_VALUE columns	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_ecb.R	missing flujo/llave in fetch_params	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_ecb.R	no common dates to cross	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_fred.R	missing serie	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_fred.R	FRED_API_KEY not configured	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_fred.R	no response from FRED	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_fred.R	JSON parse failed	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_fred.R	INEGI adapter not implemented in 6.1	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_fred.R	manual adapter: use UI entry	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_nyfed.R	missing tipo/tasa in fetch_params	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_nyfed.R	no response from the New York Fed	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_nyfed.R	JSON parse failed	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_nyfed.R	no refRates effectiveDate/percentRate	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_sources.R	source inactive	error_msg/nota que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_sources.R	adapter function '%s' not found	error_msg/nota que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_sources.R	legal metric — fallback disabled by policy	error_msg/nota que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_sources.R	all sources failed	error_msg/nota que se guarda en la bitácora de descargas (dato de la fuente)
+R/fx_banxico.R	FIX de Banxico hasta el %s	descripción de evento_sistema / nombre de la serie en el caché (dato), no se muestra
+R/fx_banxico.R	Banxico FIX	descripción de evento_sistema / nombre de la serie en el caché (dato), no se muestra
+R/hd_columnas.R	Latin-ASCII	transliterador de stringi, no se muestra
+R/hd_columnas.R	Moneda	nombre de columna de los datos, no se muestra
+R/hd_columnas.R	Date	clase de R para inherits(), no se muestra
+R/hd_columnas.R	Empresa	nombre de columna de los datos, no se muestra
+R/hd_piezas.R	Rows are identified by id, never by position.	regla interna del motor (HD_REGLAS_NUCLEO, documentación), no se muestra
+R/hd_piezas.R	All text is painted with textContent, never innerHTML.	regla interna del motor (HD_REGLAS_NUCLEO, documentación), no se muestra
+R/hd_piezas.R	Sorting uses each cell's real value, not its formatted text.	regla interna del motor (HD_REGLAS_NUCLEO, documentación), no se muestra
+R/hd_piezas.R	Empty, empty-with-search and loading messages are always shown.	regla interna del motor (HD_REGLAS_NUCLEO, documentación), no se muestra
+R/hd_piezas.R	New data keeps scroll, sort, search and selection (minus ids that no longer exist).	regla interna del motor (HD_REGLAS_NUCLEO, documentación), no se muestra
+R/mercado_datos.R	proceso hijo	descripción de evento_sistema y etiqueta del log de fallas, no se muestra
+R/mercado_datos.R	FIX de Banxico	descripción de evento_sistema y etiqueta del log de fallas, no se muestra
+R/mercado_datos.R	Divisas de Banxico	descripción de evento_sistema y etiqueta del log de fallas, no se muestra
+R/mercado_datos.R	Tipos de referencia del BCE	descripción de evento_sistema y etiqueta del log de fallas, no se muestra
+R/mercado_datos.R	Tasas de referencia de mercado	descripción de evento_sistema y etiqueta del log de fallas, no se muestra
+R/pagos_layouts.R	BanBajío	descripción del layout del banco en el registro (dato), no se muestra
+R/pagos_layouts.R	PPL pago a proveedores (384 car.)	descripción del layout del banco en el registro (dato), no se muestra
+R/perfil_apertura.R	Sys.time	nombre de función en el perfil de arranque, no se muestra
+R/s3_lote.R	cubeta no permitida	motivo interno de falla del lote S3 (log) y encabezado HTTP, no se muestra
+R/s3_lote.R	sin destino o credenciales	motivo interno de falla del lote S3 (log) y encabezado HTTP, no se muestra
+R/s3_lote.R	llave no ASCII	motivo interno de falla del lote S3 (log) y encabezado HTTP, no se muestra
+R/s3_lote.R	no se pudo firmar	motivo interno de falla del lote S3 (log) y encabezado HTTP, no se muestra
+R/s3_lote.R	el transporte fallo	motivo interno de falla del lote S3 (log) y encabezado HTTP, no se muestra
+R/s3_lote.R	Authorization	motivo interno de falla del lote S3 (log) y encabezado HTTP, no se muestra
+R/sap_api.R	Invoices	endpoint de la API de SAP, no se muestra
+R/sap_api.R	Empresa	nombre de columna de los datos, no se muestra
+R/sync_bus.R	s=%s cid=%s	línea de diagnóstico a stderr, no se muestra
+R/visor_documentos.R	Cache-Control	nombre de encabezado HTTP, no se muestra
+R/visor_documentos.R	Content-Disposition	nombre de encabezado HTTP, no se muestra
+R/visor_documentos.R	Referrer-Policy	nombre de encabezado HTTP, no se muestra

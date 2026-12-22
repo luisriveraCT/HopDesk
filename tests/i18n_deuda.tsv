@@ -1,75 +1,16 @@
 archivo	texto	veces
 R/adjuntos_s3.R	Type	1
-R/apertura_lecturas.R	[CTX] no leídas (T175)	1
-R/apertura_lecturas.R	[LOAD] no leídas (T171)	1
-R/apertura_lecturas.R	[LOAD] no leídas (T188)	1
-R/app_audit.R	HD Staff	1
 R/auth.R	Esta cuenta ha sido bloqueada. Contacta a tu administrador.	1
 R/avisos_correos.R	Fraunces,Georgia,serif	1
 R/avisos_correos.R	Lato,Arial,sans-serif	1
 R/avisos_umbrales.R	Código de cliente	1
-R/cashflow_preview_module.R	Moneda	1
-R/cashflow_preview_module.R	Tipo	1
-R/cashflow_preview_module.R	dd MMM	1
-R/diagnostico_cliente.R	s=%s cid=%s	1
-R/diagnostico_cliente.R	vivas=%d abriendo=%d/max=%d solape=%.1fs bloqueado=%.1fs	1
-R/forecasting_source_banxico.R	BANXICO_TOKEN not configured	1
-R/forecasting_source_banxico.R	JSON parse failed	1
-R/forecasting_source_banxico.R	missing serie in fetch_params	1
-R/forecasting_source_banxico.R	no response from Banxico	1
-R/forecasting_source_ecb.R	missing flujo/llave in fetch_params	1
-R/forecasting_source_ecb.R	no TIME_PERIOD/OBS_VALUE columns	1
-R/forecasting_source_ecb.R	no common dates to cross	1
-R/forecasting_source_ecb.R	no response from the ECB	1
-R/forecasting_source_fred.R	FRED_API_KEY not configured	1
-R/forecasting_source_fred.R	INEGI adapter not implemented in 6.1	1
-R/forecasting_source_fred.R	JSON parse failed	1
-R/forecasting_source_fred.R	manual adapter: use UI entry	1
-R/forecasting_source_fred.R	missing serie	1
-R/forecasting_source_fred.R	no response from FRED	1
-R/forecasting_source_nyfed.R	JSON parse failed	1
-R/forecasting_source_nyfed.R	missing tipo/tasa in fetch_params	1
-R/forecasting_source_nyfed.R	no refRates effectiveDate/percentRate	1
-R/forecasting_source_nyfed.R	no response from the New York Fed	1
-R/forecasting_sources.R	adapter function '%s' not found	1
-R/forecasting_sources.R	all sources failed	1
-R/forecasting_sources.R	legal metric — fallback disabled by policy	1
-R/forecasting_sources.R	source inactive	1
-R/fx_banxico.R	Banxico FIX	1
-R/fx_banxico.R	FIX de Banxico hasta el %s	1
-R/hd_columnas.R	Date	1
-R/hd_columnas.R	Empresa	1
-R/hd_columnas.R	Latin-ASCII	1
-R/hd_columnas.R	Moneda	2
-R/hd_piezas.R	All text is painted with textContent, never innerHTML.	1
-R/hd_piezas.R	Empty, empty-with-search and loading messages are always shown.	1
-R/hd_piezas.R	New data keeps scroll, sort, search and selection (minus ids that no longer exist).	1
-R/hd_piezas.R	Rows are identified by id, never by position.	1
-R/hd_piezas.R	Sorting uses each cell's real value, not its formatted text.	1
-R/mercado_datos.R	Divisas de Banxico	1
-R/mercado_datos.R	FIX de Banxico	1
-R/mercado_datos.R	Tasas de referencia de mercado	1
-R/mercado_datos.R	Tipos de referencia del BCE	1
-R/mercado_datos.R	proceso hijo	1
 R/monedas.R	Moneda	1
 R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	1
-R/pagos_layouts.R	BanBajío	1
-R/pagos_layouts.R	PPL pago a proveedores (384 car.)	1
 R/panorama_datos.R	Código de cliente	1
 R/panorama_datos.R	Código de proveedor	1
 R/panorama_datos.R	Saldo vencido	4
 R/panorama_module.R	sin client_id	1
 R/panorama_module.R	tipo no aceptado en una observación:	1
-R/perfil_apertura.R	Sys.time	1
-R/s3_lote.R	Authorization	1
-R/s3_lote.R	cubeta no permitida	1
-R/s3_lote.R	el transporte fallo	1
-R/s3_lote.R	llave no ASCII	1
-R/s3_lote.R	no se pudo firmar	1
-R/s3_lote.R	sin destino o credenciales	1
-R/sap_api.R	Empresa	1
-R/sap_api.R	Invoices	1
-R/sync_bus.R	s=%s cid=%s	1
 R/tiers_module.R	Accesos de Salto	2
 R/tiers_module.R	Acme Corporation S.A. de C.V.	1
 R/tiers_module.R	Actividad	2
@@ -205,9 +146,6 @@ R/tiers_module.R	panel para desactivar cuentas antes de confirmar.	1
 R/tiers_module.R	pero hay que compartirlo a mano. Ver docs/EMAIL_SERVICE_RUNBOOK.md.	1
 R/tiers_module.R	que se aplican encima del tier.	1
 R/tiers_module.R	— buscar cliente —	1
-R/visor_documentos.R	Cache-Control	2
-R/visor_documentos.R	Content-Disposition	1
-R/visor_documentos.R	Referrer-Policy	1
 app.R	Abono parcial	1
 app.R	Actualizar datos de ERP	1
 app.R	Agenda de Hoy	1
