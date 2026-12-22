@@ -2031,7 +2031,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     @media screen and (max-width: 600px){
       html,body{background:{{superficie}};}
       body{display:block;padding:0;}
-      .page{--rpt-movil-zoom:1.4;zoom:var(--rpt-movil-zoom);width:calc(100% / var(--rpt-movil-zoom));
+      .page{--rpt-movil-zoom:1.4;zoom:var(--rpt-movil-zoom);width:auto;
         min-height:0;margin:0 0 12px;box-shadow:none;break-after:auto;}
       .rpt-header{flex-direction:column;align-items:flex-start;gap:10px;padding:16px 14px 14px;}
       .rpt-title{white-space:normal;}

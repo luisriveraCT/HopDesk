@@ -43,8 +43,10 @@ ok("every row of boxes stacks: totals, cards (3 and 4 columns), group split, Pul
    all(vapply(c(".totals-row", ".group-split", ".pulse-kpi-row", ".pulse-bottom", ".mov-block-inner"),
               function(k) grepl(k, bloque, fixed = TRUE), logical(1))) &&
      grepl(".cards-3col,.cards-4col{grid-template-columns:1fr;}", bloque, fixed = TRUE))
-ok("the page fills the phone at a readable zoom (width = 100% / zoom)",
-   grepl("zoom:var(--rpt-movil-zoom);width:calc(100% / var(--rpt-movil-zoom))", bloque, fixed = TRUE))
+# width:auto, not calc(100% / zoom): Chrome's CSS zoom does not rescale a
+# percentage, so calc() left the page at 279 of 390 px (seen in Chrome).
+ok("the page fills the phone at a readable zoom (zoomed, width auto)",
+   grepl("zoom:var(--rpt-movil-zoom);width:auto;", bloque, fixed = TRUE) && !grepl("calc(100%", bloque, fixed = TRUE))
 ok("print and the PDF are untouched: @page and the print rules as they were",
    grepl("@page{size:8.5in 11in;margin:0;}", css, fixed = TRUE) &&
      grepl(".page{width:8.5in;min-height:11in;", css, fixed = TRUE) && !grepl("@media print", bloque, fixed = TRUE))

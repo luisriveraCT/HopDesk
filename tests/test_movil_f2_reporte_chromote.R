@@ -33,6 +33,8 @@ construir <- function(f) f(bals, ng$movs, lubridate::floor_date(REPORTE_HOY, "mo
                            as.POSIXct("2026-11-17 09:00:00"), monedas = c("MXN", "USD"), tema = "clasico",
                            orden_colores = c("MXN", "USD"))
 html_rama <- construir(.build_report_html)
+# Without the CSS, and with the SVG gradients' random ids (g1234) made equal.
+sin_css <- function(h) gsub("(id=\"|url\\(#)g[0-9]+", "\\1g", sub("(?s)<style>.*?</style>", "", h, perl = TRUE))
 # Master's module, in its own environment (its helpers shadow this branch's).
 base_src <- tempfile(fileext = ".R")
 writeLines(system2("git", c("show", sprintf("%s:R/reporte_module.R", BASE)), stdout = TRUE), base_src, useBytes = TRUE)
@@ -40,8 +42,7 @@ env_base <- new.env(parent = globalenv())
 sys.source(base_src, envir = env_base, keep.source = FALSE)
 html_base <- construir(env_base$.build_report_html)
 ok(sprintf("master's report (%s) builds, and differs from the branch's only by its CSS", BASE),
-   nzchar(html_base) && identical(sub("(?s)<style>.*?</style>", "", html_base, perl = TRUE),
-                                  sub("(?s)<style>.*?</style>", "", html_rama, perl = TRUE)))
+   nzchar(html_base) && identical(sin_css(html_base), sin_css(html_rama)))
 dir_html <- tempfile("rpt_movil"); dir.create(dir_html)
 archivo <- function(nombre, html) { f <- file.path(dir_html, nombre); writeLines(html, f, useBytes = TRUE); paste0("file:///", normalizePath(f, winslash = "/")) }
 url_rama <- archivo("rama.html", html_rama); url_base <- archivo("base.html", html_base)
@@ -86,9 +87,11 @@ tryCatch({
   pantalla(390L, 844L, movil = TRUE)
   abrir(url_base); mb <- ev(MOVIL_JS)
   abrir(url_rama); m <- ev(MOVIL_JS)
-  ok(sprintf("[phone] master ran past the screen (%s of %s px); this does not (%s)", mb$docW, mb$W, m$docW),
-     isTRUE(mb$docW > mb$W) && isTRUE(m$docW <= m$W))
-  ok(sprintf("[phone] the page is the screen's width (%s of %s px)", m$paginaW, m$W), abs(m$paginaW - m$W) <= 2)
+  # A top-level page on a mobile screen widens its own viewport to fit what runs
+  # past it (master: innerWidth 562); the tab's iframe does not, so compare with 390.
+  ok(sprintf("[phone] master ran past the screen (%s of 390 px); this does not (%s, viewport %s)", mb$docW, m$docW, m$W),
+     isTRUE(mb$docW > 390) && isTRUE(m$docW <= 390) && isTRUE(m$W == 390))
+  ok(sprintf("[phone] the page is the screen's width (%s of 390 px)", m$paginaW), abs(m$paginaW - 390) <= 2)
   una_col <- function(x) length(unlist(x)) == 0L || length(unique(unlist(x))) == 1L
   ok(sprintf("[phone] the total boxes one under the other (x: %s)", paste(unlist(m$tot), collapse = ", ")),
      length(unlist(m$tot)) >= 2L && una_col(m$tot))
