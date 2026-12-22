@@ -51,7 +51,7 @@ local({
 })
 falta <- avisos_claves_faltan(claves)
 ok(sprintf("las %d claves niveles.<sección>.aviso.* existen en es y en", length(claves)),
-   { if (length(falta)) message("  faltan: ", paste(falta, collapse = ", ")); length(claves) == 76L && !length(falta) })   # 71 + T187's niveles.config.aviso.no_leida + 4 of the review's stops (2026-12-18)
+   { if (length(falta)) message("  faltan: ", paste(falta, collapse = ", ")); length(claves) == 77L && !length(falta) })   # 71 + T187's niveles.config.aviso.no_leida + 4 of the review's stops (2026-12-18) + 3ae0485f's niveles.config.aviso.bloqueada
 
 es <- function(k, ...) tr(k, ..., idioma = "es")
 u <- function(k, ...) es(paste0("niveles.usuarios.aviso.", k), ...)
@@ -162,6 +162,8 @@ iguales <- list(
   list(g("error_guardar", error = err), paste0("Error al guardar: ", err)),
   # T187: new, there was no text before -- the settings could not be read
   list(g("no_leida"), "No se pudo leer la configuración de niveles y no se guardó nada. Recarga la página e intenta de nuevo."),
+  # 3ae0485f (sesión persistente): new, a locked configuration refuses the save
+  list(g("bloqueada"), "La configuración está bloqueada. Desbloquéala con tu contraseña para guardar."),
   # 2026-12-18: new, the review's stops were silent req()s (no text before)
   list(s("sin_permiso"), "Tu cuenta no puede aprobar ni rechazar solicitudes de clientes."),
   list(s("sin_solicitud"), "Ya no hay una solicitud abierta en esta ventana. Ciérrala y vuelve a abrir la solicitud."),
