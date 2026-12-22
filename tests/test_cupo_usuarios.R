@@ -47,7 +47,10 @@ registro <- function(max_users, current_users)
              created_at = "", created_by = "", stringsAsFactors = FALSE)
 
 # ── 1. cupo_cliente() ─────────────────────────────────────────────────────────
-U <- rbind(cuenta("ana", DEV), cuenta("beto", BASE, activo = FALSE), cuenta("caro", BASE, deleted = TRUE))
+# ana is the client's included Dev (Luis, 2026-12-21): she takes no seat, so ema
+# fills the second one.
+U <- rbind(cuenta("ana", DEV), cuenta("beto", BASE, activo = FALSE), cuenta("caro", BASE, deleted = TRUE),
+           cuenta("ema", BASE))
 c1 <- cupo_cliente(U, registro(5, 9), CID)
 ok("1a deleted frees its seat, inactive keeps it: 2 used of 5, 3 left",
    identical(c1, list(usadas = 2L, tope = 5L, quedan = 3L)))
@@ -59,6 +62,8 @@ ok("1c nothing to show: hd-admin, no registry row, limit NA or 0",
    is.null(cupo_cliente(U, registro(NA, 0), CID)) &&
    is.null(cupo_cliente(U, registro(0, 0), CID)) &&
    is.null(cupo_cliente(U, NULL, CID)))
+ok("1d the included Dev takes no seat: without ema, 1 used",
+   identical(cupo_cliente(U[U$username != "ema", ], registro(5, 0), CID)$usadas, 1L))
 
 # ── 2-3. The real server ────────────────────────────────────────────────────
 compartido <- function(user, tier, permisos) list(
@@ -136,7 +141,7 @@ invit <- function(token, estado = "pending", vence = Sys.time() + 3600)
 preparar(U, registro(2, 2))
 r <- tryCatch(guardar_cuenta_nueva(U, nueva("dani"), CID, evento = ev), error = function(e) e)
 ok("5a full: stop() of class cupo_lleno, the table unchanged, the name not reserved",
-   inherits(r, "cupo_lleno") && nrow(leer(paste0(CID, "/usuarios.rds"))) == 3L &&
+   inherits(r, "cupo_lleno") && nrow(leer(paste0(CID, "/usuarios.rds"))) == 4L &&
    !"dani" %in% (leer("hd-admin/username_index.rds")$username %||% character()))
 f <- fallidos("crear_usuario_fallido")
 ok("5b its audit line: crear_usuario_fallido, motivo cupo_lleno, 2 of 2",
@@ -153,7 +158,7 @@ preparar(U, registro(3, 2)); .mem_falla <- "hd-admin/client_registry.rds"
 r <- tryCatch(guardar_cuenta_nueva(U, nueva("dani"), CID, evento = ev), error = function(e) e)
 .mem_falla <- character()
 ok("5d registry unreadable: an error, nothing saved",
-   inherits(r, "error") && !inherits(r, "cupo_lleno") && nrow(leer(paste0(CID, "/usuarios.rds"))) == 3L)
+   inherits(r, "error") && !inherits(r, "cupo_lleno") && nrow(leer(paste0(CID, "/usuarios.rds"))) == 4L)
 
 # 5e invitations take seats: 2 accounts + 1 pending of 3 -> no room; an
 # expired or accepted one does not count.
@@ -174,7 +179,7 @@ res <- activar_invitacion(list(token = "tk1", client_id = CID, tier = BASE, emai
 inv <- leer("hd-admin/pending_invites.rds")
 ok("5g activation of a full client: ok FALSE with cupo_lleno, the invitation still pending",
    isFALSE(res$ok) && identical(res$errores$invitacion, "cuentas.activacion.cupo_lleno") &&
-   identical(inv$status[inv$token == "tk1"], "pending") && nrow(leer(paste0(CID, "/usuarios.rds"))) == 3L &&
+   identical(inv$status[inv$token == "tk1"], "pending") && nrow(leer(paste0(CID, "/usuarios.rds"))) == 4L &&
    length(fallidos("activacion_usuario_fallido")) == 1L)
 
 # 5h the real screen: «Enviar» with no seat says so under the form and logs it.

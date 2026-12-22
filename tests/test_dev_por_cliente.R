@@ -174,11 +174,12 @@ ok("E.2 update_client_user_count: 4 accounts + the Dev = 4 used",
 assign("hd-admin/usuarios.rds", cuenta("luis", TOP, email = "luis@ejemplo.com"), envir = .mem)
 cupo <- ""
 tryCatch(suppressMessages(testServer(tiersServer, args = list(shared = compartido("luis", TOP, "c")), {
-  session$flushReact(); cupo <<- html(output$new_user_btn_ui)
+  session$flushReact(); cupo <<- html(output$cupo_ui)
 })), error = function(e) message("  ERROR testServer: ", conditionMessage(e)))
-ok("E.3 Usuarios of the client: «4 de 5 · 1 disponibles» and the Dev apart, not added",
-   grepl(tr("niveles.cupo.resumen", usadas = "4", limite = "5", disponibles = "1"), cupo, fixed = TRUE) &&
-     grepl(tr("niveles.cupo.dev_incluida"), cupo, fixed = TRUE))
+ok("E.3 Usuarios of the client (the seats strip): 4 used of 5 with the Dev not added, and the Dev line apart",
+   grepl('aria-valuenow="4"', cupo, fixed = TRUE) && grepl('aria-valuemax="5"', cupo, fixed = TRUE) &&
+     grepl(tr("niveles.cupo.dev_incluida"), cupo, fixed = TRUE) &&
+     identical(cupo_cliente(rbind(cinco, cuenta("d", TI, "c")), get("hd-admin/client_registry.rds", envir = .mem), "c")$usadas, 4L))
 limpiar(); assign("hd-admin/pending_invites.rds", .schema_pending_invites(), envir = .mem)
 invitar_dev_cliente("c", "Grupo C", "dev@c.mx", por = "luis", por_nivel = TOP)
 ok("E.4 the Dev invitation says it comes included; another invitation does not",
@@ -187,6 +188,40 @@ ok("E.4 the Dev invitation says it comes included; another invitation does not",
 ok("E.5 the capacity mails (warning and full) carry the included Dev line",
    grepl(tr("niveles.correo.limite.dev_incluida"), email_user_limit_warning_html("C", 4L, 5L), fixed = TRUE) &&
      grepl(tr("niveles.correo.limite.dev_incluida"), email_user_limit_reached_html("C", 5L, 5L), fixed = TRUE))
+
+# A FULL client (5 of 5 without Dev): the included Dev is still invited and
+# activated; a second Dev invitation, or a client-tier one, is refused.
+lleno <- rbind(cinco, cuenta("g", CLI, "c"))
+s3_memoria_reset()
+assign("hd-admin/client_registry.rds", .hd_admin_agregar(.schema_client_registry()[0, , drop = FALSE],
+       data.frame(client_id = "c", display_name = "Grupo C", status = "active", max_users = 5L, current_users = 5L,
+                  stringsAsFactors = FALSE)), envir = .mem)
+assign("c/usuarios.rds", lleno, envir = .mem)
+assign("hd-admin/pending_invites.rds", .schema_pending_invites(), envir = .mem)
+assign("hd-admin/username_index.rds", data.frame(username = lleno$username, home_folder = "c", account_code = lleno$account_code,
+       created_at = "", active = TRUE, stringsAsFactors = FALSE), envir = .mem)
+lleno_err <- function(expr) tryCatch({ expr; FALSE }, cupo_lleno = function(e) TRUE)
+t_dev <- tryCatch(create_invite("dev@c.mx", "Dev", "c", TI, "luis", usuarios = lleno), cupo_lleno = function(e) NULL)
+ok("E.6 full client: the included Dev's invitation passes; a second Dev or a client-tier invitation is refused",
+   is.character(t_dev) && lleno_err(create_invite("dev2@c.mx", "Dev2", "c", TI, "luis", usuarios = lleno)) &&
+     lleno_err(create_invite("x@c.mx", "X", "c", CLI, "luis", usuarios = lleno)))
+fila_dev <- cuenta("devnuevo", TI, "c"); fila_cli <- cuenta("clinuevo", CLI, "c")
+ok("E.7 full client: the included Dev's account is saved; a client-tier one is refused",
+   !lleno_err(guardar_cuenta_nueva(lleno, fila_dev, "c")) && "devnuevo" %in% get("c/usuarios.rds", envir = .mem)$username &&
+     lleno_err(guardar_cuenta_nueva(get("c/usuarios.rds", envir = .mem), fila_cli, "c")))
+
+# One seat left (5 of 6) and the included Dev's invitation pending: that
+# invitation takes no seat, so one client-tier invitation still fits; a second does not.
+s3_memoria_reset()
+assign("hd-admin/client_registry.rds", .hd_admin_agregar(.schema_client_registry()[0, , drop = FALSE],
+       data.frame(client_id = "c", display_name = "Grupo C", status = "active", max_users = 6L, current_users = 5L,
+                  stringsAsFactors = FALSE)), envir = .mem)
+assign("c/usuarios.rds", lleno, envir = .mem)
+assign("hd-admin/pending_invites.rds", .schema_pending_invites(), envir = .mem)
+t_dev8 <- tryCatch(create_invite("dev@c.mx", "Dev", "c", TI, "luis", usuarios = lleno), cupo_lleno = function(e) NULL)
+t_cli8 <- tryCatch(create_invite("y@c.mx", "Y", "c", CLI, "luis", usuarios = lleno), cupo_lleno = function(e) NULL)
+ok("E.8 the pending Dev invitation takes no seat: the last seat goes to a client-tier invitation, then full",
+   is.character(t_dev8) && is.character(t_cli8) && lleno_err(create_invite("z@c.mx", "Z", "c", CLI, "luis", usuarios = lleno)))
 
 cat(sprintf("\n=== %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0) quit(status = 1)
