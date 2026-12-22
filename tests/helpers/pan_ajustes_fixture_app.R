@@ -20,7 +20,9 @@ for (e in parse("R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almac
       grepl("^(PANORAMA_ANTES_|REQ_RECORDAR_|\\.pan_entero_cfg$|panorama_ajustes$)", as.character(e[[2]])))
     eval(e, envir = globalenv())
 for (e in parse("R/ui_components.R", keep.source = FALSE))
-  if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("app_styles"))) eval(e, envir = globalenv())
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&   # app_styles, and the numeric input the
+      grepl("^(app_styles|HD_NUMERO_[A-Z_]+|hd_numero_input|hd_numero_deps|hd_numero_texto|\\.hd_numero_decimales)$", as.character(e[[2]])))   # module uses since c9ee8bfb
+    eval(e, envir = globalenv())
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 
 CID <- "acme"
