@@ -193,8 +193,11 @@ ok("contactos: el texto sale igual que con el gsub de antes",
              gsub("{nombre}", name, tr("niveles.contactos.ya_inactivo", idioma = "es"), fixed = TRUE)) &&
    identical(es("niveles.contactos.desactivado", nombre = name),
              gsub("{nombre}", name, tr("niveles.contactos.desactivado", idioma = "es"), fixed = TRUE)))
-ok("la pantalla de contactos conserva su texto fijo (no es un aviso, fuera de alcance)",
-   grepl('tags$p(class = "text-danger small mt-1", "El nombre es obligatorio.")', codigo, fixed = TRUE))
+# [CAMBIA] 2026-12-22: the screen's fixed text now comes from the dictionary
+# too (i18n sweep of Usuarios); it is still not one of the notices above.
+ok("la pantalla de invitaciones conserva su texto fijo (no es un aviso, fuera de alcance)",
+   grepl('tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nombre_obligatorio"))', codigo, fixed = TRUE) &&
+     identical(tr("niveles.invitaciones.nombre_obligatorio", idioma = "es"), "El nombre es obligatorio."))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
