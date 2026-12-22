@@ -304,14 +304,18 @@ tiers_ir_a <- function(url_search) {
 # ── Permission editor panel ────────────────────────────────────────────────────
 
 .tiers_perm_editor_ui <- function(ns, row, viewer_tier = "", registry = NULL,
-                                  viewer_is_staff = FALSE, config = NULL, puede_guardar = TRUE) {
+                                  viewer_is_staff = FALSE, config = NULL, puede_guardar = TRUE,
+                                  puede_dar = function(t) TRUE) {
   tier <- row$tier %||% ""
 
   current_perms <- permisos_resueltos(tier, row$permisos %||% "{}", config)
   overrides     <- tryCatch(jsonlite::fromJSON(row$permisos %||% "{}"),
                             error = function(e) list())
 
-  asignables   <- niveles_asignables(viewer_tier, viewer_is_staff)
+  # puede_dar (Luis 2026-12-21): a staff tier only for who may give it here;
+  # the row's own tier always stays, so the select never changes it unasked.
+  asignables   <- Filter(function(a) identical(a, tier) || isTRUE(puede_dar(a)),
+                         niveles_asignables(viewer_tier, viewer_is_staff))
   tier_choices <- setNames(asignables, vapply(asignables, nivel_nombre, character(1)))
   bloqueados   <- permisos_bloqueados(tier)
   tier_es_tope <- nivel_es_tope(tier)
@@ -1203,6 +1207,11 @@ tiersServer <- function(id, shared) {
       if (!is_staff_tier(current_tier())) return(list())
       .audit_viewer_resolve_perms(shared)
     })
+    # Luis 2026-12-21: may this session give tier `t` here? A client tier,
+    # always (the rank rule still applies); a staff tier, only in hd-admin,
+    # only the top tier, only with can_grant_staff_access (nivel_staff_permitido).
+    puede_dar_nivel <- function(t) nivel_staff_permitido(t, current_client_id(), current_tier(),
+                                                         list(permisos = staff_perms()))
     req_authorized    <- reactive({
       is_staff_tier(current_tier()) ||
         puede(tryCatch(shared$usuario(), error = function(e) NULL), "can_view_tiers")
@@ -1595,13 +1604,71 @@ tiersServer <- function(id, shared) {
       # Same rank/internal_only rule the save handler enforces below — kept
       # in sync via tier_assignment_allowed() so the dropdown never offers a
       # tier the server would reject anyway.
-      tier_keys <- niveles_asignables(viewer_tier, viewer_is_staff)
+      tier_keys <- Filter(puede_dar_nivel, niveles_asignables(viewer_tier, viewer_is_staff))
 
       choices <- setNames(tier_keys, vapply(tier_keys, nivel_nombre, character(1)))
       selectInput(ns("new_tier"), "Tier", choices = choices, selected = nivel_alta(), width = "100%")
     })
 
-    observeEvent(input$btn_save_new_user, {
+    # ── Giving a staff tier (Luis 2026-12-21) ─────────────────────────────────
+    # Refused: a warning, and one log line. Allowed: a modal where the giver
+    # TYPES the target user name to enable the button (Coordinador); the
+    # save then runs again with `confirmado`, checked against the same user
+    # name and tier, and auth_save_usuarios() gets acceso_staff = TRUE.
+    staff_pendiente <- reactiveVal(NULL)
+    negar_staff <- function(objetivo, tier) {
+      showNotification(tr("niveles.usuarios.aviso.nivel_no_permitido"), type = "error")
+      tryCatch(log_action(
+        user        = tryCatch(shared$current_user(), error = function(e) NULL) %||% "",
+        module      = "usuarios",
+        action      = "intento_acceso_staff",
+        description = tr("niveles.staff.log.negado", usuario = objetivo, nivel = nivel_nombre(tier)),
+        target_id   = objetivo,
+        metadata    = list(tier = tier, permiso = "can_grant_staff_access", resultado = "rechazado"),
+        client_id             = current_client_id(),
+        viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL)
+      ), error = function(e) message("[TIERS] intento de staff sin log: ", conditionMessage(e)))
+    }
+    staff_confirmado <- function(confirmado, usuario, tier) {
+      is.list(confirmado) && identical(confirmado$usuario, tolower(usuario)) && identical(confirmado$tier, tier)
+    }
+    pedir_confirmacion_staff <- function(tipo, usuario, nombre, tier) {
+      usuario <- tolower(usuario)
+      staff_pendiente(list(tipo = tipo, usuario = usuario, tier = tier))
+      showModal(modalDialog(
+        title = tr("niveles.staff.confirmar.titulo"),
+        tags$p(tr("niveles.staff.confirmar.texto", nombre = nombre, usuario = usuario, nivel = nivel_nombre(tier))),
+        textInput(ns("staff_conf_usuario"), tr("niveles.staff.confirmar.escribe", usuario = usuario),
+                  value = "", width = "100%"),
+        footer = tagList(modalButton(tr("comun.cancelar")),
+                         shinyjs::disabled(actionButton(ns("btn_staff_confirmar"),
+                                                        tr("niveles.staff.confirmar.boton"), class = "btn-danger"))),
+        easyClose = FALSE))
+    }
+    staff_escrito_ok <- function() {
+      p <- staff_pendiente()
+      !is.null(p) && identical(tolower(trimws(input$staff_conf_usuario %||% "")), p$usuario)
+    }
+    observeEvent(input$staff_conf_usuario, {
+      shinyjs::toggleState("btn_staff_confirmar", condition = staff_escrito_ok())
+    }, ignoreNULL = FALSE)
+    observeEvent(input$btn_staff_confirmar, {
+      p <- staff_pendiente()
+      if (!staff_escrito_ok()) {
+        showNotification(tr("niveles.staff.confirmar.no_coincide"), type = "error"); return()
+      }
+      staff_pendiente(NULL)
+      removeModal()
+      if (identical(p$tipo, "alta")) alta_guardar(confirmado = p) else edicion_guardar(confirmado = p)
+    })
+    evento_staff <- function(ev, usuario, tier) {
+      ev$accion      <- "otorgar_acceso_staff"
+      ev$descripcion <- tr("niveles.staff.log.otorgado", usuario = usuario, nivel = nivel_nombre(tier))
+      ev$metadata    <- c(ev$metadata, list(acceso_staff = TRUE, confirmado = "usuario_escrito"))
+      ev
+    }
+
+    alta_guardar <- function(confirmado = NULL) {
       if (edicion_negada("crear_usuario", tolower(trimws(input$new_username %||% "")))) return()   # T167
       display_name <- trimws(input$new_display_name %||% "")
       username     <- tolower(trimws(input$new_username %||% ""))
@@ -1640,6 +1707,7 @@ tiersServer <- function(id, shared) {
       if (!tier_assignment_allowed(tier, current_tier(), viewer_is_staff)) {
         showNotification(tr("niveles.usuarios.aviso.nivel_no_permitido"), type = "error"); return()
       }
+      if (!puede_dar_nivel(tier)) { negar_staff(username, tier); return() }
 
       all_u <- all_usuarios_rv()
       if (!is.null(all_u) && username %in% tolower(all_u$username)) {
@@ -1653,6 +1721,10 @@ tiersServer <- function(id, shared) {
       if (!isTRUE(disponible)) {
         showNotification(tr("niveles.usuarios.aviso.usuario_registrado"),
                          type = "error", duration = 6); return()
+      }
+
+      if (is_staff_tier(tier) && !staff_confirmado(confirmado, username, tier)) {
+        pedir_confirmacion_staff("alta", username, display_name, tier); return()
       }
 
       new_row <- data.frame(
@@ -1686,8 +1758,10 @@ tiersServer <- function(id, shared) {
                       descripcion = paste0("Cuenta '", username, "' creada (tier: ", tier, ")"),
                       target_id = new_row$account_code,
                       metadata = list(tier = tier, display_name = display_name))
+      if (is_staff_tier(tier)) ev_alta <- evento_staff(ev_alta, username, tier)
       saved <- tryCatch({ guardar_cuenta_nueva(all_u, new_row, current_client_id(),
-                                               ocupados = .usuarios_en_credenciales(), evento = ev_alta); "ok" },
+                                               ocupados = .usuarios_en_credenciales(), evento = ev_alta,
+                                               acceso_staff = is_staff_tier(tier)); "ok" },
                         usuario_ocupado = function(e) "ocupado",
                         usuario_no_comprobado = function(e) "no_comprobado",   # T166 (A)
                         cupo_lleno = function(e) "cupo_lleno",   # PENDIENTES:289 (its line: guardar_cuenta_nueva)
@@ -1727,7 +1801,8 @@ tiersServer <- function(id, shared) {
                        type = "message", duration = 3)
       avisar_cuenta_nueva(current_client_id(), new_row, por = shared$current_user(), via = "alta")   # T82
       activity_refresh(activity_refresh() + 1L)
-    })
+    }
+    observeEvent(input$btn_save_new_user, alta_guardar())
 
     # ── Delete account ────────────────────────────────────────────────────────
     # pending_del_user holds the username awaiting confirmation
@@ -1908,7 +1983,8 @@ tiersServer <- function(id, shared) {
                             registry = registry,
                             viewer_is_staff = isTRUE(tryCatch(shared$current_user_info()$is_staff,
                                                               error = function(e) FALSE)),
-                            puede_guardar = isTRUE(puede_editar()))
+                            puede_guardar = isTRUE(puede_editar()),
+                            puede_dar = puede_dar_nivel)
     })
 
     observeEvent(input$edit_tier, {
@@ -1919,7 +1995,7 @@ tiersServer <- function(id, shared) {
         updateCheckboxInput(session, paste0("perm_", k), value = isTRUE(base_perms[[k]]))
     }, ignoreInit = TRUE)
 
-    observeEvent(input$btn_save_perms, {
+    edicion_guardar <- function(confirmado = NULL) {
       req(!is.null(selected_user()))
       # T124: a session that cannot open Usuarios (staff or can_view_tiers)
       # writes nothing here, whatever its browser sends. T167: nor one that
@@ -1944,6 +2020,11 @@ tiersServer <- function(id, shared) {
       viewer_is_staff <- isTRUE(shared$current_user_info()$is_staff)
       if (!tier_assignment_allowed(new_tier, current_tier(), viewer_is_staff)) {
         showNotification(tr("niveles.usuarios.aviso.nivel_no_permitido"), type = "error"); return()
+      }
+      # Luis 2026-12-21: moving an account TO a staff tier (not keeping one).
+      sube_a_staff <- is_staff_tier(new_tier) && !identical(new_tier, original_tier)
+      if (sube_a_staff && !puede_dar_nivel(new_tier)) {
+        negar_staff(usuarios[["username"]][idx], new_tier); return()
       }
 
       base_perms <- get_tier_defaults(new_tier)
@@ -2031,6 +2112,13 @@ tiersServer <- function(id, shared) {
       }
       correos_antes <- c(.viejo("email"), correos_extra_leer(.viejo("emails_extra")))
 
+      if (sube_a_staff && !staff_confirmado(confirmado, target_user, new_tier)) {
+        nombre_dest <- .viejo("display_name")
+        pedir_confirmacion_staff("edicion", target_user,
+                                 if (is.na(nombre_dest) || !nzchar(nombre_dest)) target_user else nombre_dest, new_tier)
+        return()
+      }
+
       if (length(full_idx) == 1) {
         # Basic user fields
         if (nzchar(new_display)) all_u[full_idx, "display_name"] <- new_display
@@ -2084,8 +2172,10 @@ tiersServer <- function(id, shared) {
           ev_edicion$descripcion <- tr("cuentas.log.correos", usuario = target_user)
           ev_edicion$metadata$correos <- list(antes = cl(correos_antes), despues = cl(correos_despues))
         }
+        if (sube_a_staff) ev_edicion <- evento_staff(ev_edicion, target_user, new_tier)
         saved <- tryCatch({ auth_save_usuarios(all_u, client_id = current_client_id(),
-                                               base = all_usuarios_rv(), evento = ev_edicion); TRUE },
+                                               base = all_usuarios_rv(), evento = ev_edicion,
+                                               acceso_staff = sube_a_staff); TRUE },
                           error = function(e) { message("[TIERS] save perms failed: ", e$message); FALSE })
         if (!saved) {
           showNotification(tr("niveles.usuarios.aviso.permisos_no_guardados"),
@@ -2106,7 +2196,8 @@ tiersServer <- function(id, shared) {
       selected_user(NULL)
       showNotification(tr("niveles.usuarios.aviso.cambios_guardados"), type = "message", duration = 2)
       activity_refresh(activity_refresh() + 1L)
-    })
+    }
+    observeEvent(input$btn_save_perms, edicion_guardar())
 
     # ── Tier config section ───────────────────────────────────────────────────
     # Client tiers only: the config is the client's own, staff tiers are not its to set.

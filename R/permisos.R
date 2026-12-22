@@ -93,6 +93,11 @@ PERMISOS <- list(
   # ── Internos de Hopdesk ─────────────────────────────────────────────────
   can_approve_clients            = list(grupo = "interno", interno = TRUE),
   can_manage_hopdesk_perms       = list(grupo = "interno", interno = TRUE),
+  # Luis 2026-12-21: give a staff tier (create an account at it, or move one
+  # to it). Only in hd-admin and only the top tier: nivel_staff_permitido()
+  # below asks both, so a per-user grant to a lower staff tier is not enough.
+  # Read by tiersServer (R/tiers_module.R).
+  can_grant_staff_access         = list(grupo = "interno", interno = TRUE),
   can_jump_clients               = list(grupo = "interno", interno = TRUE),
   can_view_client_audit_logs     = list(grupo = "interno", interno = TRUE),
   can_view_staff_audit_log       = list(grupo = "interno", interno = TRUE),
@@ -128,6 +133,18 @@ permiso_deducido_guardar <- function(val, mostrado, fuente_val, previo = NULL) {
   if (identical(isTRUE(val), isTRUE(mostrado))) return(previo)
   if (identical(isTRUE(val), isTRUE(fuente_val))) return(NULL)
   isTRUE(val)
+}
+
+# Luis 2026-12-21: may this viewer give `tier` to an account of `client_id`?
+# Any client tier: TRUE (the rank rules still apply, tier_assignment_allowed).
+# A staff tier: only into hd-admin (in a client folder the sign-in drops it,
+# a dead account), only the top tier, and only with can_grant_staff_access.
+# `usuario`: the viewer as puede() takes it (its own permissions, never "Ver
+# como"). Fail-closed on anything unknown.
+nivel_staff_permitido <- function(tier, client_id, viewer_tier, usuario) {
+  if (!is_staff_tier(tier)) return(TRUE)
+  identical(tolower(trimws(client_id %||% "")), "hd-admin") &&
+    isTRUE(nivel_es_tope(viewer_tier)) && puede(usuario, "can_grant_staff_access")
 }
 
 permisos_claves  <- function() names(PERMISOS)

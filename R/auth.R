@@ -774,6 +774,22 @@ usuarios_vivos_nivel <- function(df, tier) {
 
 # unico_vivo tiers that have a live account in `antes` and none in `despues`.
 # A tier the client never had (a new client before its first dev) is not lost.
+# Luis 2026-12-21: accounts that END UP at a staff tier in `despues` and were
+# not at that same tier in `antes` (new rows, or a tier changed to a staff
+# one), by username. Pure; NULL or no rows in `antes` = every staff row.
+usuarios_promovidos_a_staff <- function(antes, despues) {
+  if (!is.data.frame(despues) || !nrow(despues) || !"tier" %in% names(despues)) return(character())
+  u <- tolower(trimws(as.character(despues[["username"]])))
+  t <- as.character(despues[["tier"]])
+  # get0: some tests load this file without R/tier_registry.R (as auth_resolve_perms below).
+  es <- !is.na(t) & t %in% get0("niveles_staff", mode = "function", ifnotfound = function() character())()
+  if (!any(es)) return(character())
+  previo <- if (is.data.frame(antes) && nrow(antes) && "tier" %in% names(antes))
+    setNames(as.character(antes[["tier"]]), tolower(trimws(as.character(antes[["username"]])))) else character()
+  antes_t <- unname(previo[u])
+  unique(u[es & (is.na(antes_t) | antes_t != t)])
+}
+
 usuarios_niveles_perdidos <- function(antes, despues) {
   Filter(function(t) usuarios_vivos_nivel(antes, t) > 0L && usuarios_vivos_nivel(despues, t) == 0L,
          niveles_unico_vivo())
@@ -871,7 +887,14 @@ usuarios_altas_en_indice <- function(altas, cid) {
 # write worked (.t72_entrada, as .s3_write does); without it the write leaves
 # its sin_evento entry. The write itself (s3saveRDS, its strict read, the
 # rebase and the locks) is the one of always.
-auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base = NULL, evento = NULL) {
+# acceso_staff (Luis 2026-12-21): an account that ends up at a staff tier it
+# did not have (usuarios_promovidos_a_staff) is refused unless the folder is
+# hd-admin AND the caller says it checked and confirmed it (TRUE, only from
+# Usuarios after nivel_staff_permitido() and the typed confirmation). In a
+# client folder it is refused always. hd-admin's very first table
+# (alta_inicial) is the bootstrap and passes.
+auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base = NULL, evento = NULL,
+                               acceso_staff = FALSE) {
   cid <- tolower(trimws(client_id %||% Sys.getenv("CLIENT_ID")))
   key <- paste0(cid, "/usuarios.rds")
   # AWS1: usuarios.rds goes up with If-Match (the strict read takes its ETag
@@ -913,6 +936,11 @@ auth_save_usuarios <- function(df, client_id = NULL, alta_inicial = FALSE, base 
                      cid, quedan, length(activas)), call. = FALSE)
     }
   }
+  promovidas <- usuarios_promovidos_a_staff(actual, df)
+  if (length(promovidas) && !(identical(cid, "hd-admin") && (isTRUE(acceso_staff) || isTRUE(alta_inicial))))
+    stop(structure(class = c("acceso_staff_negado", "error", "condition"), list(
+      message = sprintf("[AUTH] refusing to save users for %s: %d account(s) would get a staff tier without the staff grant",
+                        cid, length(promovidas)), call = NULL)))
   # T166b (§4): the index follows the accounts in this same call. A name
   # that changes is refused; a new live name must already be reserved for
   # this folder (strict read; a failed read stops too: nothing written).

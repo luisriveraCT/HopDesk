@@ -206,7 +206,8 @@ reservar_usuario <- function(username, client_id, account_code, ocupados = chara
 # "Nueva cuenta". `ocupados`: see reservar_usuario(); the client's own user
 # names are added here. Errors as reservar_usuario() and auth_save_usuarios().
 # evento (T72-G): the account's log row, passed to auth_save_usuarios().
-guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character(), evento = NULL) {
+guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character(), evento = NULL,
+                                 acceso_staff = FALSE) {
   # The seat first (PENDIENTES:289): a full client gets no account, by any
   # path; nothing is reserved. Its audit line here, once for both paths.
   tryCatch(cupo_comprobar(usuarios, client_id), cupo_lleno = function(e) {
@@ -217,7 +218,7 @@ guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character
   u <- reservar_usuario(fila$username, client_id, fila$account_code,
                         ocupados = c(as.character(usuarios$username), ocupados))
   tryCatch(auth_save_usuarios(.hd_admin_agregar(usuarios, fila), client_id = client_id, base = usuarios,
-                              evento = evento),
+                              evento = evento, acceso_staff = acceso_staff),
            error = function(e) {
              tryCatch(unregister_username(u, home_folder = client_id), error = function(e2)   # T166b: only this folder's row
                message("[UINDEX] could not give back '", u, "': ", conditionMessage(e2)))
@@ -265,6 +266,15 @@ activar_invitacion <- function(invite, campos) {
   if (length(errores)) return(list(ok = FALSE, errores = errores))
 
   cid <- invite$client_id
+  # Luis 2026-12-21: an invitation never ends in a staff tier nor in hd-admin,
+  # whatever its stored row says (the send refuses both; this is the second
+  # wall, for a row written by hand or by an older version). Said as a link
+  # that no longer works: nothing about the reason reaches the visitor.
+  if (is_staff_tier(invite$tier) || !es_nivel(invite$tier) ||
+      identical(tolower(trimws(cid %||% "")), "hd-admin")) {
+    message("[INVITE] refused: an invitation for a staff tier or for hd-admin")
+    return(list(ok = FALSE, errores = list(invitacion = "cuentas.activacion.enlace_ya_no")))
+  }
   usuarios <- auth_load_usuarios(client_id = cid)   # stop()s on a failed read
   ahora <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   fila <- data.frame(
