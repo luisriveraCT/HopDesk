@@ -562,6 +562,13 @@ app_styles <- function() {
     body:has(.tab-pane.active .cf-slide-wrapper:not(.cf-preview-active)) .notes-toggle-bar {
       display: none;
     }
+    /* The Reporte (Luis, 2026-12-21, D2 at the laptop): a full-screen
+       document with its own buttons bottom-right; the floating Notas button
+       sat over its ground and has nothing to do there. Hidden on its tab
+       (nav_panel value RPT in app.R). */
+    body:has(.tab-pane.active[data-value=\"RPT\"]) .notes-toggle-bar {
+      display: none;
+    }
     .cal-notes-btn { margin-left: 8px; flex: none; }
     /* An opaque face in every theme (Luis, 2026-12-21): the button floats
        over whatever is under it -- with the hamburger menu open, its dark foot,

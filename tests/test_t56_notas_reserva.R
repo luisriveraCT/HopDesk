@@ -49,8 +49,12 @@ ok("the Calendar keeps its height and gets no room (its last week already ends c
 OCULTA <- "body:has(.tab-pane.active .cf-slide-wrapper:not(.cf-preview-active)) .notes-toggle-bar"
 ok("one rule hides the floating button only on the Calendar without the Flujo preview, and only hides it",
    sum(sel == OCULTA) == 1L && grepl("^\\s*display:\\s*none;\\s*$", body[sel == OCULTA][1]))
-ok("no other rule hides the floating button",
-   sum(grepl("notes-toggle-bar", sel, fixed = TRUE) & grepl("display:\\s*none", body)) == 1L)
+# [CAMBIA REPORTE] (Luis, 2026-12-21) the Reporte hides it too: a full-screen
+# document with its own buttons. Exactly these two rules, nothing else.
+OCULTA_RPT <- 'body:has(.tab-pane.active[data-value=\\"RPT\\"]) .notes-toggle-bar'
+ok("only the Calendar's and the Reporte's rules hide the floating button",
+   sum(grepl("notes-toggle-bar", sel, fixed = TRUE) & grepl("display:\\s*none", body)) == 2L &&
+     sum(sel == OCULTA_RPT) == 1L && grepl("^\\s*display:\\s*none;\\s*$", body[sel == OCULTA_RPT][1]))
 g <- leer("R/global.R")
 cal <- regmatches(g, regexpr("(?s)calendar_html <- function.*?\n}\n", g, perl = TRUE))
 ok("calendar_html() builds the header button: the floating one's look, a click on the app's one #toggle_notes (guarded)",

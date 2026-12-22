@@ -62,6 +62,12 @@ for (t in temas_disponibles()) {
 #    (the CSS in app_styles) is a parse error in R and the app does not start.
 ok("3 R/ui_components.R parses",
    !inherits(tryCatch(parse("R/ui_components.R", encoding = "UTF-8"), error = function(e) e), "error"))
+# 4 The Reporte (Luis, 2026-12-21): the floating button hides on its tab,
+# like on the Calendar. The tab is app.R's nav_panel with value "RPT".
+app_txt <- paste(readLines("app.R", encoding = "UTF-8", warn = FALSE), collapse = "\n")
+ok("4 en el Reporte el botón flotante se oculta (body:has(.tab-pane.active[data-value=RPT]) ... display: none)",
+   grepl('body:has\\(\\.tab-pane\\.active\\[data-value=\\\\"RPT\\\\"\\]\\) \\.notes-toggle-bar \\{\\s*display: none;', txt) &&
+     grepl('value = "RPT",\\s*reporteUI\\(', app_txt))
 
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
