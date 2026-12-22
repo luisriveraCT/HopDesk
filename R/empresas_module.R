@@ -723,6 +723,11 @@ empresasServer <- function(id, shared) {
       fila_form(row)
       .empresas_edit_panel_ui(ns, row)
     })
+    # The panel's column hides while this output is empty (.emp-fila in
+    # app_styles: the table takes the whole width). Shiny suspends a hidden
+    # output, so without this it would never draw and ✎ would open nothing
+    # (E3 measured it in Chrome on the 112).
+    shiny::outputOptions(output, "edit_panel_ui", suspendWhenHidden = FALSE)
 
     # The session shown what S3 holds now (after a refused step).
     .refrescar_empresas <- function() tryCatch(
