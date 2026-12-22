@@ -25,14 +25,14 @@ ok <- function(label, expr) {
 }
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
-ok("R: dia_ui() gives both tables alto = \"ventana\"", local({
+ok("R: dia_ui() gives the day's table alto = \"ventana\"", local({
   src <- paste(readLines("R/dia_module.R", warn = FALSE), collapse = "\n")
-  grepl('hd_table_ui(ns(v), alto = "ventana")', src, fixed = TRUE)
+  grepl('hd_table_ui(ns("resumen"), alto = "ventana")', src, fixed = TRUE)
 }))
 
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
-R <- "ap-resumen-hdt"; D <- "ap-detalle-hdt"
+R <- "ap-resumen-hdt"
 app <- NULL; b <- NULL
 on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
 
@@ -85,17 +85,12 @@ ok("Resumen: taller than the old 15-row stop (~375 px)", m$scroll > 500)
 ok("Resumen: the modal reaches the window's bottom less its margin (+-2 px)", llena(m))
 ok("Resumen: ✕ shows and the page doesn't scroll", m$pie <= m$ventana && m$x_arriba >= 0 && !isTRUE(m$pagina))
 
-# ── 3. Detalle, painted while hidden, fills it too ──────────────────────────
-invisible(ev("document.querySelector('.hd-dia-cambio button[data-vista=detalle]').click()"))
-Sys.sleep(1.2)
-m <- medir(D)
-cat(sprintf("  Detalle: %d rows, rows area %.0f px, modal ends at %.0f\n", m$filas, m$scroll, m$abajo))
-ok("Detalle: shown after being hidden, it fills the modal (+-2 px)", m$scroll > 500 && llena(m))
+# (3. "Detalle, painted while hidden": the Detalle view is gone since 2026-12-18.)
 
 # ── 4. A shorter window ─────────────────────────────────────────────────────
 tamano(760L)
 Sys.sleep(1.2)
-m2 <- medir(D)
+m2 <- medir(R)
 cat(sprintf("  window 760: rows area %.0f px, modal ends at %.0f\n", m2$scroll, m2$abajo))
 ok("a shorter window: the table shrinks with it and the modal still fits (+-2 px)", m2$scroll < m$scroll && llena(m2))
 

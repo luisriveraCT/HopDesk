@@ -86,7 +86,7 @@ rB <- correr(function(session, r) {
 ok(sprintf("B1 with a job running it polls about once a second (%d runs in 5 s)", rB$c5 - rB$c0),
    (rB$c5 - rB$c0) >= 4L && (rB$c5 - rB$c0) <= 6L && identical(rB$estado_vivo, "building"))
 ok("C1 when the job ends: state 'done', the file kept, the 'Excel listo' notification",
-   identical(rB$estado_fin, "done") && !is.null(rB$archivo_fin) && length(rB$avisos) == 1L && grepl("Excel listo", rB$avisos[1]))
+   identical(rB$estado_fin, "done") && !is.null(rB$archivo_fin) && length(rB$avisos) == 1L && grepl("tablas.flujo.exportacion.excel_listo", rB$avisos[1], fixed = TRUE))   # tr() is the key here (line 55)
 ok(sprintf("C2 afterwards it is quiet again (%d runs at the end, %d a minute later)", rB$c_fin, rB$corridas),
    rB$corridas - rB$c_fin <= 1L)
 

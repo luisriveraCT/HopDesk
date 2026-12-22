@@ -70,7 +70,7 @@ BANCOS_FORMATOS_EXPORT <- list(
       }
 
       wb <- openxlsx::createWorkbook()
-      ws <- "Movimientos"
+      ws <- tr("tablas.bancos.ui.hoja_excel")
       openxlsx::addWorksheet(wb, ws)
       openxlsx::modifyBaseFont(wb, fontName = "Calibri", fontSize = 10)
       openxlsx::freezePane(wb, ws, firstRow = TRUE)

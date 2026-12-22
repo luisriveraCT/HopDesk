@@ -17,7 +17,7 @@
 .fetch_tiie28 <- function(token = Sys.getenv("BANXICO_TOKEN")) {
   if (!nzchar(token))
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = "BANXICO_TOKEN no configurado"))
+                error = tr("tablas.pasivos.pasos.ref.err.sin_llave", llave = "BANXICO_TOKEN")))
 
   fecha_fin    <- format(hoy_en(), "%Y-%m-%d")   # T131 D: the client's day (CM27)
   fecha_inicio <- format(hoy_en() - .RATE_MAX_LOOKBACK_DAYS, "%Y-%m-%d")
@@ -37,7 +37,7 @@
                 error = conditionMessage(resp)))
   if (httr::status_code(resp) != 200L)
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = sprintf("BANXICO HTTP %d", httr::status_code(resp))))
+                error = tr("tablas.pasivos.pasos.ref.err.http", fuente = "BANXICO", codigo = httr::status_code(resp))))
 
   parsed <- tryCatch(
     jsonlite::fromJSON(httr::content(resp, as = "text", encoding = "UTF-8"),
@@ -51,7 +51,7 @@
   datos <- tryCatch(parsed$bmx$series$datos[[1]], error = function(e) NULL)
   if (is.null(datos) || !is.data.frame(datos) || !nrow(datos))
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = "Sin datos en respuesta BANXICO"))
+                error = tr("tablas.pasivos.pasos.ref.err.sin_datos", fuente = "BANXICO")))
 
   dates  <- as.Date(datos$fecha, format = "%d/%m/%Y")
   values <- suppressWarnings(as.numeric(gsub(",", ".", datos$dato)))
@@ -62,7 +62,7 @@
 
   if (!length(values))
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = "Sin observaciones válidas"))
+                error = tr("tablas.pasivos.pasos.ref.err.sin_validas", serie = "TIIE28")))
 
   list(
     today          = values[1],
@@ -83,7 +83,7 @@
 .fetch_fred_tasa <- function(serie, api_key = Sys.getenv("FRED_API_KEY")) {
   if (!nzchar(api_key))
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = "FRED_API_KEY no configurado"))
+                error = tr("tablas.pasivos.pasos.ref.err.sin_llave", llave = "FRED_API_KEY")))
 
   url <- sprintf(paste0(
     "https://api.stlouisfed.org/fred/series/observations",
@@ -99,7 +99,7 @@
                 error = conditionMessage(resp)))
   if (httr::status_code(resp) != 200L)
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = sprintf("FRED HTTP %d", httr::status_code(resp))))
+                error = tr("tablas.pasivos.pasos.ref.err.http", fuente = "FRED", codigo = httr::status_code(resp))))
 
   parsed <- tryCatch(
     jsonlite::fromJSON(httr::content(resp, as = "text", encoding = "UTF-8"),
@@ -113,7 +113,7 @@
   obs <- tryCatch(parsed$observations, error = function(e) NULL)
   if (is.null(obs) || !is.data.frame(obs) || !nrow(obs))
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = "Sin observaciones en respuesta FRED"))
+                error = tr("tablas.pasivos.pasos.ref.err.sin_datos", fuente = "FRED")))
 
   dates  <- as.Date(obs$date)
   values <- suppressWarnings(as.numeric(obs$value))
@@ -124,7 +124,7 @@
 
   if (!length(values))
     return(list(today = NA_real_, yesterday = NA_real_,
-                error = sprintf("Sin observaciones %s válidas", serie)))
+                error = tr("tablas.pasivos.pasos.ref.err.sin_validas", serie = serie)))
 
   list(
     today          = values[1],

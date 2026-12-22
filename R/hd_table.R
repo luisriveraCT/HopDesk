@@ -59,7 +59,7 @@ hd_table_deps <- function() {
     htmltools::tags$link(rel = "stylesheet", href = paste0("hd_temas.css?v=", v_tema)),
     htmltools::tags$link(rel = "stylesheet", href = paste0("hd_clasico_legado.css?v=", v_tema)),
     htmltools::tags$link(rel = "stylesheet", href = "hdtable.css?v=37"),
-    htmltools::tags$script(src = "hdtable.js?v=56")
+    htmltools::tags$script(src = "hdtable.js?v=58")
   ))
 }
 
@@ -355,6 +355,24 @@ hd_secciones_payload <- function(secciones, datos, columnas) {
       opciones <- c(opciones, list(list(valor = "", texto = tr("tablas.filtros.vacio"))))
     list(campo = s$campo, valores = I(valores), opciones = opciones)
   })
+}
+
+# ── orden por omisión (Luis, 2026-12-21) ─────────────────────────────────────
+# hd_registro's `orden = list(campo = "ImporteVer", dir = "desc")`: the order a
+# table is born with, until the user sorts it by hand (then the user's order,
+# or none, holds). With grupo, sorting by the summed column orders the groups
+# by their total (hdtable.js, agrupar()). NULL: the data's own order.
+hd_orden_payload <- function(tabla, cols, piezas_tabla) {
+  o <- hd_tabla_def(tabla)$orden
+  if (is.null(o)) return(NULL)
+  if (!is.list(o) || !is.character(o$campo) || length(o$campo) != 1L || !nzchar(o$campo) ||
+      !identical(sort(setdiff(names(o), "dir")), "campo") || !(o$dir %||% "asc") %in% c("asc", "desc"))
+    stop(sprintf("hd_registro$%s$orden must be list(campo = <field>, dir = \"asc\" | \"desc\").", tabla), call. = FALSE)
+  if (!"ordenar" %in% piezas_tabla)
+    stop(sprintf("hd_table '%s': a default `orden` needs the piece 'ordenar'.", tabla), call. = FALSE)
+  # Columns without that field (a test's own, a reduced view): no default.
+  if (!o$campo %in% vapply(cols, function(c) c$campo, character(1))) return(NULL)
+  list(campo = o$campo, dir = if (identical(o$dir, "desc")) -1L else 1L)
 }
 
 # ── grupo (expandir, sel_grupo) ─────────────────────────────────────────────
@@ -987,6 +1005,8 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
         ),
         # accion_celda only: no other table's message changes.
         if (!is.null(celda_meta)) list(celda = celda_meta),
+        # A registry default order only: no other table's message changes.
+        if (!is.null(ord <- hd_orden_payload(tabla, cols, piezas_tabla))) list(orden = ord),
         # acciones_ocultas travel with the data too (T38): their own message
         # goes once, at the session's start, and an engine that arrives later
         # (a modal's tables) lost it while its data came again -- a user

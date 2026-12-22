@@ -197,6 +197,48 @@ esperado_crudo <- sub("\\.?0+$", "", gsub("[$,]", "", crudo))
 cat(sprintf("  shown %s -> clipboard %s (expected raw %s)\n", crudo, copiado, esperado_crudo))
 ok("the copy button puts the RAW value on the clipboard", identical(copiado, esperado_crudo))
 
+# ── Bubble: reachable (Luis 2026-12-21, "perseguir el botón") ──────────────
+# From the cell down to the bubble's copy button, crossing the next row's
+# cell on the way: the bubble stays, with the same value, and copies.
+tip_vis <- function() isTRUE(ev("(function(){ var t=document.querySelector('.hdt-tip'); return !!t && !t.hidden; })()"))
+tip_texto <- function() ev("(document.querySelector('.hdt-tip .hdt-tip-texto')||{}).textContent || ''")
+abrir_tip <- function(td) {
+  p <- centro(td); raton("mouseMoved", p[[1]] - 5, p[[2]]); raton("mouseMoved", p[[1]], p[[2]])
+  poll_until(tip_vis, timeout_s = 2)
+}
+limpiar_texto()
+td5 <- fila_td(5, col = 4)
+ok("R0: the bubble opens on an amount", abrir_tip(td5))
+valor5 <- tip_texto()
+celda <- ev(sprintf("(function(){ var r=%s.getBoundingClientRect(); return [r.left, r.bottom, r.width]; })()", td5))
+bot <- ev("(function(){ var r=document.querySelector('.hdt-tip .hdt-tip-copiar').getBoundingClientRect(); return [r.left + r.width/2, r.top + r.height/2]; })()")
+caja <- ev("(function(){ var r=document.querySelector('.hdt-tip').getBoundingClientRect(); return [r.top, r.left]; })()")
+ok("R1: the bubble touches its cell (no gap to cross)", abs(caja[[1]] - celda[[2]]) <= 1)
+# A slow path: down from the cell, along the next row, then into the bubble.
+x0 <- celda[[1]] + celda[[3]] / 2; y0 <- celda[[2]] - 4
+for (k in 0:6) { raton("mouseMoved", x0 + (bot[[1]] - x0) * k / 6, y0 + (bot[[2]] - y0) * k / 6); Sys.sleep(0.09) }
+Sys.sleep(0.6)
+ok("R2: going from the cell to the bubble keeps it open with the same value (no other cell's bubble takes its place)",
+   tip_vis() && identical(tip_texto(), valor5))
+raton("mousePressed", bot[[1]], bot[[2]], botones = 1L); raton("mouseReleased", bot[[1]], bot[[2]])
+Sys.sleep(0.3)
+copiado5 <- tryCatch(ev("navigator.clipboard.readText()", await = TRUE), error = function(e) NA)
+ok("R3: ... and its copy button copies that value", identical(copiado5, sub("\\.?0+$", "", gsub("[$,]", "", valor5))))
+# Out of both, far away: it closes (after the grace).
+lejos <- centro("document.getElementById('cambiar')")
+raton("mouseMoved", lejos[[1]], lejos[[2]])
+ok("R4: leaving the cell and the bubble closes it", poll_until(function() !tip_vis(), timeout_s = 2))
+ok("R5: Esc closes it", abrir_tip(td5) && {
+  b$Input$dispatchKeyEvent(type = "keyDown", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
+  b$Input$dispatchKeyEvent(type = "keyUp", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
+  poll_until(function() !tip_vis(), timeout_s = 1) })
+ev(sprintf("(function(){ var s=document.querySelector('#%s .hdt-scroll'); s.scrollTop = 0; })()", A))
+raton("mouseMoved", lejos[[1]], lejos[[2]]); Sys.sleep(0.4)
+ok("R6: a click outside closes it", abrir_tip(td5) && {
+  q <- ev(sprintf("(function(){ var r=document.querySelector('#%s .hdt-buscar').getBoundingClientRect(); return [r.left + 10, r.top + r.height/2]; })()", A))
+  raton("mousePressed", q[[1]], q[[2]], botones = 1L); raton("mouseReleased", q[[1]], q[[2]])
+  poll_until(function() !tip_vis(), timeout_s = 1) })
+
 # ── Search also finds the raw value ───────────────────────────────────────
 id_crudo <- ev(sprintf("(function(){ return HDT.estado('%s').visibles[2]; })()", A))
 p <- centro(sprintf("document.querySelector('#%s .hdt-buscar')", A))

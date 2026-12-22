@@ -91,9 +91,8 @@ ok("Día: la provisión se ve con el aproximado y su ayuda; sin FIX como hoy",
 ok("Día: dia_ids y dia_llaves idénticos con FIX1, FIX2 y sin FIX (las llaves usan Importe)",
    identical(dia_ids(f1), dia_ids(f0)) && identical(dia_ids(f2), dia_ids(f0)) &&
      identical(dia_llaves(f1, dia_ids(f1)), dia_llaves(f0, dia_ids(f0))))
-ok("Día: Detalle y Resumen muestran la columna de mostrar",
-   all(vapply(c("detalle", "resumen"), function(vs) any(vapply(dia_columnas(vs), function(c)
-     identical(c$tipo, "dinero") && identical(c$campo, "ImporteVer"), TRUE)), TRUE)))
+ok("Día: la tabla del día muestra la columna de mostrar",
+   any(vapply(dia_columnas(), function(c) identical(c$tipo, "dinero") && identical(c$campo, "ImporteVer"), TRUE)))
 
 # ── 3. The Calendar ─────────────────────────────────────────────────────────
 c1 <- con_fix(FIX1, suppressMessages(to_calendar_data(f1, "Saldo vencido")))
@@ -206,6 +205,9 @@ for (f in c(list.files("R", "\\.R$", full.names = TRUE, recursive = TRUE), "app.
     if (is.call(x)) {
       if (identical(x[[1]], as.name("<-")) && is.name(x[[2]]) && is.call(x[[3]]) && identical(x[[3]][[1]], as.name("function")))
         dentro <- as.character(x[[2]])
+      # A registry table's default order (hd_registro, `orden`): how the
+      # rows are shown, never a key nor an action (42129a99).
+      if (basename(f) == "hd_registro.R" && identical(x[[1]], as.name("list")) && identical(names(x)[2], "campo")) return(invisible())
       for (k in seq_along(x)) if (!is.null(x[[k]]) && !missing(x)) tryCatch(ver(x[[k]], dentro), error = function(e) NULL)
     } else if (is.character(x) && any(grepl("^ImporteVer", x)) && !dentro %in% PERMITIDAS) {
       leen <<- c(leen, paste0(f, ": ", dentro))

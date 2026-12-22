@@ -235,6 +235,17 @@ ok("the group's row shows ▶, how many rows without the locked ones, the counte
      identical(celda_grupo$nombre, dg$Parte[dg$id == m1[1]]) &&
      abs(as.numeric(gsub("[^0-9.]", "", celda_grupo$suma)) - sum(imp[libres])) < 0.006)
 
+# A group's row has its bubble too, on what all its rows share (the
+# counterpart): t09's initials bubble on a group in the day's Resumen.
+pg <- ev(sprintf("(function(){ var td=%s.querySelector('.hdt-col-grupo'); var s=td.lastChild.getBoundingClientRect(); return [s.left + s.width/2, s.top + s.height/2]; })()", cab(m1[1])))
+b$Input$dispatchMouseEvent(type = "mouseMoved", x = pg[[1]] - 3, y = pg[[2]], button = "none")
+b$Input$dispatchMouseEvent(type = "mouseMoved", x = pg[[1]], y = pg[[2]], button = "none")
+ok("a group's row opens the bubble with the value its rows share",
+   poll_until(function() identical(ev("(function(){ var t=document.querySelector('.hdt-tip'); return t && !t.hidden ? t.querySelector('.hdt-tip-texto').textContent : ''; })()"),
+                                   dg$Parte[dg$id == m1[1]]), timeout_s = 2))
+b$Input$dispatchKeyEvent(type = "keyDown", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
+b$Input$dispatchKeyEvent(type = "keyUp", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
+
 # Open and close.
 clic(sprintf("%s.querySelector('.hdt-grupo-abrir')", cab(m1[1])))
 l <- lista(); p <- which(startsWith(l, "grupo:") & grepl(m1[1], l, fixed = TRUE))

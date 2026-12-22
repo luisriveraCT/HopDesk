@@ -20,9 +20,11 @@ hd_clases <- list(
 hd_registro <- list(
   facturas_lupa = list(nombre = "Facturas (lupa del Calendario)", clase = "A", archivo = "search_module.R",
     agregar = c("nav_periodo"), quitar = character(),
+    orden = list(campo = "Fecha", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Quitar: Eliminar sin confirmación: En Vencidos Eliminar pide confirmar y en la lupa no; deben comportarse igual.", "Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\"", "Agregar: Navegar por periodo: La lupa ya navega por mes desde el título (tira de 5 meses). Se conserva al migrarla al motor, cargando el mes elegido (inventario T03c, B5).")),
   vencidos = list(nombre = "Vencidos", clase = "A", archivo = "vencidos_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Fecha", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   # T154 (Coordinador, 2026-12-07: added by the Ejecutor 3, Tablas has no
   # executor now): the maturity ladder by counterparty, a matrix like the
@@ -32,54 +34,70 @@ hd_registro <- list(
     notas = c("Una fila por cliente o proveedor; vencido por antigüedad (1–30, 31–60, 61–90, +90) y por vencer por semana y mes; una sección por moneda (nunca se suman), CxC y CxP agrupadas con su suma y la fila Neto (CxC − CxP). Montos compactos; el completo en la burbuja. Clic en una celda: sus facturas.")),
   escalera_facturas = list(nombre = "Facturas de una celda de la Escalera", clase = "A", archivo = "vencidos_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "ImporteVer", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
-  detalle_dia_detalle = list(nombre = "Detalle del día · vista Detalle", clase = "A", archivo = "ledger_module.R",
-    agregar = character(), quitar = character(),
-    notas = c("Quitar: Cambiar entre Resumen y Detalle cierra y reabre la ventana: Se pierde la posición y la selección; el cambio de vista debería pasar dentro de la misma ventana.", "Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\"")),
   ic_detalle = list(nombre = "Facturas del par intercompany", clase = "A", archivo = "interco_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Vence", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   mapa_ic = list(nombre = "Facturas del Mapa IC", clase = "A", archivo = "treasury_map_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Vence", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   agenda_pagos = list(nombre = "Agenda de Hoy · Pagos", clase = "A", archivo = "pagar_hoy_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Importe", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   agenda_cobros = list(nombre = "Agenda de Hoy · Cobros", clase = "A", archivo = "pagar_hoy_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Importe", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   abono_parcial = list(nombre = "Abono parcial", clase = "A", archivo = "staging_browse_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Vence", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   requisiciones = list(nombre = "Requisiciones", clase = "A", archivo = "requisiciones_module.R",
     agregar = c("fichas", "detalle", "nav_periodo"), quitar = c("modo_editar", "agrupar", "expandir", "sel_grupo", "agregado", "crudos"),
     notas = c("Agregar: Etapas del plan v2: Sin provisión, Provisionada, En pago, Pagada, En papelera: El plan cambió: ya no existen “Sin fecha”, “Poner fecha” ni “Cancelada”. Pagada sólo cuando el pago se confirma en Agenda de Hoy; la etapa se deduce al leer, nunca se guarda.", "Agregar: Fichas que filtran: Es el embudo: una ficha por etapa con su conteo, que filtra al tocarla. En Partidas viene como opcional; aquí debe ser siempre.", "Agregar: Abrir detalle: Doble clic o botón abre el panel de la requisición: datos, evidencia, comentarios e historial. Un clic sigue seleccionando.", "Agregar: Navegar por periodo: El comprador ve lo de su mes. Excepción: las que están Sin provisión aparecen siempre arriba, sin importar el mes.", "Agregar: Botón por fila “Crear provisión”: Sólo en filas Sin provisión y sólo con el permiso. Abre el formulario de provisión que ya existe, prellenado. No hay ningún botón para convertir en pago dentro de esta tabla.", "Agregar: Columnas: Folio, Título, Carpeta (insignia con su color), Proveedor, Empresa, Monto, Etapa (insignia), clip, comentarios: El monto es la cifra más firme (pago confirmado → item → provisión → estimado), nunca dos sumadas.", "Agregar: Contador de comentarios por fila con punto de no leídos: Los comentarios avisan en Panorama; la fila debe decir dónde hay algo nuevo.", "Agregar: Columna “Días sin provisión”, en tono neutro: Puede esperar meses porque la obra no empieza. Es información, no alarma: nada de rojo.", "Agregar: Miniatura de la primera imagen al pasar el mouse sobre el clip: Luis espera vistas previas en la tabla. Sólo imágenes ya recodificadas por el servidor; los PDF y Excel nunca se abren dentro de la app.", "Agregar: Barra de acciones: “Mover a carpeta…” y “Mandar a papelera”: Son las acciones en bloque de Requisiciones. Papelera pide confirmación y respeta el permiso de borrar.", "Quitar: Modo edición: Etiquetar o mover de fecha no aplica; lo que sí aplica ya está en la barra de acciones.", "Quitar: Secciones: No hay Cobros/Pagos: todo es por pagar. Las carpetas viven en el panel izquierdo, no como secciones.", "Quitar: Filas expandibles: Una requisición no tiene filas hijas; su detalle se abre en el panel.", "Quitar: Seleccionar un grupo: Sin grupos no hay qué seleccionar por grupo.", "Quitar: Marca “en Agenda”: La etapa “En pago” ya dice que llegó a Agenda.", "Quitar: Ver datos de origen: No viene de SAP; no hay datos de origen.", "Agregar: Etiquetas A/B/C (T138 F2): Las mismas tres de las facturas. Ponerlas avisa en Panorama y, tras 30 min, por correo de Notificaciones (F3).", "Agregar: Pagada se ve tachada y no se selecciona, pero su detalle sigue abriendo: Cumple la regla de pagadas tachadas (cosas creadas en HopDesk) sin perder comentarios ni evidencia.", "Agregar: Exportar a Excel neutraliza fórmulas: Una celda que empieza con =, +, - o @ lleva un apóstrofo delante. Los títulos y notas los escribe la gente; al abrir el Excel no deben ejecutarse.")),
   provisiones = list(nombre = "Selector de provisiones (Agregar evidencia)", clase = "A", archivo = "requisiciones_module.R",
     agregar = c("casillas", "nav_periodo"), quitar = c("provision", "acc_fila", "agrupar", "expandir", "agregado", "crudos", "excel", "etiquetas"),
+    orden = list(campo = "fecha", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Agregar: Ya no es un listado completo: es el selector de “Agregar evidencia a una provisión”: Plan v2: la pestaña Requisiciones no lista provisiones. Esta tabla sólo vive en esa ventana, para corregir provisiones que debieron ser requisiciones.", "Agregar: No muestra provisiones que ya tienen requisición; muestra la etapa como insignia: Así no se crean dos requisiciones para la misma provisión. Se ven Provisionada, En pago y Pagada, porque una ya pagada también puede necesitar evidencia.", "Agregar: Casillas: En una ventana de elegir, las casillas dejan claro qué se va a convertir.", "Agregar: Una sola acción: “Convertir en requisiciones (N)”, con selector de carpeta: Crea una requisición ligada por cada provisión marcada, como si se hubiera creado desde la pestaña.", "Agregar: Navegar por periodo: Buscar por mes, junto con la búsqueda y el filtro por empresa.", "Quitar: Marca de provisión: El ⚡ convierte en pago. Aquí sólo se convierte en requisición; mezclar las dos es justo el accidente que esta ventana corrige.", "Quitar: Acciones por fila: No hay acciones por fila; sólo se eligen y se convierten.", "Quitar: Secciones: Lista plana con búsqueda; es una ventana de elegir.", "Quitar: Filas expandibles: Sin grupos.", "Quitar: Marca “en Agenda”: La insignia de etapa ya lo dice.", "Quitar: Ver datos de origen: Las provisiones nacen en HopDesk; no hay origen SAP.", "Quitar: Exportar lo que ves: Es una ventana para elegir; exportar provisiones ya existe en Pasivos.", "Quitar: Etiquetas Urgente / Importante: No ayudan a elegir qué convertir.")),
+  # 2026-12-18 (Luis): the Detalle view is gone -- Resumen with ▼▼ shows the
+  # same rows, and takes Detalle's sel_todos and excel. Lost: the flat sort.
   detalle_dia_resumen = list(nombre = "Detalle del día · vista Resumen", clase = "B", archivo = "ledger_module.R",
-    agregar = c("columnas_opc", "modo_editar", "crudos"), quitar = character(),
+    agregar = c("columnas_opc", "modo_editar", "crudos", "sel_todos", "excel"), quitar = character(),
+    # Born sorted by amount, largest first (Luis, 2026-12-21): the groups by
+    # their total, the invoices inside by theirs.
+    orden = list(campo = "ImporteVer", dir = "desc"),
     notas = c("Agregar: Columnas opcionales: faltan las opciones de agregar u ocultar columnas que tiene la tabla de \"Vencidos\", como en las otras donde está esta misma propuesta; las que se necesitan son Documento, Origen y Venc. Original. Algunas ya tienen \"Origen\", la de vista del día detalle pero hay que convertirla a opcional, prendida por defaul. la de colapsae y expandir solo aplicarán en la de la lupa (Facturas) y la de detalle del día resumen (aquí) que es donde pueden haber agrupadas y expanderlas con un solo botón.", "Agregar: Modo edición: Resumen y Detalle son dos vistas del mismo día (decisión de Luis): deben tener las mismas acciones detrás de Editar (etiquetar, mover, restaurar, eliminar). Inventario T05, Dif6.", "Agregar: Ver datos de origen: Resumen y Detalle son dos vistas del mismo día: \"Ver datos SAP\" en las dos (inventario T05, P6).")),
   ic_saldos = list(nombre = "Saldos por empresa y contraparte", clase = "B", archivo = "interco_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "Total", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Quitar: Seleccionar una fila abre el detalle: La selección se usa para navegar. Mejor un botón o doble clic para abrir el detalle (pieza Abrir detalle).")),
   descargar_pagos = list(nombre = "Descargar todos los pagos", clase = "B", archivo = "pagar_hoy_module.R",
     agregar = c("opcion_fila"), quitar = c("tachado"),
+    orden = list(campo = "Importe", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   libro_banco = list(nombre = "Libro de Banco", clase = "C", archivo = "bancos_module.R",
     agregar = c("sel_todos"), quitar = character(),
+    orden = list(campo = "FechaHora", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Quitar: Clic en el espacio vacío borra la selección: Un clic sin querer fuera de las filas borra todo lo marcado.", "Agregar: Seleccionar todos: para poder quitar selección, también.")),
   historial_conf = list(nombre = "Historial de confirmaciones", clase = "C", archivo = "bancos_module.R",
     agregar = c("adjuntos"), quitar = character(),
+    orden = list(campo = "ConfirmadoEl", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   papelera = list(nombre = "Papelera", clase = "C", archivo = "bancos_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "EliminadoEl", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   actividad = list(nombre = "Actividad y Bitácora Global", clase = "C", archivo = "audit_log_viewer_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "ts", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   archivos_pago = list(nombre = "Ver archivos de pago", clase = "C", archivo = "pagos_audit_viewer_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "ts", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   # T93: the preview of BajíoNet's report (R/bancos_respuesta.R, shown from
   # Archivos de pago): one row per payment, confirmar / omitir per row.
@@ -88,39 +106,50 @@ hd_registro <- list(
     notas = character()),
   bitacora_pronosticos = list(nombre = "Bitácora de descargas (pronósticos)", clase = "C", archivo = "forecasting_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "attempted_at", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   cola_correos = list(nombre = "Cola de correos", clase = "C", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
     notas = character()),
   proveedores = list(nombre = "Proveedores · catálogo activo", clase = "D", archivo = "proveedores_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "nombre", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   proveedores_inactivos = list(nombre = "Proveedores · inactivos", clase = "D", archivo = "proveedores_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "nombre", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Quitar: Seleccionar con clic: Las filas se marcan al hacer clic pero nada usa esa selección.")),
   empresas = list(nombre = "Empresas", clase = "D", archivo = "empresas_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "initials", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   usuarios = list(nombre = "Usuarios", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "nombre", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   clientes = list(nombre = "Clientes registrados", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "nombre", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   contactos = list(nombre = "Contactos activos", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "nombre", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   invitaciones = list(nombre = "Invitaciones pendientes", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "expira", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   solicitudes = list(nombre = "Solicitudes pendientes", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "fecha", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   accesos_salto = list(nombre = "Accesos de salto", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "expira", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   cuentas_bloqueadas = list(nombre = "Cuentas bloqueadas", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "bloqueado_el", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   bancos_cat = list(nombre = "Catálogo de bancos", clase = "D", archivo = "settings_cuentas.R",
     agregar = character(), quitar = character(),
@@ -145,6 +174,7 @@ hd_registro <- list(
     notas = character()),
   papelera_pasivos = list(nombre = "Papelera de pasivos", clase = "D", archivo = "pasivos_list_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "borrado_el", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Agregar: Pasivos borrados, con todas sus provisiones: se recuperan con ↶, tal como estaban (Luis, T18).")),
   pronostico_metodos = list(nombre = "Métodos de pronóstico", clase = "D", archivo = "forecasting_module.R",
     agregar = character(), quitar = character(),
@@ -159,10 +189,12 @@ hd_registro <- list(
     notas = character()),
   avisos_publicados = list(nombre = "Avisos publicados (Panorama › Publicar)", clase = "D", archivo = "panorama_publicar_module.R",
     agregar = character(), quitar = character(),
+    orden = list(campo = "creado", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   # T95c: everything the user could see in Panorama, one month at a time; "Volver a mostrar" (reactivar) on discarded rows.
   avisos_historial = list(nombre = "Todo el historial (Panorama)", clase = "C", archivo = "panorama_historial_module.R",
     agregar = c("acc_fila"), quitar = character(),
+    orden = list(campo = "cuando", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
   importar_txt = list(nombre = "Importar TXT (vista previa)", clase = "E", archivo = "bancos_module.R",
     agregar = character(), quitar = character(),
@@ -212,6 +244,7 @@ hd_registro <- list(
   # with another name a tier with its own tabs would never get the data.
   deuda_pasivos = list(nombre = "Pasivos · Costo de la deuda", clase = "D", archivo = "pasivos_table_module.R",
     agregar = c("agrupar"), quitar = character(),
+    orden = list(campo = "Saldo", dir = "desc"),   # ORDENES_omision.md (2026-12-21)
     notas = c("Agregar: Secciones por moneda y por grupo (Financiamientos / Tarjetas): nunca se suman monedas.")),
   servicio_deuda = list(nombre = "Pasivos · Servicio de la deuda (12 meses)", clase = "F", archivo = "pasivos_table_module.R",
     agregar = character(), quitar = c("excel"),

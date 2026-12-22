@@ -18,7 +18,7 @@ pan.publicar	Publicar y Publicadas	panel	pan	R/panorama_publicar_module.R	fn:pan
 pan.historial	Todo el historial	panel	pan	R/panorama_historial_module.R	fn:panoramaHistorialUI			avisos_historial	pendiente	
 cal	Calendario	pestana		app.R	nav:CAL				pendiente	
 cal.agregar	¿Qué tipo de entrada?	modal	boton.agregar	app.R	modal:server@input$btn_add_entry				pendiente	
-cal.dia	Detalle del día	modal	cal	R/ledger_module.R	modal:.render_day_modal			detalle_dia_detalle;detalle_dia_resumen	pendiente	Resumen y Detalle
+cal.dia	Detalle del día	modal	cal	R/ledger_module.R	modal:.render_day_modal			detalle_dia_resumen	pendiente	Resumen (la vista Detalle se quitó el 2026-12-18)
 cal.dia.abono	Abono parcial	modal	cal.dia	R/staging_browse_module.R	modal:show_abono_modal			abono_parcial	pendiente	
 cal.dia.combinado	Movimiento combinado	modal	cal.dia	R/staging_browse_module.R	modal:show_combined_entry_modal				pendiente	Sin título; revisar
 cal.dia.crudos	Datos crudos del día	modal	cal.dia	R/ledger_module.R	modal:.dia_crudos				pendiente	

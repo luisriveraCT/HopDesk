@@ -1,5 +1,32 @@
 archivo	texto	motivo
 R/empresas_module.R	No se pudo descifrar la credencial:	mensaje guardado en last_test_message (dato de la conexión)
+R/ledger_module.R	%d factura(s) enviada(s) a papelera (incluye %d provisión(es))	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	-- error S3:	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Agenda del día (Cobros)	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Agenda del día (Pagos)	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Codigo	nombre de columna de los datos
+R/ledger_module.R	Documento	nombre de columna de los datos
+R/ledger_module.R	Empresa	nombre de columna de los datos
+R/ledger_module.R	Etiqueta	nombre de columna de los datos
+R/ledger_module.R	FALLO AL GUARDAR (no se aplico realmente):	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	Factura	nombre de columna de los datos
+R/ledger_module.R	Falso	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Fecha de contabilización	nombre de columna de los datos
+R/ledger_module.R	Fecha de vencimiento	nombre de columna de los datos
+R/ledger_module.R	Importe	nombre de columna de los datos
+R/ledger_module.R	Ledger	nombre de columna de los datos
+R/ledger_module.R	Manual	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Moneda	nombre de columna de los datos
+R/ledger_module.R	Movida	nombre de columna de los datos
+R/ledger_module.R	Notas	nombre de columna de los datos
+R/ledger_module.R	Parte	nombre de columna de los datos
+R/ledger_module.R	Políticas	valor de la columna Movida (la insignia lo traduce con su mapa)
+R/ledger_module.R	Tipo	nombre de columna de los datos
+R/ledger_module.R	modal-day-pill modal-day-pill--abono	clase CSS
+R/ledger_module.R	modal-day-pill modal-day-pill--saldo	clase CSS
+R/ledger_module.R	provisiones (no se pudieron leer)	detalle técnico del borrado parcial (también va a la bitácora)
+R/ledger_module.R	sin etiqueta	descripción de la bitácora (log_action), no se muestra
+R/ledger_module.R	urgente e importante	descripción de la bitácora (log_action), no se muestra
 R/proveedores_module.R	Empresa	nombre de columna de los datos
 R/proveedores_module.R	Falló al agregar el proveedor	descripción de la bitácora (log_action), no se muestra
 R/proveedores_module.R	Falló al eliminar el proveedor	descripción de la bitácora (log_action), no se muestra
@@ -193,3 +220,84 @@ R/tiers_module.R	no se pudo leer client_registry	motivo técnico de cortar(): va
 R/tiers_module.R	no se pudo leer client_requests	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
 R/tiers_module.R	ya está en el registro	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
 R/tiers_module.R	ya estaba	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/pasivos_wizard_steps.R	card mb-2 border	clase CSS de la tarjeta de categoría, no es texto
+R/pasivos_wizard_steps.R	card mb-2 border-primary shadow-sm	clase CSS de la tarjeta de categoría, no es texto
+R/pasivos_wizard_module.R	, the row could not be built:	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_wizard_module.R	edit of a liability already in the Papelera (another session)	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_wizard_module.R	no provisions generated:	descripción de la bitácora (.wiz_log), no se muestra
+R/pasivos_calendar_glue.R	Documento	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Empresa	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Importe	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Moneda	nombre de columna de las tablas de facturas (llave del join)
+R/pasivos_calendar_glue.R	Falso	valor guardado de la columna Movida (dato)
+R/pasivos_deuda.R	Moneda	nombre de campo de la tabla (secciones/moneda), no es texto
+R/pasivos_module.R	Documento	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_module.R	Empresa	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_module.R	Moneda	nombre de columna de pagar_hoy (llave del upsert)
+R/pasivos_proveedores.R	Date	clase de R (inherits), no es texto
+R/pasivos_table_pivot.R	All	valor centinela del filtro de moneda, no se muestra
+R/pasivos_table_pivot.R	Fecha de vencimiento	nombre de columna de las facturas manuales
+R/pasivos_table_pivot.R	Importe	nombre de columna de las facturas manuales
+R/pasivos_table_pivot.R	manual item	etiqueta del message() de diagnóstico, no se muestra
+R/bancos_formatos.R	Todas	valor de empresa guardado en la bitácora del Excel, no se muestra
+R/bancos_importadores.R	BanBajío	registro de importadores: banco y formato, no se muestran
+R/bancos_importadores.R	TXT de Consulta de Movimientos (BajíoNet)	registro de importadores: banco y formato, no se muestran
+R/bancos_module.R	Agregar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Archivar %d movimiento(s) eliminados en la papelera de Bancos	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Confirmación bancaria movida a papelera	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Deshacer abono parcial	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Editar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Eliminar %d movimiento(s)	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Eliminar el movimiento de una confirmación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Eliminar los	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Fecha de vencimiento	nombre de columna de las facturas manuales
+R/bancos_module.R	Importar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Mover una confirmación a la papelera	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Movimiento manual %s: %s %s por $%s	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Movimiento manual restaurado:	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Reasignar	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Registrar la restauración en la papelera de Bancos	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Regresar la provisión al deshacer la confirmación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Restaurar un movimiento manual eliminado	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Revivir la provisión al borrar su confirmación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	Todas	valor de empresa guardado en la bitácora del Excel, no se muestra
+R/bancos_module.R	movimiento manual	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	movimiento(s) de sesión eliminados	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	movimiento(s) de una sesión de importación	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_module.R	movimiento(s) enviado(s) a papelera	descripción de la bitácora (log_action / .bnc_evento), no se muestra
+R/bancos_parser.R	domiciliaci[oó]n\s+(.+?)\s+RefB\[	expresión regular del parser, no es texto
+R/bancos_respuesta.R	Codigo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	Latin-ASCII	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	alias del beneficiario	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	banco destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	clasificacion de la operacion	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	concepto de pago	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	correo del beneficiario	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	cuenta destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	cuenta origen	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	estatus de transferencia	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	hora de operacion	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	importe de la operacion	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	iva comision	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	no. de autorizacion / clave de rastreo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	nombre del beneficiario	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	nombre del ordenante	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	por archivo	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/bancos_respuesta.R	tipo cuenta destino	encabezado o valor que se busca en el archivo de respuesta del banco (dato del banco)
+R/cashflow_export_module.R	Calibri	nombre de fuente
+R/cashflow_export_module.R	Código de cliente	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Código de proveedor	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Documento	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Empresa	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	English	nombre del idioma en su propio idioma (selector de idioma del reporte)
+R/cashflow_export_module.R	Español	nombre del idioma en su propio idioma (selector de idioma del reporte)
+R/cashflow_export_module.R	Excel	nombre del formato de archivo (nombre propio)
+R/cashflow_export_module.R	Lato	nombre de fuente
+R/cashflow_export_module.R	Moneda	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Normal	nombre del estilo de párrafo de Word
+R/cashflow_export_module.R	Parte	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Pct	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Saldo vencido	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Total	nombre de columna de los datos del Flujo, no se muestra
+R/cashflow_export_module.R	Word	nombre del formato de archivo (nombre propio)
+R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico del log del servidor, no se muestra
