@@ -36,7 +36,7 @@
 HD_TEMA_OMISION <- "clasico"
 
 # Bumped with every change to the generated file (browser cache on shinyapps.io).
-HD_TEMAS_CSS_VERSION <- 34L
+HD_TEMAS_CSS_VERSION <- 35L
 
 # ── Paleta (same in every theme) ─────────────────────────────────────────────
 .HD_PALETA <- list(
@@ -181,6 +181,17 @@ HD_TEMAS <- list(
       `moneda-2`         = "#185FA5",
       `moneda-3`         = "#3C3489",
       `moneda-otra`      = "#5F5E5A",
+      # Icons (Luis, 2026-12-21: «íconos de color, con emoción, no emojis»):
+      # a vivid set, the same in every theme, for an icon's circle in a mail
+      # and for Font Awesome icons in the app. White on each >= 4.5.
+      `icono-violeta`    = "#6D28D9",
+      `icono-verde`      = "#15803D",
+      `icono-azul`       = "#1D4ED8",
+      `icono-ambar`      = "#B45309",
+      `icono-rojo`       = "#DC2626",
+      `icono-oro`        = "#A16207",
+      `icono-turquesa`   = "#0F766E",
+      `icono-texto`      = "#FFFFFF",
       seleccion          = "#D8E5FF",   # the table engine's (--hdt-sel)
       hover              = "#F0F4FF",   # the table engine's (--hdt-hover)
       `fuente-titulos` = .HD_LATO,
@@ -265,6 +276,17 @@ HD_TEMAS <- list(
       `moneda-2`         = "#24508F",   # cobro
       `moneda-3`         = "#6B3358",   # lila-fg
       `moneda-otra`      = "#5A6474",   # gris
+      # Icons (Luis, 2026-12-21: «íconos de color, con emoción, no emojis»):
+      # a vivid set, the same in every theme, for an icon's circle in a mail
+      # and for Font Awesome icons in the app. White on each >= 4.5.
+      `icono-violeta`    = "#6D28D9",
+      `icono-verde`      = "#15803D",
+      `icono-azul`       = "#1D4ED8",
+      `icono-ambar`      = "#B45309",
+      `icono-rojo`       = "#DC2626",
+      `icono-oro`        = "#A16207",
+      `icono-turquesa`   = "#0F766E",
+      `icono-texto`      = "#FFFFFF",
       seleccion          = "#E3E8F0",
       hover              = "#EDF1F8",   # TEMA7: cool, so a hovered row is not the warm header band
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",
@@ -369,6 +391,17 @@ HD_TEMAS <- list(
       `moneda-2`         = "#1F5A3F",
       `moneda-3`         = "#8E1520",
       `moneda-otra`      = "#4F3A28",
+      # Icons (Luis, 2026-12-21: «íconos de color, con emoción, no emojis»):
+      # a vivid set, the same in every theme, for an icon's circle in a mail
+      # and for Font Awesome icons in the app. White on each >= 4.5.
+      `icono-violeta`    = "#6D28D9",
+      `icono-verde`      = "#15803D",
+      `icono-azul`       = "#1D4ED8",
+      `icono-ambar`      = "#B45309",
+      `icono-rojo`       = "#DC2626",
+      `icono-oro`        = "#A16207",
+      `icono-turquesa`   = "#0F766E",
+      `icono-texto`      = "#FFFFFF",
       seleccion          = "#FCF3DC",   # a gold veil
       hover              = "#F7EEDC",
       `fuente-titulos` = "'Fraunces', Georgia, 'Times New Roman', serif",

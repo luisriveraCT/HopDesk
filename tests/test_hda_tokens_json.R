@@ -96,7 +96,10 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
   # keep every other value; the CSS of those themes, without the new roles'
   # lines and Navidad's blocks, is origin/master's.
   # [CAMBIA NAVIDAD 2] barra-activa (the open section's name in the bar) joins them.
-  NUEVOS_ROSA <- c("emblema", "menu-acento", "adorno", "adorno-contenido", "barra-activa", "adorno-fondo", "adorno-fondo-2")
+  # [CAMBIA ICONOS] the icono-* set (a mail's icon circle, the app's coloured icons) joins them.
+  NUEVOS_ROSA <- c("emblema", "menu-acento", "adorno", "adorno-contenido", "barra-activa", "adorno-fondo", "adorno-fondo-2",
+                   "icono-violeta", "icono-verde", "icono-azul", "icono-ambar", "icono-rojo", "icono-oro", "icono-turquesa",
+                   "icono-texto")
   TEMAS_NUEVOS <- "navidad"
   viejos <- setdiff(intersect(names(HD_TEMAS), names(base$HD_TEMAS)), TEMAS_NUEVOS)   # [CAMBIA NAVIDAD 2] Navidad is in origin/master and is being redone
   sin_rosa <- function(tk) tk[setdiff(names(tk), NUEVOS_ROSA)]

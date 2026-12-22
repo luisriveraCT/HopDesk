@@ -117,5 +117,24 @@ ok("7 el medidor aguanta un límite 0 y más usuarios que lugares",
    grepl('width="100%"', .email_medidor(12L, 10L, "peligro"), fixed = TRUE) &&
    !grepl('width="0%"', .email_medidor(0L, 10L, "peligro"), fixed = TRUE))
 
+# 8 [ICONOS] no emoji anywhere: each mail has its icon (a coloured circle with
+# a white typographic glyph), and white reads on every icon colour.
+emoji <- function(h) {
+  cp <- utf8ToInt(h)
+  ent <- as.integer(regmatches(h, gregexpr("(?<=&#)[0-9]+(?=;)", h, perl = TRUE))[[1]])
+  cp <- c(cp, ent)
+  any(cp >= 0x1F000 | cp == 0xFE0F | (cp >= 0x2600 & cp <= 0x27BF & !cp %in% c(0x2713, 0x2726, 0x2605)))
+}
+ok("8 ningún correo lleva emoji (ni en texto ni como entidad)", !any(vapply(planos, emoji, logical(1))))
+ok("8 cada correo lleva su ícono: un círculo icono-* con glifo en icono-texto",
+   all(vapply(planos, function(h) grepl(sprintf("color:%s;\">", tema_color("icono-texto", "marca")), h, fixed = TRUE) &&
+                                     grepl("width=\"44\" height=\"44\"", h, fixed = TRUE), logical(1))))
+ok("8 asuntos sin emoji (es/en)",
+   !any(vapply(c("es", "en"), function(i) emoji(paste(tr("niveles.correo.cliente_alta.aprobado.asunto", cliente = "X", idioma = i),
+                                                      tr("niveles.correo.cliente_alta.solicitud.asunto", cliente = "X", idioma = i))), logical(1))))
+roles_ic <- unique(vapply(EMAIL_ICONOS, `[[`, "", "rol"))
+for (t in TEMAS) ok(sprintf("8 %s: icono-texto sobre cada color de ícono >= 4.5", t),
+   all(vapply(roles_ic, function(r) contraste(tema_color("icono-texto", t), tema_color(r, t)) >= 4.5, logical(1))))
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

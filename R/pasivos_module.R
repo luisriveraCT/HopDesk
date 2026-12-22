@@ -838,7 +838,7 @@ setup_pasivos_module <- function(input, output, session, shared) {
         ),
         if (is_conf)
           shiny::div(class = "alert alert-warning small py-2",
-            tr("tablas.pasivos.convertir.ya_confirmado"))
+            hd_icono("triangle-exclamation", "ambar"), tr("tablas.pasivos.convertir.ya_confirmado"))
         else NULL,
         shiny::div(class = "d-flex gap-2 mt-2",
           if (!is_conf)
@@ -847,7 +847,7 @@ setup_pasivos_module <- function(input, output, session, shared) {
                                 class = "btn btn-sm btn-outline-secondary")
           else NULL,
           shiny::actionButton("pcm_conv_want_delete",
-                              tr("tablas.pasivos.convertir.eliminar_definitivo"),
+                              tr("tablas.pasivos.convertir.eliminar_definitivo"), icon = hd_icono("trash"),
                               class = "btn btn-sm btn-outline-danger")
         )
       )
@@ -855,7 +855,7 @@ setup_pasivos_module <- function(input, output, session, shared) {
     } else if (view == "confirm_undo") {
       shiny::tagList(
         shiny::div(class = "alert alert-warning",
-          shiny::tags$strong(tr("tablas.pasivos.convertir.deshacer_pregunta")),
+          shiny::tags$strong(hd_icono("triangle-exclamation", "ambar"), tr("tablas.pasivos.convertir.deshacer_pregunta")),
           shiny::tags$p(class = "mb-0 mt-1 small",
             tr("tablas.pasivos.convertir.deshacer_explica"))
         ),
@@ -870,7 +870,7 @@ setup_pasivos_module <- function(input, output, session, shared) {
     } else if (view == "confirm_delete") {
       shiny::tagList(
         shiny::div(class = "alert alert-danger",
-          shiny::tags$strong(tr("tablas.pasivos.convertir.eliminar_definitivo_pregunta")),
+          shiny::tags$strong(hd_icono("triangle-exclamation", "rojo"), tr("tablas.pasivos.convertir.eliminar_definitivo_pregunta")),
           shiny::tags$p(class = "mb-0 mt-1 small",
             if (estado == "item_confirmed") tr("tablas.pasivos.convertir.eliminar_definitivo_explica_bancos")
             else tr("tablas.pasivos.convertir.eliminar_definitivo_explica"))
@@ -878,7 +878,7 @@ setup_pasivos_module <- function(input, output, session, shared) {
         shiny::div(class = "d-flex gap-2",
           shiny::actionButton("pcm_conv_cancel_action", tr("comun.cancelar"),
                               class = "btn btn-sm btn-outline-secondary"),
-          shiny::actionButton("pcm_do_delete_converted", tr("tablas.pasivos.convertir.eliminar_icono"),
+          shiny::actionButton("pcm_do_delete_converted", tr("tablas.pasivos.convertir.eliminar_icono"), icon = hd_icono("trash"),
                               class = "btn btn-sm btn-danger")
         )
       )
