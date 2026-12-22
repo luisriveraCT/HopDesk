@@ -24,7 +24,9 @@ staff <- identical(Sys.getenv("T158_NIVEL", "cliente"), "staff")
 ahora_fix <- Sys.time()
 aviso_fix <- function(id, severidad, tipo = "automatico", titulo = "Cambio fuera de lo habitual en vencidos de CxC")
   tibble::tibble(id = id, tipo = tipo, clase = NA_character_, titulo = titulo, cuerpo = "", severidad = severidad,
-                 niveles = "[]", usuarios = "[]", permiso = NA_character_, clave = NA_character_, contador = 1L,
+                 niveles = "[]", usuarios = "[]", permiso = NA_character_,
+                 # a CxC threshold alert (umbral:): since 7cf8870a only these are the Clima's «alertas»
+                 clave = if (identical(tipo, "automatico")) paste0("umbral:cxc_vencidos:sube:NTS:MXN:", id) else NA_character_, contador = 1L,
                  enlace = NA_character_, creado_por = "sistema", creado = ahora_fix - 3600, actualizado = ahora_fix - 3600,
                  vence = as.POSIXct(NA, tz = "UTC"), retirado = FALSE, retirado_por = NA_character_,
                  retirado_en = as.POSIXct(NA, tz = "UTC"), hechos = "[]")
