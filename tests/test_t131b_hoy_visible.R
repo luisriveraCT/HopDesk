@@ -81,6 +81,7 @@ t_rep <- Filter(function(x) !length(all.vars(x)), lados("R/reporte_module.R", "t
 ok(length(t_rep) == 1L && el_dia(evaluar(t_rep[[1]])), "B3: the report's weeks count from the 10th")
 
 # B4: vencidos -- its rows and its today.
+libro_sap_crudos <- funcion("R/vencidos_module.R", "libro_sap_crudos")   # vencidos_crudos() calls it
 crudos <- funcion("R/vencidos_module.R", "vencidos_crudos")
 sh_v <- list(sap_data = function() list(
                AR = data.frame(`Fecha de vencimiento` = as.Date(c("2026-11-10", "2026-11-11")), Empresa = "NG",
