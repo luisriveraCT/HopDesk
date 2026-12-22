@@ -120,7 +120,20 @@ txt <- .html_to_text(inv_html)
 lim_txt <- .html_to_text(email_user_limit_reached_html("ACME", 10L, 10L))
 .chk(grepl("ACME", lim_txt, fixed = TRUE), TRUE,
      "html->text: table-based template still yields its content")
-.chk(grepl("10 / 10", lim_txt, fixed = TRUE), TRUE,
+# [CAMBIA MARCO] Since the email frame (baba721c) the count reads "10 de 10"
+# in the meter and each figure has its own label cell ("Usuarios activos" |
+# "10"); a glued cell would leave a letter right against a number
+# ("activos10" or "10Límite").
+.chk(grepl("10 de 10", lim_txt, fixed = TRUE), TRUE,
+     "html->text: the meter count survives")
+# The template's own indentation would separate the cells even with a broken
+# converter, so this check feeds it the HTML with the whitespace between tags
+# squeezed out (mutant: without the </td> and </div> breaks it reads
+# "Usuarios activos10Límite10").
+lim_compacto <- .html_to_text(gsub(">\\s+<", "><",
+  email_user_limit_reached_html("ACME", 10L, 10L), perl = TRUE))
+.chk(grepl("Usuarios activos\\s+10", lim_compacto, perl = TRUE) &&
+       !grepl("[[:alpha:]][0-9]|[0-9][[:alpha:]]", lim_compacto), TRUE,
      "html->text: table cells are separated, not glued together")
 
 # ── B. send_email() tells the truth ──────────────────────────────────────────
