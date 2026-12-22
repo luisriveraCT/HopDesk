@@ -108,7 +108,17 @@ sembrada <- function(id, fecha) {
   f
 }
 P1 <- paste0("e2e-", SELLO, "-1"); P2 <- paste0("e2e-", SELLO, "-2")
-escribir_dev(dplyr::bind_rows(provs0, sembrada(P1, D1), sembrada(P2, D3)), "pasivos_provisions.rds")
+# Grupos (E3): la tabla del día agrupa por Empresa + Parte. Tres proveedores con dos
+# provisiones cada uno, el mismo día hábil DG, para mover una de un grupo (A), dos de
+# grupos distintos (B y A) y un grupo completo (C) a DM.
+habil <- function(d) { while (format(d, "%u") %in% c("6", "7")) d <- d + 1; d }
+DG <- habil(D1 + 7); DM <- habil(DG + 1)
+G <- stats::setNames(paste0("e2e-", SELLO, "-g", 1:6), c("A1", "A2", "B1", "B2", "C1", "C2"))
+PARTE_G <- function(k) paste0("Proveedor E2E grupo ", substr(k, 1, 1))
+sembrada_g <- function(k) { f <- sembrada(G[[k]], DG); f$parte <- PARTE_G(k)
+  f$amount_pago <- 100 + match(k, names(G)); f$referencia <- paste0("E2E-", SELLO, "-", k); f }
+escribir_dev(dplyr::bind_rows(provs0, sembrada(P1, D1), sembrada(P2, D3), lapply(names(G), sembrada_g)), "pasivos_provisions.rds")
+cat(sprintf("siembra de grupos: A, B y C (dos provisiones cada uno) el %s; destino %s\n", DG, DM))
 cat(sprintf("siembra: %s (%s, %s) y su repetición (%s), empresa %s\n", NOMBRE, P1, D1, D3, EMPRESA))
 
 # ── La app real, con escrituras a networks/ de dev ──────────────────────────
@@ -239,6 +249,49 @@ mover_a <- function(fecha, t = R) {
 prov_dev <- function(pid) { p <- leer_dev("pasivos_provisions.rds"); p[p$id %in% pid, , drop = FALSE] }
 moves_de <- function(doc) { m <- leer_dev("invoice_moves.rds"); if (is.data.frame(m)) m[m$Documento %in% doc, , drop = FALSE] else data.frame() }
 
+# ── Ayudante de los casos de grupos (E3) ────────────────────────────────────
+movidas_g <- character()          # las que ya están en DM, de casos anteriores
+lineas_mover <- function() { l <- registro(); l[grepl("\\[dia\\] accion=mover ids=", l)] }
+grupo_caso <- function(caso, marca = character(), grupo = NULL, mueven) {
+  et <- function(x) sprintf("[%s] %s", caso, x)
+  if (!ok(et(sprintf("el %s muestra las provisiones de grupos que siguen ahí", DG)), {
+      abrir_dia(DG); ids <- ids_del_dia()
+      all(vapply(setdiff(names(G), movidas_g), function(k) length(del_id(ids, G[[k]])) == 1L, logical(1)))
+    })) { diag_dia(); return(invisible()) }
+  ids <- ids_del_dia()
+  n0 <- length(lineas_mover())
+  for (k in marca) ok(et(sprintf("se marca la fila de %s (y solo se agrega esa)", k)), {
+    antes <- sel(); marcar(del_id(ids, G[[k]])); identical(sort(setdiff(sel(), antes)), del_id(ids, G[[k]]))
+  })
+  if (!is.null(grupo)) {
+    tr <- sprintf("Array.from(document.querySelectorAll('#%s tr.hdt-grupo')).filter(function (tr) { return tr.textContent.indexOf(%s) >= 0; })[0]",
+                  R, jsonlite::toJSON(PARTE_G(grupo), auto_unbox = TRUE))
+    ok(et(sprintf("el grupo %s tiene su casilla", grupo)), isTRUE(ev(sprintf("!!(%s && %s.querySelector('input.hdt-cbx-grupo'))", tr, tr))))
+    clic(sprintf("%s.querySelector('input.hdt-cbx-grupo')", tr))
+  }
+  quiero_ids <- unname(vapply(mueven, function(k) del_id(ids, G[[k]]), ""))
+  ok(et(sprintf("la selección es exactamente %s", paste(mueven, collapse = "+"))), setequal(sel(), quiero_ids))
+  mover_a(DM)
+  ok(et(sprintf("la tabla mandó %d id(s) al servidor", length(mueven))), poll_until(function() {
+    l <- lineas_mover(); if (n0) l <- l[-seq_len(n0)]; length(l) == 1L && grepl(sprintf("ids=%d\\b", length(mueven)), l)
+  }, timeout_s = 20))
+  movidas_g <<- c(movidas_g, mueven)
+  ok(et(sprintf("DATO: en dev, %s en %s y las demás en %s", paste(movidas_g, collapse = "+"), DM, DG)),
+     poll_until(function() { p <- prov_dev(G); nrow(p) == length(G) &&
+       all(as.Date(p$fecha_efectiva[match(G[movidas_g], p$id)]) == DM) &&
+       all(as.Date(p$fecha_efectiva[match(G[setdiff(names(G), movidas_g)], p$id)]) == DG) }, timeout_s = 20))
+  ok(et("DATO: ninguna fila de invoice_moves con su nombre"), !nrow(moves_de(NOMBRE)))
+  ok(et(sprintf("DIBUJO: el %s ya no las muestra y conserva las demás", DG)), {
+    abrir_dia(DG); ids <- ids_del_dia()
+    all(vapply(names(G), function(k) length(del_id(ids, G[[k]])) == as.integer(!k %in% movidas_g), logical(1)))
+  })
+  ok(et(sprintf("DIBUJO: el %s muestra las movidas", DM)), {
+    abrir_dia(DM); ids <- ids_del_dia()
+    all(vapply(movidas_g, function(k) length(del_id(ids, G[[k]])) == 1L, logical(1)))
+  })
+  cerrar_modal()
+}
+
 # ── Los casos ───────────────────────────────────────────────────────────────
 CASOS <- list(
   # La provisión del 17 se mueve al 21 (Luis, 2026-12-21; HOTFIX1 62384c01).
@@ -269,9 +322,22 @@ CASOS <- list(
           paste(utils::head(ids_del_dia(), 6), collapse = " ; "), "\n")
     ok("[mover_provision] DIBUJO: la repetición sigue en su día", abrir_dia(D3) && length(del_id(ids_del_dia(), P2)) == 1L)
     cerrar_modal()
-  }
+  },
   # PENDIENTES (esqueleto): mover_varias, provisionar, confirmar_pagar, deshacer.
-  # E3: mover_factura_de_grupo, mover_dos_de_grupos_distintos, mover_grupo_completo.
+
+  # ── Grupos (E3; el bug de prod «mover 1 de un grupo mueve todas», f2dfb883) ──
+  # Cada caso mueve de DG a DM y revisa: cuántos ids mandó la tabla («[dia] accion=mover
+  # ids=n» en la salida de R), la fecha guardada en dev de las 6 provisiones, ninguna
+  # fila de invoice_moves, y el dibujo de los dos días. Corren en este orden.
+  mover_factura_de_grupo = function() {
+    grupo_caso("mover_factura_de_grupo", marca = "A1", mueven = "A1")
+  },
+  mover_dos_de_grupos_distintos = function() {
+    grupo_caso("mover_dos_de_grupos_distintos", marca = c("B1", "A2"), mueven = c("B1", "A2"))
+  },
+  mover_grupo_completo = function() {
+    grupo_caso("mover_grupo_completo", grupo = "C", mueven = c("C1", "C2"))
+  }
 )
 
 quiero <- strsplit(Sys.getenv("CAL_CASOS", paste(names(CASOS), collapse = ",")), ",")[[1]]
