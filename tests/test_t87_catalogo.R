@@ -158,6 +158,9 @@ C_CONOCIDAS <- c(
   "renombrar_iniciales", "reservar_renombre", "reset_contrasena_cambiada", "restaurar", "restaurar_aviso", "restaurar_documento", "revertir_confirmacion", "revocar_invitacion",
   "editar_publicacion", "editar_publicacion_fallido",   # T91b: the author of a publication (a client user)
   "pasivos_proveedores_last_seen",   # T143: the system's record after a client user's liability save (like provisiones_refrescadas)
+  # Correo del usuario: a client user registers their own e-mail (Mi correo); the
+  # jobs keep an e-mail for a user with no e-mail; it is delivered when they register one.
+  "cambiar_mi_correo", "correo_pendiente_guardado", "correos_pendientes_entregados",
   "sembrar_catalogo", "solicitar_usuarios", "subir_reporte_banco", "vaciar_agenda", "vincular_proveedor",
   "observacion_agregar", "observacion_resolver",   # T155: Observaciones in Panorama (the client's admin/TI resolves them)
   "sesion_cerrada_contrasena",   # T133: a client user's own session, closed because the password changed (Integrador)

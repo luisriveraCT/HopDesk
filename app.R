@@ -63,6 +63,7 @@ source("R/pagos_audit_viewer_module.R")
 # the unique user name, shared by the activation page and Usuarios.
 source("R/usuarios_cuentas.R")
 source("R/correos_pendientes.R")   # Correo del usuario (2): the queue of an account with no e-mail
+source("R/mi_correo.R")            # Correo del usuario (4): the user registers their own e-mail (☰ panel)
 # T31: "¿Olvidaste tu contraseña?" -- request, link, new password, alerts.
 source("R/auth_reset.R")
 # T162: the failed sign-in limit (auth_check_credentials() calls it).
@@ -1924,6 +1925,14 @@ server <- function(input, output, session) {
   # filled in once it starts. Contract: requisiciones/E3b_tareas.md.
   req_puente  <- new.env(parent = emptyenv())
   req_version <- reactiveVal(0L)
+  # Correo del usuario (4): «Mi correo» (R/mi_correo.R), opened from the ☰
+  # panel and from Panorama's notice (destino MI_CUENTA). Its state (the
+  # account's address) is shared$mi_correo. Never while visiting a client.
+  # `shared` is read lazily (it is built just below).
+  mi_correo_estado <- mi_correo_server("mic", usuario = current_user_info,
+    visitando = function() !is.null(tryCatch(jump_client_id(), error = function(e) NULL)),
+    senal = function() tryCatch(shared$usuarios_db(), error = function(e) 0),
+    tema = function() tryCatch(correo_tema(current_user_info()$client_id), error = function(e) NULL))
 
   shared <- list(
     req_version         = req_version,
@@ -1974,6 +1983,7 @@ server <- function(input, output, session) {
     # T83: signals only (a number that changes), not tables: Usuarios and
     # Invitaciones re-read their own lists when another session changed them.
     usuarios_db       = reactiveVal(0),
+    mi_correo         = mi_correo_estado,   # Correo del usuario (4): list(correo, leido)
     # T133: after a session changes its OWN password (Usuarios), it renews
     # its login moment so it is not closed as an old one.
     sesion_renovar_login = .t133_renovar_login,
@@ -2424,7 +2434,9 @@ server <- function(input, output, session) {
       )),
       client_pill,
       ver_como_ui,
-      .menu_tema_usuario(in_jump)   # TEMA 6-7: its own line, last
+      .menu_tema_usuario(in_jump),   # TEMA 6-7: its own line
+      # Correo del usuario (4): their address, or «Registra tu correo»; opens «Mi correo».
+      if (!in_jump) mi_correo_boton(NS("mic"), tryCatch(mi_correo_estado()$correo, error = function(e) NA_character_))
     )
   })
 

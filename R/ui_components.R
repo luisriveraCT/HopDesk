@@ -1856,3 +1856,9 @@ HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
   id = "clima_porque_btn", archivo = "R/panorama_module.R", pantalla = "pan",
   razon = "Renglón del Clima (T158): abre y cierra en el navegador el mensaje de por qué está así; el servidor no responde al clic y el giro escondería el nombre del clima",
   stringsAsFactors = FALSE))
+
+# Correo del usuario (4): «Mi correo» under the user's name in the ☰ panel.
+HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
+  id = "abrir_boton", archivo = "R/mi_correo.R", pantalla = NA_character_,
+  razon = "Mi correo (panel ☰): solo abre su diálogo; repetirlo da lo mismo y el giro escondería el correo",
+  stringsAsFactors = FALSE))
