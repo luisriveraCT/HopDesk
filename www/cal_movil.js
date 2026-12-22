@@ -14,7 +14,7 @@
   var elegido = null;     // 'YYYY-MM-DD' of the chosen day
   var dejarPasar = false; // the button lets one click reach the tile's onclick
 
-  function t(clave) { return window.hdT ? window.hdT(clave) : ''; }
+  function tieneT() { return typeof window.hdT === 'function'; }   // the dictionary (hdT), literal keys below (t118)
   function fechaDe(tile) {
     var m = /date: '(\d{4}-\d{2}-\d{2})'/.exec(tile.getAttribute('onclick') || '');
     return m ? m[1] : null;
@@ -53,13 +53,13 @@
       var ver = document.createElement('button');
       ver.type = 'button';
       ver.className = 'btn btn-outline-secondary btn-sm cal-movil-dia-ver';
-      ver.textContent = t('comun.calendario.movil_ver_dia');
+      ver.textContent = tieneT() ? window.hdT('comun.calendario.movil_ver_dia') : '';
       ver.addEventListener('click', function () { dejarPasar = true; tile.click(); dejarPasar = false; });
       panel.appendChild(ver);
     } else {
       var vacio = document.createElement('div');
       vacio.className = 'cal-movil-dia-vacio';
-      vacio.textContent = t('comun.calendario.movil_sin');
+      vacio.textContent = tieneT() ? window.hdT('comun.calendario.movil_sin') : '';
       panel.appendChild(vacio);
     }
   }

@@ -64,16 +64,16 @@ ok("one phone media query, 768 px, the same as hd_movil.css and hdtable.js",
    grepl("matchMedia('(max-width: 768px)')", js, fixed = TRUE))
 ok("the click (capture) and the redraw ask MQ.matches first",
    grepl("if (!MQ.matches || dejarPasar) return;", js, fixed = TRUE) && grepl("function alDibujar() {\n    if (!MQ.matches) return;", js, fixed = TRUE))
-claves <- unique(regmatches(js, gregexpr("(?<![A-Za-z])t\\('([a-z_.]+)'\\)", js, perl = TRUE))[[1]])
-claves <- sub("^t\\('(.*)'\\)$", "\\1", claves)
+claves <- unique(regmatches(js, gregexpr("window\\.hdT\\('([a-z_.]+)'\\)", js, perl = TRUE))[[1]])   # literal keys (t118)
+claves <- sub("^window\\.hdT\\('(.*)'\\)$", "\\1", claves)
 for (idioma in c("es", "en")) {
   d <- jsonlite::fromJSON(file.path("www/i18n", paste0(idioma, ".json")))
   ok(sprintf("its %d keys exist in %s.json (%s)", length(claves), idioma, paste(claves, collapse = ", ")),
      length(claves) == 2L && all(vapply(claves, function(k) nzchar(d[[k]] %||% ""), logical(1))))
 }
 sin_com_js <- gsub("(?m)//.*$", "", gsub("(?s)/\\*.*?\\*/", "", js, perl = TRUE), perl = TRUE)
-ok("no text written by hand: textContent only from t(), the date or a cloned tile",
-   all(grepl("textContent = (t\\(|tituloDe\\(|''$)", regmatches(sin_com_js, gregexpr("textContent = [^;]+", sin_com_js))[[1]])))
+ok("no text written by hand: textContent only from hdT() with a literal key, the date or a cloned tile",
+   all(grepl("textContent = (tieneT\\(\\) \\? window\\.hdT\\('|tituloDe\\(|''$)", regmatches(sin_com_js, gregexpr("textContent = [^;]+", sin_com_js))[[1]])))
 ok("the button fires the tile's own onclick (cal_click), letting one click through",
    grepl("dejarPasar = true; tile.click(); dejarPasar = false;", js, fixed = TRUE))
 ok("sliding sideways sends month_sel, the month picker's own input (hopMPickSel), only on a phone",
