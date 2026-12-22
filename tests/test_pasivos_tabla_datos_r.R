@@ -78,6 +78,7 @@ test_that("columns: the liability fixed at the left; one money column per period
   expect_identical(length(cols), 3L + length(W$date_cols))
   hoy <- Filter(function(c) isTRUE(c$destacar), cols)
   expect_identical(vapply(hoy, `[[`, character(1), "campo"), campo(0))
+  expect_identical(hoy[[1]]$titulo, paste0(tr("tablas.pasivos.hoy"), " \u00b7 ", lbl(0)))   # «Hoy · <label>» (Luis, 2026-12-21)
   expect_true(all(vapply(cols[-(1:3)], function(c) isTRUE(c$accion), logical(1))))
   expect_silent(hd_columnas_piezas(cols, "pasivos_tabla", hd_piezas_de("pasivos_tabla", c("accion_celda", "tono_celda", "sangria"))))
   f <- hd_filas(X, cols)
