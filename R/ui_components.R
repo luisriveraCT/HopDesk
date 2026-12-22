@@ -528,7 +528,7 @@ app_styles <- function() {
     }
     .cal-notes-btn { margin-left: 8px; flex: none; }
     /* An opaque face in every theme (Luis, 2026-12-21): the button floats
-       over whatever is under it -- with the \u2630 menu open, its dark foot,
+       over whatever is under it -- with the hamburger menu open, its dark foot,
        where a transparent face and the header blue/navy text did not show
        until hovered. On superficie the text reads >= 4.5 and the edge
        (borde-control) >= 3 in every theme; tests/test_notas_boton.R. */
