@@ -237,7 +237,7 @@ ok("the group's row shows ▶, how many rows without the locked ones, the counte
 
 # A group's row has its bubble too, on what all its rows share (the
 # counterpart): t09's initials bubble on a group in the day's Resumen.
-pg <- ev(sprintf("(function(){ var td=%s.querySelector('.hdt-col-grupo'); var s=td.lastChild.getBoundingClientRect(); return [s.left + s.width/2, s.top + s.height/2]; })()", cab(m1[1])))
+pg <- ev(sprintf("(function(){ var td=%s.querySelector('.hdt-col-grupo'); var g=document.createRange(); g.selectNodeContents(td.lastChild); var s=g.getBoundingClientRect(); return [s.left + s.width/2, s.top + s.height/2]; })()", cab(m1[1])))
 b$Input$dispatchMouseEvent(type = "mouseMoved", x = pg[[1]] - 3, y = pg[[2]], button = "none")
 b$Input$dispatchMouseEvent(type = "mouseMoved", x = pg[[1]], y = pg[[2]], button = "none")
 ok("a group's row opens the bubble with the value its rows share",
