@@ -122,7 +122,10 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
      all(vapply(viejos, function(t)
        all(NUEVOS_ROSA %in% names(tema_tokens(t))) &&
          identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))) &&
-     identical(tema_tokens("clasico")[["leg-fondo-cdd3e0"]], base$tema_tokens("clasico")[["leg-borde-fuerte-cdd3e0"]]))
+     # Once tema/espacio is in origin/master the base has the new name too.
+     identical(tema_tokens("clasico")[["leg-fondo-cdd3e0"]],
+               base$tema_tokens("clasico")[["leg-fondo-cdd3e0"]] %||%
+                 base$tema_tokens("clasico")[["leg-borde-fuerte-cdd3e0"]]))
   # [CAMBIA REPORTE] (tema/espacio, 2026-12-21) the Reporte's screen ground
   # moves from the legacy borde-fuerte-cdd3e0 to fondo-cdd3e0 (Clásico keeps
   # the same hex): those legacy lines are the only other change allowed.
