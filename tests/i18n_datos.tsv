@@ -393,3 +393,38 @@ R/proveedores_excel.R	Tipo de cuenta	encabezado u hoja de la plantilla de Excel 
 R/proveedores_excel.R	Correo	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
 R/proveedores_excel.R	Tipo de relación	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
 R/proveedores_excel.R	Proveedores	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/data_pipeline.R	Cliente	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Codigo	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Código de cliente	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Código de proveedor	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Currency	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Customer	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Date	clase de R que se revisa con inherits() (técnico, no texto)
+R/data_pipeline.R	Divisa	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Documento	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Empresa	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Factura	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Falso	valor de la columna Movida: dia_module.R y ledger_module.R lo comparan y lo convierten en su clave (tablas.dia.movida_*); dato, no texto de pantalla
+R/data_pipeline.R	Fecha de contabilización	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Fecha de vencimiento	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Importe	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Ledger	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Manual	valor de la columna Movida: dia_module.R y ledger_module.R lo comparan y lo convierten en su clave (tablas.dia.movida_*); dato, no texto de pantalla
+R/data_pipeline.R	Moneda	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	no agenda	texto de error de agregar_a_agenda(); ninguna parte de R/ la llama (solo las pruebas), no se muestra
+R/data_pipeline.R	Nº de documento	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Nº Factura	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	No. de documento	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Nombre de acreedor	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Nombre del cliente	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Nombre del proveedor	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Número de documento	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Número de factura	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Parte	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Políticas	valor de la columna Movida: dia_module.R y ledger_module.R lo comparan y lo convierten en su clave (tablas.dia.movida_*); dato, no texto de pantalla
+R/data_pipeline.R	Proveedor	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Saldo vencido	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Saldo vencido (moneda)	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Socio de negocios	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Tipo	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/data_pipeline.R	Vendor	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla

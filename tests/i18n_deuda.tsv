@@ -28,41 +28,6 @@ R/avisos_umbrales.R	Código de cliente	1
 R/cashflow_preview_module.R	Moneda	1
 R/cashflow_preview_module.R	Tipo	1
 R/cashflow_preview_module.R	dd MMM	1
-R/data_pipeline.R	Cliente	1
-R/data_pipeline.R	Codigo	11
-R/data_pipeline.R	Currency	1
-R/data_pipeline.R	Customer	1
-R/data_pipeline.R	Código de cliente	3
-R/data_pipeline.R	Código de proveedor	3
-R/data_pipeline.R	Date	1
-R/data_pipeline.R	Divisa	1
-R/data_pipeline.R	Documento	9
-R/data_pipeline.R	Empresa	12
-R/data_pipeline.R	Factura	2
-R/data_pipeline.R	Falso	1
-R/data_pipeline.R	Fecha de contabilización	7
-R/data_pipeline.R	Fecha de vencimiento	1
-R/data_pipeline.R	Importe	1
-R/data_pipeline.R	Ledger	1
-R/data_pipeline.R	Manual	1
-R/data_pipeline.R	Moneda	9
-R/data_pipeline.R	No. de documento	1
-R/data_pipeline.R	Nombre de acreedor	1
-R/data_pipeline.R	Nombre del cliente	1
-R/data_pipeline.R	Nombre del proveedor	1
-R/data_pipeline.R	Nº Factura	1
-R/data_pipeline.R	Nº de documento	1
-R/data_pipeline.R	Número de documento	1
-R/data_pipeline.R	Número de factura	1
-R/data_pipeline.R	Parte	9
-R/data_pipeline.R	Políticas	1
-R/data_pipeline.R	Proveedor	1
-R/data_pipeline.R	Saldo vencido	8
-R/data_pipeline.R	Saldo vencido (moneda)	1
-R/data_pipeline.R	Socio de negocios	1
-R/data_pipeline.R	Tipo	1
-R/data_pipeline.R	Vendor	1
-R/data_pipeline.R	no agenda	1
 R/dia_module.R	Documento	3
 R/dia_module.R	Empresa	5
 R/dia_module.R	Factura	1
