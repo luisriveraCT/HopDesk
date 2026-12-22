@@ -49,6 +49,7 @@ for (fn in list(c("R/global.R", "is_erp_sourced"), c("R/data_pipeline.R", ".poli
       eval(e, globalenv())
 source("R/agenda_filas.R")   # staged() reads agenda_pendientes() (T60)
 source(Sys.getenv("PH_MODULE", "R/pagar_hoy_module.R"))
+source("tests/helpers/hd_icono.R")   # its buttons carry hd_icono (93b41666)
 
 # Stubs (after sourcing, so they win over the module's own top-level helpers).
 ultimo_ppl <- NULL; ultimo_modal <- NULL

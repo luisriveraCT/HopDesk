@@ -48,6 +48,7 @@ for (e in parse("R/search_module.R", keep.source = FALSE))
     eval(e, globalenv())
 source("R/agenda_filas.R")   # staged() reads agenda_pendientes() (T60)
 source("R/pagar_hoy_module.R")
+source("tests/helpers/hd_icono.R")   # its buttons carry hd_icono (93b41666)
 # .get_cuenta_origen_legacy() alone (section 5), from the file that has it.
 for (e in parse("R/settings/settings_helpers.R", keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".get_cuenta_origen_legacy"))

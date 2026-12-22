@@ -47,6 +47,7 @@ for (e in parse("R/pagos_generados_persistence.R", keep.source = FALSE, encoding
     eval(e, globalenv())
 source("R/agenda_filas.R")
 source("R/pagar_hoy_module.R")
+source("tests/helpers/hd_icono.R")   # its buttons carry hd_icono (93b41666)
 source("R/bancos_respuesta.R")
 
 # ── 1 · Old and new JSON ────────────────────────────────────────────────────
