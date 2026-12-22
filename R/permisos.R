@@ -139,12 +139,12 @@ permiso_deducido_guardar <- function(val, mostrado, fuente_val, previo = NULL) {
 # Any client tier: TRUE (the rank rules still apply, tier_assignment_allowed).
 # A staff tier: only into hd-admin (in a client folder the sign-in drops it,
 # a dead account), only the top tier, and only with can_grant_staff_access.
-# `usuario`: the viewer as puede() takes it (its own permissions, never "Ver
-# como"). Fail-closed on anything unknown.
-nivel_staff_permitido <- function(tier, client_id, viewer_tier, usuario) {
+# `con_permiso`: the caller's puede(<the viewer's own permissions, never "Ver
+# como">, "can_grant_staff_access"). Fail-closed on anything unknown.
+nivel_staff_permitido <- function(tier, client_id, viewer_tier, con_permiso) {
   if (!is_staff_tier(tier)) return(TRUE)
   identical(tolower(trimws(client_id %||% "")), "hd-admin") &&
-    isTRUE(nivel_es_tope(viewer_tier)) && puede(usuario, "can_grant_staff_access")
+    isTRUE(nivel_es_tope(viewer_tier)) && isTRUE(con_permiso)
 }
 
 permisos_claves  <- function() names(PERMISOS)

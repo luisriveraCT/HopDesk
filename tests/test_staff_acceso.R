@@ -48,7 +48,7 @@ STAFF2 <- setdiff(niveles_staff(), TOPE)[1]
 CLI <- niveles_invitables()[length(niveles_invitables())]   # the lowest client tier
 cat("tope:", TOPE, "· staff:", STAFF2, "· cliente:", CLI, "\n")
 ov <- function(...) as.character(jsonlite::toJSON(list(...), auto_unbox = TRUE))
-yo <- function(tier, permisos = "{}") list(permisos = permisos_resueltos(tier, permisos))
+yo <- function(tier, permisos = "{}") puede(list(permisos = permisos_resueltos(tier, permisos)), K)
 
 cat("== A. pure ==\n")
 ok("A.1 the key exists, internal, with a name in es and en; the top holds it, the other staff tier not",
@@ -61,7 +61,7 @@ ok("A.2 nivel_staff_permitido: a client tier always; a staff tier only top + key
      !nivel_staff_permitido(STAFF2, "hd-admin", STAFF2, yo(STAFF2)) &&
      !nivel_staff_permitido(STAFF2, "hd-admin", STAFF2, yo(STAFF2, ov(can_grant_staff_access = TRUE))) &&
      !nivel_staff_permitido(STAFF2, "hd-admin", TOPE, yo(TOPE, ov(can_grant_staff_access = FALSE))) &&
-     !nivel_staff_permitido(STAFF2, "hd-admin", TOPE, NULL) &&
+     !nivel_staff_permitido(STAFF2, "hd-admin", TOPE, NA) &&
      !nivel_staff_permitido(STAFF2, NULL, TOPE, yo(TOPE)))
 fila <- function(name, tier, cid = "hd-admin") data.frame(id = paste0("id_", name), account_code = paste0("U-", name),
   username = name, password_hash = "x", display_name = toupper(name), tier = tier, client_id = cid,

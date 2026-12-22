@@ -1211,7 +1211,7 @@ tiersServer <- function(id, shared) {
     # always (the rank rule still applies); a staff tier, only in hd-admin,
     # only the top tier, only with can_grant_staff_access (nivel_staff_permitido).
     puede_dar_nivel <- function(t) nivel_staff_permitido(t, current_client_id(), current_tier(),
-                                                         list(permisos = staff_perms()))
+                                                         puede(list(permisos = staff_perms()), "can_grant_staff_access"))
     req_authorized    <- reactive({
       is_staff_tier(current_tier()) ||
         puede(tryCatch(shared$usuario(), error = function(e) NULL), "can_view_tiers")
