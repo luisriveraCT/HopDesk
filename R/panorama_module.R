@@ -333,7 +333,8 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
           reqs, shared$pasivos_provisions_db(), shared$bancos_confirmados(), u,
           liabs = tryCatch(shared$pasivos_liabilities_db(), error = function(e) NULL),
           aprob = ap$aprob, cfg = ap$cfg)
-        avisos_visibles(c, u, df = requisiciones_pendientes_avisos(pend))
+        avisos_visibles(c, u, df = requisiciones_pendientes_avisos(pend, aprob = ap$aprob,
+                                                                   dias = ajustes_pan()$recordar_dias))
       }, error = function(e) { message("[panorama] requisiciones pendientes: ", conditionMessage(e)); NULL })
     })
 
@@ -419,9 +420,13 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # write the client's view: their discards live only in this session.
     desc_sesion <- shiny::reactiveVal(character())
     soy_staff <- function() isTRUE(tryCatch(shared$current_user_info()$is_staff, error = function(e) FALSE))
+    # The client's Panorama settings (Empresas › Configuración del grupo):
+    # every how many days a requisition is recalled, and the size of «Antes».
+    ajustes_pan <- shiny::reactive(panorama_ajustes(tryCatch(shared$group_config(), error = function(e) NULL)))
     bloques <- shiny::reactive({
       u <- usr()
-      panorama_bloques(feed(), u$user %||% "", visita(), Sys.time(), desc_sesion())
+      panorama_bloques(feed(), u$user %||% "", visita(), Sys.time(), desc_sesion(),
+                       antes_max = ajustes_pan()$antes_max)
     })
     mis_sol <- shiny::reactive({
       v <- visibles(); u <- usr()
@@ -825,6 +830,7 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     # ── Lo que ha pasado ──────────────────────────────────────────────────────
     output$feed <- shiny::renderUI({
       b <- bloques()
+      antes_fuera <- attr(b$antes, "fuera") %||% 0L   # what «Antes» left to the history
       uv <- visita()
       obs <- obs_feed_filas(rev_datos(), uv)   # T155: the open Observaciones
       if (!is.null(obs)) {
@@ -889,7 +895,9 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
       }
       bloque_ui <- function(clave, df, cabeza_extra = NULL, desde = NULL) {
         if (!nrow(df)) return(NULL)
-        n <- nrow(df); tope <- if (clave == "antes") PANORAMA_ANTES_N else 30L
+        # «Antes» comes already cut (panorama_bloques()): what does not fit is
+        # in the history, and a link opens it instead of «ver N más».
+        n <- nrow(df); tope <- if (clave == "antes") 60L else 30L
         shiny::div(class = paste0("pan-bloque pan-bloque--", clave),
           shiny::div(class = "pan-bloque-cabeza",
             shiny::span(class = "pan-bloque-titulo",
@@ -901,7 +909,11 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
           # hd_botones.js never holds it (G7 covers buttons that set inputs).
           if (n > tope) shiny::tags$button(type = "button", class = "pan-ver-mas",
             onclick = "this.closest('.pan-bloque').querySelectorAll('.pan-item--mas').forEach(function(e){ e.hidden = false; }); this.remove();",
-            tr("panorama.bloques.ver_mas", n = as.character(min(n, 60L) - tope))))
+            tr("panorama.bloques.ver_mas", n = as.character(min(n, 60L) - tope))),
+          if (clave == "antes" && isTRUE(antes_fuera > 0L)) shiny::tags$button(`data-hd-espera` = "auto",
+            type = "button", class = "pan-ver-mas pan-antes-historial",
+            onclick = sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'})", ns("abrir_historial")),
+            tr_n("panorama.bloques.antes_en_historial", antes_fuera)))
       }
       desde <- if (!is.null(uv) && !is.na(suppressWarnings(as.POSIXct(uv, tz = "UTC"))))
         tr("panorama.bloques.nuevo_desde", cuando = panorama_cuando(as.POSIXct(uv, tz = "UTC"), tz = zona()))

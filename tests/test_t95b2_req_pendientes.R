@@ -7,8 +7,11 @@
 #   A. requisiciones_pendientes_de() (pure): which ones, for whom, in what
 #      order; requisiciones_vista_en() keeps its stages (one rule,
 #      requisiciones_etapas_en())
-#   B. requisiciones_pendientes_avisos(): computed rows ("reqpend|"), and
-#      panorama_bloques() puts them in Pendiente, never discardable
+#   B. requisiciones_pendientes_avisos(): computed rows. Recordar
+#      requisiciones (2026-12): a requisition to provision is a reminder
+#      ("reqrec|<id>|<k>", every 30 days without a change of stage), new
+#      once and then in «Antes», never discardable -- not a condition in
+#      Pendiente any more (por_aprobar and devuelta still are)
 #   C. the real panoramaServer: the row is in Pendiente; requisiciones.rds is
 #      read once when Panorama opens -- NOT on the 60 s clock -- again only
 #      when this process writes requisitions (req_version), never for a user
@@ -108,8 +111,9 @@ ok("A.7 al ligarle su provisión, r1 sale de pendientes", !("r1" %in% requisicio
 
 cat("== B. Filas calculadas y panorama_bloques() ==\n")
 av <- requisiciones_pendientes_avisos(p, ahora = AHORA)
-ok("B.1 una fila por requisición, clave reqpend|<id>|sin_provision, atención, sin vencimiento, enlace REQ",
-   nrow(av) == 3L && identical(av$clave, paste0("reqpend|", p$id, "|sin_provision")) && all(av$severidad == "atencion") &&
+K <- floor(as.numeric(difftime(AHORA, as.POSIXct(p$creado, tz = "UTC"), units = "days")) / REQ_RECORDAR_DIAS_OMISION)
+ok("B.1 una fila por requisición, clave reqrec|<id>|<k>, info, sin vencimiento, enlace REQ",
+   nrow(av) == 3L && identical(av$clave, paste0("reqrec|", p$id, "|", K)) && all(av$severidad == "info") &&
      all(is.na(av$vence)) && all(av$enlace == "REQ") && all(av$tipo == "automatico"))
 ok("B.2 el título lleva folio y título; el cuerpo la empresa",
    grepl("REQ-2026-0004", av$titulo[1], fixed = TRUE) && grepl("Compra r4", av$titulo[1], fixed = TRUE) &&
@@ -117,17 +121,23 @@ ok("B.2 el título lleva folio y título; el cuerpo la empresa",
 vis <- avisos_visibles(CID, PUEDE, df = av)
 ok("B.3 pasa avisos_visibles() para quien puede provisionar; no para quien no", nrow(vis) == 3L &&
      !nrow(avisos_visibles(CID, NO_PROV, df = av)))
-bl <- panorama_bloques(panorama_feed(vis, format(AHORA + 60, tz = "UTC", usetz = TRUE), usuario = "ana", nivel = TIER),
-                       "ana", format(AHORA + 60, tz = "UTC", usetz = TRUE), AHORA)
-ok("B.4 van a Pendiente (no a Nuevo ni a Antes) y no se pueden descartar",
-   setequal(bl$pendiente$clave, av$clave) && !nrow(bl$nuevo) && !nrow(bl$antes) && !any(bl$pendiente$descartable %in% TRUE))
+antes_de <- format(min(av$creado) - 60, tz = "UTC", usetz = TRUE)
+bl <- panorama_bloques(panorama_feed(vis, antes_de, usuario = "ana", nivel = TIER), "ana", antes_de, AHORA)
+ok("B.4 sin ver: van a Nuevo (no a Pendiente) y no se pueden descartar",
+   setequal(bl$nuevo$clave, av$clave) && !nrow(bl$pendiente) && !any(bl$nuevo$descartable %in% TRUE))
+visto <- format(max(av$creado) + 60, tz = "UTC", usetz = TRUE)
+bl <- panorama_bloques(panorama_feed(vis, visto, usuario = "ana", nivel = TIER), "ana", visto, max(av$creado) + 120)
+ok("B.4b vistos: pasan a Antes, sin x", setequal(bl$antes$clave, av$clave) && !nrow(bl$nuevo) && !nrow(bl$pendiente) &&
+     !any(bl$antes$descartable %in% TRUE))
 ok("B.5 .pan_es_condicion: el correo y las requisiciones, nada más",
    identical(.pan_es_condicion(data.frame(clave = c("reqpend|x|sin_provision", "correo|W1|lunes", "requisiciones|h|creada|ana", NA))),
              c(TRUE, TRUE, FALSE, FALSE)))
 sin_emp <- p[1, ]; sin_emp$empresa <- NA_character_
 c6 <- requisiciones_pendientes_avisos(sin_emp, ahora = AHORA)$cuerpo
+k6 <- floor(as.numeric(difftime(AHORA, as.POSIXct(sin_emp$creado, tz = "UTC"), units = "days")) / REQ_RECORDAR_DIAS_OMISION)
 ok("B.6 sin empresa (es opcional): el cuerpo no empieza con '. ' (visto en Chrome, T95b2)",
-   identical(c6, tr("panorama.req_pendiente.cuerpo_sin_empresa")) && !startsWith(c6, "."))
+   identical(c6, if (k6 == 0) tr("panorama.req_pendiente.cuerpo_sin_empresa")
+                 else tr_n("panorama.req_recordar.cuerpo_sin_empresa", k6 * REQ_RECORDAR_DIAS_OMISION)) && !startsWith(c6, "."))
 
 cat("== C. El panoramaServer real ==\n")
 REV <- shiny::reactiveVal(0L); PROVS_RV <- shiny::reactiveVal(PROVS)
@@ -151,26 +161,29 @@ correr <- function(usuario, pasos) {
 rm(list = ls(.mem), envir = .mem); assign(paste0(CID, "/", REQ_KEYS$requisiciones), REQS, envir = .mem)
 LECTURAS_REQ <- 0L; ESCRITURAS <- character()
 r <- correr(PUEDE, function(session, bl) {
-  pend0 <- bl()$pendiente$clave; n_abrir <- LECTURAS_REQ
+  todo <- function() { b <- bl(); c(b$pendiente$clave, b$nuevo$clave, b$antes$clave) }
+  pend0 <- todo(); n_abrir <- LECTURAS_REQ
   for (k in 1:3) { session$elapse(PANORAMA_REFRESCO_MS + 1); session$flushReact() }
   n_reloj <- LECTURAS_REQ
   # This process links r1 to p1 (Requisiciones writes, req_version moves).
   assign(paste0(CID, "/", REQ_KEYS$requisiciones), R2, envir = .mem); REV(REV() + 1L); session$flushReact()
-  list(pend0 = pend0, n_abrir = n_abrir, n_reloj = n_reloj, n_version = LECTURAS_REQ, pend1 = bl()$pendiente$clave)
+  list(pend0 = pend0, n_abrir = n_abrir, n_reloj = n_reloj, n_version = LECTURAS_REQ, pend1 = todo())
 })
-ok("C.1 Pendiente trae las requisiciones abiertas", setequal(r$pend0, paste0("reqpend|", c("r1", "r4", "r5"), "|sin_provision")))
+ok("C.1 el feed trae un recordatorio por cada requisición abierta",
+   setequal(sub("[|][0-9]+$", "", grep("^reqrec[|]", r$pend0, value = TRUE)), paste0("reqrec|", c("r1", "r4", "r5"))))
 ok("C.2 requisiciones.rds se lee una vez al abrir Panorama", r$n_abrir == 1L)
 ok("C.3 tres vueltas del reloj de 60 s: ninguna lectura más", r$n_reloj == r$n_abrir)
 ok("C.4 cuando este proceso escribe requisiciones (req_version), se lee una vez más", r$n_version == r$n_abrir + 1L)
-ok("C.5 al ligarle su provisión, r1 se va de Pendiente sola", !("reqpend|r1|sin_provision" %in% r$pend1) && length(r$pend1) == 2L)
+ok("C.5 al ligarle su provisión, el recordatorio de r1 se va solo",
+   !any(startsWith(r$pend1, "reqrec|r1|")) && sum(startsWith(r$pend1, "reqrec|")) == 2L)
 ok("C.6 nada se escribe en avisos.rds (se calcula al leer)", !any(grepl("avisos", ESCRITURAS)))
 LECTURAS_REQ <- 0L
 r <- correr(NO_PROV, function(session, bl) {
   for (k in 1:2) { session$elapse(PANORAMA_REFRESCO_MS + 1); session$flushReact() }
-  list(n = LECTURAS_REQ, pend = bl()$pendiente$clave)
+  b <- bl(); list(n = LECTURAS_REQ, pend = c(b$pendiente$clave, b$nuevo$clave, b$antes$clave))
 })
 ok("C.7 quien no puede provisionar: ninguna lectura de requisiciones.rds y nada en Pendiente",
-   r$n == 0L && !any(startsWith(r$pend %||% character(), "reqpend|")))
+   r$n == 0L && !any(grepl("^req(pend|rec)[|]", r$pend %||% character())))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
