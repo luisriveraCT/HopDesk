@@ -818,3 +818,5 @@ app.R	Código de proveedor	nombre de columna de los datos, no se muestra
 app.R	Saldo vencido	nombre de columna de los datos, no se muestra
 app.R	Phase 2 batch	etiqueta del lote S3 en el log, no se muestra
 app.R	Parte	nombre de columna de los datos, no se muestra
+R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	expresión CSS del color de la moneda, no se muestra
+R/monedas.R	Moneda	nombre de columna de los datos SAP, no se muestra
