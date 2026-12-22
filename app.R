@@ -178,8 +178,8 @@ ui <- bslib::page_navbar(
     tags$head(tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
-    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=12"),   # Publicar con imágenes y tablas (2026-12-22); Publicar: tipos 5 o 3+2, vista previa fija; emblema Rosa: big figures lining + tabular; TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
-    tags$script(src = "panorama.js?v=3"),   # T158: the Clima's why tooltip
+    tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=13"),   # Urgente en cobre; Ver más (2026-12-22); Publicar con imágenes y tablas (2026-12-22); Publicar: tipos 5 o 3+2, vista previa fija; emblema Rosa: big figures lining + tabular; TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
+    tags$script(src = "panorama.js?v=4"),   # Urgente: Ver más cuando la línea se corta (2026-12-22); T158: the Clima's why tooltip
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_movil.css?v=3"),   # MÓVIL F0: a phone (<= 768 px) lays every tab out at its own width
     tags$script(src = "hd_barra_movil.js?v=2"),   # MÓVIL F2: on a phone the band keeps ☰ and ⋯; ⋯ opens a sheet with the rest (moves nodes, never clones)
     # Hide shinymanager's default floating session/logout widget (uses .mfb-* classes)
