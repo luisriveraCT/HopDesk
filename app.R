@@ -220,15 +220,13 @@ ui <- bslib::page_navbar(
             val = active ? (active.getAttribute('data-value') || '') : '';
           }
           var bar     = document.querySelector('.control-bar');
-          var navbar  = document.querySelector('nav.navbar');
+          // The Reporte keeps the band and its ☰ like every tab (D2, 2026-12-21):
+          // its actions are a strip under the band (R/reporte_module.R).
           var rptWrap = document.getElementById('rpt-rpt_main_wrap');
-          var rptFab  = document.getElementById('rpt-fab_root');
           var noBar   = val === 'RPT' || val === 'TIERS' || val === 'EMP' || val === 'PAN';
           if (bar)     bar.style.display    = noBar ? 'none' : '';
           if (bar)     bar.classList.toggle('cb-mode-cal', val === 'CAL');
-          if (navbar)  navbar.style.display = (val === 'RPT') ? 'none' : '';
           if (rptWrap) rptWrap.style.display = (val === 'RPT') ? 'block' : 'none';
-          if (rptFab)  rptFab.style.display  = (val === 'RPT') ? 'flex'  : 'none';
         }
         // Only react to outer navbar tab switches — inner tabsets (e.g., company
         // tabs inside Agenda de Hoy) also fire shown.bs.tab and would incorrectly
