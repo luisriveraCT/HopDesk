@@ -31,6 +31,24 @@ leer <- function(f) utils::read.delim(f, quote = "", comment.char = "", stringsA
                                       colClasses = "character")
 llave <- function(a, t) paste(a, t, sep = "\t")
 
+# ── 0. Todo R/ y app.R parsea ────────────────────────────────────────────────
+# Un archivo que no parsea no tiene cadenas para el escáner: --actualizar
+# tomaría su deuda como pagada (TANDA111, R/ui_components.R). Rojo y alto aquí,
+# antes de leer o escribir la deuda.
+rotos <- i18n_archivos_rotos()
+for (i in seq_len(nrow(rotos))) cat(sprintf("    %s no parsea: %s\n", rotos$archivo[i], gsub("\\s+", " ", rotos$error[i])))
+ok(sprintf("0 R/ y app.R parsean (%d rotos)", nrow(rotos)), !nrow(rotos))
+# Su mutante: un archivo roto lo detectan el paso 0 y el escáner.
+roto <- tempfile(fileext = ".R"); writeLines(c("x <- function() {", "  'Texto visible'"), roto)
+ok("0 mutante: un archivo roto sale en la lista y el escáner se niega a leerlo",
+   nrow(i18n_archivos_rotos(c("app.R", roto))) == 1L &&
+     inherits(tryCatch(i18n_literales_ui(roto), error = function(e) e), "error"))
+unlink(roto)
+if (nrow(rotos)) {
+  cat("  La deuda no se lee ni se actualiza con archivos que no parsean.\n")
+  cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail)); quit(status = 1L)
+}
+
 ahora <- i18n_literales_ui()
 cuenta <- table(llave(ahora$archivo, ahora$texto))
 deuda <- leer(DEUDA); deuda$veces <- as.integer(deuda$veces)
