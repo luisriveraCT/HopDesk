@@ -30,22 +30,23 @@ forecastingUI <- function(id) {
 
       # ── Tab 1: Series viewer ────────────────────────────────────────────────
       shiny::tabPanel(
-        "Series",
+        tr("tablas.pronosticos.pestana.series"),
         shiny::div(
           class = "mt-3",
           shiny::fluidRow(
             shiny::column(3,
-              shiny::selectInput(ns("metric_sel"), "Métrica", choices = character(0))
+              shiny::selectInput(ns("metric_sel"), tr("tablas.pronosticos.series.metrica"), choices = character(0))
             ),
             shiny::column(3,
-              shiny::selectInput(ns("period_sel"), "Período",
-                choices = c("30 días" = "30", "90 días" = "90",
-                            "180 días" = "180", "1 año" = "365"),
+              shiny::selectInput(ns("period_sel"), tr("tablas.pronosticos.series.periodo"),
+                choices = stats::setNames(c("30", "90", "180", "365"),
+                  c(tr("tablas.pronosticos.series.dias", n = "30"), tr("tablas.pronosticos.series.dias", n = "90"),
+                    tr("tablas.pronosticos.series.dias", n = "180"), tr("tablas.pronosticos.series.anio"))),
                 selected = "90")
             ),
             shiny::column(3,
               shiny::div(class = "mt-4",
-                shiny::actionButton(ns("btn_refresh"), shiny::tagList(shiny::icon("rotate"), " Actualizar"),
+                shiny::actionButton(ns("btn_refresh"), shiny::tagList(shiny::icon("rotate"), " ", tr("tablas.pronosticos.series.actualizar")),
                                     class = "btn btn-outline-primary btn-sm")
               )
             ),
@@ -64,23 +65,23 @@ forecastingUI <- function(id) {
 
       # ── Tab 2: Methods & Subscriptions ────────────────────────────────────
       shiny::tabPanel(
-        "Métodos y suscripciones",
+        tr("tablas.pronosticos.pestana.metodos"),
         shiny::div(
           class = "mt-3",
           shiny::fluidRow(
             # Left: methods catalog
             shiny::column(5,
-              shiny::h6("Métodos instalados", class = "text-muted text-uppercase small fw-bold"),
+              shiny::h6(tr("tablas.pronosticos.metodos.instalados"), class = "text-muted text-uppercase small fw-bold"),
               hd_table_ui(ns("metodos_t"))
             ),
             # Right: subscriptions
             shiny::column(7,
               shiny::div(
                 class = "d-flex justify-content-between align-items-center mb-2",
-                shiny::h6("Suscripciones activas",
+                shiny::h6(tr("tablas.pronosticos.metodos.suscripciones"),
                           class = "text-muted text-uppercase small fw-bold mb-0"),
                 shiny::actionButton(ns("btn_add_global_sub"),
-                                    shiny::tagList(shiny::icon("plus"), " Suscripción global"),
+                                    shiny::tagList(shiny::icon("plus"), " ", tr("tablas.pronosticos.metodos.global")),
                                     class = "btn btn-sm btn-outline-success")
               ),
               hd_table_ui(ns("subs_t"))
@@ -91,14 +92,14 @@ forecastingUI <- function(id) {
 
       # ── Tab 3: Fetch log ──────────────────────────────────────────────────
       shiny::tabPanel(
-        "Registro de consultas",
+        tr("tablas.pronosticos.pestana.consultas"),
         shiny::div(
           class = "mt-3",
           shiny::div(
             class = "d-flex justify-content-between align-items-center mb-3",
             shiny::p(class = "text-muted small mb-0", tr("tablas.pronosticos.consultas.ayuda")),
             shiny::actionButton(ns("btn_refresh_all"),
-                                shiny::tagList(shiny::icon("bolt"), " Actualizar todas las métricas"),
+                                shiny::tagList(shiny::icon("bolt"), " ", tr("tablas.pronosticos.consultas.actualizar_todas")),
                                 class = "btn btn-sm btn-outline-warning")
           ),
           hd_table_ui(ns("consultas_t"))
@@ -179,15 +180,15 @@ forecastingServer <- function(id, shared) {
       .consultas_tick()
       log <- tryCatch(load_forecasting_fetch_log(shared$effective_client_id()), error = function(e) NULL)   # T190: this client's
       if (is.null(log) || !nrow(log)) {
-        return(shiny::tags$span(class = "badge bg-secondary", "Sin historial"))
+        return(shiny::tags$span(class = "badge bg-secondary", tr("tablas.pronosticos.series.sin_historial")))
       }
       m_log <- log[!is.na(log$metric_id) & log$metric_id == metric_id, , drop = FALSE]
-      if (!nrow(m_log)) return(shiny::tags$span(class = "badge bg-secondary", "Sin historial"))
+      if (!nrow(m_log)) return(shiny::tags$span(class = "badge bg-secondary", tr("tablas.pronosticos.series.sin_historial")))
       last_ok <- m_log[!is.na(m_log$status) & m_log$status == "ok", , drop = FALSE]
       if (!nrow(last_ok)) {
         last <- m_log[order(m_log$attempted_at, decreasing = TRUE), , drop = FALSE][1, ]
         return(shiny::tags$span(class = "badge bg-danger",
-                                paste0("Error: ", last$status)))
+                                tr("tablas.pronosticos.series.error", estado = last$status)))
       }
       last_ok <- last_ok[order(last_ok$attempted_at, decreasing = TRUE), , drop = FALSE][1, ]
       shiny::tags$span(class = "badge bg-success",
@@ -205,7 +206,7 @@ forecastingServer <- function(id, shared) {
       cutoff <- hoy_usuario() - days   # T131 D
       obs  <- obs[!is.na(obs$fecha) & obs$fecha >= cutoff, , drop = FALSE]
       if (!nrow(obs)) {
-        plot(1, type = "n", xlab = "", ylab = "", main = "Sin datos — utilice 'Actualizar'")
+        plot(1, type = "n", xlab = "", ylab = "", main = tr("tablas.pronosticos.series.sin_datos"))
         return(invisible(NULL))
       }
       # Keep the canonical value per fecha
@@ -240,7 +241,7 @@ forecastingServer <- function(id, shared) {
       recent <- obs[!is.na(obs$fecha) & obs$fecha >= hoy_usuario() - days, , drop = FALSE]   # T131 D
 
       if (!nrow(obs)) {
-        return(shiny::p(class = "text-muted small", "Sin observaciones almacenadas."))
+        return(shiny::p(class = "text-muted small", tr("tablas.pronosticos.series.sin_observaciones")))
       }
       latest <- obs[order(obs$fecha, decreasing = TRUE), , drop = FALSE][1, ]
       avg30  <- if (nrow(recent)) round(mean(recent$value, na.rm = TRUE), 4) else NA
@@ -250,20 +251,20 @@ forecastingServer <- function(id, shared) {
         class = "row g-2",
         shiny::column(3,
           shiny::div(class = "border rounded p-2 text-center",
-            shiny::div(class = "text-muted small", "Último valor"),
+            shiny::div(class = "text-muted small", tr("tablas.pronosticos.series.ultimo")),
             shiny::div(class = "fw-bold", format(latest$value, digits = 6)),
             shiny::div(class = "text-muted small", format(latest$fecha, "%d/%m/%Y"))
           )
         ),
         shiny::column(3,
           shiny::div(class = "border rounded p-2 text-center",
-            shiny::div(class = "text-muted small", paste0("Promedio ", days, "d")),
+            shiny::div(class = "text-muted small", tr("tablas.pronosticos.series.promedio", dias = as.character(days))),
             shiny::div(class = "fw-bold", if (!is.na(avg30)) format(avg30, digits = 6) else "—")
           )
         ),
         shiny::column(3,
           shiny::div(class = "border rounded p-2 text-center",
-            shiny::div(class = "text-muted small", paste0("Rango ", days, "d")),
+            shiny::div(class = "text-muted small", tr("tablas.pronosticos.series.rango", dias = as.character(days))),
             shiny::div(class = "fw-bold small",
                        if (!is.na(rng[1]))
                          paste0(format(rng[1], digits = 5), " — ", format(rng[2], digits = 5))
@@ -272,7 +273,7 @@ forecastingServer <- function(id, shared) {
         ),
         shiny::column(3,
           shiny::div(class = "border rounded p-2 text-center",
-            shiny::div(class = "text-muted small", "Observaciones"),
+            shiny::div(class = "text-muted small", tr("tablas.pronosticos.series.observaciones")),
             shiny::div(class = "fw-bold", nrow(obs))
           )
         )
@@ -482,16 +483,16 @@ forecastingServer <- function(id, shared) {
       label <- (m$label[m$metric_id == row$metric_id[1]])[1] %||% row$metric_id[1]
 
       shiny::showModal(shiny::modalDialog(
-        title     = "Editar suscripción",
+        title     = tr("tablas.pronosticos.sub.editar"),
         easyClose = TRUE,
         footer    = shiny::tagList(
-          shiny::modalButton("Cancelar"),
-          shiny::actionButton(ns("sub_save"), "Guardar", class = "btn btn-primary")
+          shiny::modalButton(tr("comun.cancelar")),
+          shiny::actionButton(ns("sub_save"), tr("comun.guardar"), class = "btn btn-primary")
         ),
-        shiny::p(shiny::strong("Consumidor: "), row$consumer_id[1] %||% "—",
+        shiny::p(shiny::strong(paste0(tr("tablas.pronosticos.sub.consumidor"), " ")), row$consumer_id[1] %||% "—",
                  shiny::strong(" ("), row$consumer_type[1], shiny::strong(")")),
-        shiny::p(shiny::strong("Métrica: "), label),
-        shiny::selectInput(ns("sub_method_new"), "Método nuevo:",
+        shiny::p(shiny::strong(paste0(tr("tablas.pronosticos.sub.metrica"), " ")), label),
+        shiny::selectInput(ns("sub_method_new"), tr("tablas.pronosticos.sub.metodo_nuevo"),
                            choices = method_choices,
                            selected = row$method_id[1]),
         shiny::uiOutput(ns("sub_curve_ui"))
@@ -502,9 +503,8 @@ forecastingServer <- function(id, shared) {
       if (!identical(input$sub_method_new, "manual_curve")) return(NULL)
       shiny::div(
         class = "mt-3 border rounded p-2",
-        shiny::h6("Valores futuros (curva manual)", class = "small text-muted"),
-        shiny::p(class = "text-muted small",
-                 "Edición de curva manual disponible en la Etapa 6.2.")
+        shiny::h6(tr("tablas.pronosticos.sub.curva"), class = "small text-muted"),
+        shiny::p(class = "text-muted small", tr("tablas.pronosticos.sub.curva_pendiente"))
       )
     })
 
@@ -562,15 +562,15 @@ forecastingServer <- function(id, shared) {
       mc_metrics <- stats::setNames(uncovered$metric_id, uncovered$label)
 
       shiny::showModal(shiny::modalDialog(
-        title     = "Nueva suscripción global",
+        title     = tr("tablas.pronosticos.sub.nueva_global"),
         easyClose = TRUE,
         footer    = shiny::tagList(
-          shiny::modalButton("Cancelar"),
-          shiny::actionButton(ns("global_sub_save"), "Crear",
+          shiny::modalButton(tr("comun.cancelar")),
+          shiny::actionButton(ns("global_sub_save"), tr("tablas.pronosticos.sub.crear"),
                               class = "btn btn-success")
         ),
-        shiny::selectInput(ns("global_sub_metric"), "Métrica:", choices = mc_metrics),
-        shiny::selectInput(ns("global_sub_method"), "Método:",  choices = mc)
+        shiny::selectInput(ns("global_sub_metric"), tr("tablas.pronosticos.sub.metrica"), choices = mc_metrics),
+        shiny::selectInput(ns("global_sub_method"), tr("tablas.pronosticos.sub.metodo"),  choices = mc)
       ))
     }, ignoreInit = TRUE)
 
