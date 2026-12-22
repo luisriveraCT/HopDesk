@@ -91,19 +91,6 @@ R/panorama_datos.R	Saldo vencido	4
 R/panorama_module.R	sin client_id	1
 R/panorama_module.R	tipo no aceptado en una observación:	1
 R/perfil_apertura.R	Sys.time	1
-R/persistence.R	(cambió)	2
-R/persistence.R	Codigo	1
-R/persistence.R	Date	2
-R/persistence.R	Documento	5
-R/persistence.R	Empresa	5
-R/persistence.R	Etiqueta	2
-R/persistence.R	Fecha de vencimiento	1
-R/persistence.R	Importe	2
-R/persistence.R	Map	1
-R/persistence.R	Moneda	5
-R/persistence.R	Parte	2
-R/persistence.R	Saldo vencido	1
-R/persistence.R	áàäâãéèëêíìïîóòöôõúùüûñç	1
 R/s3_lote.R	Authorization	1
 R/s3_lote.R	cubeta no permitida	1
 R/s3_lote.R	el transporte fallo	1
