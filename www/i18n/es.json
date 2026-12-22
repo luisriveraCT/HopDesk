@@ -1418,6 +1418,7 @@
   "tablas.pasivos.col.pasivo": "Pasivo",
   "tablas.pasivos.col.parte": "Parte",
   "tablas.pasivos.col.empresa": "Empresa",
+  "tablas.pasivos.hoy": "Hoy",
   "tablas.pasivos.filtro.empresa": "Empresa",
   "tablas.pasivos.filtro.categoria": "Categoría",
   "tablas.pasivos.filtro.subcategoria": "Subcategoría",

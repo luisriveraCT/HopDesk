@@ -821,6 +821,16 @@ for (quien in quienes) {
                   quien, nombre, sum(en_badge), solo_badge))
       difs <- difs[!en_badge]; difs_k <- difs_k[!en_badge]
     }
+    # [CAMBIA HOY PASIVOS] Today's column in Pasivos stands out in every
+    # theme, Clásico included (Luis, 2026-12-21; R/ui_components.R): its
+    # cells (.hdt-destacar) may change, only in PSV. The rule itself is
+    # checked in tests/test_temas_guardian.R.
+    en_hoy <- identical(v, "PSV") & grepl("hdt-destacar", difs_k, fixed = TRUE)
+    if (any(en_hoy)) {
+      cat(sprintf("      | [%s] %s: cambio permitido (CAMBIA HOY PASIVOS: la columna de hoy resalta): %d differences\n",
+                  quien, nombre, sum(en_hoy)))
+      difs <- difs[!en_hoy]; difs_k <- difs_k[!en_hoy]
+    }
     if (!ok(sprintf("[%s] %s: %d elements compared, same computed style within ΔE %g (only in master %d, only in branch %d)",
                     quien, nombre, length(comunes), DE_MAX, length(setdiff(names(eb), comunes)), length(setdiff(names(er), comunes))),
             length(difs) == 0L && length(comunes) > min_elementos))

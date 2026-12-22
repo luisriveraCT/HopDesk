@@ -177,7 +177,7 @@ contraste <- tema$tema_contraste
   # footnotes): readable on every surface.
   c("texto-tenue", "superficie"), c("texto-tenue", "fondo"), c("texto-tenue", "superficie-2"),
   c("primario-texto", "primario"), c("primario-texto", "primario-hover"),
-  c("texto-inverso", "barra-fondo"), c("barra-texto", "barra-fondo"),
+  c("texto-inverso", "barra-fondo"), c("barra-texto", "barra-fondo"), c("barra-activa", "barra-fondo"),
   c("encabezado-texto", "encabezado"), c("enlace", "superficie"),
   c("acento-texto", "superficie"),
   c("exito", "superficie"), c("peligro", "superficie"), c("info", "superficie"),
@@ -802,6 +802,14 @@ entre <- function(desde, hasta) { i <- grep(desde, app_txt)[1]; j <- i - 1L + gr
 ok("the sign-in page (secure_app's tags_top) links hd_temas.css, where acceso-* live",
    any(grepl("href = paste0(\"hd_temas.css?v=\", HD_TEMAS_CSS_VERSION)", entre("tags_top = tagList\\(", "head_auth = "), fixed = TRUE)))
 
+# Today's column in a period matrix (Pasivos, hd_table destacar) stands out
+# in every theme (Luis, 2026-12-21): a solid title in primario with
+# primario-texto (a pair .PARES checks at 4.5) and the column framed.
+local({ uc <- paste(leer("R/ui_components.R"), collapse = "\n")
+  ok("today's column (hdt-destacar): solid title in primario / primario-texto, framed column, bold amounts",
+     grepl("table\\.hdt-tabla th\\.hdt-destacar \\{[^}]*background: var\\(--hd-primario\\) !important; color: var\\(--hd-primario-texto\\) !important", uc) &&
+       grepl("table\\.hdt-tabla td\\.hdt-destacar \\{[^}]*inset 2px 0 0 var\\(--hd-primario\\), inset -2px 0 0 var\\(--hd-primario\\)[^}]*font-weight: 700", uc))
+})
 ok("the activation / forgot / reset page (.invite_page_shell) links hd_temas.css, where acceso-* live",
    any(grepl("href = paste0(\"hd_temas.css?v=\", HD_TEMAS_CSS_VERSION)", entre("^\\.invite_page_shell <- function", "^}"), fixed = TRUE)))
 

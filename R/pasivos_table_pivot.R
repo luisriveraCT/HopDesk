@@ -578,7 +578,8 @@ pasivos_tabla_lista_celda <- function(ids, provisions, liabilities = NULL, manua
 }
 
 # The columns: the liability fixed at the left, its part and company, then
-# one money column per period (today's shaded), titled with its label.
+# one money column per period (today's shaded, its title «Hoy · <label>»),
+# titled with its label.
 pasivos_tabla_columnas <- function(wide, hoy = hoy_en(), granularidad = "day") {
   hoy_lbl <- .pasivos_fecha_to_col(as.Date(hoy), granularidad)
   c(list(col_texto("Pasivo", "tablas.pasivos.col.pasivo", fija = TRUE),
@@ -586,8 +587,10 @@ pasivos_tabla_columnas <- function(wide, hoy = hoy_en(), granularidad = "day") {
          col_empresa("Empresa", "tablas.pasivos.col.empresa")),
     lapply(wide$date_cols, function(lbl) {
       campo <- .pasivos_campo(lbl)
-      col_dinero(campo, lbl, sumar = FALSE, accion = TRUE, tono = paste0(campo, ".tono"),
-                 destacar = identical(lbl, hoy_lbl))
+      es_hoy <- identical(lbl, hoy_lbl)
+      # Today's title says so (Luis, 2026-12-21): «Hoy · <label>».
+      col_dinero(campo, if (es_hoy) paste0(tr("tablas.pasivos.hoy"), " \u00b7 ", lbl) else lbl,
+                 sumar = FALSE, accion = TRUE, tono = paste0(campo, ".tono"), destacar = es_hoy)
     }))
 }
 

@@ -4,20 +4,34 @@
    --hd-adorno-contenido is `none` (no box at all) in every theme without a
    season and "" in Navidad (R/tema_registro.R). The colour is the role
    --hd-adorno; the shapes are CSS masks, so this file carries no colour.
-   Nothing here moves under prefers-reduced-motion.
-     1. the bar: a gold hairline along its foot and a small star by «HopDesk»
-     2. Panorama: a star after the greeting's name, a fir sprig on Clima
+   Nothing here moves under prefers-reduced-motion (the star, the snow).
+     1. the bar: a gold edge along its foot, a star by «HopDesk» and a
+        diamond texture (Navidad)
+     2. Panorama: the header as a pine night (stars, baubles, pines, snow)
+        and a star after the greeting's name
+   The illustration's own colours live in its SVG files (www/navidad/); the
+   rules here paint roles only.
+   Navidad 2 (2026-12-21, Luis: «muy triste»): a brighter gold, a real edge
+   and a bigger star; the fine sprig on Clima is gone (it read as line art).
    ========================================================================== */
 
-/* 1a. A hairline along the foot of the bar, fading at both ends. */
+/* 1a. A gold edge along the foot of the bar, fading only at its very ends. */
 nav.navbar::after {
   content: var(--hd-adorno-contenido, none);
   position: absolute;
   left: 0; right: 0; bottom: 0;
-  height: 1px;
+  height: 3px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--hd-adorno) 18%, var(--hd-adorno) 82%, transparent);
-  opacity: 0.8;
+  background: linear-gradient(90deg, transparent, var(--hd-adorno) 4%, var(--hd-adorno) 96%, transparent);
+}
+
+/* 1c. The bar's texture (Navidad only): a fine diamond lattice drawn in
+   shadow over the bar's own colour, with a gold point where diamonds meet.
+   Darker only, so the bar's white text only gains contrast. */
+html[data-hd-tema="navidad"] nav.navbar {
+  background-image: url("navidad/rombos.svg");
+  background-size: 28px 36px;
+  background-repeat: repeat;
 }
 
 /* 1b. A four-point star after «HopDesk», raised like an asterism; it glints
@@ -25,41 +39,86 @@ nav.navbar::after {
 nav.navbar .navbar-brand::after {
   content: var(--hd-adorno-contenido, none);
   display: inline-block;
-  width: 9px; height: 9px;
-  margin-left: -3px;
+  width: 13px; height: 13px;
+  margin-left: -2px;
   align-self: flex-start;
-  margin-top: 3px;
+  margin-top: 1px;
   background-color: var(--hd-adorno);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
   animation: hd-destello 6s ease-in-out infinite;
 }
 
-/* 2a. The same star after the greeting's name, in the gold that reads on
-   the page. */
+/* 2. Panorama's header as a pine night (Navidad 2 «Bosque y nieve»): the
+   gradient of the theme's pine, a sky of small gold stars, baubles hanging
+   between the greeting and the buttons, filled pine silhouettes along the
+   foot (www/navidad/*.svg, drawn by scripts/generar_navidad_svg.R) and snow.
+   Only Navidad has the band; its text takes the roles that read on dark. */
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 22px 28px 30px;
+  border-radius: var(--hd-radio-md);
+  background:
+    url("navidad/pinos.svg") repeat-x left bottom / auto 64px,
+    url("navidad/esferas.svg") no-repeat right 190px top / auto 100%,
+    url("navidad/cielo.svg") repeat left top / 300px auto,
+    linear-gradient(180deg, var(--hd-adorno-fondo-2), var(--hd-adorno-fondo));
+}
+/* Narrower than the baubles fit between the greeting and the buttons: no baubles. */
+@media (max-width: 1100px) {
+  html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado {
+    background:
+      url("navidad/pinos.svg") repeat-x left bottom / auto 56px,
+      url("navidad/cielo.svg") repeat left top / 300px auto,
+      linear-gradient(180deg, var(--hd-adorno-fondo-2), var(--hd-adorno-fondo));
+  }
+}
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado > * { position: relative; z-index: 1; }
+html[data-hd-tema="navidad"] .hd-panorama .pan-kicker    { color: var(--hd-barra-activa); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-saludo    { color: var(--hd-oscuro-texto); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-saludo em { color: var(--hd-adorno); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-sap-linea { color: var(--hd-oscuro-texto); }
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado .pan-boton {
+  background: var(--hd-adorno); color: var(--hd-adorno-fondo);
+}
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado .pan-boton:hover {
+  background: var(--hd-oscuro-texto); color: var(--hd-adorno-fondo);
+}
+
+/* 2b. Snow over the band, behind its text: three layers of flakes in the
+   snow role, each falling at its own pace. Still under reduced motion. */
+html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado::before {
+  content: var(--hd-adorno-contenido, none);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, var(--hd-oscuro-texto) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle, var(--hd-oscuro-texto) 0 1.1px, transparent 1.6px),
+    radial-gradient(circle, var(--hd-oscuro-texto) 0 2.2px, transparent 2.8px);
+  background-size: 140px 120px, 90px 80px, 230px 190px;
+  background-position: 10px 0, 50px 30px, 120px 60px;
+  opacity: 0.75;
+  animation: hd-nieve 14s linear infinite;
+}
+@keyframes hd-nieve {
+  from { background-position: 10px 0,     50px 30px,  120px 60px; }
+  to   { background-position: 40px 120px, 70px 190px, 160px 250px; }
+}
+
+/* 2c. The same star after the greeting's name, in the bright gold of the band. */
 .hd-panorama .pan-saludo em::after {
   content: var(--hd-adorno-contenido, none);
   display: inline-block;
   width: 0.3em; height: 0.3em;
   margin-left: 0.08em;
   vertical-align: 0.42em;   /* at cap height: higher, it touches the line above (1772 px) */
-  background-color: var(--hd-acento-texto);
+  background-color: var(--hd-adorno);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C12.6 7 17 11.4 24 12C17 12.6 12.6 17 12 24C11.4 17 7 12.6 0 12C7 11.4 11.4 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
-/* 2b. A fir sprig drawn in fine lines across Clima's upper right corner,
-   with a star at its tip; quiet, behind the text. */
-.hd-panorama .pan-clima::after {
-  content: var(--hd-adorno-contenido, none);
-  position: absolute;
-  top: 10px; right: 14px;
-  width: 132px; height: 68px;
-  pointer-events: none;
-  background-color: var(--hd-adorno);
-  opacity: 0.38;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 72'%3E%3Cpath fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round' d='M6 62Q60 58 128 14M14.8 61.1L23.7 69.6M14.8 61.1L21.1 50.4M21.5 60L30.5 67.9M21.5 60L27.1 49.5M28.3 58.6L37.3 65.9M28.3 58.6L33.4 48.3M35.3 56.9L44.2 63.6M35.3 56.9L39.8 46.8M42.4 54.9L51.2 61M42.4 54.9L46.3 45M49.6 52.6L58.3 58.1M49.6 52.6L53.1 43M57 50L65.4 55M57 50L60 40.6M64.5 47L72.7 51.6M64.5 47L67.1 38M72.1 43.7L80.1 47.9M72.1 43.7L74.4 35M79.9 40.1L87.6 43.9M79.9 40.1L81.8 31.8M87.8 36.2L95.1 39.6M87.8 36.2L89.4 28.3M95.8 32L102.8 35M95.8 32L97.1 24.4M103.9 27.4L110.7 30.1M103.9 27.4L105 20.3M112.2 22.6L118.6 25M112.2 22.6L113.1 15.8'/%3E%3Cpath d='M132 1C132.4 6 135 8.6 140 9C135 9.4 132.4 12 132 17C131.6 12 129 9.4 124 9C129 8.6 131.6 6 132 1Z'/%3E%3C/svg%3E") center / contain no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 72'%3E%3Cpath fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round' d='M6 62Q60 58 128 14M14.8 61.1L23.7 69.6M14.8 61.1L21.1 50.4M21.5 60L30.5 67.9M21.5 60L27.1 49.5M28.3 58.6L37.3 65.9M28.3 58.6L33.4 48.3M35.3 56.9L44.2 63.6M35.3 56.9L39.8 46.8M42.4 54.9L51.2 61M42.4 54.9L46.3 45M49.6 52.6L58.3 58.1M49.6 52.6L53.1 43M57 50L65.4 55M57 50L60 40.6M64.5 47L72.7 51.6M64.5 47L67.1 38M72.1 43.7L80.1 47.9M72.1 43.7L74.4 35M79.9 40.1L87.6 43.9M79.9 40.1L81.8 31.8M87.8 36.2L95.1 39.6M87.8 36.2L89.4 28.3M95.8 32L102.8 35M95.8 32L97.1 24.4M103.9 27.4L110.7 30.1M103.9 27.4L105 20.3M112.2 22.6L118.6 25M112.2 22.6L113.1 15.8'/%3E%3Cpath d='M132 1C132.4 6 135 8.6 140 9C135 9.4 132.4 12 132 17C131.6 12 129 9.4 124 9C129 8.6 131.6 6 132 1Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 @keyframes hd-destello {
@@ -69,4 +128,5 @@ nav.navbar .navbar-brand::after {
 
 @media (prefers-reduced-motion: reduce) {
   nav.navbar .navbar-brand::after { animation: none; opacity: 0.9; }
+  html[data-hd-tema="navidad"] .hd-panorama .pan-encabezado::before { animation: none; }
 }

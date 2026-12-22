@@ -219,10 +219,27 @@ app_styles <- function() {
     #hd-barra-activa {
       order: 2; min-width: 0;
       display: inline-flex; align-items: center; gap: .35em;
-      color: var(--hd-barra-texto); font-weight: 600; font-size: .95rem;
+      color: var(--hd-barra-activa); font-weight: 600; font-size: .95rem;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #hd-barra-activa .svg-inline--fa { flex-shrink: 0; height: 1em; width: 1.25em; }
+
+    /* Today's column in a period matrix (hd_table destacar: Pasivos) must
+       stand out in every theme (Luis, 2026-12-21): its title solid in the
+       theme's primary, the column framed by it and its amounts bold. Roles
+       only; table.* outranks hdtable.css's soft shade. A cell tinted by its
+       state keeps its tint inside the frame. */
+    table.hdt-tabla th.hdt-destacar {
+      background: var(--hd-primario) !important; color: var(--hd-primario-texto) !important;
+      font-weight: 800;
+    }
+    table.hdt-tabla td.hdt-destacar {
+      box-shadow: inset 2px 0 0 var(--hd-primario), inset -2px 0 0 var(--hd-primario);
+      font-weight: 700;
+    }
+    table.hdt-tabla td.hdt-destacar:not(.hdt-tc-estado) {
+      background: color-mix(in srgb, var(--hd-primario) 8%, var(--hd-superficie));
+    }
     /* The panel: always laid out (Shiny draws the outputs in it), invisible
        until the menu opens; barra_menu_ui() sets display/visibility inline
        because bslib's own rules beat a stylesheet here. */

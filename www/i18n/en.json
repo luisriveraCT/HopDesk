@@ -1418,6 +1418,7 @@
   "tablas.pasivos.col.pasivo": "Liability",
   "tablas.pasivos.col.parte": "Party",
   "tablas.pasivos.col.empresa": "Company",
+  "tablas.pasivos.hoy": "Today",
   "tablas.pasivos.filtro.empresa": "Company",
   "tablas.pasivos.filtro.categoria": "Category",
   "tablas.pasivos.filtro.subcategoria": "Subcategory",
