@@ -595,10 +595,13 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 .hd-panorama .pan-adj-zona .form-group { margin-bottom: 0; }
 .hd-panorama .pan-adj-lista { margin-top: 8px; }
 .hd-panorama .pan-adj-item { position: relative; }
-.hd-panorama .pan-adj-quitar { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--hd-blanco); color: var(--hd-gris); cursor: pointer; }
+.hd-panorama .pan-adj-item .hdreq-doc { padding-right: 36px; }   /* room for its x: the name is never under it */
+.hd-panorama .pan-adj-quitar { position: absolute; top: 50%; transform: translateY(-50%); right: 5px; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--hd-blanco); color: var(--hd-gris); cursor: pointer; }
 .hd-panorama .pan-adj-quitar:hover { color: var(--hd-marino); }
 .hd-panorama .pan-adj-quitar:focus-visible { outline: none; box-shadow: var(--hd-foco); }
+.hd-panorama .pan-vista .pan-pub-imagen img { max-height: 110px; }   /* the preview's box is a fixed height */
 @media (max-width: 600px) {
   .hd-panorama .pan-pub-imagen img { max-height: 150px; }
-  .hd-panorama .pan-adj-quitar { width: 36px; height: 36px; }   /* a finger, not a cursor */
+  .hd-panorama .pan-adj-quitar { width: 36px; height: 36px; right: 2px; }   /* a finger, not a cursor */
+  .hd-panorama .pan-adj-item .hdreq-doc { padding-right: 42px; height: 42px; }
 }

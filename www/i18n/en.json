@@ -2663,7 +2663,6 @@
   "panorama.publicar.adjuntos.titulo": "Images and tables",
   "panorama.publicar.adjuntos.zona": "Paste an image or Excel cells here (Ctrl+V), drop a file or choose one: PNG, JPG, WEBP, PDF, Excel (.xlsx) or CSV. They are saved when you publish.",
   "panorama.publicar.adjuntos.elegir": "Choose file",
-  "panorama.publicar.adjuntos.pendiente": "Saved when you publish",
   "panorama.publicar.adjuntos.quitar": "Remove {nombre}",
   "panorama.publicar.adjuntos.limite": "A publication takes up to {archivos} files and {tablas} tables.",
   "panorama.publicar.adjuntos.no_guardados": "The publication was saved, but not these attachments: {nombres}. Add them with Edit.",

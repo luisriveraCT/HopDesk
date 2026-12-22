@@ -2663,7 +2663,6 @@
   "panorama.publicar.adjuntos.titulo": "Imágenes y tablas",
   "panorama.publicar.adjuntos.zona": "Pega aquí una imagen o celdas de Excel (Ctrl+V), arrastra un archivo o elígelo: PNG, JPG, WEBP, PDF, Excel (.xlsx) o CSV. Se guardan al publicar.",
   "panorama.publicar.adjuntos.elegir": "Elegir archivo",
-  "panorama.publicar.adjuntos.pendiente": "Se guarda al publicar",
   "panorama.publicar.adjuntos.quitar": "Quitar {nombre}",
   "panorama.publicar.adjuntos.limite": "Una publicación lleva hasta {archivos} archivos y {tablas} tablas.",
   "panorama.publicar.adjuntos.no_guardados": "Se guardó la publicación, pero no estos adjuntos: {nombres}. Agrégalos con Editar.",

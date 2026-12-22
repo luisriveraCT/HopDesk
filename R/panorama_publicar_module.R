@@ -445,7 +445,7 @@ panoramaPublicarServer <- function(id, shared, abierta = shiny::reactive(TRUE), 
                "adj_quitar_exist", r$id)
         }),
         lapply(pend, function(p) chip(if (.adj_clase(p$prep) == "tabla") tr("comun.adjuntos.tabla.tipo") else toupper(p$prep$ext %||% ""),
-                                      .adj_pend_nombre(p), "adj_quitar_pend", p$k, nota = tr("panorama.publicar.adjuntos.pendiente"))))
+                                      .adj_pend_nombre(p), "adj_quitar_pend", p$k)))   # "se guardan al publicar": the zone says it
     })
     shiny::observeEvent(input$adj_quitar_pend, {
       k <- as.character(input$adj_quitar_pend)[1]
