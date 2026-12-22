@@ -102,7 +102,11 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
                    "icono-texto")
   TEMAS_NUEVOS <- "navidad"
   viejos <- setdiff(intersect(names(HD_TEMAS), names(base$HD_TEMAS)), TEMAS_NUEVOS)   # [CAMBIA NAVIDAD 2] Navidad is in origin/master and is being redone
-  sin_rosa <- function(tk) tk[setdiff(names(tk), NUEVOS_ROSA)]
+  # [CAMBIA REPORTE] (tema/espacio, 7107a8b5) the legacy role
+  # borde-fuerte-cdd3e0 is renamed fondo-cdd3e0 (the Reporte's screen ground);
+  # 4b leaves those two names out and checks Clásico keeps the hex.
+  RENOMBRADOS_REPORTE <- c("leg-borde-fuerte-cdd3e0", "leg-fondo-cdd3e0")
+  sin_rosa <- function(tk) tk[setdiff(names(tk), c(NUEVOS_ROSA, RENOMBRADOS_REPORTE))]
   # Drops a new theme's sections (from its "/* … navidad … */" header to the
   # next header), the new roles' lines and the blank lines.
   sin_rosa_css <- function(l) {
@@ -113,11 +117,12 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
     l <- l[!grepl(paste0("--hd-(", paste(NUEVOS_ROSA, collapse = "|"), "):"), l)]
     l[nzchar(trimws(l))]
   }
-  ok("4b los tokens de cada tema son los de origin/master [CAMBIA ROSA: + emblema, menu-acento] [CAMBIA NAVIDAD: + navidad, adorno, adorno-contenido]",
+  ok("4b los tokens de cada tema son los de origin/master [CAMBIA ROSA: + emblema, menu-acento] [CAMBIA NAVIDAD: + navidad, adorno, adorno-contenido] [CAMBIA REPORTE: borde-fuerte-cdd3e0 -> fondo-cdd3e0]",
      identical(setdiff(names(HD_TEMAS), TEMAS_NUEVOS), setdiff(names(base$HD_TEMAS), TEMAS_NUEVOS)) &&
      all(vapply(viejos, function(t)
        all(NUEVOS_ROSA %in% names(tema_tokens(t))) &&
-         identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))))
+         identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))) &&
+     identical(tema_tokens("clasico")[["leg-fondo-cdd3e0"]], base$tema_tokens("clasico")[["leg-borde-fuerte-cdd3e0"]]))
   # [CAMBIA REPORTE] (tema/espacio, 2026-12-21) the Reporte's screen ground
   # moves from the legacy borde-fuerte-cdd3e0 to fondo-cdd3e0 (Clásico keeps
   # the same hex): those legacy lines are the only other change allowed.
