@@ -72,13 +72,14 @@ ok(all(grepl("^[A-Z]{3}[0-9]{6}XX0$", c(emp$rfc, x$contrapartes$clientes$rfc, x$
    "E1: every RFC has the homoclave XX0, which the SAT never assigns")
 codigo <- unlist(lapply(c("app.R", list.files(c("R", "tests"), "[.]R$", recursive = TRUE, full.names = TRUE)),
   function(f) if (!grepl("demo_colibri", f)) readLines(f, warn = FALSE, encoding = "UTF-8")))
-texto <- toupper(paste(codigo, collapse = "\n"))
+# Line by line, perl: one 13 MB string made toupper() and the TRE regex take minutes (batería TANDA111, rc=124).
+lineas <- toupper(codigo[grepl("\"", codigo, fixed = TRUE) | grepl("[0-9]{6}", codigo)])
 nombres <- toupper(unique(c(x$contrapartes$clientes$nombre, x$contrapartes$proveedores$nombre, emp$razon_social)))
 # Every string literal of the repo, once (one regex pass, not one search per name).
-literales <- unique(gsub('^"|"$', "", regmatches(texto, gregexpr('"[^"\n]{6,200}"', texto))[[1]]))
+literales <- unique(gsub("^\"|\"$", "", unlist(regmatches(lineas, gregexpr("\"[^\"]{6,200}\"", lineas, perl = TRUE)))))
 ok(!any(nombres %in% literales) && !any(vapply(x$empresas$nombre_corto, function(n) any(grepl(toupper(n), literales, fixed = TRUE)), logical(1))),
    "E2: no demo name is a string in the repo's code or fixtures")
-rfc_repo <- unique(regmatches(texto, gregexpr("\\b[A-Z&Ñ]{3}[0-9]{6}[A-Z0-9]{3}\\b", texto))[[1]])
+rfc_repo <- unique(unlist(regmatches(lineas, gregexpr("\\b[A-Z&Ñ]{3}[0-9]{6}[A-Z0-9]{3}\\b", lineas, perl = TRUE))))
 ok(!length(intersect(rfc_repo, c(emp$rfc, x$contrapartes$clientes$rfc, x$contrapartes$proveedores$rfc))),
    "E3: no demo RFC is one the repo knows")
 ok(!any(emp$initials %in% c("NCS", "NTS", "NL", "NRS", "NG", "PL")), "E4: no company initials of the real group")
@@ -98,6 +99,25 @@ src <- paste(readLines("scripts/demo_colibri.R", warn = FALSE, encoding = "UTF-8
 ok(grepl('!identical(Sys.getenv("DEMO_PROD"), "1")', src, fixed = TRUE) && !grepl("s3saveRDS(", src, fixed = TRUE) &&
      !grepl("put_object(", src, fixed = TRUE),
    "F3: a non-dev bucket needs DEMO_PROD=1, and no write goes around the app's writers")
+# F4/F5: what a function calls, also through the script's own helpers.
+defs <- list()
+for (e2 in guion)
+  if (is.call(e2) && identical(e2[[1]], as.name("<-")) && is.call(e2[[3]]) && identical(e2[[3]][[1]], as.name("function")))
+    defs[[as.character(e2[[2]])]] <- e2[[3]]
+llama <- function(f, visto = character()) {
+  n <- all.names(defs[[f]])
+  propias <- setdiff(intersect(n, names(defs)), c(visto, f))
+  unique(c(n, unlist(lapply(propias, llama, visto = c(visto, f)))))
+}
+escritores <- c("modificar_tabla_completa", "modificar_tabla", "modificar_pasivos_liabilities", "modificar_client_registry",
+                "save_sap_snapshot", "save_pasivos_provisions", "guardar_cuenta_nueva", "initialize_client_folder",
+                "delete_object", "pasivos_log_audit_lote", "log_action", "evento_sistema", ".audit_flush_ahora", "EV")
+ok(!length(intersect(llama("dc_seco"), escritores)),
+   "F4: the dry run (DEMO_SECO=1) calls no writer, no delete and queues nothing for Actividad")
+ok(!length(intersect(c(llama("dc_cliente_aprobado"), llama("dc_grupo_empresas")),
+                     c("modificar_client_registry", "initialize_client_folder", "guardar_cuenta_nueva", "delete_object"))) &&
+     "leer_hd_admin" %in% llama("dc_cliente_aprobado"),
+   "F5: empresas reads the registry strictly and never touches the registry, the folder or users")
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
