@@ -307,3 +307,11 @@ R/persistence.R	Date	nombre de clase de R en inherits(), no se muestra
 R/panorama_datos.R	Cache-Control	encabezado HTTP de la imagen de una publicación, no se muestra
 R/panorama_datos.R	Referrer-Policy	encabezado HTTP de la imagen de una publicación, no se muestra
 R/panorama_datos.R	sin client_id	motivo interno de una lectura fallida (va al registro del servidor), no se muestra
+R/panorama_datos.R	Código de cliente	nombre de columna de los datos, no se muestra
+R/panorama_datos.R	Código de proveedor	nombre de columna de los datos, no se muestra
+R/panorama_datos.R	Saldo vencido	nombre de columna de los datos, no se muestra
+R/panorama_datos.R	sin client_id	error interno de una lectura fallida (list(ok = FALSE, error)), no se muestra
+R/panorama_datos.R	Cache-Control	nombre de encabezado HTTP, no se muestra
+R/panorama_datos.R	Referrer-Policy	nombre de encabezado HTTP, no se muestra
+R/panorama_module.R	tipo no aceptado en una observación:	problema que devuelve obs_evidencias_problemas() a scripts/revision_agregar.R (desarrollo), no se muestra en la app
+R/panorama_module.R	sin client_id	error interno de una lectura fallida (list(ok = FALSE, error)), no se muestra

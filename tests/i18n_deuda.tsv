@@ -533,11 +533,6 @@ R/pagos_audit_viewer_module.R	descarga no queda reflejada aquí.	1
 R/pagos_audit_viewer_module.R	generación, a partir de un registro permanente e inmutable. Cualquier alteración posterior a su	1
 R/pagos_layouts.R	BanBajío	1
 R/pagos_layouts.R	PPL pago a proveedores (384 car.)	1
-R/panorama_datos.R	Código de cliente	1
-R/panorama_datos.R	Código de proveedor	1
-R/panorama_datos.R	Saldo vencido	4
-R/panorama_module.R	sin client_id	1
-R/panorama_module.R	tipo no aceptado en una observación:	1
 R/perfil_apertura.R	Sys.time	1
 R/persistence.R	(cambió)	2
 R/persistence.R	Codigo	1
