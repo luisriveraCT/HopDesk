@@ -124,7 +124,13 @@ tiers_ir_a <- function(url_search) {
                   ),
                   # T31: job title, required for every new account.
                   fluidRow(
-                    column(6, textInput(ns("new_puesto"), tr("cuentas.usuarios.puesto")))
+                    column(6, textInput(ns("new_puesto"), tr("cuentas.usuarios.puesto"))),
+                    # Correo del usuario (1): optional. Without one, the account's
+                    # e-mails wait in its queue (R/correos_pendientes.R) until it
+                    # registers one.
+                    column(6, textInput(ns("new_email"), tr("cuentas.usuarios.correo_opcional")),
+                           tags$small(class = "text-muted d-block", style = "margin-top:-10px;",
+                                      tr("cuentas.usuarios.correo_opcional_ayuda")))
                   ),
                   fluidRow(
                     column(6, passwordInput(ns("new_password"),  "Contraseña")),
@@ -1686,6 +1692,11 @@ tiersServer <- function(id, shared) {
       if (length(err_dato)) {
         showNotification(tr(err_dato[[1]]), type = "error"); return()
       }
+      # Correo del usuario (1): optional; when given, the editor's check.
+      new_email <- trimws(input$new_email %||% "")
+      if (nzchar(new_email) && !is.null(correo_error(new_email))) {
+        showNotification(tr(correo_error(new_email)), type = "error"); return()
+      }
       if (!nzchar(username) || !grepl("^[a-z0-9_]+$", username)) {
         showNotification(tr("niveles.usuarios.aviso.usuario_invalido"),
                          type = "error"); return()
@@ -1745,6 +1756,7 @@ tiersServer <- function(id, shared) {
         stringsAsFactors = FALSE
       )
       new_row$puesto              <- texto_limpio(input$new_puesto)
+      new_row$email               <- if (nzchar(new_email)) correo_normalizar(new_email) else NA_character_
       new_row$password_changed_at <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 
       # T31: reserve the name in the global index, save, and give the name
@@ -1798,6 +1810,7 @@ tiersServer <- function(id, shared) {
       updateTextInput(session, "new_display_name", value = "")
       updateTextInput(session, "new_username",      value = "")
       updateTextInput(session, "new_puesto",        value = "")
+      updateTextInput(session, "new_email",         value = "")
       showNotification(tr("niveles.usuarios.aviso.creada", usuario = username, codigo = as.character(new_row$account_code)),
                        type = "message", duration = 3)
       avisar_cuenta_nueva(current_client_id(), new_row, por = shared$current_user(), via = "alta")   # T82

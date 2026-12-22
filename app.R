@@ -62,6 +62,7 @@ source("R/pagos_audit_viewer_module.R")
 # T31: the account checks (user name, name, job title, e-mail, password) and
 # the unique user name, shared by the activation page and Usuarios.
 source("R/usuarios_cuentas.R")
+source("R/correos_pendientes.R")   # Correo del usuario (2): the queue of an account with no e-mail
 # T31: "¿Olvidaste tu contraseña?" -- request, link, new password, alerts.
 source("R/auth_reset.R")
 # T162: the failed sign-in limit (auth_check_credentials() calls it).
