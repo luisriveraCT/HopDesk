@@ -27,6 +27,13 @@ ACTUALIZADOR_CADA_MIN       <- 30L
 ACTUALIZADOR_CODIGO_HORAS   <- 24
 ACTUALIZADOR_ESTADO_KEY     <- "actualizador_estado.rds"
 ACTUALIZADOR_VERSION_PLAN   <- 1L
+# Tope de cada llamada a S3 de la promoción: corre dentro de la sesión y una
+# llamada colgada no debe frenarla.
+ACTUALIZADOR_S3_SEG         <- 8
+# Fallos seguidos de la promoción por cliente: se anota el primero y luego uno
+# de cada N (≈ una vez por hora a una vuelta por minuto); al volver a
+# funcionar, una línea con cuántos hubo.
+ACTUALIZADOR_FALLOS_CADA    <- 60L
 
 # La URL de la puerta (HOPDESK_ACTUALIZADOR_URL), o NA si no está puesta o
 # no tiene forma de URL. https siempre; http solo a 127.0.0.1 (puerta local de
@@ -46,7 +53,7 @@ actualizador_url <- function(u = Sys.getenv("HOPDESK_ACTUALIZADOR_URL")) {
     get = function(clave) {
       if (identical(s3_objeto_existe(clave, bucket), FALSE)) return(NULL)
       r <- NULL
-      utils::capture.output(r <- aws.s3::get_object(clave, bucket = bucket), type = "output")
+      utils::capture.output(r <- httr::with_config(httr::timeout(ACTUALIZADOR_S3_SEG), aws.s3::get_object(clave, bucket = bucket)), type = "output")
       txt <- rawToChar(r); Encoding(txt) <- "UTF-8"; txt
     },
     put = function(clave, texto) {
@@ -57,8 +64,9 @@ actualizador_url <- function(u = Sys.getenv("HOPDESK_ACTUALIZADOR_URL")) {
     },
     listar = function(prefijo, despues_de = NULL) {
       r <- NULL
-      utils::capture.output(r <- aws.s3::get_bucket(bucket = bucket, prefix = prefijo, max = Inf,
-                                                     marker = despues_de %||% NULL), type = "output")
+      # El tope va con with_config: los argumentos extra de get_bucket() terminan en la consulta.
+      utils::capture.output(r <- httr::with_config(httr::timeout(ACTUALIZADOR_S3_SEG),
+        aws.s3::get_bucket(bucket = bucket, prefix = prefijo, max = Inf, marker = despues_de %||% NULL)), type = "output")
       claves <- vapply(r, function(o) o$Key %||% NA_character_, character(1))
       sort(claves[!is.na(claves)])
     }
@@ -321,13 +329,14 @@ actualizador_promover <- function(cid, cmap, almacen, deps, registro = ERP_CONNE
 # abrió la app) y nunca más de una vez por minuto y cliente en este proceso.
 # Un fallo se anota y no detiene la carga: la app sigue con el snapshot que hay.
 .act_ultima_revision <- new.env(parent = emptyenv())
-actualizador_promover_seguro <- function(cid, cmap, cada_seg = 60) {
+.act_fallos <- new.env(parent = emptyenv())
+actualizador_promover_seguro <- function(cid, cmap, cada_seg = 60, promover = NULL) {
   cid <- tolower(trimws(cid %||% ""))
   if (!nzchar(cid) || !length(cmap)) return(invisible(NULL))
   ult <- .act_ultima_revision[[cid]]
   if (!is.null(ult) && difftime(Sys.time(), ult, units = "secs") < cada_seg) return(invisible(NULL))
   assign(cid, Sys.time(), envir = .act_ultima_revision)
-  shiny::withReactiveDomain(NULL, tryCatch({
+  promover <- promover %||% function() {
     almacen <- .act_almacen_s3()
     deps <- list(
       estado = function() leer_tabla_para_escribir(ACTUALIZADOR_ESTADO_KEY, cid, .schema_actualizador_estado),
@@ -349,13 +358,24 @@ actualizador_promover_seguro <- function(cid, cmap, cada_seg = 60) {
         user = paste0("actualizador:", usuario %||% "?"), module = "actualizador", action = accion,
         description = desc, target_id = id, metadata = meta, client_id = cid, viewer_home_client_id = cid)
     )
-    r <- actualizador_promover(cid, cmap, almacen, deps)
+    actualizador_promover(cid, cmap, almacen, deps)
+  }
+  shiny::withReactiveDomain(NULL, tryCatch({
+    r <- promover()
+    n <- .act_fallos[[cid]] %||% 0L
+    if (n > 0L) message(sprintf("[ACT] promoción de %s funciona otra vez, después de %d fallos seguidos", cid, n))
+    assign(cid, 0L, envir = .act_fallos)
     if (r$paquetes || r$reportes)
       message(sprintf("[ACT] %s: %d paquetes, %d reportes, empresas=%s, rechazados=%d",
                       cid, r$paquetes, r$reportes, paste(r$empresas, collapse = ","), r$rechazados))
     r
   }, error = function(e) {
-    message("[ACT] promoción falló para ", cid, ": ", conditionMessage(e))
+    # Nunca detiene la sesión: la app sigue con el snapshot que hay. Al log,
+    # el primer fallo y luego uno de cada ACTUALIZADOR_FALLOS_CADA.
+    n <- (.act_fallos[[cid]] %||% 0L) + 1L
+    assign(cid, n, envir = .act_fallos)
+    if (n == 1L || n %% ACTUALIZADOR_FALLOS_CADA == 0L)
+      message(sprintf("[ACT] promoción falló para %s (%d seguidos): %s", cid, n, conditionMessage(e)))
     NULL
   }))
 }

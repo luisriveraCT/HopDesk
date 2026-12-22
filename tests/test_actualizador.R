@@ -238,5 +238,27 @@ ok("G11 con .parse_invoices real: mismas filas que la conversión directa, con s
    nrow(dplyr::filter(e2$snap$AR, Empresa == "Networks Global")) == nrow(directo) &&
    all(names(directo) %in% names(e2$snap$AR)))
 
+# ── H. un fallo de S3 nunca detiene la sesión ni llena el log ────────────────
+mensajes <- character()
+corre <- function(f) withCallingHandlers(actualizador_promover_seguro("h1", cmap, cada_seg = 0, promover = f),
+                                          message = function(m) { mensajes <<- c(mensajes, conditionMessage(m)); invokeRestart("muffleMessage") })
+roto <- function() stop("S3 LIST timeout")
+res <- lapply(1:5, function(i) corre(roto))
+ok("H1 cinco fallos seguidos: ninguno sale como error y devuelven NULL", all(vapply(res, is.null, logical(1))))
+ok("H2 al log solo va el primero", sum(grepl("falló para h1", mensajes)) == 1L)
+for (i in 6:ACTUALIZADOR_FALLOS_CADA) corre(roto)
+ok("H3 y luego uno de cada ACTUALIZADOR_FALLOS_CADA", sum(grepl("falló para h1", mensajes)) == 2L)
+mensajes <- character()
+r_ok <- corre(function() list(paquetes = 0L, reportes = 0L, empresas = character(), rechazados = 0L))
+ok("H4 al volver a funcionar, una línea con cuántos fallos hubo, y el contador vuelve a 0",
+   sum(grepl("funciona otra vez.*60 fallos", mensajes)) == 1L && identical(.act_fallos[["h1"]], 0L))
+mensajes <- character(); corre(roto)
+ok("H5 un fallo nuevo después de recuperarse se anota otra vez", sum(grepl("\\(1 seguidos\\)", mensajes)) == 1L)
+mensajes <- character()
+actualizador_promover_seguro("h2", cmap, cada_seg = 60, promover = roto)
+llamada <- FALSE
+actualizador_promover_seguro("h2", cmap, cada_seg = 60, promover = function() { llamada <<- TRUE; stop("x") })
+ok("H6 dentro del minuto no vuelve a intentar", !llamada)
+
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
