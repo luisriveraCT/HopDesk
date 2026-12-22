@@ -1936,7 +1936,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
       .page:last-child{break-after:avoid;}
     }
     @media screen{
-      html,body{background:{{leg-borde-fuerte-cdd3e0}};}
+      html,body{background:{{leg-fondo-cdd3e0}};}
       body{display:flex;flex-direction:column;align-items:center;padding:24px 0 40px;}
       .page{box-shadow:0 3px 20px {{leg-texto-000000@22}};margin-bottom:20px;zoom:0.9;}
     }

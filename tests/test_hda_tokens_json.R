@@ -115,10 +115,14 @@ if (length(base_txt) && is.null(attr(base_txt, "status"))) {
      all(vapply(viejos, function(t)
        all(NUEVOS_ROSA %in% names(tema_tokens(t))) &&
          identical(sin_rosa(tema_tokens(t)), sin_rosa(base$tema_tokens(t))), logical(1))))
+  # [CAMBIA REPORTE] (tema/espacio, 2026-12-21) the Reporte's screen ground
+  # moves from the legacy borde-fuerte-cdd3e0 to fondo-cdd3e0 (Clásico keeps
+  # the same hex): those legacy lines are the only other change allowed.
+  sin_rep <- function(x) { x <- unlist(strsplit(paste(x, collapse = "\n"), "\n")); x[!grepl("leg-(borde-fuerte|fondo)-cdd3e0", x)] }
   ok("4c los tres CSS generados son los de origin/master [CAMBIA ROSA/NAVIDAD: solo las líneas de sus roles y los bloques de Navidad]",
-     identical(sin_rosa_css(tema_css()), sin_rosa_css(base$tema_css())) &&
-     identical(tema_legado_css(), base$tema_legado_css()) &&
-     identical(sin_rosa_css(tema_puente_css()), sin_rosa_css(base$tema_puente_css())))
+     identical(sin_rep(sin_rosa_css(tema_css())), sin_rep(sin_rosa_css(base$tema_css()))) &&
+     identical(sin_rep(tema_legado_css()), sin_rep(base$tema_legado_css())) &&
+     identical(sin_rep(sin_rosa_css(tema_puente_css())), sin_rep(sin_rosa_css(base$tema_puente_css()))))
   # Only `version` may differ: it is HD_TEMAS_CSS_VERSION, which every change
   # to the generated CSS bumps; HDA's values (tema, claro, oscuro) may not.
   sin_version <- function(j) { x <- jsonlite::fromJSON(j); x$version <- NULL; x }

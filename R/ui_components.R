@@ -240,6 +240,13 @@ app_styles <- function() {
     table.hdt-tabla td.hdt-destacar:not(.hdt-tc-estado) {
       background: color-mix(in srgb, var(--hd-primario) 8%, var(--hd-superficie));
     }
+    /* Grupo - Empresas (R/empresas_module.R, .emp-fila): with no company
+       being edited the edit panel is empty (its renderUI stops at req()),
+       so the table takes the whole width instead of 7 of 12 columns with
+       the rest empty (measured at 1772 px, 2026-12-21). Editing one brings
+       back the 7 / 5 split. */
+    .emp-fila:has(> .col-sm-5 > .shiny-html-output:empty) > .col-sm-7 { flex: 0 0 100%; max-width: 100%; width: 100%; }
+    .emp-fila:has(> .col-sm-5 > .shiny-html-output:empty) > .col-sm-5 { display: none; }
     /* The panel: always laid out (Shiny draws the outputs in it), invisible
        until the menu opens; barra_menu_ui() sets display/visibility inline
        because bslib's own rules beat a stylesheet here. */

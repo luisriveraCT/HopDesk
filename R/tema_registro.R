@@ -466,7 +466,6 @@ HD_TEMAS <- list(
   `borde-fuerte-b8ccde` = "#B8CCDE",
   `borde-fuerte-c5d0e6` = "#C5D0E6",
   `borde-fuerte-cbd5e1` = "#CBD5E1",
-  `borde-fuerte-cdd3e0` = "#CDD3E0",
   `borde-fuerte-d0d9ec` = "#D0D9EC",
   `borde-fuerte-d1d5db` = "#D1D5DB",
   `encabezado-07090d` = "#07090D",
@@ -511,6 +510,7 @@ HD_TEMAS <- list(
   `foco-4a88c7-21e45b` = "0 0 0 2px rgba(74,136,199,0.3)",
   `foco-color-1e3a5f` = "#1E3A5F",
   `foco-color-4a88c7` = "#4A88C7",
+  `fondo-cdd3e0` = "#CDD3E0",   # the Reporte's screen ground (was borde-fuerte-cdd3e0)
   `hover-e8eef8` = "#E8EEF8",
   `hover-f0f4fa` = "#F0F4FA",
   `info-0dcaf0` = "#0DCAF0",

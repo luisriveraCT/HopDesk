@@ -62,7 +62,6 @@
   --hd-leg-borde-fuerte-b8ccde: var(--hd-borde-fuerte);
   --hd-leg-borde-fuerte-c5d0e6: var(--hd-borde-fuerte);
   --hd-leg-borde-fuerte-cbd5e1: var(--hd-borde-fuerte);
-  --hd-leg-borde-fuerte-cdd3e0: var(--hd-borde-fuerte);
   --hd-leg-borde-fuerte-d0d9ec: var(--hd-borde-fuerte);
   --hd-leg-borde-fuerte-d1d5db: var(--hd-borde-fuerte);
   --hd-leg-encabezado-07090d: var(--hd-encabezado);
@@ -107,6 +106,7 @@
   --hd-leg-foco-4a88c7-21e45b: var(--hd-foco);
   --hd-leg-foco-color-1e3a5f: var(--hd-foco-color);
   --hd-leg-foco-color-4a88c7: var(--hd-foco-color);
+  --hd-leg-fondo-cdd3e0: var(--hd-fondo);
   --hd-leg-hover-e8eef8: var(--hd-hover);
   --hd-leg-hover-f0f4fa: var(--hd-hover);
   --hd-leg-info-0dcaf0: var(--hd-info);
@@ -289,7 +289,6 @@
   --hd-leg-borde-fuerte-b8ccde: #B8CCDE;
   --hd-leg-borde-fuerte-c5d0e6: #C5D0E6;
   --hd-leg-borde-fuerte-cbd5e1: #CBD5E1;
-  --hd-leg-borde-fuerte-cdd3e0: #CDD3E0;
   --hd-leg-borde-fuerte-d0d9ec: #D0D9EC;
   --hd-leg-borde-fuerte-d1d5db: #D1D5DB;
   --hd-leg-encabezado-07090d: #07090D;
@@ -334,6 +333,7 @@
   --hd-leg-foco-4a88c7-21e45b: 0 0 0 2px rgba(74,136,199,0.3);
   --hd-leg-foco-color-1e3a5f: #1E3A5F;
   --hd-leg-foco-color-4a88c7: #4A88C7;
+  --hd-leg-fondo-cdd3e0: #CDD3E0;
   --hd-leg-hover-e8eef8: #E8EEF8;
   --hd-leg-hover-f0f4fa: #F0F4FA;
   --hd-leg-info-0dcaf0: #0DCAF0;

@@ -13,7 +13,7 @@
 .hd-panorama .pan-pagina {
   flex: 1 0 auto;
   width: 100%;
-  max-width: 1280px;
+  max-width: 1440px;   /* 2026-12-21: 1280 left 270 px empty on each side at 1772 (OK del Coordinador por B) */
   margin: 0 auto;
   padding: 28px 32px 40px;
   display: flex;
