@@ -226,7 +226,9 @@ empresasUI <- function(id) {
 
     div(
       class = "mt-3",
-      fluidRow(
+      # emp-fila: with no company being edited the table takes the full width
+      # (R/ui_components.R); editing one brings back the 7 / 5 split.
+      fluidRow(class = "emp-fila",
         # ── Left: table ──────────────────────────────────────────────────────
         column(
           width = 7,
