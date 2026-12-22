@@ -543,6 +543,11 @@ panorama_feed <- function(vis, ultima_visita = NULL, usuario = NULL, nivel = NUL
   sin <- is.na(out$enlace) | !nzchar(out$enlace)
   por_origen <- unname(PANORAMA_ENLACE_POR_ORIGEN[panorama_clima_origen(vis)])
   out$enlace[sin & !is.na(por_origen)] <- por_origen[sin & !is.na(por_origen)]
+  # Correo del usuario (5): a requisition aviso that only names the tab opens
+  # the requisition its clave is about.
+  rid <- panorama_req_de_clave(out$clave)
+  solo_tab <- !is.na(out$enlace) & out$enlace == "REQ" & !is.na(rid)
+  out$enlace[solo_tab] <- paste0("REQ:", rid[solo_tab])
   out$cuando    <- cuando
   out$nuevo     <- !is.na(uv) & !is.na(cuando) & cuando > uv
   out$editado   <- panorama_editado(vis, nivel)   # T91b
@@ -650,7 +655,7 @@ requisiciones_pendientes_avisos <- function(pend, ahora = Sys.time(), aprob = NU
       titulo = tr(.req_pend_texto(etapa, "titulo"), folio = txt(pend$folio[i]), titulo = txt(pend$titulo[i])),
       cuerpo = cuerpo,
       severidad = if (recordar) "info" else "atencion", niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
-      permiso = unname(.REQ_PEND_PERMISO[etapa]), clave = clave, contador = 1L, enlace = "REQ", creado_por = "sistema",
+      permiso = unname(.REQ_PEND_PERMISO[etapa]), clave = clave, contador = 1L, enlace = panorama_req_enlace(pend$id[i]), creado_por = "sistema",
       creado = creado, actualizado = creado, vence = as.POSIXct(NA, tz = "UTC"),
       retirado = FALSE, retirado_por = NA_character_, retirado_en = as.POSIXct(NA, tz = "UTC"),
       hechos = .json(character()))
@@ -1050,10 +1055,13 @@ notas_enlace_mes <- function(enlace) {
 # lower case>, in the dictionary.
 PANORAMA_DESTINOS <- list(
   CAL_AR = list(tab = "CAL", ledger = "AR"),
-  CAL_AP = list(tab = "CAL", ledger = "AP"))
+  CAL_AP = list(tab = "CAL", ledger = "AP"),
+  # Correo del usuario (3): «Mi correo» (R/mi_correo.R), opened where the
+  # reader is -- no tab change (tab NA); `abrir` is the input that opens it.
+  MI_CUENTA = list(tab = NA_character_, ledger = NULL, abrir = "mic-abrir"))
 
-# The destino of an enlace: list(tab, ledger = NULL). A plain tab value is
-# its own tab.
+# The destino of an enlace: list(tab, ledger = NULL, abrir = NULL). A plain
+# tab value is its own tab.
 panorama_destino <- function(enlace) {
   d <- PANORAMA_DESTINOS[[enlace]]
   if (!is.null(d)) return(d)
@@ -1065,13 +1073,75 @@ panorama_destino <- function(enlace) {
 # it opens Vencidos; a requisition waiting, Requisiciones.
 PANORAMA_ENLACE_POR_ORIGEN <- c(alertas = "VEN", requisiciones = "REQ")
 
+# Correo del usuario (5): one requisition, REQ:<id> (its id: a lower-case
+# UUID). Panorama opens it through the Requisiciones bridge
+# (shared$req_abrir_detalle(), app.R), which changes tab itself.
+PANORAMA_REQ_ID_RE <- "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+# The requisition id of an enlace REQ:<id>, or NULL if it is not one.
+panorama_req_id <- function(enlace) {
+  if (!is.character(enlace) || length(enlace) != 1L || is.na(enlace)) return(NULL)
+  m <- regmatches(enlace, regexec(paste0("^REQ:(", PANORAMA_REQ_ID_RE, ")$"), enlace))[[1]]
+  if (length(m) != 2L) NULL else m[2]
+}
+
+# The enlace of requisition `id`: REQ:<id>, or the tab REQ when the id is not
+# one (vectorised).
+panorama_req_enlace <- function(id) {
+  id <- as.character(id)
+  ok <- !is.na(id) & grepl(paste0("^", PANORAMA_REQ_ID_RE, "$"), id)
+  ifelse(ok, paste0("REQ:", id), "REQ")
+}
+
+# The requisition an automatic aviso is about, from its clave (vectorised;
+# NA if none): reqpend|<id>|<etapa> (requisiciones_pendientes_avisos()),
+# requisiciones|<id>|<evento> (.req_avisar) and req:<id> (a comment).
+panorama_req_de_clave <- function(clave) {
+  clave <- as.character(clave)
+  a <- regmatches(clave, regexec(paste0("^(?:reqpend|requisiciones)[|](", PANORAMA_REQ_ID_RE, ")[|]"), clave, perl = TRUE))
+  b <- regmatches(clave, regexec(paste0("^req:(", PANORAMA_REQ_ID_RE, ")$"), clave, perl = TRUE))
+  vapply(seq_along(clave), function(i)
+    if (length(a[[i]]) == 2L) a[[i]][2] else if (length(b[[i]]) == 2L) b[[i]][2] else NA_character_,
+    character(1))
+}
+
 # Where an aviso may send its reader: a tab value, a destino of
-# PANORAMA_DESTINOS, or a public note's month (T81, NOTA:<year>-<month>,
-# notas_enlace()). Anything else is no link.
+# PANORAMA_DESTINOS, a public note's month (T81, NOTA:<year>-<month>,
+# notas_enlace()) or one requisition (REQ:<id>). Anything else is no link.
 panorama_enlace_ok <- function(enlace) {
   is.character(enlace) && length(enlace) == 1L && !is.na(enlace) &&
     (grepl("^[A-Z]{2,6}$", enlace) || enlace %in% names(PANORAMA_DESTINOS) ||
-       grepl("^NOTA:[0-9]{4}-(0[1-9]|1[0-2])$", enlace))
+       grepl("^NOTA:[0-9]{4}-(0[1-9]|1[0-2])$", enlace) || !is.null(panorama_req_id(enlace)))
+}
+
+# Correo del usuario (3): the notice of an account with no e-mail, computed
+# on read for that user only (like the weekly-email watcher, clave
+# "correo|...": a condition, always in Pendiente, never discarded). It shows
+# while the account was read and has no valid e-mail, and the user could
+# receive something by e-mail (the weekly e-mail or Notificaciones) or
+# already has e-mails waiting; it opens «Mi correo» (MI_CUENTA) and leaves
+# by itself once they register one. `usuario`: the session's user (user,
+# tier, permisos); `estado`: shared$mi_correo() (correo, leido);
+# `pendientes`: e-mails waiting (correos_pendientes_cuantos()), NA = unknown.
+panorama_correo_aviso <- function(usuario, estado, pendientes = NA_integer_, ahora = Sys.time()) {
+  vacio <- .schema_avisos()
+  if (is.null(usuario) || is.null(estado) || !isTRUE(estado$leido) || !is.na(estado$correo %||% NA)) return(vacio)
+  n <- suppressWarnings(as.integer(pendientes))[1]
+  recibe <- puede(usuario, "can_receive_weekly_email") || puede(usuario, "can_receive_notifications")
+  if (!recibe && !(isTRUE(n > 0L))) return(vacio)
+  u <- tolower(trimws(usuario$user %||% ""))
+  if (!nzchar(u)) return(vacio)
+  ahora <- as.POSIXct(ahora, tz = "UTC")
+  clave <- paste("correo", "registrar", u, sep = "|")
+  dplyr::bind_rows(vacio, tibble::tibble(
+    id = clave, tipo = "automatico", clase = NA_character_,
+    titulo = if (isTRUE(n > 0L)) tr_n("panorama.correo_registrar.titulo_n", n) else tr("panorama.correo_registrar.titulo"),
+    cuerpo = tr("panorama.correo_registrar.cuerpo"), severidad = "atencion",
+    niveles = .json(c(niveles_cliente(), niveles_staff())), usuarios = NA_character_,
+    permiso = NA_character_, clave = clave, contador = 1L, enlace = "MI_CUENTA", creado_por = "sistema",
+    creado = ahora, actualizado = ahora, vence = as.POSIXct(NA, tz = "UTC"),
+    retirado = FALSE, retirado_por = NA_character_, retirado_en = as.POSIXct(NA, tz = "UTC"),
+    hechos = .json(character())))
 }
 
 # Checks the form and returns list(ok = TRUE, aviso = <for avisos_agregar or

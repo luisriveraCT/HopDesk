@@ -74,7 +74,12 @@ permitidos <- c(
   # only the expired invitations (pending past their expiry, or marked
   # "expired"); never a valid one, an unreadable date, accepted or revoked
   # (tests/test_admin_invitaciones_hd.R checks it).
-  "R/persistence.R" = "}, permitir_reduccion = TRUE)   # T57: only the expired invitations leave"
+  "R/persistence.R" = "}, permitir_reduccion = TRUE)   # T57: only the expired invitations leave",
+  # correos_pendientes_entregar() (Correo del usuario): when the user registers
+  # an e-mail, takes out of avisos/correos_pendientes.rds exactly the rows of
+  # that user it read, right before sending them; another user's row, or one
+  # that arrived in between, stays (tests/test_correo_usuario.R checks it).
+  "R/correos_pendientes.R" = "permitir_reduccion = TRUE, evento = evento)"
 )
 usos <- do.call(rbind, lapply(archivos, function(f) {
   x <- codigo(f); i <- grep("permitir_reduccion = TRUE", x, fixed = TRUE)
