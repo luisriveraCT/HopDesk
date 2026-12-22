@@ -1620,7 +1620,6 @@ server <- function(input, output, session) {
   conciliacion_rv    <- reactiveVal(NULL)   # populated in Phase 2 via register_synced
   proveedores_inactivos_db <- reactiveVal(NULL)
   papelera_rv           <- reactiveVal(NULL)
-  audit_mode            <- reactiveVal(FALSE)
   active_entry_ledger   <- reactiveVal(NULL)
   sap_loading       <- reactiveVal(FALSE)
   sap_snapshot_info <- reactiveVal(list(AR = NULL, AP = NULL))
@@ -1981,7 +1980,6 @@ server <- function(input, output, session) {
     parte_alias_map_db     = parte_alias_map_db,
     papelera_rv       = papelera_rv,
     sap_snapshot_info = sap_snapshot_info,
-    audit_mode          = audit_mode,
     active_cal_ledger   = active_cal_ledger,
     active_entry_ledger = active_entry_ledger,
     current_user        = current_user,
