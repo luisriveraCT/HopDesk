@@ -414,11 +414,38 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 
 /* ── Publicar (B2) ───────────────────────────────────────────────────────── */
 .hd-panorama .pan-encabezado-acciones { display: flex; align-items: center; gap: 12px; flex: none; }
-.hd-panorama .pan-publicar { display: flex; flex-direction: column; gap: 20px; }
+.hd-panorama .pan-publicar { display: flex; flex-direction: column; gap: 14px; }
 .hd-panorama .pan-publicar-cabeza { display: flex; align-items: center; gap: 16px; }
+/* Formato de Publicar (Luis, 2026-12-22; OK del Coordinador por B): less air
+   at the top; the form wider than the preview, which keeps a minimum width
+   and stays in view (sticky) with the Publicar button while the form scrolls;
+   below 1100 px everything in one column, the preview after the form. */
+.hd-panorama .pan-pagina:has(> .pan-publicar) { padding-top: 18px; gap: 14px; }
+.hd-panorama .pan-publicar .pan-rejilla { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); }
+.hd-panorama .pan-publicar .pan-col-b {
+  position: sticky; top: 12px; gap: 14px;
+  /* Its height counts what sits above it before the page scrolls (the
+     app's bar, the title and the tabs: ~190 px), so the button is in view
+     from the start, not only once the column is stuck. */
+  max-height: calc(100vh - 190px); overflow: hidden;
+}
+/* On a short window the preview gives way (it scrolls inside) and the card
+   with «Llegará a» and Publicar is always whole. */
+/* (The uiOutput around it is display: contents: .pan-vista is the flex item.) */
+.hd-panorama .pan-publicar .pan-col-b .pan-vista {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.hd-panorama .pan-publicar .pan-col-b .pan-vista > * { flex: none; }
+.hd-panorama .pan-publicar .pan-col-b > .pan-enviar { flex: none; }
+.hd-panorama .pan-publicar .pan-col-b .pan-tarjeta { padding: 18px 20px; }
+@media (max-width: 1100px) {
+  .hd-panorama .pan-publicar .pan-rejilla { grid-template-columns: minmax(0, 1fr); }
+  .hd-panorama .pan-publicar .pan-col-b { position: static; max-height: none; overflow: visible; }
+  .hd-panorama .pan-publicar .pan-col-b .pan-vista { overflow: visible; }
+}
 .hd-panorama .pan-pestanas { display: flex; gap: 8px; flex-wrap: wrap; }
 .hd-panorama .pan-pestana {
-  height: 40px; padding: 0 16px;
+  height: 36px; padding: 0 16px;
   border-radius: var(--hd-pildora);
   border: 1px solid var(--hd-borde);
   background: var(--hd-blanco); color: var(--hd-tinta);
@@ -428,7 +455,7 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 .hd-panorama .pan-pestana[aria-selected="true"] { background: var(--hd-marino); color: var(--hd-blanco); border-color: var(--hd-marino); }
 .hd-panorama .pan-pestana[aria-selected="true"] .pan-chip-n { background: var(--hd-oro); color: var(--hd-marino); }
 .hd-panorama .pan-seccion[hidden] { display: none; }
-.hd-panorama .pan-form { display: flex; flex-direction: column; gap: 18px; }
+.hd-panorama .pan-form { display: flex; flex-direction: column; gap: 16px; container: pan-form / inline-size; }
 .hd-panorama .pan-campo { position: relative; display: flex; flex-direction: column; gap: 6px; }
 .hd-panorama .pan-campo .form-group { margin-bottom: 0; }
 .hd-panorama .pan-campo label, .hd-panorama .pan-campo .control-label {
@@ -438,15 +465,33 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 .hd-panorama .pan-campo .form-control:focus { border-color: var(--hd-oro); box-shadow: var(--hd-foco); }
 .hd-panorama .pan-contador { position: absolute; top: 0; right: 0; font-size: 12px; color: var(--hd-gris); }
 .hd-panorama .pan-campos-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.hd-panorama .pan-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+/* The five kinds: one row when each card has room for its widest pill
+   («Reconocimiento»), else 3 + 2 on a 6-column grid (the last two take half
+   the row each), one per row in a phone-wide form. Measured on the form card
+   (container pan-form), not the window. A pill never leaves its card: it
+   shrinks to the card and cuts with «…» as a last resort. */
+.hd-panorama .pan-tipos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .hd-panorama .pan-tipo {
-  min-height: 108px; padding: 14px; border-radius: 20px;
+  min-width: 0; padding: 10px 12px; border-radius: 14px;
   border: 1px solid var(--hd-borde); background: var(--hd-blanco);
-  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   text-align: left; cursor: pointer;
 }
+.hd-panorama .pan-tipo .pan-tag {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block;
+  padding: 4px 9px; font-size: 10px; letter-spacing: 0.1em;
+}
+@container pan-form (max-width: 819px) {
+  .hd-panorama .pan-tipos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .hd-panorama .pan-tipo { grid-column: span 2; }
+  .hd-panorama .pan-tipo:nth-child(4), .hd-panorama .pan-tipo:nth-child(5) { grid-column: span 3; }
+}
+@container pan-form (max-width: 439px) {
+  .hd-panorama .pan-tipos { grid-template-columns: minmax(0, 1fr); }
+  .hd-panorama .pan-tipo, .hd-panorama .pan-tipo:nth-child(4), .hd-panorama .pan-tipo:nth-child(5) { grid-column: auto; }
+}
 .hd-panorama .pan-tipo[aria-checked="true"] { background: var(--hd-marino); border-color: var(--hd-marino); }
-.hd-panorama .pan-tipo-ayuda { font-size: 13px; line-height: 1.4; color: var(--hd-pizarra); }
+.hd-panorama .pan-tipo-ayuda { font-size: 12px; line-height: 1.35; color: var(--hd-pizarra); }
 .hd-panorama .pan-tipo[aria-checked="true"] .pan-tipo-ayuda { color: var(--hd-linea); }
 .hd-panorama .pan-tipo--comunicado .pan-tag     { background: var(--hd-salvia-tag); color: var(--hd-salvia-fg); }
 .hd-panorama .pan-tipo--recordatorio .pan-tag   { background: var(--hd-ambar-tag);  color: var(--hd-ambar-fg); }
@@ -469,7 +514,15 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 .hd-panorama .pan-nivel-nombre { font-size: 12px; font-weight: 700; }
 .hd-panorama .pan-nivel-n { font-size: 11px; }
 .hd-panorama .pan-vista { display: flex; flex-direction: column; gap: 10px; }
-.hd-panorama .pan-vista .pan-destacado { min-height: 0; }
+.hd-panorama .pan-vista .pan-destacado { min-height: 0; padding: 20px 22px; gap: 10px; }
+/* The preview, compact: the title smaller than in Destacados and the message
+   at most 4 lines, so the column fits with the button. */
+.hd-panorama .pan-vista .pan-destacado-titulo { font-size: 22px; overflow-wrap: anywhere; }
+.hd-panorama .pan-vista .pan-destacado-cuerpo {
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.hd-panorama .pan-cinta--vista > .pan-cinta-badge { flex: none; }
+.hd-panorama .pan-cinta--vista > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hd-panorama .pan-cinta--vista { position: static; border-radius: var(--hd-radio-sm); padding: 0 16px; gap: 10px; }
 .hd-panorama .pan-enviar { display: flex; flex-direction: column; gap: 14px; }
 .hd-panorama .pan-boton--grande { padding: 12px 20px; font-size: 15px; }
