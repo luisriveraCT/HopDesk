@@ -1,0 +1,103 @@
+# =============================================================================
+# tests/test_demo_colibri.R
+# DEMO «Grupo Colibrí» (scripts/demo_colibri_datos.R + scripts/demo_colibri.R).
+#   A  reproducible: same seed and day -> identical client; another seed -> another
+#   B  the snapshot has the shape the app reads (.parse_invoices() + Empresa)
+#   C  interco: CSC bills its 4 sisters with their RFC, and they owe it
+#   D  banks: running balance adds up from saldo_inicial and never goes below 0;
+#      every CLABE passes prov_clabe_valida()
+#   E  nothing real: no name or RFC of the demo appears in the repo's code or
+#      fixtures (where the real catalogs' shapes live); RFCs carry homoclave XX0
+#   F  the script: only DC_DEMOS may be touched, and reiniciar never deletes
+#      users, companies, groups, Actividad or the registry
+# Run from project root:  Rscript tests/test_demo_colibri.R
+# =============================================================================
+.pass <- 0L; .fail <- 0L
+ok <- function(cond, label) {
+  if (isTRUE(cond)) { cat("  PASS ", label, "\n"); .pass <<- .pass + 1L }
+  else              { cat("  FAIL ", label, "\n"); .fail <<- .fail + 1L }
+}
+source("scripts/demo_colibri_datos.R")
+HOY <- as.Date("2026-12-18")
+x <- dc_cliente(HOY, 7L)
+
+# ── A ─────────────────────────────────────────────────────────────────────────
+ok(identical(x, dc_cliente(HOY, 7L)), "A1: same seed and day give the identical client (ids included)")
+y <- dc_cliente(HOY, 8L)
+ok(!identical(x$facturas$AR$`Saldo vencido`, y$facturas$AR$`Saldo vencido`), "A2: another seed gives another client")
+z <- dc_cliente(HOY + 7, 7L)
+ok(all(z$facturas$AR$`Fecha de vencimiento` - x$facturas$AR$`Fecha de vencimiento` == 7),
+   "A3: another day moves every due date with it (the demo never ages)")
+
+# ── B ─────────────────────────────────────────────────────────────────────────
+COLS <- c("Documento", "Factura", "Código de cliente", "Código de proveedor", "Parte", "RFC",
+          "Fecha de contabilización", "Fecha de vencimiento", "Moneda", "Saldo vencido", "Empresa")
+for (l in c("AR", "AP")) {
+  f <- x$facturas[[l]]
+  ok(identical(names(f), COLS), sprintf("B1 %s: the columns .parse_invoices() gives, plus Empresa", l))
+  ok(all(f$`Saldo vencido` > 0) && !anyNA(f$`Fecha de vencimiento`) && inherits(f$`Fecha de vencimiento`, "Date"),
+     sprintf("B2 %s: what the parser keeps (balance > 0, a due date)", l))
+  ok(all(f$Empresa %in% x$empresas$nombre_corto) && all(f$Moneda %in% c("MXN", "USD")),
+     sprintf("B3 %s: Empresa is a company's nombre_corto (the company map), currency MXN/USD", l))
+  ok(!anyDuplicated(paste(f$Empresa, f$Moneda, f$Documento)), sprintf("B4 %s: the invoice key (Empresa+Moneda+Documento) is unique", l))
+}
+ok(mean(x$facturas$AP$`Fecha de vencimiento` < HOY) < 0.6 && mean(x$facturas$AP$`Fecha de vencimiento` >= HOY) > 0.3,
+   "B5: overdue and upcoming both present (a live calendar)")
+
+# ── C ─────────────────────────────────────────────────────────────────────────
+emp <- x$empresas
+csc <- x$facturas$AR[x$facturas$AR$Empresa == emp$nombre_corto[emp$initials == "CSC"], , drop = FALSE]
+ok(setequal(unique(csc$RFC[csc$RFC %in% emp$rfc]), emp$rfc[emp$initials != "CSC"]),
+   "C1: CSC bills each of its 4 sisters, with the sister's RFC")
+ap_ic <- x$facturas$AP[x$facturas$AP$RFC %in% emp$rfc[emp$initials == "CSC"], , drop = FALSE]
+ok(nrow(ap_ic) == sum(csc$RFC %in% emp$rfc) &&
+     isTRUE(all.equal(sum(ap_ic$`Saldo vencido`), sum(csc$`Saldo vencido`[csc$RFC %in% emp$rfc]))),
+   "C2: each sister owes CSC exactly what CSC bills")
+
+# ── D ─────────────────────────────────────────────────────────────────────────
+m <- x$bancos$movimientos; cu <- x$bancos$bancos_cuentas
+cuadra <- vapply(cu$cuenta_id, function(id) {
+  v <- m[m$cuenta_id == id, , drop = FALSE]
+  isTRUE(all.equal(cu$saldo_inicial[cu$cuenta_id == id] + cumsum(v$abono - v$cargo), v$saldo_banco, tolerance = 1e-6))
+}, logical(1))
+ok(all(cuadra), "D1: every account's saldo_banco adds up from its saldo_inicial")
+ok(min(m$saldo_banco) > 0, "D2: no account goes below zero")
+source("R/proveedores_excel.R", local = (e <- new.env()))
+valida <- get("prov_clabe_valida", envir = e)
+ok(all(valida(x$proveedores$clabe)) && all(valida(cu$clabe)), "D3: every CLABE passes prov_clabe_valida()")
+ok(!anyDuplicated(m$id) && !anyDuplicated(x$proveedores$id), "D4: ids are unique")
+
+# ── E ─────────────────────────────────────────────────────────────────────────
+ok(all(grepl("^[A-Z]{3}[0-9]{6}XX0$", c(emp$rfc, x$contrapartes$clientes$rfc, x$contrapartes$proveedores$rfc))),
+   "E1: every RFC has the homoclave XX0, which the SAT never assigns")
+codigo <- unlist(lapply(c("app.R", list.files(c("R", "tests"), "[.]R$", recursive = TRUE, full.names = TRUE)),
+  function(f) if (!grepl("demo_colibri", f)) readLines(f, warn = FALSE, encoding = "UTF-8")))
+texto <- toupper(paste(codigo, collapse = "\n"))
+nombres <- toupper(unique(c(x$contrapartes$clientes$nombre, x$contrapartes$proveedores$nombre, emp$razon_social)))
+# Every string literal of the repo, once (one regex pass, not one search per name).
+literales <- unique(gsub('^"|"$', "", regmatches(texto, gregexpr('"[^"\n]{6,200}"', texto))[[1]]))
+ok(!any(nombres %in% literales) && !any(vapply(x$empresas$nombre_corto, function(n) any(grepl(toupper(n), literales, fixed = TRUE)), logical(1))),
+   "E2: no demo name is a string in the repo's code or fixtures")
+rfc_repo <- unique(regmatches(texto, gregexpr("\\b[A-Z&Ñ]{3}[0-9]{6}[A-Z0-9]{3}\\b", texto))[[1]])
+ok(!length(intersect(rfc_repo, c(emp$rfc, x$contrapartes$clientes$rfc, x$contrapartes$proveedores$rfc))),
+   "E3: no demo RFC is one the repo knows")
+ok(!any(emp$initials %in% c("NCS", "NTS", "NL", "NRS", "NG", "PL")), "E4: no company initials of the real group")
+
+# ── F ─────────────────────────────────────────────────────────────────────────
+for (e2 in parse("R/global.R"))
+  if (is.call(e2) && identical(e2[[1]], as.name("<-")) && identical(as.character(e2[[2]]), "S3_KEYS")) eval(e2)
+guion <- parse("scripts/demo_colibri.R")
+for (e2 in guion)
+  if (is.call(e2) && identical(e2[[1]], as.name("<-")) && as.character(e2[[2]])[1] %in% c("DC_DEMOS", "DC_LLAVES_DATOS")) eval(e2)
+ok(identical(DC_DEMOS, "grupo-colibri") && identical(DC_CLIENTE, "grupo-colibri"), "F1: the white list is the demo alone")
+prohibidas <- c("usuarios.rds", "empresas.rds", "grupos.rds", "app_audit.rds", "client_registry.rds",
+                "username_index.rds", "erp_connections.rds", "contacts.rds", "group_config.rds")
+ok(!any(DC_LLAVES_DATOS %in% prohibidas) && !any(grepl("/", DC_LLAVES_DATOS)),
+   "F2: reiniciar never deletes identity, Actividad or anything outside the client's folder")
+src <- paste(readLines("scripts/demo_colibri.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+ok(grepl('!identical(Sys.getenv("DEMO_PROD"), "1")', src, fixed = TRUE) && !grepl("s3saveRDS(", src, fixed = TRUE) &&
+     !grepl("put_object(", src, fixed = TRUE),
+   "F3: a non-dev bucket needs DEMO_PROD=1, and no write goes around the app's writers")
+
+cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
+if (.fail > 0L) quit(status = 1L)
