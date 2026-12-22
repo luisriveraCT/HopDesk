@@ -316,7 +316,7 @@ function Atender-Error([string]$Ruta, $R, $Estado) {
       if ($Estado.fallos_firma -ge 3) { Detener 'firma_invalida tres veces seguidas' $Estado; return $true }
       return $false
     }
-    '^(equipo_desconocido|revocado|huella_cambiada)$' { Detener "el servidor respondio $clave" $Estado; return $true }
+    '^(equipo_desconocido|revocado|huella_cambiada)$' { Detener "el servidor respondio $clave (HTTP $($R.estado))" $Estado; return $true }
     '^(codigo_invalido|codigo_vencido|codigo_usado)$' {
       Escribir-Log "$Ruta : $clave. Descarga un actualizador nuevo desde HopDesk."
       return $true
@@ -348,25 +348,60 @@ function Guardar-Credencial([string]$IdConexion, [string]$Usuario, [string]$Cont
   [IO.File]::WriteAllBytes((Ruta-Credencial $IdConexion), (Proteger ([Text.Encoding]::UTF8.GetBytes($json))))
 }
 
-# Ventanita para la activacion (o para -Ahora). Devuelve @{user; password} o $null si la omiten.
-function Pedir-Credencial($Objetivo) {
+# Ventanas (solo en la activacion o con -Ahora), con los colores de HopDesk: marino y oro.
+function Nueva-Ventana([string]$Titulo, [int]$Alto) {
   Add-Type -AssemblyName System.Windows.Forms
   Add-Type -AssemblyName System.Drawing
+  [Windows.Forms.Application]::EnableVisualStyles()
   $f = New-Object Windows.Forms.Form
-  $f.Text = 'HopDesk - acceso al ERP'
+  $f.Text = "HopDesk - $Titulo"
   $f.TopMost = $true; $f.StartPosition = 'CenterScreen'; $f.FormBorderStyle = 'FixedDialog'
-  $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.ClientSize = New-Object Drawing.Size(380, 200)
+  $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.ShowInTaskbar = $true
+  $f.BackColor = [Drawing.Color]::White
+  $f.Font = New-Object Drawing.Font('Segoe UI', 10)
+  $f.AutoScaleMode = 'Dpi'
+  $f.ClientSize = New-Object Drawing.Size(440, $Alto)
+  $banda = New-Object Windows.Forms.Panel
+  $banda.BackColor = [Drawing.ColorTranslator]::FromHtml('#13213A'); $banda.SetBounds(0, 0, 440, 52)
+  $marca = New-Object Windows.Forms.Label
+  $marca.Text = 'HopDesk'; $marca.ForeColor = [Drawing.ColorTranslator]::FromHtml('#C9AE6E')
+  $marca.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $marca.AutoSize = $true; $marca.Location = New-Object Drawing.Point(18, 12)
+  $sub = New-Object Windows.Forms.Label
+  $sub.Text = $Titulo; $sub.ForeColor = [Drawing.ColorTranslator]::FromHtml('#E4CF9B'); $sub.AutoSize = $true
+  $sub.Location = New-Object Drawing.Point(120, 18)
+  $banda.Controls.AddRange(@($marca, $sub))
+  $f.Controls.Add($banda)
+  return $f
+}
+
+function Nuevo-Boton([string]$Texto, [bool]$Principal, [int]$X, [int]$Y) {
+  $b = New-Object Windows.Forms.Button
+  $b.Text = $Texto; $b.SetBounds($X, $Y, 100, 32); $b.FlatStyle = 'Flat'; $b.Cursor = 'Hand'
+  if ($Principal) {
+    $b.BackColor = [Drawing.ColorTranslator]::FromHtml('#13213A'); $b.ForeColor = [Drawing.Color]::White
+    $b.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml('#13213A')
+  } else {
+    $b.BackColor = [Drawing.Color]::White; $b.ForeColor = [Drawing.ColorTranslator]::FromHtml('#13213A')
+    $b.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml('#B0924F')
+  }
+  return $b
+}
+
+# Pide la credencial de una conexion. Devuelve @{user; password} o $null si la omiten.
+function Pedir-Credencial($Objetivo) {
+  $f = Nueva-Ventana 'acceso al ERP' 292
   $l = New-Object Windows.Forms.Label
   $l.Text = ("Escribe el usuario y la contraseña del ERP para la empresa {0} ({1}).`nSe guardan cifrados solo en este equipo y no se envían a HopDesk." -f $Objetivo.empresa, $Objetivo.config.company)
-  $l.SetBounds(12, 10, 356, 48)
-  $lu = New-Object Windows.Forms.Label; $lu.Text = 'Usuario'; $lu.SetBounds(12, 66, 90, 20)
-  $tu = New-Object Windows.Forms.TextBox; $tu.SetBounds(110, 64, 258, 22)
-  $lp = New-Object Windows.Forms.Label; $lp.Text = 'Contraseña'; $lp.SetBounds(12, 100, 90, 20)
-  $tp = New-Object Windows.Forms.TextBox; $tp.UseSystemPasswordChar = $true; $tp.SetBounds(110, 98, 258, 22)
-  $ok = New-Object Windows.Forms.Button; $ok.Text = 'Guardar'; $ok.SetBounds(196, 150, 84, 28); $ok.DialogResult = 'OK'
-  $no = New-Object Windows.Forms.Button; $no.Text = 'Omitir'; $no.SetBounds(284, 150, 84, 28); $no.DialogResult = 'Cancel'
+  $l.SetBounds(18, 64, 404, 70)
+  $lu = New-Object Windows.Forms.Label; $lu.Text = 'Usuario'; $lu.SetBounds(18, 150, 100, 22)
+  $tu = New-Object Windows.Forms.TextBox; $tu.SetBounds(124, 147, 298, 26); $tu.AccessibleName = 'Usuario'
+  $lp = New-Object Windows.Forms.Label; $lp.Text = 'Contraseña'; $lp.SetBounds(18, 188, 100, 22)
+  $tp = New-Object Windows.Forms.TextBox; $tp.UseSystemPasswordChar = $true; $tp.SetBounds(124, 185, 298, 26); $tp.AccessibleName = 'Contraseña'
+  $ok = Nuevo-Boton 'Guardar' $true 214 242; $ok.DialogResult = 'OK'
+  $no = Nuevo-Boton 'Omitir' $false 322 242; $no.DialogResult = 'Cancel'
   $f.AcceptButton = $ok; $f.CancelButton = $no
   $f.Controls.AddRange(@($l, $lu, $tu, $lp, $tp, $ok, $no))
+  $f.Add_Shown({ $f.Activate(); $tu.Focus() })
   $res = $f.ShowDialog()
   $out = $null
   if ($res -eq 'OK' -and $tu.Text -and $tp.Text) { $out = @{ user = $tu.Text; password = $tp.Text } }
@@ -378,8 +413,14 @@ function Avisar([string]$Texto) {
   Escribir-Log $Texto
   if (-not $script:Interactivo -or $env:HOPDESK_ACTUALIZADOR_SIN_VENTANAS -eq '1') { return }
   try {
-    Add-Type -AssemblyName System.Windows.Forms
-    [void][Windows.Forms.MessageBox]::Show($Texto, 'HopDesk - actualizador', 'OK', 'Information', 'Button1', 'DefaultDesktopOnly')
+    $f = Nueva-Ventana 'actualizador' 196
+    $l = New-Object Windows.Forms.Label
+    $l.Text = $Texto; $l.SetBounds(18, 68, 404, 72)
+    $ok = Nuevo-Boton 'Aceptar' $true 322 148; $ok.DialogResult = 'OK'
+    $f.AcceptButton = $ok; $f.CancelButton = $ok
+    $f.Controls.AddRange(@($l, $ok))
+    $f.Add_Shown({ $f.Activate() })
+    [void]$f.ShowDialog(); $f.Dispose()
   } catch { }
 }
 

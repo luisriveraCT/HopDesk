@@ -93,7 +93,16 @@ http.createServer(async (req, res) => {
 const sap = { tope: 20, ar: 45, ap: 0, nextlink: 1, expira: 0, cuentas: { login: 0, logout: 0, paginas: 0 } };
 const sesiones = new Set();
 let expiroYa = false;
-const fila = (i) => ({ DocNum: 1000 + i, CardCode: `C${i}`, DocTotal: 100.5 + i, Extra: "no pedido" });
+// Filas con la forma de SAP B1 Service Layer: fechas ISO (algunas vencen después de hoy), moneda MXP o
+// USD, montos numéricos, PaidToDate menor que DocTotal.
+const dia = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+const fila = (i) => {
+  const usd = i % 5 === 4, total = 1000 + 37.25 * i;
+  return { DocNum: 1000 + i, NumAtCard: `F-${2000 + i}`, CardCode: `C${i}`, CardName: `Cliente de prueba ${i}`,
+    FederalTaxID: `XAXX0101010${String(i % 10)}`, DocDate: dia(-40 + (i % 20)), DocDueDate: dia(-10 + (i % 30)),
+    DocCurrency: usd ? "USD" : "MXP", DocTotal: usd ? total * 18 : total, DocTotalFc: usd ? total : 0,
+    PaidToDate: i % 3 === 0 ? Math.round(total * 0.25 * 100) / 100 : 0, Extra: "no pedido" };
+};
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   const cuerpo = await leer(req);
@@ -113,14 +122,17 @@ http.createServer(async (req, res) => {
     if (!galleta || !sesiones.has(galleta)) return json(res, 401, { error: { message: "Invalid session" } });
     if (req.headers["b1s-caseinsensitive"] !== "true") return json(res, 400, { error: "falta B1S-CaseInsensitive" });
     if (u.searchParams.get("$filter") !== "DocumentStatus eq 'bost_Open'") return json(res, 400, { error: "filtro" });
-    if (u.searchParams.get("$select") !== "DocNum,CardCode,DocTotal") return json(res, 400, { error: "select" });
+    // $select: los campos que pida el plan (los de las pruebas o la lista completa del registro).
+    const campos = (u.searchParams.get("$select") ?? "").split(",").filter(Boolean);
+    if (!campos.includes("DocNum")) return json(res, 400, { error: "select" });
     const skip = Number(u.searchParams.get("$skip") ?? 0), top = Number(u.searchParams.get("$top") ?? 20);
     if (sap.expira && skip > 0 && !expiroYa) { expiroYa = true; sesiones.delete(galleta); return json(res, 401, { error: { message: "Invalid session" } }); }
     sap.cuentas.paginas++;
     const total = ruta === "/Invoices" ? sap.ar : sap.ap;
     const n = Math.max(0, Math.min(top, sap.tope, total - skip));
     const value = Array.from({ length: n }, (_, i) => {
-      const f = fila(skip + i); return { DocNum: f.DocNum, CardCode: f.CardCode, DocTotal: f.DocTotal }; });
+      const f = fila(skip + i);
+      return Object.fromEntries(campos.filter((c) => c in f).map((c) => [c, f[c]])); });
     const r = { "odata.metadata": "x", value };
     if (sap.nextlink && skip + n < total) r["@odata.nextLink"] = `${ruta.slice(1)}?$skip=${skip + n}`;
     return json(res, 200, r);

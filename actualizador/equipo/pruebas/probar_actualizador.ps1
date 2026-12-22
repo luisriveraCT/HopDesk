@@ -82,7 +82,7 @@ try {
   $D = Leer-Subido $dat[0]; $R = Leer-Subido $rep[0]
   $o = $D.objetivos[0]
   Ok '2e datos.json: 45 filas de AR en 3 paginas de 20 (tope de SAP), AP vacio como []' ($o.estado -eq 'ok' -and @($o.libros.AR).Count -eq 45 -and $o.libros.AP.Count -eq 0 -and ((Invoke-WebRequest -UseBasicParsing "$PUERTA/s3/$([Uri]::EscapeDataString($dat[0]))").Content -match '"AP":\[\]'))
-  Ok '2f las filas van crudas, con sus valores (DocNum 1000..1044, DocTotal 100.5)' ($o.libros.AR[0].DocNum -eq 1000 -and $o.libros.AR[44].DocNum -eq 1044 -and $o.libros.AR[0].DocTotal -eq 100.5)
+  Ok '2f las filas van crudas, con sus valores (DocNum 1000..1044, DocTotal 1000 y 1037.25)' ($o.libros.AR[0].DocNum -eq 1000 -and $o.libros.AR[44].DocNum -eq 1044 -and $o.libros.AR[0].DocTotal -eq 1000 -and $o.libros.AR[1].DocTotal -eq 1037.25)
   Ok '2g datos.json trae version, cliente, id_equipo, corrida y generado' ($D.version -eq 1 -and $D.cliente -eq 'prueba' -and $D.id_equipo -eq $eq -and $D.corrida -and $D.generado -match 'Z$')
   $ro = $R.objetivos[0]
   Ok '2h reporte.json: ok, filas AR 45 y AP 0, error null, subida ok, huella de 7 campos' ($ro.estado -eq 'ok' -and $ro.filas.AR -eq 45 -and $ro.filas.AP -eq 0 -and $null -eq $ro.error -and $R.subida_datos -eq 'ok' -and @($R.huella.PSObject.Properties).Count -eq 7 -and $R.version_actualizador -eq '1.0.0')
