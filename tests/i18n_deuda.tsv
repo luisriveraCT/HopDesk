@@ -37,36 +37,6 @@ R/forecasting_sources.R	legal metric — fallback disabled by policy	1
 R/forecasting_sources.R	source inactive	1
 R/fx_banxico.R	Banxico FIX	1
 R/fx_banxico.R	FIX de Banxico hasta el %s	1
-R/global.R	BP Ref. No.	1
-R/global.R	BP Reference No.	1
-R/global.R	Cobros esperados	1
-R/global.R	Customer Ref. No.	1
-R/global.R	Documento	1
-R/global.R	Dom	2
-R/global.R	Empresa	1
-R/global.R	Jue	1
-R/global.R	Latin-ASCII	1
-R/global.R	Lun	1
-R/global.R	Mar	1
-R/global.R	Mié	1
-R/global.R	No réf. tiers	1
-R/global.R	Nr ref. kontrahenta	1
-R/global.R	Nº ref. SN	1
-R/global.R	Núm. ref. SN	1
-R/global.R	Número de referencia del SN	1
-R/global.R	Ref. No.	1
-R/global.R	Ref. PN	1
-R/global.R	Ref. SN	1
-R/global.R	Ref.nr. relatie	1
-R/global.R	Referenz des GP	1
-R/global.R	Rif. cliente	1
-R/global.R	Rif. fornitore	1
-R/global.R	Réf. tiers	1
-R/global.R	Sáb	2
-R/global.R	Vendor Ref. No.	1
-R/global.R	Vie	1
-R/global.R	hosted deploy (R_CONFIG_ACTIVE set)	1
-R/global.R	not a local dev start (production, or no .Renviron.local)	1
 R/hd_columnas.R	Date	1
 R/hd_columnas.R	Empresa	1
 R/hd_columnas.R	Latin-ASCII	1

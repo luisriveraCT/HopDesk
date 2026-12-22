@@ -699,3 +699,26 @@ R/persistence.R	Saldo vencido	nombre de columna de los datos, no se muestra
 R/persistence.R	Fecha de vencimiento	nombre de columna de los datos, no se muestra
 R/persistence.R	Codigo	nombre de columna de los datos, no se muestra
 R/persistence.R	áàäâãéèëêíìïîóòöôõúùüûñç	tabla de chartr para quitar acentos
+R/global.R	not a local dev start (production, or no .Renviron.local)	motivo de la copia dev que solo va a message()/stderr, no se muestra
+R/global.R	hosted deploy (R_CONFIG_ACTIVE set)	motivo de la copia dev que solo va a message()/stderr, no se muestra
+R/global.R	Latin-ASCII	transliterador de stringi, no se muestra
+R/global.R	Número de referencia del SN	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Núm. ref. SN	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Ref. SN	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Nº ref. SN	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	BP Ref. No.	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	BP Reference No.	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Customer Ref. No.	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Vendor Ref. No.	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Ref. No.	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Referenz des GP	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Réf. tiers	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	No réf. tiers	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Ref. PN	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Rif. fornitore	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Rif. cliente	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Ref.nr. relatie	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Nr ref. kontrahenta	encabezado de columna de SAP en cualquier idioma que guess_bp_ref_col() reconoce (dato del archivo)
+R/global.R	Cobros esperados	valor por omisión de title_prefix en calendar_html(); el único llamador (ledger_module) siempre lo pasa
+R/global.R	Empresa	nombre de columna de los datos, no se muestra
+R/global.R	Documento	nombre de columna de los datos, no se muestra
