@@ -806,3 +806,15 @@ R/adjuntos_s3.R	Type	atributo XML de la respuesta de S3, no se muestra
 R/avisos_correos.R	Fraunces,Georgia,serif	pila de fuentes CSS del correo, no se muestra
 R/avisos_correos.R	Lato,Arial,sans-serif	pila de fuentes CSS del correo, no se muestra
 R/avisos_umbrales.R	Código de cliente	nombre de columna de los datos, no se muestra
+app.R	Cuentas por cobrar	campo title/party_label de AR_CONFIG/AP_CONFIG: nadie lo lee
+app.R	Cobros esperados	title_prefix de AR_CONFIG/AP_CONFIG: calendar_html() lo recibe y no lo usa
+app.R	Cliente	campo title/party_label de AR_CONFIG/AP_CONFIG: nadie lo lee
+app.R	Código de cliente	nombre de columna de los datos, no se muestra
+app.R	Invoices	endpoint de la API de SAP, no se muestra
+app.R	Cuentas por pagar	campo title/party_label de AR_CONFIG/AP_CONFIG: nadie lo lee
+app.R	Pagos programados	title_prefix de AR_CONFIG/AP_CONFIG: calendar_html() lo recibe y no lo usa
+app.R	Proveedor	campo title/party_label de AR_CONFIG/AP_CONFIG: nadie lo lee
+app.R	Código de proveedor	nombre de columna de los datos, no se muestra
+app.R	Saldo vencido	nombre de columna de los datos, no se muestra
+app.R	Phase 2 batch	etiqueta del lote S3 en el log, no se muestra
+app.R	Parte	nombre de columna de los datos, no se muestra

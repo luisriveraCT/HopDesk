@@ -321,7 +321,8 @@ ui <- bslib::page_navbar(
           ),
           shinyWidgets::radioGroupButtons(
             inputId  = "ic_mode", label = NULL,
-            choices  = c("Sin IC" = "exclude", "Con IC" = "include", "Sólo IC" = "only"),
+            choices  = stats::setNames(c("exclude", "include", "only"),
+                                  c(tr("comun.app.ic.sin"), tr("comun.app.ic.con"), tr("comun.app.ic.solo"))),
             selected = "exclude", size = "sm", status = "outline-secondary"
           )
         ),
@@ -334,17 +335,17 @@ ui <- bslib::page_navbar(
         div(class = "cb-zone-actions d-flex align-items-center gap-2",
           actionButton("btn_export",    icon("file-export"),       label = NULL,
                        class = "btn btn-outline-secondary btn-sm cb-act",
-                       title = "Exportar Flujo de Caja"),
+                       title = tr("comun.app.boton.exportar")),
           actionButton("btn_refresh",   icon("rotate"),           label = NULL,
                        class = "btn btn-outline-secondary btn-sm cb-act",
-                       title = "Actualizar datos de ERP"),
+                       title = tr("comun.app.boton.actualizar_erp")),
           actionButton("btn_search",    icon("magnifying-glass"), label = NULL,
                        class = "btn btn-outline-secondary btn-sm cb-act",
-                       title = "Buscar facturas del mes"),
+                       title = tr("comun.app.boton.buscar_facturas")),
           actionButton("btn_settings",  icon("gear"),             label = NULL,
                        class = "btn btn-outline-secondary btn-sm cb-act",
-                       title = "Configuración"),
-          actionButton("btn_add_entry", icon("plus"), label = " Agregar",
+                       title = tr("comun.app.boton.configuracion")),
+          actionButton("btn_add_entry", icon("plus"), label = paste0(" ", tr("comun.app.boton.agregar")),
                        class = "btn btn-primary btn-sm")
         )
       )
@@ -353,7 +354,7 @@ ui <- bslib::page_navbar(
     # clipped by bslib's tab-content overflow container.
     div(id = "notes_bar", class = "notes-toggle-bar",
       actionButton("toggle_notes",
-                   tagList(icon("sticky-note"), " Notas del mes"),
+                   tagList(icon("sticky-note"), paste0(" ", tr("comun.movil.notas_mes"))),
                    class = "notes-bar-btn")
     ),
     uiOutput("notes_panel"),
@@ -373,7 +374,7 @@ ui <- bslib::page_navbar(
   ),
 
   bslib::nav_panel(
-    title = tagList(icon("calendar"), " Calendario"), value = "CAL",
+    title = tagList(icon("calendar"), paste0(" ", tr("comun.app.pestana.calendario"))), value = "CAL",
     # cf-slide-wrapper clips overflow so only the visible panel shows.
     # .cf-preview-active (toggled by cashflowPreviewServer) slides both
     # panels left by 100%, revealing the preview and hiding the calendar.
@@ -396,7 +397,7 @@ ui <- bslib::page_navbar(
 
   bslib::nav_panel(
     title = tagList(
-      icon("clock-rotate-left"), " Vencidos\u00a0",
+      icon("clock-rotate-left"), paste0(" ", tr("comun.app.pestana.vencidos"), "\u00a0"),
       tags$span(id    = "ven_tab_badge",
                 class = "badge rounded-pill bg-danger",
                 style = "font-size:.6rem; vertical-align:middle; display:none;",
@@ -409,27 +410,27 @@ ui <- bslib::page_navbar(
   ),
 
   bslib::nav_panel(
-    title = tagList(icon("calendar-day"), " Agenda de Hoy"),
+    title = tagList(icon("calendar-day"), paste0(" ", tr("comun.app.pestana.agenda"))),
     value = "PH",
     pagarHoyUI("ph")
   ),
 
   bslib::nav_panel(
-    title = tagList(icon("building-columns"), " Bancos"),
+    title = tagList(icon("building-columns"), paste0(" ", tr("comun.app.pestana.bancos"))),
     value = "BNC",
     div(class = "h-100 overflow-auto p-0",
       bancosUI("bnc")
     )
   ),
   bslib::nav_panel(
-    title = tagList(icon("arrows-left-right"), " Intercompany"),
+    title = tagList(icon("arrows-left-right"), paste0(" ", tr("comun.app.pestana.interco"))),
     value = "IC",
     div(class = "h-100 overflow-auto p-0",
       intercoUI("ic")
     )
   ),
   bslib::nav_panel(
-    title = tagList(icon("calendar-check"), " Pasivos"),
+    title = tagList(icon("calendar-check"), paste0(" ", tr("comun.app.pestana.pasivos"))),
     value = "PSV",
     div(class = "h-100 overflow-auto",
       pasivos_table_module_ui("pt")
@@ -445,14 +446,14 @@ ui <- bslib::page_navbar(
     )
   ),
   bslib::nav_panel(
-    title = tagList(icon("chart-line"), " Forecasting"),
+    title = tagList(icon("chart-line"), paste0(" ", tr("comun.app.pestana.forecasting"))),
     value = "FC",
     div(class = "h-100 overflow-auto",
       forecastingUI("fc")
     )
   ),
   bslib::nav_panel(
-    title = tagList(icon("file-pdf"), " Reporte"),
+    title = tagList(icon("file-pdf"), paste0(" ", tr("comun.app.pestana.reporte"))),
     value = "RPT",
     reporteUI("rpt")
   ),
@@ -465,15 +466,15 @@ ui <- bslib::page_navbar(
   # is_staff — no new visibility mechanism for this). Not decided or
   # scoped here; this comment only marks where it would attach.
   bslib::nav_menu(
-    title = tagList(icon("building-user"), " Grupo"),
+    title = tagList(icon("building-user"), paste0(" ", tr("comun.app.pestana.grupo"))),
     value = "GRUPO",
     bslib::nav_panel(
-      title = tagList(icon("users-gear"), " Usuarios"),
+      title = tagList(icon("users-gear"), paste0(" ", tr("comun.app.pestana.usuarios"))),
       value = "TIERS",
       tiersUI("trs")
     ),
     bslib::nav_panel(
-      title = tagList(icon("building"), " Empresas"),
+      title = tagList(icon("building"), paste0(" ", tr("comun.app.pestana.empresas"))),
       value = "EMP",
       empresasUI("emp")
     )
@@ -493,7 +494,7 @@ ui <- bslib::page_navbar(
   ),
   bslib::nav_item(
     actionButton("btn_logout",
-                 label = tagList(icon("right-from-bracket"), " Salir"),
+                 label = tagList(icon("right-from-bracket"), paste0(" ", tr("comun.app.salir"))),
                  class = "btn btn-sm btn-outline-light",
                  style = "margin:4px 8px; font-size:.8rem; opacity:.9;")
   )
@@ -1514,16 +1515,16 @@ server <- function(input, output, session) {
     needs_change <- isTRUE(row$requires_password_change[1])
     if (needs_change) {
       showModal(modalDialog(
-        title   = tagList(icon("lock"), " Cambio de contraseña requerido"),
+        title   = tagList(icon("lock"), paste0(" ", tr("comun.app.pw.titulo"))),
         footer  = NULL,
         easyClose = FALSE,
         size    = "s",
         tags$p(class = "text-muted small",
-               "Tu contraseña fue asignada por el administrador. Debes establecer una nueva antes de continuar."),
-        passwordInput("force_pw_new",  "Nueva contraseña", width = "100%"),
-        passwordInput("force_pw_conf", "Confirmar contraseña", width = "100%"),
+               tr("comun.app.pw.nota")),
+        passwordInput("force_pw_new",  tr("comun.app.pw.nueva"), width = "100%"),
+        passwordInput("force_pw_conf", tr("comun.app.pw.confirmar"), width = "100%"),
         uiOutput("force_pw_error"),
-        actionButton("force_pw_submit", "Confirmar contraseña",
+        actionButton("force_pw_submit", tr("comun.app.pw.boton"),
                      class = "btn btn-primary w-100 mt-2")
       ))
     }
@@ -3699,8 +3700,8 @@ server <- function(input, output, session) {
             btn,
             tags$div(class = "emp-tooltip",
               if (!tip_inf$is_live)
-                tags$div(style = "font-weight:700; margin-bottom:2px;", "Snapshot"),
-              tags$div(paste0("\u00daltima actualizaci\u00f3n: ", tip_inf$dt))
+                tags$div(style = "font-weight:700; margin-bottom:2px;", tr("comun.app.snapshot")),
+              tags$div(tr("comun.app.ultima_actualizacion", fecha = tip_inf$dt))
             )
           )
         } else {
@@ -3782,12 +3783,12 @@ server <- function(input, output, session) {
   observeEvent(input$btn_add_entry, {
     if (!puede_o_avisa(shared, "can_register_payments")) return()
     showModal(modalDialog(
-      title = "¿Qué tipo de entrada?", size = "s", easyClose = TRUE,
+      title = tr("comun.app.entrada.titulo"), size = "s", easyClose = TRUE,
       footer = tagList(
-        modalButton("Cancelar"),
-        actionButton("pick_ar",    "Cobro \u2014 CxC",  class = "btn btn-primary"),
-        actionButton("pick_ap",    "Pago \u2014 CxP",   class = "btn btn-success"),
-        actionButton("pick_abono", "Abono parcial",      class = "btn btn-warning")
+        modalButton(tr("comun.cancelar")),
+        actionButton("pick_ar",    tr("comun.app.entrada.cobro"), class = "btn btn-primary"),
+        actionButton("pick_ap",    tr("comun.app.entrada.pago"),  class = "btn btn-success"),
+        actionButton("pick_abono", tr("comun.app.entrada.abono"), class = "btn btn-warning")
       )
     ))
   })
@@ -4053,7 +4054,7 @@ server <- function(input, output, session) {
             if (is_ic_sug) tags$span(
               class = "badge",
               style = "background:var(--hd-leg-primario-0d6efd); color:var(--hd-primario-texto); font-size:0.65em; white-space:nowrap;",
-              "Intercompany"
+              tr("comun.app.intercompany")
             ) else NULL,
             tags$span(class = "text-muted small", m$alias %||% ""),
             tags$span(
