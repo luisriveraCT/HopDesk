@@ -1180,7 +1180,7 @@ auth_check_credentials <- function() {
           result    = FALSE,
           user_info = list(
             user    = user,
-            message = "Esta cuenta ha sido bloqueada. Contacta a tu administrador."
+            message = tr("cuentas.entrar.bloqueada")
           )
         ))
       }
