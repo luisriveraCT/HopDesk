@@ -308,3 +308,6 @@ R/audit_log_viewer_module.R	Todos	valor de los filtros Módulo/Acción/Usuario q
 R/audit_log_viewer_module.R	Word	nombre de producto en .CF_FORMATO_LABELS, igual en todos los idiomas
 R/audit_log_viewer_module.R	Excel	nombre de producto en .CF_FORMATO_LABELS, igual en todos los idiomas
 R/audit_log_viewer_module.R	dd/MM/yy HH:mm	formato de fecha de airDatepickerInput (patrón técnico, no texto)
+R/pagos_audit_viewer_module.R	Todas	valor del filtro Empresa que significa «todas» (lo compara filtered()); su etiqueta visible sale de tr("tablas.archivos_pago.filtro.todas")
+R/pagos_audit_viewer_module.R	Todos	valor del filtro Usuario que significa «todos» (lo compara usuario_sel()); su etiqueta visible sale de tr("tablas.actividad.modulos.todos")
+R/pagos_audit_viewer_module.R	dd/MM/yy HH:mm	formato de fecha de airDatepickerInput (patrón técnico, no texto)

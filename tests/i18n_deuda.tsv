@@ -390,50 +390,6 @@ R/pagar_hoy_module.R	¿Vaciar toda la agenda?	1
 R/pagar_hoy_module.R	↑ Cobros esperados	1
 R/pagar_hoy_module.R	✓ Confirmar cobros	1
 R/pagar_hoy_module.R	✓ Confirmar pagos	1
-R/pagos_audit_viewer_module.R	Actualizar	1
-R/pagos_audit_viewer_module.R	Archivo:	2
-R/pagos_audit_viewer_module.R	Cerrar	1
-R/pagos_audit_viewer_module.R	Cliente	1
-R/pagos_audit_viewer_module.R	Cuenta origen:	2
-R/pagos_audit_viewer_module.R	Descargar recibo (PDF)	1
-R/pagos_audit_viewer_module.R	Detalle del archivo de pagos	1
-R/pagos_audit_viewer_module.R	Detalle del archivo generado	1
-R/pagos_audit_viewer_module.R	Documento generado automáticamente por el sistema	1
-R/pagos_audit_viewer_module.R	Empresa	1
-R/pagos_audit_viewer_module.R	Empresa (filtro)	1
-R/pagos_audit_viewer_module.R	Empresa:	2
-R/pagos_audit_viewer_module.R	Este documento refleja exactamente lo registrado en la bitácora de archivos de pago al momento de su	1
-R/pagos_audit_viewer_module.R	Exportar PDF	1
-R/pagos_audit_viewer_module.R	Exportar a PDF el rango y filtros actuales	1
-R/pagos_audit_viewer_module.R	Fecha de generación	1
-R/pagos_audit_viewer_module.R	Fecha:	1
-R/pagos_audit_viewer_module.R	Generado por	1
-R/pagos_audit_viewer_module.R	Generando PDF… (puede tomar unos segundos)	1
-R/pagos_audit_viewer_module.R	Individual	3
-R/pagos_audit_viewer_module.R	Instala pagedown primero:	2
-R/pagos_audit_viewer_module.R	No hay entradas en el rango/filtros exportados.	1
-R/pagos_audit_viewer_module.R	Origen:	2
-R/pagos_audit_viewer_module.R	Rango (fecha y hora)	1
-R/pagos_audit_viewer_module.R	Rango exportado	1
-R/pagos_audit_viewer_module.R	Registro Oficial de Archivos de Pago	1
-R/pagos_audit_viewer_module.R	Registro Oficial de Archivos de Pago — HopDesk	1
-R/pagos_audit_viewer_module.R	Requiere permiso	1
-R/pagos_audit_viewer_module.R	Se descargó el recibo como HTML mientras tanto.	1
-R/pagos_audit_viewer_module.R	Se descargó el reporte como HTML mientras tanto.	1
-R/pagos_audit_viewer_module.R	Sin beneficiarios registrados.	2
-R/pagos_audit_viewer_module.R	Sin detalle adicional registrado.	2
-R/pagos_audit_viewer_module.R	Sin entradas	1
-R/pagos_audit_viewer_module.R	Tipo:	1
-R/pagos_audit_viewer_module.R	Todas	4
-R/pagos_audit_viewer_module.R	Todos	5
-R/pagos_audit_viewer_module.R	Total de entradas	1
-R/pagos_audit_viewer_module.R	Total:	1
-R/pagos_audit_viewer_module.R	Usuario	1
-R/pagos_audit_viewer_module.R	Usuario (filtro)	1
-R/pagos_audit_viewer_module.R	Usuario:	1
-R/pagos_audit_viewer_module.R	dd/MM/yy HH:mm	1
-R/pagos_audit_viewer_module.R	descarga no queda reflejada aquí.	1
-R/pagos_audit_viewer_module.R	generación, a partir de un registro permanente e inmutable. Cualquier alteración posterior a su	1
 R/pagos_layouts.R	BanBajío	1
 R/pagos_layouts.R	PPL pago a proveedores (384 car.)	1
 R/panorama_datos.R	Código de cliente	1
