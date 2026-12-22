@@ -876,7 +876,6 @@ R/ui_components.R	Título	1
 R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura	1
 R/ui_components.R	note-item mb-1 p-2 border rounded	1
 R/ui_components.R	— Sin notas para este mes —	1
-R/ui_components.R	🌍 Pública	1
 R/vencidos_module.R	Cobro	2
 R/vencidos_module.R	Código de cliente	2
 R/vencidos_module.R	Código de proveedor	2

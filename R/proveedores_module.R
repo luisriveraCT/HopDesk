@@ -1369,19 +1369,19 @@ proveedoresServer <- function(id, shared) {
          div(class = "d-flex flex-wrap align-items-center column-gap-3 flex-grow-1", style = "min-width: 0;",
           tags$strong(title = tr("tablas.proveedores.ui.resumen.nota"),
                       tagList(icon("check-circle"), " ", tr("tablas.proveedores.ui.resumen.titulo"), " ", icon("circle-info", class = "text-muted small"))),
-          div(paste0("✅ ", tr_n("tablas.proveedores.ui.resumen.listos", n_listo))),
+          div(hd_icono("circle-check", "verde"), tr_n("tablas.proveedores.ui.resumen.listos", n_listo)),
           if (nrow(exist) > 0)
-            div(tr("tablas.proveedores.importar.resumen_existentes", n = nrow(exist), resueltos = length(dec)))
+            div(hd_icono("circle", "oro"), tr("tablas.proveedores.importar.resumen_existentes", n = nrow(exist), resueltos = length(dec)))
           else NULL,
-          if (n_igual > 0) div(tr("tablas.proveedores.importar.resumen_sin_cambios", n = n_igual)) else NULL,
+          if (n_igual > 0) div(hd_icono("circle-minus"), tr("tablas.proveedores.importar.resumen_sin_cambios", n = n_igual)) else NULL,
           if (n_rev > 0)
-            div(class = "text-danger", tr("tablas.proveedores.importar.resumen_revisar", n = n_rev))
+            div(class = "text-danger", hd_icono("ban", "rojo"), tr("tablas.proveedores.importar.resumen_revisar", n = n_rev))
           else NULL,
           if (n_incom > 0)
-            div(paste0("⚠️ ", tr_n("tablas.proveedores.ui.resumen.incompletos", n_incom)))
+            div(hd_icono("triangle-exclamation", "ambar"), tr_n("tablas.proveedores.ui.resumen.incompletos", n_incom))
           else NULL,
           if (n_dup > 0)
-            div(paste0("\U0001f534 ", tr_n("tablas.proveedores.ui.resumen.duplicados", n_dup)))
+            div(hd_icono("circle", "rojo"), tr_n("tablas.proveedores.ui.resumen.duplicados", n_dup))
           else NULL),
           div(class = "ms-auto d-flex gap-2 flex-shrink-0",
             actionButton(ns("cancelar_upload"), tr("comun.cancelar"),

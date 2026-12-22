@@ -1683,7 +1683,7 @@ ledgerModuleServer <- function(id, config, shared) {
           )
         ),
         div(class = "mt-2 d-flex align-items-center gap-2",
-          tags$span(class = "badge bg-secondary", "\u26d3\ufe0f SAP"),
+          tags$span(class = "badge bg-secondary", hd_icono("link"), "SAP"),
           tags$small(class = "text-muted",
             tr("tablas.dia.sap_edit.solo_lectura"))
         ),
@@ -1979,7 +1979,7 @@ ledgerModuleServer <- function(id, config, shared) {
       } else 0
       if (total > 0)
         tags$span(class = "cart-total-staged modal-day-pill",
-            tags$span(tr(if (ledger == "AR") "tablas.dia.en_agenda_cobros" else "tablas.dia.en_agenda_pagos")),
+            tags$span(hd_icono("cart-shopping", "verde"), tr(if (ledger == "AR") "tablas.dia.en_agenda_cobros" else "tablas.dia.en_agenda_pagos")),
             tags$strong(monto_moneda(total, ctx$cur)))
     })
 

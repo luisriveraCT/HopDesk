@@ -1147,7 +1147,7 @@ pasivos_vista_provisiones <- function(draft, politicas = NULL) {
     shiny::tagList(
       shiny::uiOutput("pwiz_amort_cabecera"),   # T109: the title and "Ver tabla completa"
       if (isTRUE(attr(filas, "reamortizada"))) shiny::div(
-        class = "alert alert-warning small py-1 mb-2", tr("tablas.pasivos.amort.reamortizada")),
+        class = "alert alert-warning small py-1 mb-2", hd_icono("triangle-exclamation", "ambar"), tr("tablas.pasivos.amort.reamortizada")),
       hd_table_ui("pwiz_amort", alto = "320px"))
   } else {
     hd_table_ui("pwiz_prov", alto = "320px")

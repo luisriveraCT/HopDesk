@@ -38,9 +38,9 @@ notes_panel_ui <- function(notes_df, current_user = "unknown", current_user_code
         div(class = "d-flex justify-content-between align-items-start",
           div(class = "d-flex align-items-center gap-1 flex-wrap",
             if (is_personal)
-              tags$span(class = "badge note-badge-personal", "\U1F512 Personal")
+              tags$span(class = "badge note-badge-personal", hd_icono("lock"), tr("tablas.notas.insignia.personal"))
             else
-              tags$span(class = "badge note-badge-public",   "\U1F30D Pública"),
+              tags$span(class = "badge note-badge-public",   hd_icono("globe"), tr("tablas.notas.insignia.publica")),
             tags$strong(class = "note-title", n$title %||% "(Sin título)")
           ),
           if (is_author)
@@ -155,6 +155,18 @@ sap_al_texto <- function(ts, tz = "America/Mexico_City", idioma = hd_idioma(), a
 }
 
 # ── Inline CSS (injected once into the UI head) ───────────────────────────────
+
+# An icon of the app (Luis, 2026-12-21: «siempre íconos, nunca emojis»): a
+# Font Awesome icon (the set the app already loads), optionally in one of the
+# vivid icono-* roles (violeta, verde, azul, ambar, rojo, oro, turquesa). It
+# goes before its text and is hidden from screen readers (the text says it).
+# tests/test_sin_emojis.R fails if an emoji enters the UI or the mails.
+HD_ICONO_COLORES <- c("violeta", "verde", "azul", "ambar", "rojo", "oro", "turquesa")
+hd_icono <- function(nombre, color = NULL) {
+  stopifnot(is.null(color) || color %in% HD_ICONO_COLORES)
+  shiny::icon(nombre, class = paste(c("hd-ic", if (!is.null(color)) paste0("hd-ic-", color)), collapse = " "),
+              `aria-hidden` = "true")
+}
 
 app_styles <- function() {
   tags$style(HTML("
@@ -642,6 +654,14 @@ app_styles <- function() {
     .note-item               { background: var(--hd-leg-aviso-p7-fffdf0); border-color: var(--hd-leg-aviso-p51-ffe58f) !important; }
     .note-item.note-personal { background: var(--hd-leg-aviso-fuerte-p6-fff8f0); border-color: var(--hd-leg-aviso-f0a05a) !important; }
     .note-badge-public   { background: var(--hd-leg-aviso-texto-92400e); color: var(--hd-texto-inverso); font-size: 0.60rem; padding: 1px 5px; }
+    .hd-ic { margin-right: 0.3em; }
+    .hd-ic-violeta { color: var(--hd-icono-violeta); }
+    .hd-ic-verde { color: var(--hd-icono-verde); }
+    .hd-ic-azul { color: var(--hd-icono-azul); }
+    .hd-ic-ambar { color: var(--hd-icono-ambar); }
+    .hd-ic-rojo { color: var(--hd-icono-rojo); }
+    .hd-ic-oro { color: var(--hd-icono-oro); }
+    .hd-ic-turquesa { color: var(--hd-icono-turquesa); }
     .note-badge-personal { background: var(--hd-leg-aviso-fuerte-c05e0e); color: var(--hd-texto-inverso); font-size: 0.60rem; padding: 1px 5px; }
     .note-title { font-size: 0.80rem; }
     .note-body  { font-size: 0.75rem; color: var(--hd-texto-2); }

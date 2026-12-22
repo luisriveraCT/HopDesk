@@ -483,7 +483,7 @@ bancosUI <- function(id) {
                 class = "btn btn-outline-secondary btn-sm mb-2",
                 `data-bs-toggle` = "collapse",
                 `data-bs-target` = paste0("#", ns("reasignar_panel")),
-                tr("tablas.bancos.ui.reasignar_titulo")
+                hd_icono("shuffle", "azul"), tr("tablas.bancos.ui.reasignar_titulo")
               ),
               div(
                 id    = ns("reasignar_panel"),
@@ -542,7 +542,7 @@ bancosUI <- function(id) {
               tags$br(),
               tags$span(class = "small",
                 tr("tablas.bancos.ui.cuentas_explica"), " ",
-                tags$strong(tr("tablas.bancos.ui.cuentas_ruta"))
+                tags$strong(hd_icono("gear", "azul"), tr("tablas.bancos.ui.cuentas_ruta"))
               )
             ),
             div(class = "ms-auto",
@@ -2629,7 +2629,7 @@ bancosServer <- function(id, shared) {
     }, ignoreInit = TRUE)
 
     # ── Tab 4: Cuentas — read-only view of Settings → Cuentas de Empresa ────────
-    # cuenta_id here = ctas_cuentas$id. Edit/add/deactivate via ⚙ Settings.
+    # cuenta_id here = ctas_cuentas$id. Edit/add/deactivate via Settings (the gear).
     # ── Cuentas (hd_table "cuentas_bancos", T12b): read only, with Excel ──
     t_cuentas <- hd_table_server("cuentas", tabla = "cuentas_bancos",
       datos = reactive({
