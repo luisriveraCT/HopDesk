@@ -576,3 +576,13 @@ R/ppl_generator.R	Latin-ASCII	transliterador de stringi, no se muestra
 R/ppl_generator.R	m n	palabra de moneda que se reconoce en datos del banco (ppl_moneda_palabra)
 R/ppl_generator.R	moneda nacional	palabra de moneda que se reconoce en datos del banco (ppl_moneda_palabra)
 R/ppl_generator.R	dolar americano	palabra de moneda que se reconoce en datos del banco (ppl_moneda_palabra)
+R/pagar_hoy_module.R	Codigo	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Documento	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Empresa	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Factura	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Fecha de contabilización	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Ledger	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Moneda	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	Saldo vencido	nombre de columna de los datos (SAP/agenda), no se muestra
+R/pagar_hoy_module.R	abono(s) aplicado(s) al saldo	parte de la descripción de log_action (confirmar_pago/confirmar_cobro); el aviso en pantalla repite esa misma descripción
+R/pagar_hoy_module.R	archivo(s) en un ZIP	cuerpo del aviso de actividad que se guarda en S3 (avisos_actividad)
