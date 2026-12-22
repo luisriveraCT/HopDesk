@@ -2179,7 +2179,7 @@ restore_from_papelera <- function(papelera_df, event_id, actor = "user") {
 # Persisted to S3 (same bucket/prefix as all other data) so settings survive
 # redeployments. Previously stored in tempdir() which reset on every deploy.
 
-normalize_code <- function(x) toupper(gsub("[^A-Z0-9]", "", trimws(as.character(x))))
+normalize_code <- function(x) gsub("[^A-Z0-9]", "", toupper(trimws(as.character(x))))   # toupper first: «c1027» is C1027, not 1027
 
 # Legacy flat-list format — kept for reference, no longer called by the app.
 load_interco <- function(client_id = NULL) {
