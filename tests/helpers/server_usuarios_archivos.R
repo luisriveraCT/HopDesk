@@ -39,7 +39,8 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/sync_bus.R", "R/ui_components.R",
   "R/login_intentos.R",            # T162: Cuentas bloqueadas shows the sign-in waits (.login_mem, LOGIN_INTENTOS_KEY)
   "R/zona.R",                      # T162: the wait's "until" hour in the browser's zone (ZONA_OMISION)
-  "R/correos_pendientes.R"         # Correo del usuario (2): the editor delivers the account's queue (CORREOS_PENDIENTES_KEY)
+  "R/correos_pendientes.R",        # Correo del usuario (2): the editor delivers the account's queue (CORREOS_PENDIENTES_KEY)
+  "R/actualizador.R"               # actualizador local: Usuarios' download card (ACTUALIZADOR_DIR, _PLANTILLA, _PS1, _CODIGO_HORAS)
 )
 
 # Reached by the server, NOT loaded here, and why.
