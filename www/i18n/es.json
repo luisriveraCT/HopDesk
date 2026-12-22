@@ -1142,6 +1142,7 @@
   "tablas.flujo.contraparte": "Contraparte",
   "tablas.flujo.etiqueta": "Etiqueta",
   "tablas.flujo.dia0": "Día 0",
+  "tablas.flujo.hoy": "Hoy",
   "tablas.flujo.total": "Total",
   "tablas.flujo.neto": "FLUJO NETO {moneda}",
   "tablas.flujo.acumulada": "POS. ACUMULADA {moneda}",

@@ -82,14 +82,36 @@ cashflow_tabla_datos <- function(ed, day0_vals = list()) {
 # The columns: the counterparty (fixed on the left), its tag, Día 0, one per
 # period (compact, empty at 0; a summary row's tone by its sign) and the
 # Total in whole pesos (halves up). A function: the periods change with the range.
-cashflow_tabla_columnas <- function(labels) {
+# Today's period stands out (Luis, 2026-12-22, as in Pasivos): its title
+# «Hoy · <label>» and the column marked (destacar: solid title, framed, bold).
+# `buckets` are the periods' first days (build_cashflow_export_data()'s
+# all_buckets) and `agrupacion` its grouping_used: by days the column of
+# `hoy`, by weeks the one whose week holds it. Without buckets, none.
+cashflow_tabla_columnas <- function(labels, buckets = NULL, agrupacion = "daily", hoy = hoy_en()) {
+  j_hoy <- .cf_columna_hoy(buckets, agrupacion, hoy)
   c(list(col_texto("Contraparte", tr("tablas.flujo.contraparte"), fija = TRUE),
          col_etiqueta("Etiqueta", tr("tablas.flujo.etiqueta")),
          col_dinero("Dia0", tr("tablas.flujo.dia0"), sumar = FALSE, formato = "compacto", tono = "signo",
                     editable = list(expresion = TRUE, filas = ".dia0", min = -1e15))),
-    lapply(seq_along(labels), function(j)
-      col_dinero(paste0("b", j), labels[j], formato = "compacto", cero = "vacio", tono = "signo")),
+    lapply(seq_along(labels), function(j) {
+      es_hoy <- identical(j, j_hoy)
+      col_dinero(paste0("b", j), if (es_hoy) paste0(tr("tablas.flujo.hoy"), " \u00b7 ", labels[j]) else labels[j],
+                 formato = "compacto", cero = "vacio", tono = "signo", destacar = es_hoy)
+    }),
     list(col_dinero("Total", tr("tablas.flujo.total"), formato = "entero", cero = "vacio", tono = "signo")))
+}
+
+# The position of today's period among `buckets` (their first days), or NA:
+# by days the one equal to `hoy`; by weeks (or longer) the last one that
+# starts on or before it, if `hoy` is before the next one starts.
+.cf_columna_hoy <- function(buckets, agrupacion, hoy) {
+  if (!length(buckets) || is.null(hoy) || is.na(hoy)) return(NA_integer_)
+  b <- as.Date(buckets); h <- as.Date(hoy)
+  if (identical(agrupacion, "daily")) { j <- match(h, b); return(if (is.na(j)) NA_integer_ else as.integer(j)) }
+  j <- max(c(0L, which(b <= h)))
+  if (j == 0L) return(NA_integer_)
+  fin <- if (j < length(b)) b[j + 1L] else b[j] + 7L     # weeks: 7 days
+  if (h < fin) as.integer(j) else NA_integer_
 }
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -770,7 +792,12 @@ cashflowPreviewServer <- function(id, shared) {
       })
     })
     filas_tabla <- reactive(cashflow_tabla_datos(ed_tabla(), cf_day0_rv()))
-    cols_tabla  <- reactive(cashflow_tabla_columnas(ed_tabla()$bucket_labels %||% character(0)))
+    # Today in the browser's zone, the day the range buttons use.
+    cols_tabla  <- reactive({
+      ed <- ed_tabla()
+      cashflow_tabla_columnas(ed$bucket_labels %||% character(0), ed$all_buckets,
+                              ed$grouping_used %||% "daily", hoy_usuario())
+    })
 
     tabla <- hd_table_server(
       "tabla", tabla = "flujo_caja", datos = filas_tabla, columnas = cols_tabla,

@@ -1142,6 +1142,7 @@
   "tablas.flujo.contraparte": "Counterparty",
   "tablas.flujo.etiqueta": "Tag",
   "tablas.flujo.dia0": "Day 0",
+  "tablas.flujo.hoy": "Today",
   "tablas.flujo.total": "Total",
   "tablas.flujo.neto": "NET FLOW {moneda}",
   "tablas.flujo.acumulada": "CUMULATIVE POS. {moneda}",

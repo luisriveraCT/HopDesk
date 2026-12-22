@@ -240,7 +240,13 @@ test_that("F18: Exportar hands the export window the preview's settings", {
 test_that("F19: the module gives the table the same rows as the pure function (it adds nothing to the numbers)", {
   modulo(function(session, input, output, sh, rv) {
     expect_identical(devuelto(session)$datos(), cashflow_tabla_datos(ED))
-    expect_identical(vapply(devuelto(session)$columnas(), `[[`, "", "titulo"), R0$encabezado)
+    # [CAMBIA HOY FLUJO] (2026-12-22) The module marks today's column
+    # («Hoy · <label>», test_flujo_hoy.R); the fixture's week is the user's
+    # current one, so exactly one title has it, and without it they are R0's.
+    tit <- vapply(devuelto(session)$columnas(), `[[`, "", "titulo")
+    pref <- paste0("^", tr("tablas.flujo.hoy"), " · ")
+    expect_identical(sum(grepl(pref, tit)), 1L)
+    expect_identical(sub(pref, "", tit), R0$encabezado)
   })
 })
 test_that("F20: no rows in the range: the table gets none, and says 'Sin movimientos en el período seleccionado'", {

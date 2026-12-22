@@ -27,7 +27,7 @@ cargar <- function(archivo, nombres) {
 }
 cargar("R/persistence.R", "tag_label")
 cargar("R/cashflow_export_module.R", c(".cf_etiqueta", ".cf_lbl", ".CF_LBL_CLAVES", ".CF_LBL_ETIQUETAS"))
-cargar("R/cashflow_preview_module.R", c("cashflow_tabla_datos", "cashflow_tabla_columnas"))
+cargar("R/cashflow_preview_module.R", c("cashflow_tabla_datos", "cashflow_tabla_columnas", ".cf_columna_hoy"))
 
 ok("the export's glossary names the tags A, B and C, in Spanish",
    identical(c(.cf_lbl("g_tag_urg", "es"), .cf_lbl("g_tag_both", "es"), .cf_lbl("g_tag_imp", "es")),

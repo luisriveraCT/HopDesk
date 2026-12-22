@@ -252,6 +252,15 @@ app_styles <- function() {
     table.hdt-tabla td.hdt-destacar:not(.hdt-tc-estado) {
       background: color-mix(in srgb, var(--hd-primario) 8%, var(--hd-superficie));
     }
+    /* On the Flujo's dark summary rows (FLUJO NETO, POS. ACUMULADA) the band
+       stays dark, so its light texts keep their contrast; the frame takes the
+       band's own text colour (oscuro-texto on encabezado, a checked pair). */
+    table.hdt-tabla tr.hdt-resumen td.hdt-destacar,
+    table.hdt-tabla tbody tr.hdt-resumen:hover td.hdt-destacar {
+      background: var(--hd-encabezado);
+      box-shadow: inset 2px 0 0 var(--hd-oscuro-texto), inset -2px 0 0 var(--hd-oscuro-texto);
+      font-weight: 800;
+    }
     /* Grupo - Empresas (R/empresas_module.R, .emp-fila): with no company
        being edited the edit panel is empty (its renderUI stops at req()),
        so the table takes the whole width instead of 7 of 12 columns with
