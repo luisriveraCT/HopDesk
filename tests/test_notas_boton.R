@@ -58,5 +58,10 @@ for (t in temas_disponibles()) {
        c_("superficie", "barra-fondo") >= 3 && c_("superficie", "fondo") >= 1.05)
 }
 
+# 3: the file must parse. A \uXXXX escape inside a string over 10,000 characters
+#    (the CSS in app_styles) is a parse error in R and the app does not start.
+ok("3 R/ui_components.R parses",
+   !inherits(tryCatch(parse("R/ui_components.R", encoding = "UTF-8"), error = function(e) e), "error"))
+
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
