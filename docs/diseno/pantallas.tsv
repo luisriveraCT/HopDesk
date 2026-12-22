@@ -17,6 +17,8 @@ pieza.hd_table.excel	Exportar cualquier tabla a Excel	excel	pieza.hd_table	R/hd_
 pan	Panorama	pestana		app.R	nav:PAN				pendiente	T158: el renglón del Clima abre el mensaje de por qué (pan-clima-porque, pan-clima-globo; www/panorama.js)
 pan.avisos_de	De quién recibo avisos	modal	pan	R/panorama_module.R	modal:panoramaServer@input$req_avisos_abrir			avisos_de	pendiente	
 pan.observacion	Detalle de una Observación	modal	pan	R/panorama_module.R	modal:obs_panel				pendiente	T155: abre desde la tarjeta o el feed
+pan.publicacion	Detalle de una publicación con imágenes y tablas	modal	pan	R/panorama_module.R	modal:pub_panel				pendiente	Luis 2026-12-22: abre desde la imagen o «Ver adjuntos» del Destacado, o el clip del feed
+pan.publicacion.documento	Documento de una publicación	descarga	pan.publicacion	R/panorama_module.R	descarga:pub_descargar				pendiente	La tabla como CSV, o el PDF o Excel tal cual se subió
 pan.publicar	Publicar y Publicadas	panel	pan	R/panorama_publicar_module.R	fn:panoramaPublicarUI			avisos_publicados	pendiente	
 pan.historial	Todo el historial	panel	pan	R/panorama_historial_module.R	fn:panoramaHistorialUI			avisos_historial	pendiente	
 cal	Calendario	pestana		app.R	nav:CAL				pendiente	

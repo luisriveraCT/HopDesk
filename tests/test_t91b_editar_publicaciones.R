@@ -22,7 +22,8 @@ suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble)
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R", "R/hd_registro.R", "R/hd_piezas.R",
             "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R", "R/avisos_alertas_module.R", "R/panorama_datos.R",
-            "R/panorama_publicar_module.R"))
+            "R/panorama_publicar_module.R",
+            "R/adjuntos_s3.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/adjuntos_documentos.R"))   # Publicar con imágenes (2026-12-22)
   suppressMessages(source(f, encoding = "UTF-8"))
 .pass <- 0L; .fail <- 0L
 ok <- function(label, cond) {

@@ -304,3 +304,6 @@ R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico 
 R/data_pipeline.R	Fecha de contabilización	nombre de columna de los datos de SAP (llave de la mudanza), no se muestra
 R/sesion_pase.R	Lax	valor del atributo SameSite de la cookie del pase, no se muestra
 R/persistence.R	Date	nombre de clase de R en inherits(), no se muestra
+R/panorama_datos.R	Cache-Control	encabezado HTTP de la imagen de una publicación, no se muestra
+R/panorama_datos.R	Referrer-Policy	encabezado HTTP de la imagen de una publicación, no se muestra
+R/panorama_datos.R	sin client_id	motivo interno de una lectura fallida (va al registro del servidor), no se muestra

@@ -574,3 +574,31 @@ body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-ope
 .hd-panorama .pan-ver-historial { display: block; margin: 14px 0 0 auto; font-size: 13px; font-weight: 600; color: var(--hd-marino); background: none; border: 0; cursor: pointer; }
 .hd-panorama .pan-ver-historial:hover, .hd-panorama .pan-ver-historial:focus-visible { text-decoration: underline; }
 .hd-panorama .pan-historial { display: flex; flex-direction: column; gap: 12px; }
+
+/* Publicaciones con imágenes y tablas (Luis 2026-12-22): the first image in
+   a Destacado (whole, never cropped), the clip and count in the feed, the
+   detail with its images at full width, and the attachments of the form. */
+.hd-panorama .pan-pub { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.hd-panorama .pan-pub-imagen { display: block; width: 100%; padding: 0; border: 1px solid var(--hd-borde); border-radius: var(--hd-radio-sm); background: var(--hd-blanco); overflow: hidden; cursor: pointer; }
+.hd-panorama div.pan-pub-imagen { cursor: default; }
+.hd-panorama .pan-pub-imagen img { display: block; width: 100%; max-height: 180px; object-fit: contain; }
+.hd-panorama .pan-pub-imagen:focus-visible { outline: none; box-shadow: var(--hd-foco); }
+.hd-panorama .pan-pub-ver { align-self: flex-start; font-size: 13px; font-weight: 600; color: var(--hd-marino); }
+.hd-panorama .pan-pub-clip { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; padding: 1px 8px; border: 1px solid var(--hd-borde); border-radius: var(--hd-pildora); background: var(--hd-blanco); color: var(--hd-marino); font-size: 12px; font-weight: 600; cursor: pointer; }
+.hd-panorama .pan-pub-clip:hover { border-color: var(--hd-marino); }
+.hd-panorama .pan-pub-clip:focus-visible { outline: none; box-shadow: var(--hd-foco); }
+.hd-panorama .pan-pub-cuerpo { white-space: pre-line; margin-bottom: 8px; }
+.hd-panorama .pan-pub-imagenes { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 12px; }
+.hd-panorama .pan-pub-imagen-grande { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--hd-borde); border-radius: var(--hd-radio-sm); }
+.hd-panorama .pan-pub-docs { margin-bottom: 8px; }
+.hd-panorama .pan-adj-zona { margin-top: 2px; }
+.hd-panorama .pan-adj-zona .form-group { margin-bottom: 0; }
+.hd-panorama .pan-adj-lista { margin-top: 8px; }
+.hd-panorama .pan-adj-item { position: relative; }
+.hd-panorama .pan-adj-quitar { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--hd-blanco); color: var(--hd-gris); cursor: pointer; }
+.hd-panorama .pan-adj-quitar:hover { color: var(--hd-marino); }
+.hd-panorama .pan-adj-quitar:focus-visible { outline: none; box-shadow: var(--hd-foco); }
+@media (max-width: 600px) {
+  .hd-panorama .pan-pub-imagen img { max-height: 150px; }
+  .hd-panorama .pan-adj-quitar { width: 36px; height: 36px; }   /* a finger, not a cursor */
+}

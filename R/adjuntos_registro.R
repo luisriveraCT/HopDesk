@@ -48,8 +48,44 @@ ADJ_ENTIDADES <- list(
     max_vivos      = 10L,
     max_tablas     = 5L,
     tipos_doc      = c("estado_cuenta", "cfdi", "comprobante_pago", "otro")
+  ),
+  # Panorama › Publicar (Luis 2026-12-22): images and tables in a publication.
+  # Its id is the aviso's own, or a solicitud's group (the uuid of its
+  # "sol:<uuid>" clave: every recipient sees the same documents). Who sees
+  # them is who sees the aviso -- the server serves a publication's documents
+  # only for avisos avisos_visibles() gives that session; reactivo_ver names
+  # no treasury reactive. Writing needs can_publish_panorama (the author
+  # editing their own publication too, T91b: Panorama checks authorship).
+  publicacion = list(
+    etiqueta       = "comun.adjuntos.entidad.publicacion",
+    existe         = ".adj_publicacion_existe",
+    reactivo_ver   = "panorama_publicaciones",
+    permiso_editar = "can_publish_panorama",
+    rechaza_ext    = c("xml", "docx"),   # an announcement: images, tables, PDF, Excel
+    max_vivos      = 6L,
+    max_tablas     = 3L,
+    tipos_doc      = c("otro")
   )
 )
+
+# A publication's id in the attachments layer: a solicitud's group uuid
+# ("sol:<uuid>|<user>" or "sol:<uuid>"), otherwise the aviso's own id.
+# Vectorised; NA where there is no usable id.
+adj_publicacion_id <- function(id, clave) {
+  clave <- as.character(clave); id <- as.character(id)
+  sol <- !is.na(clave) & grepl("^sol:[A-Za-z0-9-]{8,64}([|]|$)", clave)
+  out <- ifelse(sol, sub("^sol:([A-Za-z0-9-]{8,64}).*$", "\\1", clave), id)
+  out[is.na(out) | !grepl(.ADJDOC_ID_OK, out)] <- NA_character_
+  out
+}
+
+# A publication of this client with this id: an aviso's id, or a solicitud's
+# group (strict read: a failed read stop()s).
+.adj_publicacion_existe <- function(client_id, id) {
+  df <- .avisos_leer_para_escribir(client_id)
+  if (is.null(df) || !nrow(df)) return(FALSE)
+  isTRUE(id %in% adj_publicacion_id(df$id, df$clave))
+}
 
 # An Observación of this client with this id (strict read: a failed read stop()s).
 .adj_observacion_existe <- function(client_id, id) {
