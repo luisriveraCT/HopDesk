@@ -125,6 +125,13 @@ crudos0 <- list(
                   `Fecha de vencimiento` = hoy - c(5, 20), Total = c(12000, 45000.5), check.names = FALSE),
   AP = data.frame(Empresa = "NTS", `Número de documento` = "3001", `Fecha de vencimiento` = hoy - 3,
                   Total = 22000, check.names = FALSE))
+# VEN_LIBRO_N: a big ledger for Libro completo (SAP) (tests/test_libro_sap_chromote.R):
+# that many more AR rows, most of them not due yet.
+n_libro <- suppressWarnings(as.integer(Sys.getenv("VEN_LIBRO_N", "0")))
+if (!is.na(n_libro) && n_libro > 0L)
+  crudos0$AR <- rbind(crudos0$AR, data.frame(Empresa = rep(c("NTS", "NCS"), length.out = n_libro),
+    `Número de documento` = as.character(50000L + seq_len(n_libro)), `Fecha de vencimiento` = hoy + (seq_len(n_libro) %% 400L) - 60L,
+    Total = round(seq_len(n_libro) * 13.37, 2), check.names = FALSE))
 
 # ── App ────────────────────────────────────────────────────────────────────────
 # HD_ARRANQUE_NULL = 1: the sources start NULL, as before S3 loads at

@@ -864,7 +864,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
                             filtros = NULL, periodo = NULL, aviso = NULL, encabezado = NULL,
                             secciones = NULL, vacio = NULL, grupo = NULL, textos = NULL,
                             visibles = FALSE, acciones_ocultas = NULL, sin_confirmar = NULL,
-                            accion_celda = NULL) {
+                            accion_celda = NULL, nombre_excel = NULL) {
   if (!is.null(acciones_ocultas) && !is.function(acciones_ocultas))
     stop("hd_table: `acciones_ocultas` must be a function or reactive giving action names.", call. = FALSE)
   piezas_tabla <- hd_piezas_de(tabla, piezas)
@@ -1141,7 +1141,13 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
         session$sendCustomMessage("hdt-excel", list(id = ns("hdt"), nonce = v$nonce))
       })
       output$excel <- shiny::downloadHandler(
-        filename = function() paste0(tabla, "_", format(Sys.Date(), "%Y-%m-%d"), ".xlsx"),
+        # nombre_excel: the file's name without .xlsx, or a function giving it
+        # (Libro completo (SAP): client, ledgers and the snapshot's date).
+        filename = function() {
+          n <- if (is.function(nombre_excel)) nombre_excel() else nombre_excel
+          if (length(n) && !is.na(n[1]) && nzchar(n[1])) paste0(gsub("[^[:alnum:]._-]+", "_", n[1]), ".xlsx")
+          else paste0(tabla, "_", format(Sys.Date(), "%Y-%m-%d"), ".xlsx")
+        },
         content  = function(file) {
           v <- shiny::isolate(vista())
           hd_excel_escribir(shiny::isolate(datos()), shiny::isolate(columnas_r()), v$ids %||% character(0),

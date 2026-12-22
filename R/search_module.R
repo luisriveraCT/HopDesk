@@ -196,9 +196,10 @@ etiquetas_frescas <- function(shared) {
 
 # The engine table over a reactive of raw rows (one server per table, made
 # once in its module).
-datos_sap_tabla <- function(id, raw) {
+datos_sap_tabla <- function(id, raw, nombre_excel = NULL) {
   filas <- shiny::reactive(.datos_sap_filas(raw()))
   hd_table_server(
+    nombre_excel = nombre_excel,
     id, tabla = "datos_sap", id_col = "hd_id",
     datos = filas,
     columnas = shiny::reactive(.datos_sap_columnas(filas())),
@@ -209,19 +210,21 @@ datos_sap_tabla <- function(id, raw) {
 }
 
 # "Ver datos SAP": made once in the caller's module; returns mostrar(raw),
-# which opens the modal with those rows (or says there are none).
-datos_sap_visor <- function(id = "datos_sap_t", session = shiny::getDefaultReactiveDomain()) {
+# which opens the modal with those rows (or says there are none). titulo /
+# encabezado replace the modal's own (Libro completo (SAP): the snapshot's
+# date and the rows per ledger); nombre_excel names the Excel file.
+datos_sap_visor <- function(id = "datos_sap_t", session = shiny::getDefaultReactiveDomain(), nombre_excel = NULL) {
   raw <- shiny::reactiveVal(NULL)
-  datos_sap_tabla(id, raw)
-  function(datos) {
+  datos_sap_tabla(id, raw, nombre_excel = nombre_excel)
+  function(datos, titulo = NULL, encabezado = NULL) {
     if (is.null(datos) || !nrow(datos)) {
       showNotification(tr("tablas.datos_sap.vacio"), type = "warning")
       return(invisible(NULL))
     }
     raw(datos)
     showModal(hd_modal(
-      titulo     = tr("tablas.datos_sap.titulo", n = nrow(datos)),
-      encabezado = tags$small(class = "text-muted",
+      titulo     = titulo %||% tr("tablas.datos_sap.titulo", n = nrow(datos)),
+      encabezado = encabezado %||% tags$small(class = "text-muted",
                               tr("tablas.datos_sap.tamano", filas = nrow(datos), columnas = ncol(datos))),
       hd_table_ui(session$ns(id), alto = "ventana")
     ))
