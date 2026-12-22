@@ -50,7 +50,7 @@ TIER_REGISTRY <- list(
                    invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE,
                    pestanas = NULL,
                    permisos = c("can_view_tiers", "can_edit_accounts", "can_manage_empresas", "can_manage_invites",
-                                "can_view_payment_audit", "can_configure_erp",
+                                "can_view_payment_audit", "can_configure_erp", "can_download_updater",
                                 "can_manage_interco", "can_manage_sync", "can_manage_group_branding",
                                 "can_view_requisiciones", "can_create_requisiciones",
                                 "can_edit_requisiciones", "can_trash_own_requisiciones",

@@ -1,6 +1,6 @@
 # Actualizador local — contrato entre el equipo y la puerta de entrada
 
-Versión 1.1. Lo mantiene el INTEGRADOR. Diseño completo: `hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md`.
+Versión 1.2. Lo mantiene el INTEGRADOR. Diseño completo: `hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md`.
 
 Este contrato describe cómo se hablan:
 - el script del equipo: `actualizador/equipo/actualizador.ps1`, más el `.cmd` de activación;
@@ -17,7 +17,7 @@ La app escribe estos valores en el `.cmd` al generarlo:
 | `PuertaUrl` | `https://xxxx.lambda-url.us-east-1.on.aws` | Sin `/` final |
 | `Cliente` | `networks` | El client_id, en minúsculas |
 | `Usuario` | `ana.perez` | El usuario de HopDesk que descargó el `.cmd` |
-| `Codigo` | 32 caracteres base64url | Sirve una sola vez y vence en 24 h |
+| `Codigo` | Base64url. La app genera 32 caracteres; el equipo acepta de 16 a 64 | Sirve una sola vez y vence en 24 h |
 
 El `.cmd` no trae llaves de AWS, ni credenciales del ERP, ni nombres de empresas.
 
@@ -144,7 +144,7 @@ Todos los errores tienen la forma `{ "ok": false, "error": "<clave>", "hora_serv
 El ejecutor `http_odata` sigue estos pasos:
 
 1. Hace `POST {url}{login.ruta}` con el cuerpo, sustituyendo los valores entre `{}` con `config` y la credencial local. Toma la cookie `B1SESSION`.
-2. Para cada libro, hace `GET {url}{ruta}?$filter=…&$select=campos&$top=pagina&$skip=n`, con la cookie y `B1S-CaseInsensitive: true`.
+2. Para cada libro, hace `GET {url}{ruta}?$filter=…&$select=campos&$top=pagina&$skip=n`, con la cookie, `B1S-CaseInsensitive: true` y `Prefer: odata.maxpagesize=<pagina>`. Sin este último, SAP entrega solo 20 filas por página.
    - Toma `value` de cada respuesta.
    - Sigue mientras haya `@odata.nextLink` o la página venga llena, con el tamaño de la primera página como referencia, porque SAP puede limitarlo a 20.
    - Si una página falla con HTTP 401, vuelve a hacer el login una vez.
@@ -211,10 +211,15 @@ Se sube **siempre**, aunque no haya habido VPN.
 - `actualizador.ps1 -Quitar` borra la tarea y toda la carpeta. No avisa al servidor: para dar de baja el equipo en HopDesk se usa «Revocar» en Usuarios.
 - `-Instalar` sigue este orden:
   1. llama a `/activar`;
-  2. corre `/corrida` en modo interactivo, que pide con `Get-Credential` la credencial de cada `id_conexion` que no tenga `erp_<id>.bin`, corre y sube;
+  2. corre `/corrida` en modo interactivo, que pide con un formulario propio en español (WinForms, siempre al frente, con la empresa y la base) la credencial de cada `id_conexion` que no tenga `erp_<id>.bin`, corre y sube;
   3. registra la tarea.
 
   En la tarea oculta, una conexión sin credencial queda como `sin_credencial`. `-Ahora` sí pregunta.
 - La plantilla del `.cmd` trae el `.ps1` adentro, en el marcador `{{ACTUALIZADOR_PS1}}`, después de la línea `#HOPDESK-PS1-INICIO#`. La app valida los otros 4 marcadores con regex antes de rellenarlos, y el `.ps1` los vuelve a validar.
 - **Paginación:** el equipo avanza `$skip` con las filas recibidas y no sigue el texto de `nextLink`. Se detiene con una página vacía, o cuando no hay `nextLink` y la página llega incompleta. El tope es de 2000 páginas por libro.
 - `actualizador.ps1 -Ahora` corre una vez en primer plano, para diagnóstico.
+- Hay tres variables solo para pruebas, que nunca se usan en un equipo real:
+  - `HOPDESK_ACTUALIZADOR_DIR`: otra carpeta en lugar de `%LOCALAPPDATA%\HopDesk\Actualizador`. El `.cmd` también la respeta;
+  - `HOPDESK_ACTUALIZADOR_SIN_TAREA=1`: no registra la tarea programada;
+  - `HOPDESK_ACTUALIZADOR_SIN_VENTANAS=1`: no muestra ventanas ni avisos.
+- El archivo `.cmd` lo escribe la app en UTF-8 sin BOM, con CRLF en todo el archivo. El `.ps1` que se extrae de él es idéntico al del repositorio y se escribe con BOM, para que PowerShell 5.1 lea bien los acentos.
