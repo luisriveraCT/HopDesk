@@ -89,12 +89,12 @@ req.detalle.pdf	Requisición en PDF	pdf	req.detalle	R/requisiciones_module.R	des
 req.mover	Mover requisiciones a carpeta	modal	req	R/requisiciones_module.R	modal:requisicionesServer@t$accion()				pendiente	
 req.nueva	Nueva requisición	modal	req	R/requisiciones_module.R	modal:requisicionesServer@input$nueva				pendiente	
 fc	Forecasting	pestana		app.R	nav:FC				pendiente	
-fc.metodos	Métodos y suscripciones	subpestana	fc	R/forecasting_module.R	nav:Métodos y suscripciones			pronostico_metodos;pronostico_subs	pendiente	
+fc.metodos	Métodos y suscripciones	subpestana	fc	R/forecasting_module.R	nav:tablas.pronosticos.pestana.metodos			pronostico_metodos;pronostico_subs	pendiente	
 fc.metodos.editar_sub	Editar suscripción	modal	fc.metodos	R/forecasting_module.R	modal:forecastingServer@subs_t$accion()				pendiente	
 fc.metodos.nueva_sub	Nueva suscripción global	modal	fc.metodos	R/forecasting_module.R	modal:forecastingServer@input$btn_add_global_sub				pendiente	
-fc.registro	Registro de consultas	subpestana	fc	R/forecasting_module.R	nav:Registro de consultas			bitacora_pronosticos	pendiente	
+fc.registro	Registro de consultas	subpestana	fc	R/forecasting_module.R	nav:tablas.pronosticos.pestana.consultas			bitacora_pronosticos	pendiente	
 fc.registro.detalle	Detalle de la consulta	modal	fc.registro	R/forecasting_module.R	modal:forecastingServer@consultas_t$accion()				pendiente	
-fc.series	Series	subpestana	fc	R/forecasting_module.R	nav:Series				pendiente	
+fc.series	Series	subpestana	fc	R/forecasting_module.R	nav:tablas.pronosticos.pestana.series				pendiente	
 rpt	Reporte	pestana		app.R	nav:RPT				pendiente	Pestaña oculta en la barra; se abre desde el menú
 rpt.html	Reporte en HTML	descarga	rpt	R/reporte_module.R	descarga:dl_html				pendiente	
 rpt.pdf	Reporte en PDF	pdf	rpt	R/reporte_module.R	descarga:dl_pdf				pendiente	
