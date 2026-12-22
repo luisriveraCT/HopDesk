@@ -273,7 +273,7 @@ grupo_caso <- function(caso, marca = character(), grupo = NULL, mueven) {
   ok(et(sprintf("la selección es exactamente %s", paste(mueven, collapse = "+"))), setequal(sel(), quiero_ids))
   mover_a(DM)
   ok(et(sprintf("la tabla mandó %d id(s) al servidor", length(mueven))), poll_until(function() {
-    l <- utils::tail(lineas_mover(), -n0); length(l) == 1L && grepl(sprintf("ids=%d\\b", length(mueven)), l)
+    l <- lineas_mover(); if (n0) l <- l[-seq_len(n0)]; length(l) == 1L && grepl(sprintf("ids=%d\\b", length(mueven)), l)
   }, timeout_s = 20))
   movidas_g <<- c(movidas_g, mueven)
   ok(et(sprintf("DATO: en dev, %s en %s y las demás en %s", paste(movidas_g, collapse = "+"), DM, DG)),
