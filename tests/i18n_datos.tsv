@@ -304,3 +304,7 @@ R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico 
 R/data_pipeline.R	Fecha de contabilización	nombre de columna de los datos de SAP (llave de la mudanza), no se muestra
 R/sesion_pase.R	Lax	valor del atributo SameSite de la cookie del pase, no se muestra
 R/persistence.R	Date	nombre de clase de R en inherits(), no se muestra
+R/audit_log_viewer_module.R	Todos	valor de los filtros Módulo/Acción/Usuario que significa «todos» (lo comparan usuario_sel() y fmt_filter()); su etiqueta visible sale de tr("tablas.actividad.modulos.todos")
+R/audit_log_viewer_module.R	Word	nombre de producto en .CF_FORMATO_LABELS, igual en todos los idiomas
+R/audit_log_viewer_module.R	Excel	nombre de producto en .CF_FORMATO_LABELS, igual en todos los idiomas
+R/audit_log_viewer_module.R	dd/MM/yy HH:mm	formato de fecha de airDatepickerInput (patrón técnico, no texto)
