@@ -3262,7 +3262,7 @@ pagarHoyServer <- function(id, shared) {
           sin_origen = list(texto = "tablas.pagos.motivo_sin_origen", tono = "peligro"),
           cuenta_no_clabe = list(texto = "tablas.ppl.cuenta_no_clabe", tono = "peligro"),   # EJD3
           banco_fuera_catalogo = list(texto = "tablas.ppl.banco_fuera_catalogo", tono = "peligro"))),
-        col_texto("Empresa", "tablas.pagos.empresa"),
+        col_texto("Empresa", "tablas.pagos.empresa", iniciales_movil = shared$company_map),   # MÓVIL F2: initials on a phone
         # Every catalog currency gets its badge: the base "info", the rest
         # "exito" (T34; it was MXN info / USD exito, written by hand).
         col_insignia("Moneda", "tablas.pagos.moneda", mapa = {

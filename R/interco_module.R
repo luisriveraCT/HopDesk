@@ -400,7 +400,7 @@ intercoServer <- function(id, shared) {
     saldos_t <- hd_table_server(
       "saldos_t", tabla = "ic_saldos", datos = .saldos_tabla,
       columnas = list(
-        col_texto("Empresa",     "tablas.interco.empresa", recorte = FALSE),
+        col_texto("Empresa",     "tablas.interco.empresa", recorte = FALSE, iniciales_movil = shared$company_map),   # MÓVIL F2: «(INI)» on a phone
         col_insignia("Ledger",   "tablas.interco.tipo", mapa = list(
           AR = list(texto = "tablas.interco.cobro", tono = "info"),
           AP = list(texto = "tablas.interco.pago",  tono = "peligro"))),

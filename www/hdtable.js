@@ -1592,9 +1592,9 @@
   // otherwise the same text, plain.
   function pintarCelda(st, td, j, i) {
     var c = st.cols[j], v = st.celdas[j].mostrar[i];
-    // MÓVIL F2 punto 3: a company's initials on a phone (col_empresa's
-    // iniciales_movil); the bubble still says its name (tipAbrir: mostrar).
-    if (c.tipo === 'empresa' && esMovil() && st.celdas[j].corto && st.celdas[j].corto[i]) v = st.celdas[j].corto[i];
+    // MÓVIL F2: a company's initials on a phone (iniciales_movil of
+    // col_empresa or col_texto); the bubble still says its name (tipAbrir: mostrar).
+    if (esMovil() && st.celdas[j].corto && st.celdas[j].corto[i]) v = st.celdas[j].corto[i];
     // tono_celda (T17a): an amount's tone -- by its sign, the text; by a
     // state, the cell too. Only the closed list reaches here (the server
     // drops anything else); the class name is cleaned all the same.
