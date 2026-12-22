@@ -69,18 +69,37 @@ ok("printed from the browser (Imprimir) on the Reporte: the band, the strip and 
      grepl("body:has(.rpt-wrap[style*='display: block']) nav.navbar,", mod, fixed = TRUE) &&
      grepl(".rpt-barra, .rpt-settings-panel { display:none !important; }", mod, fixed = TRUE) &&
      grepl(".rpt-wrap { top:0 !important; }", mod, fixed = TRUE))
-# The report's page: identical to the base's (what prints, what the PDF holds).
-BASE <- Sys.getenv("RPT_BASE_REF", "coord/tanda111")
-base_f <- tempfile(fileext = ".R"); system2("git", c("show", sprintf("%s:R/reporte_module.R", BASE)), stdout = base_f); base <- leer(base_f)
-desde <- function(txt, ini) { i <- regexpr(ini, txt, fixed = TRUE); substr(txt, i, nchar(txt)) }
-cola_rama <- desde(mod, "\n# Helper: first day of current month")
-cola_base <- desde(base, "\n# Helper: first day of current month")
-quitar_servidor_ui <- function(t) {
-  t <- gsub("(?s)\n    # ── FAB back button → switch to BNC ─+\n    observeEvent\\(input\\$fab_back_click, \\{.*?\\}, ignoreInit = TRUE\\)\n", "\n", t, perl = TRUE)
-  gsub("\n[ \t]*(?=\n)", "", gsub("height:100(vh|%);", "height:H;", t), perl = TRUE)   # blank lines do not count
+# The report's page untouched (what prints, what the PDF holds). Checked on
+# THIS change's own diff (its commits, 2fa656dd^..3c34d5f8), not against a
+# base: the Reporte keeps changing in other branches (the theme's background,
+# the seal, the icons...), and those are not this change's to judge. Every
+# hunk it made in R/reporte_module.R is inside reporteUI, or is the dead
+# fab_back_click observer it took out, or the viewer's height (100vh -> 100%).
+MIO_DESDE <- Sys.getenv("RPT_MIO_DESDE", "2fa656dd^"); MIO_HASTA <- Sys.getenv("RPT_MIO_HASTA", "3c34d5f8")
+hay <- function(ref) identical(suppressWarnings(system2("git", c("rev-parse", "--verify", "-q", paste0(ref, "^{commit}")), stdout = FALSE, stderr = FALSE)), 0L)
+if (!hay(MIO_DESDE) || !hay(MIO_HASTA)) {
+  cat(sprintf(" SKIP: the change's commits (%s..%s) are not in this history; the report-page check needs them.\n", MIO_DESDE, MIO_HASTA))
+} else {
+  df <- tempfile(fileext = ".diff")
+  system2("git", c("-c", "core.quotepath=off", "diff", "-U0", MIO_DESDE, MIO_HASTA, "--", "R/reporte_module.R"), stdout = df)
+  d <- readLines(df, warn = FALSE, encoding = "UTF-8")
+  ant_f <- tempfile(fileext = ".R"); system2("git", c("show", sprintf("%s:R/reporte_module.R", MIO_DESDE)), stdout = ant_f)
+  ant <- readLines(ant_f, warn = FALSE, encoding = "UTF-8")
+  ui_ini <- grep("^reporteUI <- function\\(id\\)", ant)[1]; ui_fin <- grep("^# Helper: first day of current month", ant)[1] - 1L
+  cab <- grep("^@@ ", d)
+  fuera <- character()
+  for (k in seq_along(cab)) {
+    a <- as.integer(sub("^@@ -([0-9]+).*$", "\\1", d[cab[k]]))
+    cuerpo <- d[seq.int(cab[k] + 1L, if (k < length(cab)) cab[k + 1L] - 1L else length(d))]
+    cuerpo <- cuerpo[grepl("^[-+]", cuerpo)]
+    if (a >= ui_ini && a <= ui_fin) next
+    permitido <- grepl("fab_back_click|FAB back button|shiny::updateNavbarPage\\(|session = shiny::getDefaultReactiveDomain\\(\\),|inputId = \"nav\", selected = \"BNC\"|^[-+]\\s*\\)$|^[-+]\\s*\\}, ignoreInit = TRUE\\)$|^[-+]\\s*$|height:100(vh|%);", cuerpo)
+    if (!all(permitido)) fuera <- c(fuera, d[cab[k]])
+  }
+  ok(sprintf("this change (%s..%s) touched the module only inside reporteUI, the dead fab_back_click observer and the viewer's height (%d hunks; outside that: %s): the report's page, its print and its PDF are untouched",
+             MIO_DESDE, MIO_HASTA, length(cab), if (length(fuera)) paste(fuera, collapse = " ") else "none"),
+     length(cab) > 5L && !is.na(ui_ini) && !is.na(ui_fin) && !length(fuera))
 }
-ok(sprintf("everything after reporteUI is the base's (%s), except the dead fab_back_click observer and the viewer's height: the report's page, its print and its PDF are untouched", BASE),
-   nchar(cola_rama) > 10000L && identical(quitar_servidor_ui(cola_rama), quitar_servidor_ui(cola_base)))
 
 # Colours by role only.
 css <- regmatches(ui_txt, regexpr('(?s)tags\\$style\\(HTML\\(".*?"\\)\\)', ui_txt, perl = TRUE))
