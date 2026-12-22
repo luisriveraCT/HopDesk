@@ -445,14 +445,57 @@ invite_activation_url <- function(token, session = NULL) {
 
 # A call to action. bgcolor= as well as background: because Outlook ignores the
 # CSS one; the padding lives on the <a> so the whole block is clickable.
-.email_button <- function(url, label) {
+# fondo / texto are theme roles: the gold of the invitation (its one action,
+# the brand's) by default; the notices pass the header's navy.
+.email_button <- function(url, label, fondo = "acento", texto = "leg-texto-07090d") {
   sprintf(
-    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 20px;">
-      <tr><td align="center" bgcolor="{{acento}}" style="background:{{acento}};border-radius:4px;">
-        <a href="%s" style="display:inline-block;padding:14px 32px;%sfont-size:14px;font-weight:bold;letter-spacing:0.08em;color:{{leg-texto-07090d}};text-decoration:none;">%s</a>
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 18px;">
+      <tr><td align="center" bgcolor="{{%s}}" style="background:{{%s}};border-radius:8px;">
+        <a href="%s" style="display:inline-block;padding:13px 28px;%sfont-size:14px;font-weight:bold;letter-spacing:0.04em;color:{{%s}};text-decoration:none;border-radius:8px;">%s</a>
       </td></tr>
     </table>',
-    .email_esc(url), .EMAIL_SANS, .email_esc(label))
+    fondo, fondo, .email_esc(url), .EMAIL_SANS, texto, .email_esc(label))
+}
+
+# The brand mark, made of text: a navy circle with a gold hairline and the
+# four-point star (&#10022;) inside. No image on purpose (see above): it always
+# renders; Outlook for Windows ignores border-radius and shows it square.
+.email_marca <- function(tam = 40L, estrella = 20L) {
+  sprintf(
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" valign="middle" width="%d" height="%d" bgcolor="{{leg-encabezado-07090d}}" style="width:%dpx;height:%dpx;background:{{leg-encabezado-07090d}};border:1px solid {{acento}};border-radius:50%%;font-family:Georgia,serif;font-size:%dpx;line-height:%dpx;color:{{acento}};">&#10022;</td></tr></table>',
+    tam, tam, tam, tam, estrella, tam)
+}
+
+# The kind of mail (Invitación, Aviso, Límite alcanzado...) as a small pill in
+# its state colour, over its soft tint. Roles, never hex.
+.email_etiqueta <- function(texto, tono, tono_suave) {
+  sprintf(
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;"><tr><td bgcolor="{{%s}}" style="background:{{%s}};border:1px solid {{%s}};border-radius:999px;padding:4px 10px;%sfont-size:11px;font-weight:bold;letter-spacing:0.14em;text-transform:uppercase;color:{{%s}};">%s</td></tr></table>',
+    tono_suave, tono_suave, tono, .EMAIL_SANS, tono, texto)
+}
+
+# A seat meter: one bar, the used share in the state colour. Proportional (not
+# one cell per seat) so a limit of 200 draws as well as one of 5.
+.email_medidor <- function(usados, total, tono, idioma = NULL) {
+  usados <- as.integer(usados); total <- as.integer(total)
+  pct <- if (is.na(total) || total <= 0L) 100L else as.integer(round(100 * min(max(usados, 0L), total) / total))
+  lleno <- if (pct > 0L) sprintf('<td width="%d%%" bgcolor="{{%s}}" style="width:%d%%;background:{{%s}};height:10px;line-height:10px;font-size:0;">&nbsp;</td>', pct, tono, pct, tono) else ""
+  vacio <- if (pct < 100L) sprintf('<td bgcolor="{{superficie-2}}" style="background:{{superficie-2}};height:10px;line-height:10px;font-size:0;">&nbsp;</td>') else ""
+  sprintf(
+    '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:18px 0 6px;border:1px solid {{borde}};"><tr>%s%s</tr></table>
+     <p style="margin:0 0 4px;font-size:13px;color:{{texto-2}};">%s</p>',
+    lleno, vacio, .email_t("medidor", idioma, usados = usados, total = total))
+}
+
+# Big figures in tiles: a list of c(label, value, role of the value).
+.email_cifras <- function(items) {
+  tds <- vapply(items, function(it) sprintf(
+    '<td width="%d%%" valign="top" bgcolor="{{superficie}}" style="background:{{superficie}};border:1px solid {{borde}};border-radius:10px;padding:12px 14px;">
+       <div style="%sfont-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:{{texto-2}};">%s</div>
+       <div style="font-family:Georgia,\'Times New Roman\',serif;font-size:28px;line-height:1.2;color:{{%s}};padding-top:2px;">%s</div>
+     </td>', as.integer(floor(100 / length(items))), .EMAIL_SANS, it[[1]], it[[3]], .email_esc(it[[2]])), "")
+  sprintf('<table role="presentation" width="100%%" cellpadding="0" cellspacing="8" border="0" style="border-collapse:separate;margin:10px 0 4px;"><tr>%s</tr></table>',
+          paste(tds, collapse = ""))
 }
 
 # The button alone is not enough for an activation link: corporate gateways
@@ -466,33 +509,58 @@ invite_activation_url <- function(token, session = NULL) {
     .EMAIL_SANS, .email_t("boton_falla", idioma), .EMAIL_SANS, .email_esc(url))
 }
 
+# The one frame of every account mail (Luis, 2026-12-21: CORREO_paso0): the
+# navy header with the text mark and «HopDesk» in serif, a gold edge, a white
+# card whose left edge and kind-pill take the mail's state colour, a serif
+# title that says the fact, and a footer with the small mark.
 # `preheader` is the grey line the inbox list shows next to the subject. Left
 # out, the client grabs the first words of the body instead.
-.email_shell <- function(body, preheader = "", footer = "", tema = NULL, idioma = NULL) {
+# etiqueta: the kind of mail (already dictionary text) or NULL; titulo: the
+# heading (dictionary text, escaped) or NULL; tono / tono_suave: theme roles of
+# the state colour and its tint.
+.email_shell <- function(body, preheader = "", footer = "", tema = NULL, idioma = NULL,
+                         etiqueta = NULL, titulo = NULL,
+                         tono = "acento-texto", tono_suave = "superficie") {
+  cabeza <- paste0(
+    if (!is.null(etiqueta)) .email_etiqueta(etiqueta, tono, tono_suave) else "",
+    if (!is.null(titulo)) sprintf(
+      '<h1 style="margin:0 0 14px;font-family:Georgia,\'Times New Roman\',serif;font-size:25px;line-height:1.25;font-weight:normal;color:{{leg-encabezado-07090d}};">%s</h1>',
+      titulo) else "")
   .email_pintar(sprintf(
-    '<div style="margin:0;padding:0;background:{{superficie-2}};">
-  <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:{{superficie-2}};">%s</div>
-  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="background:{{superficie-2}};">
+    '<div style="margin:0;padding:0;background:{{fondo}};">
+  <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:{{fondo}};">%s</div>
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="background:{{fondo}};">
     <tr><td align="center" style="padding:28px 12px;">
-      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;margin:0 auto;border-collapse:collapse;">
+      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;border-collapse:collapse;">
 
-        <tr><td align="center" bgcolor="{{leg-encabezado-07090d}}" style="background:{{leg-encabezado-07090d}};padding:32px 28px 24px;">
-          <div style="%sfont-size:22px;font-weight:bold;letter-spacing:0.22em;color:{{acento}};text-transform:uppercase;">HopDesk</div>
-          <div style="%sfont-size:9px;letter-spacing:0.26em;color:{{leg-oscuro-texto-2-6b8299}};text-transform:uppercase;padding-top:7px;">%s</div>
+        <tr><td bgcolor="{{leg-encabezado-07090d}}" style="background:{{leg-encabezado-07090d}};padding:24px 32px 22px;border-radius:14px 14px 0 0;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>
+            <td valign="middle" style="padding-right:14px;">%s</td>
+            <td valign="middle">
+              <div style="font-family:Georgia,\'Times New Roman\',serif;font-size:26px;line-height:1.1;color:{{oscuro-texto}};">HopDesk</div>
+              <div style="%sfont-size:10px;letter-spacing:0.24em;color:{{leg-oscuro-texto-2-6b8299}};text-transform:uppercase;padding-top:5px;">%s</div>
+            </td>
+          </tr></table>
         </td></tr>
 
         <tr><td bgcolor="{{acento}}" style="background:{{acento}};height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr>
 
-        <tr><td bgcolor="{{superficie}}" style="background:{{superficie}};padding:34px 32px 28px;%sfont-size:15px;line-height:1.62;color:{{leg-texto-23303d}};">%s</td></tr>
+        <tr><td bgcolor="{{superficie}}" style="background:{{superficie}};border-left:4px solid {{%s}};padding:30px 32px 26px;%sfont-size:15px;line-height:1.6;color:{{leg-texto-23303d}};">%s%s</td></tr>
 
-        <tr><td bgcolor="{{superficie-2}}" style="background:{{superficie-2}};padding:18px 32px;%sfont-size:11px;line-height:1.7;color:{{texto-2}};">%s</td></tr>
+        <tr><td bgcolor="{{superficie-2}}" style="background:{{superficie-2}};border-top:1px solid {{borde}};border-radius:0 0 14px 14px;padding:16px 32px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>
+            <td valign="middle" style="padding-right:12px;">%s</td>
+            <td valign="middle" style="%sfont-size:12px;line-height:1.7;color:{{texto-2}};">%s</td>
+          </tr></table>
+        </td></tr>
 
       </table>
     </td></tr>
   </table>
 </div>',
-    .email_esc(preheader), .EMAIL_SANS, .EMAIL_SANS, .email_t("lema", idioma), .EMAIL_SANS, body,
-    .EMAIL_SANS, footer), tema)
+    .email_esc(preheader), .email_marca(40L, 20L), .EMAIL_SANS, .email_t("lema", idioma),
+    tono, .EMAIL_SANS, cabeza, body,
+    .email_marca(20L, 10L), .EMAIL_SANS, footer), tema)
 }
 
 .email_footer_default <- function(extra = "", idioma = NULL) {
@@ -518,14 +586,13 @@ email_invite_html <- function(display_name, client_name, invite_url,
   horas <- as.integer(expires_hours)
 
   body <- sprintf(
-    '<p style="margin:0 0 14px;font-size:19px;font-weight:bold;color:{{leg-texto-07090d}};">%s</p>
-     <p style="margin:0 0 14px;">%s</p>
+    '<p style="margin:0 0 14px;">%s</p>
      <p style="margin:0 0 14px;">%s</p>%s
      <p style="margin:0 0 4px;">%s</p>
      %s
      %s
      <p style="margin:18px 0 0;font-size:13px;color:{{texto-2}};">%s</p>',
-    .email_t("saludo", idioma, nombre = display_name), opening,
+    opening,
     .email_t("invitacion.que_es", idioma, cliente = client_name),
     if (is.null(nota)) "" else sprintf('\n     <p style="margin:0 0 14px;color:{{texto-2}};">%s</p>', .email_t(nota, idioma)),
     .email_t("invitacion.entrar", idioma),
@@ -537,6 +604,8 @@ email_invite_html <- function(display_name, client_name, invite_url,
     body,
     tema = tema,
     idioma = idioma,
+    etiqueta = .email_t("etiqueta.invitacion", idioma),
+    titulo = .email_t("saludo", idioma, nombre = display_name),
     preheader = tr("niveles.correo.invitacion.preheader", horas = horas, idioma = idioma %||% hd_idioma()),
     footer = .email_footer_default(.email_t("invitacion.pie", idioma), idioma))
 }
@@ -547,8 +616,7 @@ email_invite_html <- function(display_name, client_name, invite_url,
 # showNotification that vanishes after 6 seconds.
 email_welcome_html <- function(display_name, username, client_name, app_url, tema = NULL, idioma = NULL) {
   body <- sprintf(
-    '<p style="margin:0 0 14px;font-size:19px;font-weight:bold;color:{{leg-texto-07090d}};">%s</p>
-     <p style="margin:0 0 18px;">%s</p>
+    '<p style="margin:0 0 18px;">%s</p>
      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 6px;">
        <tr>
          <td bgcolor="{{superficie-2}}" style="background:{{superficie-2}};border:1px solid {{borde}};padding:12px 14px;%sfont-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:{{texto-2}};width:38%%;">%s</td>
@@ -561,18 +629,21 @@ email_welcome_html <- function(display_name, username, client_name, app_url, tem
      </table>
      <p style="margin:0;font-size:13px;color:{{leg-texto-2-4a5b6b}};">%s</p>
      %s',
-    .email_t("bienvenida.titulo", idioma, nombre = display_name),
     .email_t("bienvenida.intro", idioma, cliente = client_name),
     .EMAIL_SANS, .email_t("bienvenida.usuario", idioma), .email_esc(username),
     .EMAIL_SANS, .email_t("bienvenida.contrasena", idioma),
     .EMAIL_SANS, .email_t("bienvenida.contrasena_valor", idioma),
     .email_t("bienvenida.nota", idioma),
-    .email_button(app_url, tr("niveles.correo.bienvenida.boton", idioma = idioma %||% hd_idioma())))
+    .email_button(app_url, tr("niveles.correo.bienvenida.boton", idioma = idioma %||% hd_idioma()),
+                  fondo = "leg-encabezado-07090d", texto = "oscuro-texto"))
 
   .email_shell(
     body,
     tema = tema,
     idioma = idioma,
+    etiqueta = .email_t("etiqueta.bienvenida", idioma),
+    titulo = .email_t("bienvenida.titulo", idioma, nombre = display_name),
+    tono = "exito-texto", tono_suave = "exito-suave",
     preheader = tr("niveles.correo.bienvenida.preheader", usuario = username, idioma = idioma %||% hd_idioma()),
     footer = .email_footer_default(idioma = idioma))
 }
@@ -580,14 +651,13 @@ email_welcome_html <- function(display_name, username, client_name, app_url, tem
 email_password_reset_html <- function(display_name, reset_url, expires_hours = 2, tema = NULL, idioma = NULL) {
   horas <- as.integer(expires_hours)
   body <- sprintf(
-    '<p style="margin:0 0 14px;font-size:19px;font-weight:bold;color:{{leg-texto-07090d}};">%s</p>
-     <p style="margin:0 0 6px;">%s</p>
+    '<p style="margin:0 0 6px;">%s</p>
      %s
      %s
      <p style="margin:18px 0 0;font-size:13px;color:{{texto-2}};">%s</p>',
-    .email_t("saludo", idioma, nombre = display_name),
     .email_t("contrasena.intro", idioma),
-    .email_button(reset_url, tr("niveles.correo.contrasena.boton", idioma = idioma %||% hd_idioma())),
+    .email_button(reset_url, tr("niveles.correo.contrasena.boton", idioma = idioma %||% hd_idioma()),
+                  fondo = "leg-encabezado-07090d", texto = "oscuro-texto"),
     .email_fallback_url(reset_url, idioma),
     .email_t("caduca", idioma, horas = horas))
 
@@ -595,87 +665,76 @@ email_password_reset_html <- function(display_name, reset_url, expires_hours = 2
     body,
     tema = tema,
     idioma = idioma,
+    etiqueta = .email_t("etiqueta.contrasena", idioma),
+    titulo = .email_t("saludo", idioma, nombre = display_name),
+    tono = "primario", tono_suave = "primario-suave",
     preheader = tr("niveles.correo.contrasena.preheader", horas = horas, idioma = idioma %||% hd_idioma()),
     footer = .email_footer_default(.email_t("contrasena.pie", idioma), idioma))
 }
 
+# The capacity mails go to the client's admins and to HopDesk's staff. Their
+# old titles («Aviso de capacidad — HopDesk»...) are now the preheader; the
+# heading says the fact. A button only where a route exists (TIERS_DESTINOS):
+# none here, the next step is in words.
+.email_nota <- function(txt) sprintf('<p style="margin:14px 0 0;font-size:13px;color:{{texto-2}};">%s</p>', txt)
+
 email_user_limit_warning_html <- function(client_name, current_users, max_users, tema = NULL, idioma = NULL) {
+  current_users <- as.integer(current_users); max_users <- as.integer(max_users)
   remaining <- max_users - current_users
-  .email_pintar(sprintf('
-<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px">
-  <h2 style="color:{{aviso-texto}}">&#9888; %s</h2>
-  <p>%s</p>
-  <table style="border-collapse:collapse;width:100%%;margin:16px 0">
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold">%d</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold">%d</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold;color:{{aviso-texto}}">%d</td>
-    </tr>
-  </table>
-  <p style="color:{{leg-texto-2-666666}};font-size:13px">
-    %s
-  </p>
-</div>
-', .email_t("aviso.titulo", idioma), .email_t("aviso.texto", idioma, cliente = client_name),
-   .email_t("limite.activos", idioma), current_users, .email_t("limite.limite", idioma), max_users,
-   .email_t("limite.disponibles", idioma), remaining,
-   paste0(.email_t("limite.dev_incluida", idioma), "<br>", .email_t("aviso.nota", idioma))), tema)
+  body <- paste0(
+    sprintf('<p style="margin:0;">%s</p>', .email_t("aviso.texto", idioma, cliente = client_name)),
+    .email_medidor(current_users, max_users, "leg-encabezado-07090d", idioma),
+    .email_cifras(list(
+      list(.email_t("limite.activos", idioma), current_users, "leg-encabezado-07090d"),
+      list(.email_t("limite.limite", idioma), max_users, "leg-encabezado-07090d"),
+      list(.email_t("limite.disponibles", idioma), remaining, "aviso-texto"))),
+    .email_nota(paste0(.email_t("limite.dev_incluida", idioma), "<br>", .email_t("aviso.nota", idioma))))
+  .email_shell(body, tema = tema, idioma = idioma,
+               etiqueta = .email_t("etiqueta.aviso", idioma),
+               titulo = tr_n("niveles.correo.aviso.hecho", remaining, cliente = .email_esc(client_name),
+                             idioma = idioma %||% hd_idioma()),
+               tono = "aviso-texto", tono_suave = "aviso-suave",
+               preheader = tr("niveles.correo.aviso.titulo", idioma = idioma %||% hd_idioma()),
+               footer = .email_footer_default(idioma = idioma))
 }
 
 email_user_limit_reached_html <- function(client_name, current_users, max_users, tema = NULL, idioma = NULL) {
-  .email_pintar(sprintf('
-<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px">
-  <h2 style="color:{{peligro}}">&#128274; %s</h2>
-  <p>%s</p>
-  <table style="border-collapse:collapse;width:100%%;margin:16px 0">
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold">%d / %d</td>
-    </tr>
-  </table>
-  <p>%s</p>
-  <p style="color:{{leg-texto-2-666666}};font-size:13px">
-    %s
-  </p>
-</div>
-', .email_t("tope.titulo", idioma), .email_t("tope.texto", idioma, cliente = client_name),
-   .email_t("limite.activos", idioma), current_users, max_users,
-   paste0(.email_t("tope.bloqueo", idioma), "<br><span style=\"font-size:13px;color:{{texto-2}}\">",
-          .email_t("limite.dev_incluida", idioma), "</span>"), .email_t("tope.nota", idioma)), tema)
+  current_users <- as.integer(current_users); max_users <- as.integer(max_users)
+  body <- paste0(
+    sprintf('<p style="margin:0;">%s</p>', .email_t("tope.texto", idioma, cliente = client_name)),
+    .email_medidor(current_users, max_users, "peligro", idioma),
+    .email_cifras(list(
+      list(.email_t("limite.activos", idioma), current_users, "peligro-texto"),
+      list(.email_t("limite.limite", idioma), max_users, "leg-encabezado-07090d"))),
+    sprintf('<p style="margin:14px 0 0;">%s</p>', .email_t("tope.bloqueo", idioma)),
+    .email_nota(paste0(.email_t("limite.dev_incluida", idioma), "<br>", .email_t("tope.nota", idioma))))
+  .email_shell(body, tema = tema, idioma = idioma,
+               etiqueta = .email_t("etiqueta.tope", idioma),
+               titulo = .email_t("tope.hecho", idioma, cliente = client_name),
+               tono = "peligro-texto", tono_suave = "peligro-suave",
+               preheader = tr("niveles.correo.tope.titulo", idioma = idioma %||% hd_idioma()),
+               footer = .email_footer_default(idioma = idioma))
 }
 
 email_user_request_html <- function(client_name, current_users, max_users, contact_email, tema = NULL, idioma = NULL) {
-  .email_pintar(sprintf('
-<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px">
-  <h2 style="color:{{primario}}">&#128101; %s</h2>
-  <p>%s</p>
-  <table style="border-collapse:collapse;width:100%%;margin:16px 0">
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold">%d / %d</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}}">
-        <a href="mailto:%s">%s</a>
-      </td>
-    </tr>
-  </table>
-  <p style="color:{{leg-texto-2-666666}};font-size:13px">
-    %s
-  </p>
-</div>
-', .email_t("solicitud.titulo", idioma), .email_t("solicitud.texto", idioma, cliente = client_name),
-   .email_t("limite.activos", idioma), current_users, max_users,
-   .email_t("solicitud.contacto", idioma), contact_email, contact_email,
-   .email_t("solicitud.nota", idioma)), tema)
+  current_users <- as.integer(current_users); max_users <- as.integer(max_users)
+  correo <- .email_esc(contact_email)
+  body <- paste0(
+    sprintf('<p style="margin:0;">%s</p>', .email_t("solicitud.texto", idioma, cliente = client_name)),
+    .email_medidor(current_users, max_users, "primario", idioma),
+    sprintf(
+      '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:12px 0 4px;"><tr>
+         <td bgcolor="{{superficie-2}}" style="background:{{superficie-2}};border:1px solid {{borde}};padding:11px 14px;%sfont-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:{{texto-2}};width:38%%;">%s</td>
+         <td style="border:1px solid {{borde}};padding:11px 14px;"><a href="mailto:%s" style="color:{{primario}};">%s</a></td>
+       </tr></table>',
+      .EMAIL_SANS, .email_t("solicitud.contacto", idioma), correo, correo),
+    .email_nota(.email_t("solicitud.nota", idioma)))
+  .email_shell(body, tema = tema, idioma = idioma,
+               etiqueta = .email_t("etiqueta.solicitud", idioma),
+               titulo = .email_t("solicitud.hecho", idioma, cliente = client_name),
+               tono = "primario", tono_suave = "primario-suave",
+               preheader = tr("niveles.correo.solicitud.titulo", idioma = idioma %||% hd_idioma()),
+               footer = .email_footer_default(idioma = idioma))
 }
 
 # ── notify_user_limit() ───────────────────────────────────────────────────────
@@ -731,42 +790,32 @@ notify_user_limit <- function(client_id) {
 email_limit_change_html <- function(client_name, old_limit, new_limit,
                                     changed_by, deactivated = character(0), tema = NULL, idioma = NULL) {
   sube  <- new_limit > old_limit
-  color <- if (sube) "{{exito-texto}}" else "{{peligro}}"
+  tono  <- if (sube) "exito-texto" else "peligro-texto"
   deact_section <- if (length(deactivated)) {
     paste0(
-      '<p><strong>', .email_t("cambio.desactivadas", idioma), '</strong></p>',
-      '<ul style="color:{{texto-2}};font-size:13px">',
+      '<p style="margin:16px 0 4px;"><strong>', .email_t("cambio.desactivadas", idioma), '</strong></p>',
+      '<ul style="margin:0;padding-left:20px;color:{{texto-2}};font-size:13px;">',
       paste0('<li>', .email_esc(deactivated), '</li>', collapse = ""),
       '</ul>'
     )
   } else ""
-  .email_pintar(sprintf('
-<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px">
-  <h2 style="color:%s">&#128101; %s</h2>
-  <p>%s</p>
-  <table style="border-collapse:collapse;width:100%%;margin:16px 0">
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold">%s</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}};font-weight:bold;color:%s">%s</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;border:1px solid {{borde}};color:{{texto-2}}">%s</td>
-      <td style="padding:8px;border:1px solid {{borde}}">%s</td>
-    </tr>
-  </table>
-  %s
-  <p style="color:{{leg-texto-2-666666}};font-size:13px">%s</p>
-</div>
-', color, .email_t("cambio.titulo", idioma),
-   .email_t(if (sube) "cambio.texto.sube" else "cambio.texto.baja", idioma, cliente = client_name),
-   .email_t("cambio.anterior", idioma), .email_t("cambio.usuarios", idioma, n = as.integer(old_limit)),
-   .email_t("cambio.nuevo", idioma), color, .email_t("cambio.usuarios", idioma, n = as.integer(new_limit)),
-   .email_t("cambio.por", idioma), .email_esc(changed_by), deact_section,
-   .email_t("cambio.nota", idioma)), tema)
+  body <- paste0(
+    sprintf('<p style="margin:0;">%s</p>',
+            .email_t(if (sube) "cambio.texto.sube" else "cambio.texto.baja", idioma, cliente = client_name)),
+    .email_cifras(list(
+      list(.email_t("cambio.anterior", idioma), as.integer(old_limit), "texto-2"),
+      list(.email_t("cambio.nuevo", idioma), as.integer(new_limit), tono))),
+    sprintf('<p style="margin:6px 0 0;font-size:13px;color:{{texto-2}};">%s: <strong style="color:{{leg-texto-23303d}};">%s</strong></p>',
+            .email_t("cambio.por", idioma), .email_esc(changed_by)),
+    deact_section,
+    .email_nota(.email_t("cambio.nota", idioma)))
+  .email_shell(body, tema = tema, idioma = idioma,
+               etiqueta = .email_t("etiqueta.cambio", idioma),
+               titulo = .email_t("cambio.hecho", idioma, cliente = client_name,
+                                 antes = as.integer(old_limit), despues = as.integer(new_limit)),
+               tono = tono, tono_suave = if (sube) "exito-suave" else "peligro-suave",
+               preheader = tr("niveles.correo.cambio.titulo", idioma = idioma %||% hd_idioma()),
+               footer = .email_footer_default(idioma = idioma))
 }
 
 # ── notify_limit_change_to_principals() ───────────────────────────────────────
@@ -830,8 +879,7 @@ email_staff_alta_html <- function(tipo, datos, tema = NULL, idioma = NULL) {
     '<tr><td style="padding:7px 10px;border:1px solid {{borde}};color:{{texto-2}};white-space:nowrap;">%s</td><td style="padding:7px 10px;border:1px solid {{borde}};">%s</td></tr>',
     .email_t(paste0("staff_alta.campo.", k), idioma), .email_esc(as.character(datos[[k]][1]))), "")
   cuerpo <- sprintf(
-    '<p style="margin:0 0 12px;font-size:18px;font-weight:bold;">%s</p><p style="margin:0 0 18px;">%s</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%%;">%s</table>',
-    .email_t(paste0("staff_alta.", tipo, ".titulo"), idioma),
+    '<p style="margin:0 0 18px;">%s</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%%;">%s</table>',
     .email_t(paste0("staff_alta.", tipo, ".texto"), idioma, cliente = as.character(datos$cliente %||% "")),
     paste(filas, collapse = ""))
   # A request, or a client just approved: a button straight to Usuarios >
@@ -840,12 +888,17 @@ email_staff_alta_html <- function(tipo, datos, tema = NULL, idioma = NULL) {
     base <- tryCatch(app_public_url(NULL), error = function(e) "")
     if (nzchar(base %||% "")) {
       url <- paste0(sub("/?$", "/", base), "?ir=solicitudes")
-      cuerpo <- paste0(cuerpo, .email_button(url, tr("niveles.correo.staff_alta.boton", idioma = idioma %||% hd_idioma())),
+      cuerpo <- paste0(cuerpo, .email_button(url, tr("niveles.correo.staff_alta.boton", idioma = idioma %||% hd_idioma()),
+                                             fondo = "leg-encabezado-07090d", texto = "oscuro-texto"),
                        .email_fallback_url(url, idioma))
     }
   }
   .email_shell(cuerpo, preheader = tr(paste0("niveles.correo.staff_alta.", tipo, ".titulo"), idioma = idioma %||% hd_idioma()),
-               footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma)
+               footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma,
+               etiqueta = .email_t("etiqueta.staff_alta", idioma),
+               titulo = .email_t(paste0("staff_alta.", tipo, ".titulo"), idioma),
+               tono = if (tipo == "cuenta") "primario" else "exito-texto",
+               tono_suave = if (tipo == "cuenta") "primario-suave" else "exito-suave")
 }
 
 # ── The client hears it too (Luis, 2026-12-21) ────────────────────────────────
@@ -857,13 +910,15 @@ CLIENTE_ALTA_TIPOS <- c("solicitud", "aprobado")
 email_cliente_alta_html <- function(tipo, cliente, tema = NULL, idioma = NULL) {
   stopifnot(tipo %in% CLIENTE_ALTA_TIPOS)
   cuerpo <- sprintf(
-    '<p style="margin:0 0 14px;font-size:20px;font-weight:bold;">%s</p><p style="margin:0 0 14px;">%s</p><p style="margin:0;">%s</p>',
-    .email_t(paste0("cliente_alta.", tipo, ".titulo"), idioma, cliente = cliente),
+    '<p style="margin:0 0 14px;">%s</p><p style="margin:0;">%s</p>',
     .email_t(paste0("cliente_alta.", tipo, ".texto"), idioma, cliente = cliente),
     .email_t(paste0("cliente_alta.", tipo, ".cierre"), idioma))
   .email_shell(cuerpo, preheader = tr(paste0("niveles.correo.cliente_alta.", tipo, ".preheader"), cliente = cliente,
                                       idioma = idioma %||% hd_idioma()),
-               footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma)
+               footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma,
+               etiqueta = .email_t("etiqueta.cliente_alta", idioma),
+               titulo = .email_t(paste0("cliente_alta.", tipo, ".titulo"), idioma, cliente = cliente),
+               tono = "exito-texto", tono_suave = "exito-suave")
 }
 
 # Sends it and leaves ONE line in hd-admin's log (aviso_cliente_correo). No
