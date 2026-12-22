@@ -38,6 +38,7 @@ source("R/avisos_umbrales.R")
 source("R/tema_registro.R")   # CORREO_COLORES comes from the theme registry (TEMA 4b)
 source("R/avisos_correos.R")
 source("R/avisos_datos.R")
+for (f in c("R/adjuntos_almacen.R", "R/adjuntos_documentos.R", "R/adjuntos_registro.R")) source(f)   # Publicar con imágenes
 
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
@@ -218,6 +219,41 @@ ok("la solicitud personal va solo a quien se le pidió", {
 })
 ok("los destinatarios traen sus permisos resueltos (para avisos_visibles)",
    is.list(dest$permisos) && isTRUE(dest$permisos[[1]][["can_receive_weekly_email"]]))
+
+# Publicar con imágenes (2026-12-22): a destacado with documents carries how
+# many, and the email links to HopDesk -- never the image (Gmail).
+id_todos <- av$id[av$titulo == "Para todos"]
+adj <- .normalize(tibble::tibble(id = c("doc-0001-aaaa", "doc-0002-aaaa", "doc-0003-aaaa"), entidad = "publicacion",
+                                 entidad_id = id_todos, clase = "archivo", ext = "png",
+                                 creado = Sys.time(), papelera_en = as.POSIXct(c(NA, NA, Sys.time()), tz = "UTC")),
+                  .schema_adjuntos_documentos)
+tam_adj <- function(u, a = adj) { x <- correo_tambien(av, dest[dest$usuario == u, ], CID, adjuntos = a)
+  stats::setNames(vapply(x, function(y) as.integer(y$adjuntos %||% 0L), 0L), vapply(x, function(y) y$texto, "")) }
+ok("un destacado con adjuntos lleva cuántos (los vivos), el que no, cero; sin tabla, cero", {
+  t1 <- tam_adj("ti"); t0 <- tam_adj("ti", NULL)
+  t1[["Para todos"]] == 2L && t1[["Solo para dev"]] == 0L && all(t0[c("Para todos", "Solo para dev")] == 0L)
+})
+correo_con <- function(tambien, url = "https://x", idioma = "es") { d3 <- d; d3$tambien <- tambien; d3$url <- url
+  correo_lunes_html(d3, list(idioma = idioma, ver_cxc = TRUE)) }
+ok("el correo lleva un vínculo a HopDesk, nunca la imagen; sin adjuntos o sin URL, nada", {
+  con <- list(list(tipo = "comunicado", texto = "Para todos", adjuntos = 2L))
+  sin <- list(list(tipo = "comunicado", texto = "Para todos", adjuntos = 0L))
+  h <- correo_con(con); h0 <- correo_con(sin); hu <- correo_con(con, url = ""); he <- correo_con(con, idioma = "en")
+  frase <- tr("avisos.correo.tambien.con_adjuntos", idioma = "es")
+  grepl(frase, h, fixed = TRUE) && grepl('<a href="https://x"', h, fixed = TRUE) &&
+    lengths(regmatches(h, gregexpr("<img", h))) == lengths(regmatches(h0, gregexpr("<img", h0))) &&
+    !grepl(frase, h0, fixed = TRUE) && !grepl(frase, hu, fixed = TRUE) &&
+    grepl(tr("avisos.correo.tambien.con_adjuntos", idioma = "en"), he, fixed = TRUE)
+})
+ok("el trabajo carga los archivos de adjuntos y cuenta una lectura fallida (nunca detiene el correo)", {
+  env <- new.env()
+  for (e in parse("scripts/avisos_job.R", encoding = "UTF-8"))
+    if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% c("JOB_EVENTOS", "AVISOS_JOB_ARCHIVOS")) eval(e, env)
+  job <- paste(readLines("scripts/avisos_job.R", encoding = "UTF-8"), collapse = "\n")
+  all(c("R/adjuntos_almacen.R", "R/adjuntos_documentos.R", "R/adjuntos_registro.R") %in% env$AVISOS_JOB_ARCHIVOS) &&
+    "adjuntos_no_leidos" %in% env$JOB_EVENTOS &&
+    grepl("adjuntos = if (isTRUE(adj$ok)) adj$tabla", job, fixed = TRUE)
+})
 
 cat("
 -- semana.rds y viernes --

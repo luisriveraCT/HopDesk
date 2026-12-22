@@ -396,6 +396,7 @@
   "avisos.correo.lunes.tambien": "También esta semana",
   "avisos.correo.tambien.pasivos": "Pasivos:",
   "avisos.correo.tambien.solicitud": "Solicitud abierta:",
+  "avisos.correo.tambien.con_adjuntos": "con imagen o tabla: verla en HopDesk",
   "avisos.correo.tambien.comunicado": "Comunicado:",
   "avisos.correo.viernes.asunto": "Cierre de semana · {rango}",
   "avisos.correo.viernes.eyebrow": "CÓMO CERRÓ LA SEMANA",
