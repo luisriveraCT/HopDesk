@@ -15,47 +15,51 @@
 # first (the base on top), then the whole catalog (monedas fase 3, T39).
 manual_entry_tab_content <- function(ledger, empresas, monedas = character(),
                                      base = moneda_base_sesion()) {
-  party_lbl <- if (ledger == "AR") "Cliente" else "Proveedor"
+  party_lbl  <- tr(if (ledger == "AR") "tablas.manual.cliente" else "tablas.manual.proveedor")
+  codigo_lbl <- tr(if (ledger == "AR") "tablas.manual.codigo_cliente" else "tablas.manual.codigo_proveedor")
+  agregar_lbl <- tr("tablas.manual.agregar_agenda")
   tagList(
     fluidRow(
       column(6,
-        selectInput("me_empresa",  "Empresa",  choices = empresas,
+        selectInput("me_empresa",  tr("tablas.manual.empresa"),  choices = empresas,
                     selected = empresas[1]),
-        selectInput("me_moneda",   "Moneda",   choices = monedas_para_capturar(monedas, base),
+        selectInput("me_moneda",   tr("tablas.manual.moneda"),   choices = monedas_para_capturar(monedas, base),
                     selected = base),
-        textInput("me_documento",  "No. Documento *", value = ""),
+        textInput("me_documento",  tr("tablas.manual.documento"), value = ""),
         textInput("me_factura",    tr("comun.concepto"),     value = "")
       ),
       column(6,
         textInput("me_parte",      party_lbl,                     value = ""),
         uiOutput("me_prov_suggestions"),
-        textInput("me_codigo",     paste("C\u00f3digo de", party_lbl), value = ""),
-        hd_numero_input("me_importe", "Importe", formato = "monto", value = 0, min = 0)
+        textInput("me_codigo",     codigo_lbl, value = ""),
+        hd_numero_input("me_importe", tr("tablas.manual.importe"), formato = "monto", value = 0, min = 0)
       )
     ),
     fluidRow(
       column(6,
-        dateInput("me_fecha", "Fecha de vencimiento",
+        dateInput("me_fecha", tr("tablas.manual.fecha_venc"),
                   value = hoy_usuario(), weekstart = 1, language = "es")
       ),
       column(6,
-        textAreaInput("me_notas", "Notas", rows = 3, value = "")
+        textAreaInput("me_notas", tr("tablas.manual.notas"), rows = 3, value = "")
       )
     ),
     div(class = "mt-3",
       div(class = "mb-2",
         hd_boton("me_agenda_toggle",   # T107: a toggle in the browser only (HD_BOTONES_SIN_ESPERA)
-          label = "Agregar a Agenda de hoy",
+          label = agregar_lbl,
           class = "btn btn-sm btn-outline-success",
           espera = "no"
         )
       ),
       div(
-        tags$span(class = "badge bg-warning text-dark", "\u270e Entrada manual"),
-        tags$small(class = "text-muted ms-2", "Solo visible en esta app.")
+        tags$span(class = "badge bg-warning text-dark", paste0("\u270e ", tr("tablas.manual.entrada_manual"))),
+        tags$small(class = "text-muted ms-2", tr("tablas.manual.solo_app"))
       )
     ),
-    tags$script(HTML("
+    tags$script(HTML(paste0("
+      var meTxt = ", jsonlite::toJSON(list(on = paste0("\u2713 ", tr("tablas.manual.en_agenda")), off = agregar_lbl),
+                                      auto_unbox = TRUE), ";
       Shiny.setInputValue('me_agenda_active', false, {priority: 'event'});
       $(document).off('click.meagenda').on('click.meagenda', '#me_agenda_toggle', function() {
         var $b = $(this);
@@ -64,13 +68,13 @@ manual_entry_tab_content <- function(ledger, empresas, monedas = character(),
         Shiny.setInputValue('me_agenda_active', nowActive, {priority: 'event'});
         if (nowActive) {
           $b.removeClass('btn-outline-success').addClass('btn-success')
-            .text('\u2713 En Agenda de hoy');
+            .text(meTxt.on);
         } else {
           $b.removeClass('btn-success').addClass('btn-outline-success')
-            .text('Agregar a Agenda de hoy');
+            .text(meTxt.off);
         }
       });
-    "))
+    ")))
   )
 }
 
@@ -97,28 +101,29 @@ manual_edit_handlers <- function(input, output, session,
       if (!is.null(ap) && "Empresa" %in% names(ap)) ap$Empresa else character()
     )))
   }
-  party_lbl <- if (ledger == "AR") "Cliente" else "Proveedor"
+  party_lbl  <- tr(if (ledger == "AR") "tablas.manual.cliente" else "tablas.manual.proveedor")
+  codigo_lbl <- tr(if (ledger == "AR") "tablas.manual.codigo_cliente" else "tablas.manual.codigo_proveedor")
 
   active_entry_ledger(ledger)
   session$userData[["me_edit_id"]] <- existing_row$id %||% ""
 
   showModal(modalDialog(
-    title     = paste("Editar \u2013", ledger),
+    title     = tr("tablas.manual.editar", libro = ledger),
     size      = "l",
     easyClose = TRUE,
     footer = tagList(
-      actionButton("me_cancel", "Cancelar", class = "btn btn-secondary"),
-      actionButton("me_save",   "Guardar",  class = "btn btn-primary")
+      actionButton("me_cancel", tr("comun.cancelar"), class = "btn btn-secondary"),
+      actionButton("me_save",   tr("comun.guardar"),  class = "btn btn-primary")
     ),
     fluidRow(
       column(6,
-        selectInput("me_empresa",  "Empresa",  choices = empresas,
+        selectInput("me_empresa",  tr("tablas.manual.empresa"),  choices = empresas,
                     selected = existing_row$Empresa %||% empresas[1]),
-        selectInput("me_moneda",   "Moneda",
+        selectInput("me_moneda",   tr("tablas.manual.moneda"),
                     choices  = monedas_para_capturar(c(existing_row$Moneda, .monedas_del_libro(sap_data, ledger)),
                                                      moneda_base_sesion(session)),
                     selected = existing_row$Moneda %||% moneda_base_sesion(session)),
-        textInput("me_documento",  "No. Documento *",
+        textInput("me_documento",  tr("tablas.manual.documento"),
                   value = existing_row$Documento %||% ""),
         textInput("me_factura",    tr("comun.concepto"),
                   value = existing_row$Factura %||% "")
@@ -127,28 +132,28 @@ manual_edit_handlers <- function(input, output, session,
         textInput("me_parte",  party_lbl,
                   value = existing_row$Parte %||% ""),
         uiOutput("me_prov_suggestions"),
-        textInput("me_codigo", paste("C\u00f3digo de", party_lbl),
+        textInput("me_codigo", codigo_lbl,
                   value = existing_row$Codigo %||% ""),
-        hd_numero_input("me_importe", "Importe", formato = "monto",
+        hd_numero_input("me_importe", tr("tablas.manual.importe"), formato = "monto",
                         value = existing_row$Importe %||% 0, min = 0)
       )
     ),
     fluidRow(
       column(6,
-        dateInput("me_fecha", "Fecha de vencimiento",
+        dateInput("me_fecha", tr("tablas.manual.fecha_venc"),
                   value     = tryCatch(
                     as.Date(existing_row[["Fecha de vencimiento"]]),
                     error = function(e) hoy_usuario()),
                   weekstart = 1, language = "es")
       ),
       column(6,
-        textAreaInput("me_notas", "Notas", rows = 3,
+        textAreaInput("me_notas", tr("tablas.manual.notas"), rows = 3,
                       value = existing_row$Notas %||% "")
       )
     ),
     div(class = "mt-2",
-      tags$span(class = "badge bg-info text-dark", "\u270e Editando entrada manual"),
-      tags$small(class = "text-muted ms-2", "Solo visible en esta app.")
+      tags$span(class = "badge bg-info text-dark", paste0("\u270e ", tr("tablas.manual.editando"))),
+      tags$small(class = "text-muted ms-2", tr("tablas.manual.solo_app"))
     )
   ))
 }

@@ -23,7 +23,7 @@ ok <- function(label, r) {
 invisible(source("tests/helpers/vencidos_fixture_app.R", local = FALSE))
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 for (f in c("R/tier_registry.R", "R/permisos.R", "R/agenda_filas.R", "R/ui_components.R", "R/avisos.R",
-            "R/avisos_alertas_module.R", "R/panorama_datos.R", "R/panorama_publicar_module.R", "R/panorama_module.R"))
+            "R/avisos_alertas_module.R", "R/panorama_datos.R", "R/adjuntos_registro.R", "R/adjuntos_almacen.R", "R/panorama_publicar_module.R", "R/panorama_module.R"))
   suppressMessages(source(f, encoding = "UTF-8"))
 source("tests/helpers/ic_filtro_piezas.R")
 for (e in parse("R/data_pipeline.R", keep.source = FALSE))

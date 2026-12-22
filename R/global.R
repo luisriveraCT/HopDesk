@@ -1015,7 +1015,8 @@ calendar_html <- function(
   n_weeks <- max(grid$week)
 
   # Day-of-week header
-  dow_labels <- c("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+  # Monday first; 6 and 7 are the weekend (by position, in any language).
+  dow_labels <- vapply(1:7, function(i) tr(paste0("comun.dia_corto.", i)), character(1))
 
   # ── Render one tile ─────────────────────────────────────────────────────────
   # is_weekend is precomputed from the grid column index (d >= 6) by the caller.
@@ -1249,10 +1250,10 @@ calendar_html <- function(
   # Day-of-week header row
   dow_row_html <- paste0(
     '<div class="cal-dow-row">',
-    paste(vapply(dow_labels, function(d) {
+    paste(vapply(seq_along(dow_labels), function(i) {
       paste0('<div class="cal-dow',
-             if (d %in% c("Sáb", "Dom")) " cal-dow--weekend" else "",
-             '">', d, '</div>')
+             if (i >= 6L) " cal-dow--weekend" else "",
+             '">', dow_labels[i], '</div>')
     }, character(1)), collapse = ""),
     '</div>'
   )

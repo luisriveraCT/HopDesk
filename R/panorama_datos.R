@@ -441,6 +441,33 @@ avisos_clase <- function(df) {
   cl
 }
 
+# How a publication LOOKS (Luis 2026-12-22: «la de urgencia sale como
+# comunicado»): an Urgente is stored as a comunicado with severity urgente
+# (panorama_publicacion()), so every place that chose its colour and tag by
+# the clase alone showed it as a green Comunicado -- to everyone, its author
+# too. This is the one answer for the screen: "urgente" for a person's
+# publication with severity urgente, otherwise avisos_clase(). Automatic
+# avisos keep theirs (an urgent system alert is an Alerta).
+panorama_clase_vista <- function(df) {
+  cl <- avisos_clase(df)
+  if (!length(cl)) return(cl)
+  sev <- if ("severidad" %in% names(df)) df$severidad else rep(NA_character_, nrow(df))
+  cl[sev %in% "urgente" & df$tipo %in% c("publicado", "personal") & !is.na(cl)] <- "urgente"
+  cl
+}
+
+# The id of a PERSON's publication in this row (an aviso published, or a
+# solicitud's group): what opens its detail (full text and attachments). NA
+# for anything else -- an automatic aviso, a mention, a note.
+panorama_pub_id_persona <- function(df) {
+  if (is.null(df) || !NROW(df)) return(character())
+  clave <- if ("clave" %in% names(df)) df$clave else rep(NA_character_, nrow(df))
+  persona <- df$tipo %in% "publicado" | (df$tipo %in% "personal" & !is.na(clave) & startsWith(clave, "sol:"))
+  out <- rep(NA_character_, nrow(df))
+  if (any(persona)) out[persona] <- adj_publicacion_id(df$id[persona], clave[persona])
+  out
+}
+
 # Feed kind of each visible aviso:
 #   solicitud (published or personal)            -> sol
 #   automatic with severity atencion / urgente  -> ale (threshold alerts)
