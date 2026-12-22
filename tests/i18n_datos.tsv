@@ -303,3 +303,4 @@ R/cashflow_export_module.R	Word	nombre del formato de archivo (nombre propio)
 R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico del log del servidor, no se muestra
 R/data_pipeline.R	Fecha de contabilización	nombre de columna de los datos de SAP (llave de la mudanza), no se muestra
 R/sesion_pase.R	Lax	valor del atributo SameSite de la cookie del pase, no se muestra
+R/persistence.R	Date	nombre de clase de R en inherits(), no se muestra

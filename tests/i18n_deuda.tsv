@@ -864,6 +864,19 @@ R/treasury_map_module.R	Factura	3
 R/treasury_map_module.R	Fecha de vencimiento	2
 R/treasury_map_module.R	Moneda	3
 R/treasury_map_module.R	Saldo vencido	6
+R/ui_components.R	(Sin título)	1
+R/ui_components.R	Cancelar	1
+R/ui_components.R	Detalle	1
+R/ui_components.R	Editar nota	1
+R/ui_components.R	Guardar	1
+R/ui_components.R	Nueva nota	1
+R/ui_components.R	Por:	1
+R/ui_components.R	Tarjeta entera de Hoy: solo navega a su pestaña, y el giro dejaría la tarjeta en blanco	1
+R/ui_components.R	Título	1
+R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura	1
+R/ui_components.R	note-item mb-1 p-2 border rounded	1
+R/ui_components.R	— Sin notas para este mes —	1
+R/ui_components.R	🌍 Pública	1
 R/vencidos_module.R	Cobro	2
 R/vencidos_module.R	Código de cliente	2
 R/vencidos_module.R	Código de proveedor	2
