@@ -358,17 +358,50 @@ vencidos_globo <- function(df, hoy, libros = c("AR", "AP"), dias = VENCIDOS_GLOB
 # "Ver datos SAP": all of them, as the lupa shows its whole month.
 vencidos_crudos <- function(shared) {
   raw_list <- tryCatch(shared$sap_data(), error = function(e) NULL)
-  if (is.null(raw_list)) return(NULL)
   emp <- tryCatch(shared$empresa_sel(), error = function(e) character(0))
-  dplyr::bind_rows(lapply(c("AR", "AP"), function(ldg) {
+  libro_sap_crudos(raw_list, c("AR", "AP"), emp, hasta = hoy_usuario())   # T131 B4: as the globo
+}
+
+# Libro completo (SAP) (Luis, 2026-12-21: «un lugar para ver la antigüedad de
+# saldos completa tal como sale de SAP, para auditorías»): every raw row of
+# the ledgers the tier sees, with no date filter, in the read-only SAP viewer.
+# The global company filter still applies (what the app shows). hasta: due
+# that day or earlier only (vencidos_crudos(), «Ver datos SAP»). Pure.
+libro_sap_crudos <- function(raw_list, libros, empresas = character(0), hasta = NULL) {
+  if (is.null(raw_list)) return(NULL)
+  dplyr::bind_rows(lapply(intersect(c("AR", "AP"), libros), function(ldg) {
     r <- raw_list[[ldg]]
-    if (is.null(r) || !nrow(r)) return(NULL)
+    if (is.null(r) || !is.data.frame(r) || !nrow(r)) return(NULL)
     date_col <- if ("Fecha de vencimiento" %in% names(r)) "Fecha de vencimiento"
                 else if ("FechaEff" %in% names(r)) "FechaEff" else NULL
-    if (!is.null(date_col)) r <- r[!is.na(r[[date_col]]) & as.Date(r[[date_col]]) <= hoy_usuario(), , drop = FALSE]   # T131 B4: as the globo
-    if (length(emp) && "Empresa" %in% names(r)) r <- r[r[["Empresa"]] %in% emp, , drop = FALSE]
+    if (!is.null(hasta) && !is.null(date_col)) r <- r[!is.na(r[[date_col]]) & as.Date(r[[date_col]]) <= hasta, , drop = FALSE]
+    if (length(empresas) && "Empresa" %in% names(r)) r <- r[r[["Empresa"]] %in% empresas, , drop = FALSE]
     if (nrow(r)) { r[["Ledger"]] <- ldg; r } else NULL
   }))
+}
+
+# The modal's line: per ledger, its rows and the SAP snapshot's date and time
+# (an auditor needs to know when it is from). info: shared$sap_snapshot_info().
+libro_sap_encabezado <- function(datos, info, libros, zona = ZONA_OMISION) {
+  n <- table(factor(if (is.data.frame(datos)) datos$Ledger, levels = c("AR", "AP")))
+  partes <- vapply(intersect(c("AR", "AP"), libros), function(l) {
+    ts <- info[[l]]$ts
+    libro <- tr(paste0("tablas.escalera.libro.", tolower(l)))
+    filas <- format(as.integer(n[[l]]), big.mark = ",")
+    if (is.null(ts) || !length(ts) || is.na(ts[1])) tr("tablas.libro_sap.libro_sin_foto", libro = libro, n = filas)
+    else tr("tablas.libro_sap.libro", libro = libro, n = filas, zona = zona,
+            fecha = format(as.POSIXct(ts[1]), "%d/%m/%Y %H:%M", tz = zona))
+  }, "")
+  paste(c(partes, tr("tablas.libro_sap.solo_lectura")), collapse = " \u00b7 ")
+}
+
+# The Excel's name: client, ledgers and the newest snapshot's date.
+libro_sap_nombre <- function(cliente, libros, info, zona = ZONA_OMISION) {
+  ts <- unlist(lapply(intersect(c("AR", "AP"), libros), function(l) { x <- info[[l]]$ts; if (length(x)) as.numeric(as.POSIXct(x[1])) }))
+  ts <- ts[!is.na(ts)]
+  fecha <- if (length(ts)) format(as.POSIXct(max(ts), origin = "1970-01-01"), "%Y-%m-%d_%H%M", tz = zona) else format(Sys.Date())
+  paste(c(cliente[nzchar(cliente %||% "")], tr("tablas.libro_sap.archivo"), paste(intersect(c("AR", "AP"), libros), collapse = "-"), fecha),
+        collapse = "_")
 }
 
 # ── UI ────────────────────────────────────────────────────────────────────────
@@ -384,7 +417,9 @@ vencidosUI <- function(id) {
       shinyWidgets::radioGroupButtons(ns("vista"), label = NULL, choiceValues = c("facturas", "escalera"),
         choiceNames = list(boton("tablas.escalera.vista.facturas"),
                            boton("tablas.escalera.vista.escalera", "tablas.escalera.vista.escalera_ayuda")),
-        selected = "facturas", size = "sm", status = "outline-secondary")),
+        selected = "facturas", size = "sm", status = "outline-secondary"),
+      shiny::actionButton(ns("libro_sap"), tr("tablas.libro_sap.boton"), icon = shiny::icon("book"),
+                          class = "btn-sm btn-outline-secondary ms-auto", title = tr("tablas.libro_sap.ayuda"))),
     # The table is the whole tab: it fills what's left of the window below
     # it, footer included (alto = "ventana").
     shiny::conditionalPanel("input.vista != 'escalera'", ns = ns,
@@ -490,6 +525,25 @@ vencidosServer <- function(id, shared, accion_factura = handle_invoice_action) {
     datos <- reactive(facturas_llenar_empresa(vencidos_df(), shared))
 
     ver_sap <- datos_sap_visor()
+
+    # ── Libro completo (SAP) ───────────────────────────────────────────────
+    libros_visibles <- function() {
+      tier <- if (is.function(shared$tier_efectivo)) tryCatch(shared$tier_efectivo(), error = function(e) NA_character_)
+      if (is.null(tier)) c("AR", "AP") else Filter(function(l) nivel_ve_libro(tier, l), c("AR", "AP"))
+    }
+    zona <- function() tryCatch(zona_navegador(session), error = function(e) ZONA_OMISION)
+    info_sap <- function() tryCatch(shiny::isolate(shared$sap_snapshot_info()), error = function(e) NULL)
+    ver_libro <- datos_sap_visor("libro_sap_t", nombre_excel = function()
+      libro_sap_nombre(tryCatch(shiny::isolate(shared$effective_client_id()), error = function(e) ""),
+                       libros_visibles(), info_sap(), zona()))
+    observeEvent(input$libro_sap, {
+      libros <- libros_visibles()
+      emp <- tryCatch(shared$empresa_sel(), error = function(e) character(0))
+      d <- libro_sap_crudos(tryCatch(shared$sap_data(), error = function(e) NULL), libros, emp)
+      ver_libro(d, titulo = tr("tablas.libro_sap.boton"),
+                encabezado = tags$small(class = "text-muted", libro_sap_encabezado(d, info_sap(), libros, zona())))
+    })
+
     facturas_tabla_server(
       "tabla", tabla = "vencidos", datos = datos, shared = shared,
       crudos = function(ids, df) ver_sap(vencidos_crudos(shared)),
