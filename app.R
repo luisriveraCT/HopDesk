@@ -66,6 +66,7 @@ source("R/usuarios_cuentas.R")
 source("R/auth_reset.R")
 # T162: the failed sign-in limit (auth_check_credentials() calls it).
 source("R/login_intentos.R")
+source("R/sesion_pase.R")      # sesión persistente: the signed pass in an HttpOnly cookie
 source("R/tiers_module.R")
 source("R/empresas_module.R")
 source("R/interco_module.R")
@@ -850,6 +851,18 @@ ui <- function(request) {
   if (nzchar(query[["invite"]] %||% "")) return(.invite_page_shell())
   if (nzchar(query[["reset"]] %||% "") || nzchar(query[["olvide"]] %||% ""))
     return(.invite_page_shell(tr("cuentas.olvide.titulo_pagina")))
+  # Sesión persistente (R/sesion_pase.R): the signed-in page fetches
+  # ?emitir=<one-time code> for its pass, "Salir" fetches ?salir_pase=1 to
+  # clear it, and a page with no live shinymanager token but a good pass is
+  # answered 302 to ?token=... (a token minted with shinymanager's own API).
+  # All three do nothing while HOPDESK_PASE_KEY is not set.
+  if (nzchar(query[["emitir"]] %||% "")) return(sesion_pase_emitir(query[["emitir"]], request))
+  if (nzchar(query[["salir_pase"]] %||% "")) return(sesion_pase_borrar_respuesta(request))
+  if (!tok_sesion_vigente(gsub("\"", "", query[["token"]] %||% ""))) {
+    entrar <- tryCatch(sesion_pase_entrar(request), error = function(e) {
+      message("[PASE] entry failed: ", conditionMessage(e)); NULL })
+    if (!is.null(entrar)) return(entrar)
+  }
   secured_ui(request)
 }
 
@@ -1201,9 +1214,15 @@ server <- function(input, output, session) {
   # here reuses the package's own tested logic instead of re-inventing (and
   # re-breaking) it. keep_token's refresh-survival behavior is untouched --
   # this only changes what an explicit Salir click does.
+  # Sesión persistente: "Salir" also revokes every pass of the user (all
+  # devices) and clears this browser's cookie before shinymanager's logout.
   observeEvent(input$btn_logout, {
     .log_logout_once()
-    shinyjs::runjs("Shiny.setInputValue('.shinymanager_logout', Math.random(), {priority: 'event'});")
+    tryCatch(sesion_pase_revocar(session$userData$login_user), error = function(e) NULL)
+    shinyjs::runjs(paste0(
+      "var hdSalir=function(){Shiny.setInputValue('.shinymanager_logout', Math.random(), {priority: 'event'});};",
+      if (sesion_pase_activo()) "fetch('./?salir_pase=1',{credentials:'same-origin',cache:'no-store'}).then(hdSalir,hdSalir);"
+      else "hdSalir();"))
   }, ignoreInit = TRUE)
 
   # ── Authentication gate ──────────────────────────────────────────────────────
@@ -1318,6 +1337,22 @@ server <- function(input, output, session) {
                metadata  = list(user = info$user, tier = info$tier, is_staff = info$is_staff),
                client_id             = info$client_id,
                viewer_home_client_id = info$client_id)
+  })
+
+  # Sesión persistente: after a sign-in WITH the password (not one by pass,
+  # not a reload of the same token), the page fetches its pass once.
+  pase_pedido <- reactiveVal(FALSE)
+  observe({
+    info <- current_user_info()
+    if (isTRUE(isolate(pase_pedido())) || is.null(info) || identical(info$user, "unknown")) return()
+    pase_pedido(TRUE)
+    tok <- .t148_token_inicio
+    via <- isTRUE(tryCatch(shinymanager:::.tok$get(tok)$hd_via_pase, error = function(e) FALSE))
+    cod <- tryCatch(sesion_pase_codigo(list(user = info$user, client_id = info$client_id,
+                                            login_at = isolate(res_auth$login_at), hd_via_pase = via), tok),
+                    error = function(e) NULL)
+    if (is.character(cod) && grepl("^[0-9a-f]{32}$", cod))
+      shinyjs::runjs(sprintf("fetch('./?emitir=%s',{credentials:'same-origin',cache:'no-store'});", cod))
   })
 
   logout_logged <- reactiveVal(FALSE)

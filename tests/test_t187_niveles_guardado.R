@@ -96,9 +96,19 @@ correr <- function(cuerpo, antes = NULL) {
 html <- function(x) paste(as.character(x$html %||% ""), collapse = "")
 # The screen: the cards as the registry gives TI, with CLAVE flipped; saved.
 CAJAS <- local({ c <- as.list(permisos_resueltos(TI, "{}", NULL))[perm_visible_keys(FALSE)]; c[[CLAVE]] <- !isTRUE(c[[CLAVE]]); c })
+# Sesión persistente (2026-12-18): the tier config saves only unlocked, and
+# unlocking asks for the password (sesion_reautenticar, faked here).
+sesion_reautenticar <- function(usuario, password) identical(password, "clave-de-prueba")
+desbloquear_cfg <- function(session) {
+  bloqueado <- tryCatch(get("tier_config_locked", envir = session$env), error = function(e) NULL)
+  if (is.function(bloqueado) && !isTRUE(shiny::isolate(bloqueado()))) return(invisible(NULL))
+  session$setInputs(btn_toggle_lock = stats::runif(1)); session$flushReact()
+  session$setInputs(cfg_reauth_pwd = "clave-de-prueba", btn_cfg_reauth_ok = stats::runif(1)); session$flushReact()
+}
 guardar_ti <- function(env) {
   session <- get("session", envir = env)
   do.call(session$setInputs, stats::setNames(lapply(CAJAS, isTRUE), paste0("cfg_", TI, "_", names(CAJAS))))
+  desbloquear_cfg(session)
   session$setInputs(btn_save_tier_config = stats::runif(1)); session$flushReact()
 }
 cfg_en <- function() get0(CFG, envir = .mem)
