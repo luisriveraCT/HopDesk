@@ -35,6 +35,11 @@ for (e in parse("R/panorama_datos.R", keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) &&
       grepl("^(PANORAMA_ANTES_|REQ_RECORDAR_|\\.pan_entero_cfg$|panorama_ajustes$)", as.character(e[[2]])))
     eval(e, envir = globalenv())
+# hd_numero_input() (R/ui_components.R) without the rest of the app's UI.
+for (e in parse("R/ui_components.R", keep.source = FALSE, encoding = "UTF-8"))
+  if (is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.name(e[[2]]) &&
+      grepl("^(\\.?hd_numero|HD_NUMERO)", as.character(e[[2]])))
+    eval(e, envir = globalenv())
 .i18n_dir <- file.path(getwd(), "www", "i18n")
 puede <- function(usuario, permiso, ...) TRUE
 bump_sync_version <- function(...) invisible(NULL)
@@ -90,8 +95,9 @@ ok("2a fuera de rango o con decimales: nada se escribe", .mem_escrituras == n0 &
 cat("== 3. la tarjeta ==\n")
 poner(modifyList(semilla, list(req_recordar_dias = 21L, panorama_antes_max = 9L)))
 h <- suppressMessages(suppressWarnings(sesion(.group_config_completar(leer()), NULL, html = TRUE)))
-ok("3a los dos campos, con el valor del cliente", grepl('req_recordar_dias_input" type="number"', h, fixed = TRUE) &&
-     grepl('panorama_antes_max_input" type="number"', h, fixed = TRUE) && grepl('value="21"', h, fixed = TRUE) &&
+# hd_numero_input(formato = "entero"), never a <input type="number"> (test_sin_numeric_input).
+ok("3a los dos campos, con el valor del cliente", grepl('req_recordar_dias_input" type="text" class="form-control hd-numero"', h, fixed = TRUE) &&
+     grepl('panorama_antes_max_input" type="text" class="form-control hd-numero"', h, fixed = TRUE) && grepl('value="21"', h, fixed = TRUE) &&
      grepl('value="9"', h, fixed = TRUE))
 h0 <- local({ f <- get0("panorama_ajustes", envir = globalenv())
   if (!is.null(f)) { rm("panorama_ajustes", envir = globalenv()); on.exit(assign("panorama_ajustes", f, envir = globalenv())) }
