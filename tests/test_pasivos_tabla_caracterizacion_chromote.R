@@ -126,9 +126,10 @@ ronda <- function(w, h) {
   b$Input$dispatchKeyEvent(type = "keyDown", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
   b$Input$dispatchKeyEvent(type = "keyUp", key = "Escape", code = "Escape", windowsVirtualKeyCode = 27L)
   Sys.sleep(0.3)
-  ok(paste(et, "B10: today's column is shaded, header and cells (C5)"),
+  # [CAMBIA HOY PASIVOS] (Navidad 2, Luis 2026-12-21) its title is "Hoy · <date>".
+  ok(paste(et, "B10: today's column is shaded, header and cells (C5), titled Hoy · <date>"),
      isTRUE(ev(sprintf("Array.prototype.some.call(document.querySelectorAll('#%s thead th.hdt-destacar'), function (th) { return th.textContent === %s; })",
-                       T, js(as.character(HOY))))))
+                       T, js(paste0(jsonlite::fromJSON("www/i18n/es.json")[["tablas.pasivos.hoy"]], " \u00b7 ", as.character(HOY)))))))
   ok(paste(et, "B11 [CAMBIA P5]: no mirror scrollbar any more"), isTRUE(ev("!document.getElementById('pt-pasivos_scroll_bar')")))
   ok(paste(et, "B12: urgency tints the row (overdue), the fee hangs with ↳"),
      isTRUE(ev(sprintf("HDT.fila('%s', 'lib1').classList.contains('hdt-sem-vencida') && !!HDT.fila('%s', 'lib2_fee_1').querySelector('.hdt-sangria-flecha')", T, T))))
