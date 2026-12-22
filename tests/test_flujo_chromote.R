@@ -103,7 +103,12 @@ ok("D: and the stored value doesn't change", identical(texto_celda(), "\u2212750
 # The evaluator itself (\$ and commas, refusals, precedence) is the engine's: test_hd_flujo_piezas_chromote (S7, S8).
 
 # ── H · day letters in the headers (seen in passing 7) ──────────────────────
-letras <- unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).slice(3, 10).map(function(t){ return t.textContent.trim().charAt(0); })", T)))
+# [CAMBIA HOY FLUJO] (2026-12-22) today's header reads «Hoy · M 22 dic»
+# (test_flujo_hoy.R): the letter is the one after the prefix, and the fixture's
+# week is the current one, so exactly one header has it.
+titulos <- unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).slice(3, 10).map(function(t){ return t.textContent.trim(); })", T)))
+ok("H: exactly one of this week's headers says «Hoy \u00b7 …»", sum(startsWith(titulos, "Hoy \u00b7 ")) == 1L)
+letras <- substr(sub("^Hoy \u00b7 ", "", titulos), 1, 1)
 ok("H: this week's headers read L M X J V S D (Wednesday was a second M)",
    identical(letras, c("L", "M", "X", "J", "V", "S", "D")))
 
