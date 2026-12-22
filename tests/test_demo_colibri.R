@@ -98,6 +98,25 @@ src <- paste(readLines("scripts/demo_colibri.R", warn = FALSE, encoding = "UTF-8
 ok(grepl('!identical(Sys.getenv("DEMO_PROD"), "1")', src, fixed = TRUE) && !grepl("s3saveRDS(", src, fixed = TRUE) &&
      !grepl("put_object(", src, fixed = TRUE),
    "F3: a non-dev bucket needs DEMO_PROD=1, and no write goes around the app's writers")
+# F4/F5: what a function calls, also through the script's own helpers.
+defs <- list()
+for (e2 in guion)
+  if (is.call(e2) && identical(e2[[1]], as.name("<-")) && is.call(e2[[3]]) && identical(e2[[3]][[1]], as.name("function")))
+    defs[[as.character(e2[[2]])]] <- e2[[3]]
+llama <- function(f, visto = character()) {
+  n <- all.names(defs[[f]])
+  propias <- setdiff(intersect(n, names(defs)), c(visto, f))
+  unique(c(n, unlist(lapply(propias, llama, visto = c(visto, f)))))
+}
+escritores <- c("modificar_tabla_completa", "modificar_tabla", "modificar_pasivos_liabilities", "modificar_client_registry",
+                "save_sap_snapshot", "save_pasivos_provisions", "guardar_cuenta_nueva", "initialize_client_folder",
+                "delete_object", "pasivos_log_audit_lote", "log_action", "evento_sistema", ".audit_flush_ahora", "EV")
+ok(!length(intersect(llama("dc_seco"), escritores)),
+   "F4: the dry run (DEMO_SECO=1) calls no writer, no delete and queues nothing for Actividad")
+ok(!length(intersect(c(llama("dc_cliente_aprobado"), llama("dc_grupo_empresas")),
+                     c("modificar_client_registry", "initialize_client_folder", "guardar_cuenta_nueva", "delete_object"))) &&
+     "leer_hd_admin" %in% llama("dc_cliente_aprobado"),
+   "F5: empresas reads the registry strictly and never touches the registry, the folder or users")
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

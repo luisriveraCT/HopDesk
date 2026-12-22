@@ -12,24 +12,33 @@
 #     identidad   registry row, the client folder, its group, the 5 companies and
 #                 one user per invitable client level (colibri_<level>). Needs
 #                 DEMO_CLAVE (the users' password; never printed). Re-running
-#                 only adds what is missing.
-#     datos       the ERP snapshot (AR/AP), suppliers, bank catalog, accounts and
+#                 only adds what is missing. Dev only in practice: in prod the
+#                 client comes from a request Luis approves, and that approval
+#                 refuses a client that is already in the registry.
+#     empresas    only the group and the 5 companies, into a client that is
+#                 ALREADY in the registry and active (approved from the app);
+#                 never the registry, the folder or users. The prod path.
+#     datos     the ERP snapshot (AR/AP), suppliers, bank catalog, accounts and
 #                 6 months of movements, the liabilities and their provisions.
 #                 Refuses a table that already has rows: run reiniciar first.
 #     reiniciar   deletes ONLY the data tables `datos` writes (never users,
 #                 companies, the registry or Actividad), then nothing else.
 #     refrescar   reiniciar + datos (with a new `hoy`): the demo never ages.
+#   DEMO_SECO=1: dry run. Only READS (strictly) and prints what each mode would
+#     write or delete, with counts; no writer is called, nothing is queued for
+#     Actividad. Run it first, in prod always.
 #   A bucket that is not antiguedad-rds-dev needs DEMO_PROD=1.
 #   Only the client ids in DC_DEMOS may be touched.
 # Prints counts only (no secret, no name of a person).
 # =============================================================================
 `%||%` <- function(a, b) if (is.null(a) || length(a) == 0L) b else a
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 2) stop("uso: demo_colibri.R <.Renviron> <identidad|datos|reiniciar|refrescar> [hoy] [semilla]")
+if (length(args) < 2) stop("uso: demo_colibri.R <.Renviron> <identidad|empresas|datos|reiniciar|refrescar> [hoy] [semilla]")
 RENV <- args[1]; MODO <- args[2]
 HOY <- if (length(args) >= 3 && nzchar(args[3])) as.Date(args[3]) else Sys.Date()
 SEMILLA <- if (length(args) >= 4) as.integer(args[4]) else 1L
-if (!MODO %in% c("identidad", "datos", "reiniciar", "refrescar")) stop("modo desconocido")
+if (!MODO %in% c("identidad", "empresas", "datos", "reiniciar", "refrescar")) stop("modo desconocido")
+SECO <- identical(Sys.getenv("DEMO_SECO"), "1")
 if (!file.exists(RENV)) stop("no existe el archivo de entorno")
 if (!file.exists("R/persistence.R")) stop("corre desde la raíz del repo")
 
@@ -39,14 +48,14 @@ readRenviron(RENV)
 B <- Sys.getenv("S3_BUCKET")
 ES_DEV <- identical(B, "antiguedad-rds-dev")
 if (!ES_DEV && !identical(Sys.getenv("DEMO_PROD"), "1")) stop("el bucket no es el de dev y DEMO_PROD no es 1: me detengo")
-if (MODO == "identidad" && nchar(Sys.getenv("DEMO_CLAVE")) < 8) stop("falta DEMO_CLAVE (8+ caracteres, con dígito y símbolo)")
+if (MODO == "identidad" && !SECO && nchar(Sys.getenv("DEMO_CLAVE")) < 8) stop("falta DEMO_CLAVE (8+ caracteres, con dígito y símbolo)")
 
 source("scripts/demo_colibri_datos.R")
 CID <- DC_CLIENTE
 if (!CID %in% DC_DEMOS) stop("cliente fuera de la lista blanca de demos")
 Sys.setenv(CLIENT_ID = CID)
 cat("bucket:", if (ES_DEV) "DESARROLLO" else "PRODUCCIÓN", "· cliente:", CID, "· modo:", MODO,
-    "· hoy:", format(HOY), "· semilla:", SEMILLA, "\n")
+    "· hoy:", format(HOY), "· semilla:", SEMILLA, if (SECO) "· EN SECO: no escribe nada", "\n")
 
 suppressPackageStartupMessages({ library(dplyr); library(tibble); library(aws.s3); library(shiny); library(lubridate) })
 for (e in parse("R/global.R"))
@@ -72,6 +81,99 @@ EV <- function(accion, desc) evento_sistema("demo_colibri", accion, desc)
   cat(sprintf("  %-28s %6d filas\n", key, nrow(df)))
 }
 
+# ── grupo y empresas (identidad and empresas) ────────────────────────────────
+# Adds only what is missing: re-running changes nothing.
+dc_grupo_empresas <- function() {
+  ahora <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  modificar_tabla_completa(S3_KEYS$grupos, CID, .schema_grupos, function(g) {
+    if ("dc-grupo-colibri" %in% g$id) return(g)
+    dplyr::bind_rows(g, tibble::tibble(id = "dc-grupo-colibri", name = "Grupo Colibrí", client_id = CID,
+                                       created_at = ahora, updated_at = ahora))
+  }, evento = EV("identidad", "Grupo del demo"))
+  emp <- dc_empresas()
+  modificar_tabla_completa(S3_KEYS$empresas, CID, .schema_empresas, function(e) {
+    falta <- emp[!emp$id %in% e$id, , drop = FALSE]
+    if (!nrow(falta)) return(e)
+    dplyr::bind_rows(e, tibble::as_tibble(falta))
+  }, evento = EV("identidad", "Empresas del demo"))
+  cat("  grupo: 1 · empresas:", nrow(emp), "\n")
+}
+
+# The client must already be in the registry and active (approved from the
+# app). Strict read: a failed read stops, it is never "not there".
+dc_cliente_aprobado <- function() {
+  reg <- leer_hd_admin("client_registry.rds", .schema_client_registry)
+  fila <- reg[reg$client_id == CID, , drop = FALSE]
+  if (nrow(fila) != 1L) stop(sprintf("%s no está en el registro: Luis aprueba primero la solicitud desde la app", CID))
+  if (!identical(as.character(fila$status), "active")) stop(sprintf("%s está en el registro con estado '%s', no 'active'", CID, fila$status))
+  cat("  registro: aprobado y activo\n")
+  invisible(TRUE)
+}
+
+# ── en seco (DEMO_SECO=1): only strict reads, then what each mode would do ──
+.dc_filas <- function(key, schema_fn) {
+  v <- leer_tabla_para_escribir(key, CID, schema_fn)
+  if (is.data.frame(v)) nrow(v) else 0L
+}
+.dc_seco_linea <- function(que, escribiria, hay) {
+  cat(sprintf("  %-28s escribiría %6d · hay %6d%s\n", que, escribiria, hay,
+              if (hay > 0L && MODO != "refrescar") "  -> SE NEGARÍA (corre reiniciar antes)" else ""))
+}
+dc_seco <- function() {
+  if (MODO %in% c("identidad", "empresas")) {
+    reg <- leer_hd_admin("client_registry.rds", .schema_client_registry)
+    fila <- reg[reg$client_id == CID, , drop = FALSE]
+    estado <- if (nrow(fila)) as.character(fila$status[1]) else "no está"
+    cat("  registro:", estado, "\n")
+    if (MODO == "empresas" && !identical(estado, "active"))
+      cat("  -> empresas SE NEGARÍA: el cliente no está aprobado y activo\n")
+    if (MODO == "identidad" && nrow(fila))
+      cat("  identidad: no tocaría el registro (ya está)\n")
+    g <- leer_tabla_para_escribir(S3_KEYS$grupos, CID, .schema_grupos)
+    e <- leer_tabla_para_escribir(S3_KEYS$empresas, CID, .schema_empresas)
+    emp <- dc_empresas()
+    cat(sprintf("  grupos.rds                   hay %d · agregaría %d\n", nrow(g), as.integer(!"dc-grupo-colibri" %in% g$id)))
+    cat(sprintf("  empresas.rds                 hay %d · agregaría %d de %d\n", nrow(e), sum(!emp$id %in% e$id), nrow(emp)))
+    if (MODO == "identidad") {
+      u <- NULL
+      invisible(utils::capture.output(u <- auth_load_usuarios(client_id = CID), type = "output"))
+      nuevos <- setdiff(paste0("colibri_", niveles_invitables()), u$username)
+      cat(sprintf("  usuarios.rds                 hay %d · agregaría %d\n", nrow(u), length(nuevos)))
+    }
+  }
+  if (MODO %in% c("reiniciar", "refrescar")) {
+    n <- 0L
+    for (k in unique(DC_LLAVES_DATOS)) {
+      existe <- NA
+      invisible(utils::capture.output(existe <- s3_objeto_existe(paste0(CID, "/", k), B)))
+      if (is.na(existe)) stop("no se pudo comprobar una llave del demo; me detengo")
+      n <- n + existe
+    }
+    cat("  reiniciar: borraría", n, "de", length(unique(DC_LLAVES_DATOS)), "llaves de la lista blanca\n")
+  }
+  if (MODO %in% c("datos", "refrescar")) {
+    x <- dc_cliente(HOY, SEMILLA)
+    for (ledger in c("AR", "AP")) {
+      actual <- tryCatch(load_sap_snapshot(ledger, client_id = CID)$data, error = function(e) NULL)
+      .dc_seco_linea(paste0("sap_snapshot_", ledger), nrow(x$facturas[[ledger]]),
+                     if (is.data.frame(actual)) nrow(actual) else 0L)
+    }
+    .dc_seco_linea(S3_KEYS$proveedores, nrow(x$proveedores), .dc_filas(S3_KEYS$proveedores, .schema_proveedores))
+    .dc_seco_linea(S3_KEYS$ctas_bancos, nrow(x$bancos$ctas_bancos), .dc_filas(S3_KEYS$ctas_bancos, .schema_ctas_bancos))
+    .dc_seco_linea(S3_KEYS$ctas_cuentas, nrow(x$bancos$ctas_cuentas), .dc_filas(S3_KEYS$ctas_cuentas, .schema_ctas_cuentas))
+    .dc_seco_linea(S3_KEYS$bancos_cuentas, nrow(x$bancos$bancos_cuentas), .dc_filas(S3_KEYS$bancos_cuentas, .schema_bancos_cuentas))
+    .dc_seco_linea(S3_KEYS$bancos_movimientos, nrow(x$bancos$movimientos),
+                   .dc_filas(S3_KEYS$bancos_movimientos, .schema_bancos_movimientos))
+    p <- dc_pasivos_y_provisiones(x)
+    .dc_seco_linea(S3_KEYS$pasivos_liabilities, nrow(p$liabs),
+                   .dc_filas(S3_KEYS$pasivos_liabilities, .schema_pasivos_liability))
+    .dc_seco_linea(S3_KEYS$pasivos_provisions, nrow(p$provs),
+                   .dc_filas(S3_KEYS$pasivos_provisions, .schema_pasivos_provision))
+    if (MODO == "refrescar") cat("  (refrescar: los «hay» de arriba son de antes del reinicio)\n")
+  }
+  cat("  en seco: nada escrito, nada borrado\n")
+}
+
 # ── identidad ─────────────────────────────────────────────────────────────────
 dc_identidad <- function() {
   ahora <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
@@ -87,18 +189,7 @@ dc_identidad <- function() {
   cat("  registro:", if (nuevo_cliente) "alta" else "ya estaba", "\n")
   r <- tryCatch(initialize_client_folder(CID, created_by = "sistema:demo_colibri"), error = function(e) e)
   cat("  carpeta:", if (inherits(r, "error")) paste("sin cambios (", class(r)[1], ")") else "sembrada", "\n")
-  modificar_tabla_completa(S3_KEYS$grupos, CID, .schema_grupos, function(g) {
-    if ("dc-grupo-colibri" %in% g$id) return(g)
-    dplyr::bind_rows(g, tibble::tibble(id = "dc-grupo-colibri", name = "Grupo Colibrí", client_id = CID,
-                                       created_at = ahora, updated_at = ahora))
-  }, evento = EV("identidad", "Grupo del demo"))
-  emp <- dc_empresas()
-  modificar_tabla_completa(S3_KEYS$empresas, CID, .schema_empresas, function(e) {
-    falta <- emp[!emp$id %in% e$id, , drop = FALSE]
-    if (!nrow(falta)) return(e)
-    dplyr::bind_rows(e, tibble::as_tibble(falta))
-  }, evento = EV("identidad", "Empresas del demo"))
-  cat("  empresas:", nrow(emp), "\n")
+  dc_grupo_empresas()
   # initialize_client_folder() seeds an EMPTY usuarios.rds, and the strict
   # reader (.usuarios_leer_estricto, R/auth.R) takes "exists but empty" for a
   # failed read: no first account could be created (found 2026-12-18, sent to
@@ -136,6 +227,23 @@ dc_identidad <- function() {
 }
 
 # ── datos ─────────────────────────────────────────────────────────────────────
+# Liabilities: built by the wizard's own builder (written by the one path).
+# Provisions: as the wizard's save of a new liability does it
+# (.pasivos_wizard_save, R/pasivos_wizard_module.R): pasivos_generate_provisions()
+# from today. Fixed rates and no policies, so nothing depends on the market or
+# the policy catalog. Pure: the dry run counts with it too.
+dc_pasivos_y_provisiones <- function(x) {
+  liabs <- do.call(dplyr::bind_rows, lapply(x$pasivos, function(d) {
+    l <- pasivos_wizard_draft_to_liability(d, mode = "create", user = "sistema:demo_colibri")
+    l$id <- paste0("dc-pas-", tolower(gsub("[^A-Za-z]", "", d$nombre)))
+    l
+  }))
+  provs <- do.call(dplyr::bind_rows, lapply(seq_len(nrow(liabs)), function(i)
+    pasivos_generate_provisions(liability = liabs[i, , drop = FALSE], window_start = HOY, client_id = CID,
+                                window_end = NULL, policies_for_liability = list())))
+  list(liabs = liabs, provs = provs)
+}
+
 dc_datos <- function() {
   x <- dc_cliente(HOY, SEMILLA)
   for (ledger in c("AR", "AP")) {
@@ -149,27 +257,16 @@ dc_datos <- function() {
   .dc_tabla(S3_KEYS$ctas_cuentas,       .schema_ctas_cuentas,       x$bancos$ctas_cuentas,   "Cuentas pagadoras del demo")
   .dc_tabla(S3_KEYS$bancos_cuentas,     .schema_bancos_cuentas,     x$bancos$bancos_cuentas, "Cuentas bancarias del demo")
   .dc_tabla(S3_KEYS$bancos_movimientos, .schema_bancos_movimientos, x$bancos$movimientos,    "Movimientos bancarios del demo")
-  # Liabilities: built by the wizard's own builder, written by the one path.
-  filas <- lapply(x$pasivos, function(d) {
-    l <- pasivos_wizard_draft_to_liability(d, mode = "create", user = "sistema:demo_colibri")
-    l$id <- paste0("dc-pas-", tolower(gsub("[^A-Za-z]", "", d$nombre)))
-    l
-  })
-  liabs <- do.call(dplyr::bind_rows, filas)
+  p <- dc_pasivos_y_provisiones(x)
+  liabs <- p$liabs
   modificar_pasivos_liabilities(CID, function(f) {
     if (nrow(f)) stop(sprintf("pasivos_liabilities ya tiene %d filas: corre reiniciar antes", nrow(f)))
     liabs
   })
   cat(sprintf("  %-28s %6d filas\n", "pasivos_liabilities", nrow(liabs)))
-  # Provisions: as the wizard's save of a new liability does it
-  # (.pasivos_wizard_save, R/pasivos_wizard_module.R): pasivos_generate_provisions()
-  # from today, written with save_pasivos_provisions(). Fixed rates and no
-  # policies, so nothing depends on the market or the policy catalog.
   existentes <- leer_tabla_para_escribir(S3_KEYS$pasivos_provisions, CID, .schema_pasivos_provision)
   if (is.data.frame(existentes) && nrow(existentes)) stop("pasivos_provisions ya tiene filas: corre reiniciar antes")
-  provs <- do.call(dplyr::bind_rows, lapply(seq_len(nrow(liabs)), function(i)
-    pasivos_generate_provisions(liability = liabs[i, , drop = FALSE], window_start = HOY, client_id = CID,
-                                window_end = NULL, policies_for_liability = list())))
+  provs <- p$provs
   save_pasivos_provisions(provs, client_id = CID, base = existentes)
   cat(sprintf("  %-28s %6d filas\n", "pasivos_provisions", nrow(provs)))
   # Their history line, as the wizard leaves it (Pasivos audit + Actividad).
@@ -218,8 +315,13 @@ dc_reiniciar <- function() {
   cat("  tablas de datos borradas:", borradas, "\n")
 }
 
-if (MODO == "identidad") dc_identidad()
-if (MODO %in% c("reiniciar", "refrescar")) dc_reiniciar()
-if (MODO %in% c("datos", "refrescar")) dc_datos()
-invisible(.audit_flush_ahora())   # log_action() only queues; a script exits before the later() flush
+if (SECO) {
+  dc_seco()
+} else {
+  if (MODO == "identidad") dc_identidad()
+  if (MODO == "empresas") { dc_cliente_aprobado(); dc_grupo_empresas() }
+  if (MODO %in% c("reiniciar", "refrescar")) dc_reiniciar()
+  if (MODO %in% c("datos", "refrescar")) dc_datos()
+  invisible(.audit_flush_ahora())   # log_action() only queues; a script exits before the later() flush
+}
 cat("fin\n")
