@@ -810,6 +810,12 @@ local({ uc <- paste(leer("R/ui_components.R"), collapse = "\n")
      grepl("table\\.hdt-tabla th\\.hdt-destacar \\{[^}]*background: var\\(--hd-primario\\) !important; color: var\\(--hd-primario-texto\\) !important", uc) &&
        grepl("table\\.hdt-tabla td\\.hdt-destacar \\{[^}]*inset 2px 0 0 var\\(--hd-primario\\), inset -2px 0 0 var\\(--hd-primario\\)[^}]*font-weight: 700", uc))
 })
+# tema_pintar() with a character above U+FFFF before a {{rol}} (an emoji in
+# a mail's title): every marker still resolves (2026-12-21).
+ok("tema_pintar(): an emoji (above U+FFFF) before the markers does not cut them",
+   local({ x <- paste0(intToUtf8(127881), " {{superficie-2}} {{acento@20}}")
+     r <- tryCatch(tema$tema_pintar(x, "marca"), error = function(e) NULL)
+     !is.null(r) && !grepl("{{", r, fixed = TRUE) && startsWith(r, intToUtf8(127881)) }))
 ok("the activation / forgot / reset page (.invite_page_shell) links hd_temas.css, where acceso-* live",
    any(grepl("href = paste0(\"hd_temas.css?v=\", HD_TEMAS_CSS_VERSION)", entre("^\\.invite_page_shell <- function", "^}"), fixed = TRUE)))
 
