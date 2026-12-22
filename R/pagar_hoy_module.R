@@ -132,7 +132,7 @@ pagarHoyUI <- function(id) {
       ),
       div(class = "ms-auto d-flex gap-2",
         uiOutput(ns("preview_all_ui"), inline = TRUE),
-        actionButton(ns("clear_all"), "\U0001f5d1 Vaciar agenda",
+        actionButton(ns("clear_all"), tr("tablas.agenda.vaciar"), icon = hd_icono("trash-can"),
                      class = "btn btn-sm btn-outline-danger")
       )
     ),
@@ -1909,7 +1909,7 @@ pagarHoyServer <- function(id, shared) {
             modalButton("Cancelar"),
             if (nrow(ok) > 0 && origen_ok)
               downloadButton(ns(paste0("dl_ppl_", emp)),
-                             paste0("\u2b07 Descargar (", nrow(ok), " pagos)"),
+                             tr("tablas.pagos.descargar_n", n = nrow(ok)), icon = hd_icono("download"),
                              class = "btn btn-primary")
           )
         ))

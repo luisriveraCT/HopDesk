@@ -1069,7 +1069,7 @@ calendar_html <- function(
     } else ""
 
     staged_pill_html <- if (has_staged) {
-      paste0('<span class="cal-badge cal-badge--staged">\u23f3 ', n_staged, '</span>')
+      paste0('<span class="cal-badge cal-badge--staged">', as.character(hd_icono("hourglass-half")), ' ', n_staged, '</span>')
     } else ""
 
     tile_header_html <- paste0(
