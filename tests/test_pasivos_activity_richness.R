@@ -59,6 +59,9 @@ suppressPackageStartupMessages(library(shiny))
 # Part B -- .audit_detail_generic_diff() -- the new bespoke renderer
 # =============================================================================
 {
+  # The detail renderers call tr() (i18n of Actividad): load the dictionary
+  # when the runner has not (it loads tests by pieces).
+  if (!exists("tr", mode = "function")) suppressMessages(source("R/i18n.R"))
   source("R/audit_log_viewer_module.R", local = FALSE)
 
   .chk_kind <- function(module, action, expected)

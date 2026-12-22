@@ -164,7 +164,8 @@ C_CONOCIDAS <- c(
   "sembrar_catalogo", "solicitar_usuarios", "subir_reporte_banco", "vaciar_agenda", "vincular_proveedor",
   "observacion_agregar", "observacion_resolver",   # T155: Observaciones in Panorama (the client's admin/TI resolves them)
   "sesion_cerrada_contrasena",   # T133: a client user's own session, closed because the password changed (Integrador)
-  "entrar_con_pase", "intento_guardar_bloqueado")   # sesión persistente: a client user's own entry by pass / locked tier-config save (Integrador: C)
+  "entrar_con_pase", "intento_guardar_bloqueado",
+  "descargar", "promover")   # actualizador local: a client user with can_download_updater downloads it; the system promotes the client's ERP packages (like provisiones_refrescadas) (Integrador: C)   # sesión persistente: a client user's own entry by pass / locked tier-config save (Integrador: C)
 todas <- acciones_en_codigo(".")
 ok("4.0 el escáner ve las acciones de todas las fuentes (log_action, eventos, /parte, sin_evento)",
    all(c("eliminar_nota", "provisiones_refrescadas", "confirmar_pago/parte", "sin_evento", "ver_como") %in% todas))
