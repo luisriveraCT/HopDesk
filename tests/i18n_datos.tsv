@@ -481,3 +481,18 @@ R/reporte_module.R	Socio de negocios	nombre de columna de SAP/ERP (o un alias pa
 R/reporte_module.R	Vendor	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
 R/manual_entry_handlers.R	Moneda	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
 R/manual_entry_handlers.R	Empresa	nombre de columna de SAP/ERP: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Código de cliente	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Código de proveedor	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Date	clase de R que se revisa con inherits() (técnico, no texto)
+R/search_module.R	Documento	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Empresa	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	FALLO AL GUARDAR (estado parcial): %d factura(s) enviada(s) a papelera -- errores: %s	descripción de la bitácora (log_action vía .log_ledger_action), no se muestra
+R/search_module.R	FALLO AL GUARDAR (no se aplico realmente): %d factura(s) etiquetada(s) como %s -- error S3: %s	descripción de la bitácora (log_action vía .log_ledger_action), no se muestra
+R/search_module.R	Fecha de contabilización	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Fecha de vencimiento	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Importe	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Ledger	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Moneda	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	Parte	nombre de columna de SAP/ERP o de la tabla: se lee por ese nombre; dato, no texto de pantalla
+R/search_module.R	sin etiqueta	descripción de la bitácora (log_action vía .log_ledger_action), no se muestra
+R/search_module.R	urgente e importante	descripción de la bitácora (log_action vía .log_ledger_action), no se muestra

@@ -330,21 +330,6 @@ R/s3_lote.R	no se pudo firmar	1
 R/s3_lote.R	sin destino o credenciales	1
 R/sap_api.R	Empresa	1
 R/sap_api.R	Invoices	1
-R/search_module.R	Código de cliente	1
-R/search_module.R	Código de proveedor	1
-R/search_module.R	Date	1
-R/search_module.R	Documento	3
-R/search_module.R	Empresa	4
-R/search_module.R	FALLO AL GUARDAR (estado parcial): %d factura(s) enviada(s) a papelera -- errores: %s	1
-R/search_module.R	FALLO AL GUARDAR (no se aplico realmente): %d factura(s) etiquetada(s) como %s -- error S3: %s	1
-R/search_module.R	Fecha de contabilización	1
-R/search_module.R	Fecha de vencimiento	2
-R/search_module.R	Importe	2
-R/search_module.R	Ledger	3
-R/search_module.R	Moneda	2
-R/search_module.R	Parte	1
-R/search_module.R	sin etiqueta	1
-R/search_module.R	urgente e importante	1
 R/staging_browse_module.R	Código de cliente	1
 R/staging_browse_module.R	Código de proveedor	1
 R/staging_browse_module.R	Documento	1
