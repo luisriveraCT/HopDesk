@@ -2404,7 +2404,8 @@ save_interco_v2 <- function(registry, client_id = NULL, base = NULL) {
                                  # historical rows may still literally say "sap"
   confirmed_at = as.POSIXct(character()),
   fecha_factura = as.Date(character()),  # the invoice's posting date (agenda_filas_factura())
-  saldo_erp_ref = numeric()              # abono rows: what the ERP owed when sent (abonos etapa 1)
+  saldo_erp_ref = numeric(),             # abono rows: what the ERP owed when sent (abonos etapa 1)
+  parcialidad   = as.Date(character())   # the installment's original due date (.parcialidad_filas()); NA = the whole invoice
 )
 
 load_pagar_hoy <- function(client_id = NULL) {
@@ -2485,8 +2486,10 @@ rebase_pagar_hoy <- function(nuevo, base, fresco) {
   # Importe is part of the key: Agenda legitimately holds two amounts of one
   # invoice (ledger_module.R stages with Importe in its upsert key), and both
   # must survive (review CM10/C3).
+  # Two installments of one invoice with the same amount are two rows.
   negocio <- paste(out$ledger, out$Empresa, out$Moneda, out$Documento, out$tipo_item,
-                   sprintf("%.2f", round(as.numeric(out$Importe), 2)), sep = "|")
+                   sprintf("%.2f", round(as.numeric(out$Importe), 2)),
+                   ifelse(is.na(out$parcialidad), "", format(out$parcialidad)), sep = "|")
   out[!duplicated(negocio) | is.na(out$Documento), , drop = FALSE]
 }
 
@@ -2760,11 +2763,34 @@ save_agenda_sync_config <- function(is_enabled, enabled_by, client_id = NULL) {
 # keys defaults to business key (Empresa+Moneda+Documento+ledger) for SAP rows.
 # Pass keys = "id" for manual entries to avoid replacing entries that share a
 # Documento but are different invoices (e.g. two manual entries for the same vendor).
+# A row with parcialidad (one installment of an invoice, .parcialidad_filas())
+# replaces only that installment's row: sending the 01-17 installment never
+# takes the 12-17 one out of the Agenda. A row without it, as before.
 upsert_pagar_hoy <- function(db, new_rows,
                              keys = c("ledger", "Empresa", "Moneda", "Documento")) {
   if (!nrow(new_rows)) return(db)
-  db <- dplyr::anti_join(db, new_rows, by = keys)
+  parc <- if ("parcialidad" %in% names(new_rows)) !is.na(.agenda_parcialidad(new_rows$parcialidad))
+          else rep(FALSE, nrow(new_rows))
+  if (!any(parc) || "id" %in% keys) {
+    db <- dplyr::anti_join(db, new_rows, by = keys)
+  } else {
+    new_rows$parcialidad <- .agenda_parcialidad(new_rows$parcialidad)
+    db$parcialidad <- if ("parcialidad" %in% names(db)) .agenda_parcialidad(db$parcialidad)
+                      else as.Date(rep(NA_character_, nrow(db)))
+    db <- dplyr::anti_join(db, new_rows[!parc, , drop = FALSE], by = keys)
+    db <- dplyr::anti_join(db, new_rows[parc, , drop = FALSE], by = c(keys, "parcialidad"))
+  }
   dplyr::bind_rows(db, new_rows)
+}
+
+# An installment's date as Date, whatever it came as (Date, "YYYY-MM-DD",
+# "" or NA from a payload): "" and unreadable are NA.
+.agenda_parcialidad <- function(x) {
+  if (inherits(x, "Date")) return(x)
+  x <- as.character(x)
+  x[is.na(x) | !nzchar(trimws(x))] <- NA_character_
+  d <- tryCatch(as.Date(x), error = function(e) NULL)
+  if (is.null(d) || length(d) != length(x)) as.Date(rep(NA_character_, length(x))) else d
 }
 
 # ── The Agenda row of a ledger invoice ────────────────────────────────────────
@@ -2832,7 +2858,12 @@ agenda_filas_factura <- function(facturas, usuario, ledger = NULL, importe = NUL
     liability_id  = NA_character_,
     source        = src[ok],
     confirmed_at  = as.POSIXct(NA),
-    fecha_factura = as.Date(col("Fecha de contabilización"))[ok]
+    fecha_factura = as.Date(col("Fecha de contabilización"))[ok],
+    # its installment, when the invoice has several (.parcialidad_filas()):
+    # the Agenda, the move of its date and its confirmation reach that one only
+    parcialidad   = (function(p) if (inherits(p, "Date")) p else
+                       as.Date(ifelse(is.na(p) | !nzchar(trimws(as.character(p))), NA_character_, as.character(p)),
+                               optional = TRUE))(col("parcialidad"))[ok]
   )
   attr(out, "rechazadas") <- doc[confirmada & !is.na(doc) & nzchar(doc)]
   out

@@ -244,6 +244,7 @@ facturas_filas_agenda <- function(keys, a_mano, usuario, confirmaciones) {
                       confirmed = keys$confirmed %||% FALSE, stringsAsFactors = FALSE)
   fecha <- as.character(keys$fecha_factura %||% rep("", nrow(keys)))
   libro[["Fecha de contabilización"]] <- as.Date(ifelse(!is.na(fecha) & nzchar(fecha), fecha, NA_character_))
+  libro$parcialidad <- keys$parcialidad %||% rep(NA_character_, nrow(keys))   # its installment (agenda_filas_factura() reads it)
   filas_erp <- agenda_filas_factura(libro[erp, , drop = FALSE], usuario, confirmaciones = confirmaciones)
   out <- dplyr::bind_rows(filas_erp, a_mano[!erp, , drop = FALSE])
   attr(out, "rechazadas") <- unique(attr(filas_erp, "rechazadas"))

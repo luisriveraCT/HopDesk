@@ -1240,7 +1240,16 @@ compute_confirmed_flags <- function(df, ledger, bancos_confirmados_df, papelera_
                          toupper(trimws(df[["Moneda"]])), format(as.Date(fecha_df)))
         f_conf  <- paste(toupper(trimws(con_f[["empresa"]])), toupper(trimws(con_f[["documento"]])),
                          toupper(trimws(con_f[["moneda"]])), format(as.Date(con_f[["fecha_factura"]])))
-        f_mask  <- (f_key %in% f_conf) & !is_manual & !is_provision
+        # A confirmation of one installment (parcialidad, .parcialidad_filas())
+        # closes that installment only: the row whose installment -- its
+        # parcialidad, or else its own original due date -- is that date. The
+        # others of the invoice stay open. Without it, the whole invoice.
+        pc <- if ("parcialidad" %in% names(con_f)) as.Date(con_f[["parcialidad"]]) else as.Date(rep(NA_character_, nrow(con_f)))
+        dp <- if ("parcialidad" %in% names(df)) as.Date(df[["parcialidad"]]) else as.Date(rep(NA_character_, nrow(df)))
+        if ("FechaVenc_Original" %in% names(df)) dp <- dplyr::coalesce(dp, as.Date(df[["FechaVenc_Original"]]))
+        f_parc  <- paste(f_conf, format(pc))[!is.na(pc)]
+        f_conf  <- f_conf[is.na(pc)]
+        f_mask  <- (f_key %in% f_conf | paste(f_key, format(dp)) %in% f_parc) & !is_manual & !is_provision
         df[["confirmed"]] <- df[["confirmed"]] | f_mask
         if (!"is_paid_ghost" %in% names(df)) df[["is_paid_ghost"]] <- FALSE
         df[["is_paid_ghost"]] <- df[["is_paid_ghost"]] | f_mask
