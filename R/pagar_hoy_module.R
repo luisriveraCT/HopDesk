@@ -1291,8 +1291,11 @@ pagarHoyServer <- function(id, shared) {
             paste0("\u2193 ", monto_moneda(out, cur))) else NULL,
           if (in_ > 0) tags$span(class = "badge bg-success me-1",
             paste0("\u2191 ", monto_moneda(in_, cur))) else NULL,
-          tags$span(class = paste("badge me-2", if (net >= 0) "bg-success" else "bg-danger"),
-            paste0("= ", monto_moneda(net, cur)))
+          # The net only when money goes both ways: with one flow it equals
+          # that flow's pill, and showed the same amount twice (PENDIENTES 21-dic).
+          if ((out > 0 && in_ > 0) || (out <= 0 && in_ <= 0))
+            tags$span(class = paste("badge me-2", if (net >= 0) "bg-success" else "bg-danger"),
+              paste0("= ", monto_moneda(net, cur))) else NULL
         )
       })
       div(class = "d-flex align-items-center gap-1 flex-wrap",
