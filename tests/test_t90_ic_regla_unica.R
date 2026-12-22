@@ -81,6 +81,14 @@ ok("con la regla del RFC en dos sentidos: un código registrado con RFC de un te
   nrow(fuera) == 1L
 })
 
+ok("normalize_code() pasa a mayúsculas antes de limpiar: «c1027» es «C1027», no «1027» (PENDIENTES, T195)",
+   identical(normalize_code(c("c1027", " C-1027 ", "p77", NA)), c("C1027", "C1027", "P77", NA)))
+ok("un código registrado que SAP manda en minúsculas sigue siendo IC (antes se perdía la letra y no empataba)", {
+  x <- fila_ap("9", "SOCIO REGISTRADO", "", "p77", 1)
+  nrow(apply_ic_filter(x, "exclude", "Código de proveedor", build_ic_fullcodes(REG, "AP"), character(),
+                       cmap = CMAP_T90, empresas = NULL)) == 0L
+})
+
 cat("\n-- Panorama = Calendario = Vencidos, con registro y empresas del grupo sin código --\n")
 AR <- AP[0, ]
 sh <- list(interco_v2 = function() REG, company_map = function() CMAP_T90, empresas_db = function() EMP,
