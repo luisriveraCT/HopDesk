@@ -102,6 +102,7 @@ tiers_ir_a <- function(url_search) {
                 tags$span(class = "fw-semibold", tagList(icon("users"), " Cuentas del sistema")),
                 uiOutput(ns("new_user_btn_ui"))
               ),
+              uiOutput(ns("cupo_ui")),   # the client's seats (cupo_cliente)
               # Create form (hidden by default)
               shinyjs::hidden(
                 div(
@@ -109,7 +110,7 @@ tiers_ir_a <- function(url_search) {
                   class = "card-body border-bottom",
                   style = "background:var(--hd-leg-superficie-2-f8f9ff);",
                   tags$h6(class = "fw-semibold mb-3", style = "color:var(--hd-primario);",
-                          tagList(icon("user-plus"), " Nueva cuenta")),
+                          tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva"))),
                   fluidRow(
                     column(6,
                       textInput(ns("new_display_name"), "Nombre para mostrar",
@@ -1656,6 +1657,7 @@ tiersServer <- function(id, shared) {
                                                ocupados = .usuarios_en_credenciales(), evento = ev_alta); "ok" },
                         usuario_ocupado = function(e) "ocupado",
                         usuario_no_comprobado = function(e) "no_comprobado",   # T166 (A)
+                        cupo_lleno = function(e) "cupo_lleno",   # PENDIENTES:289 (its line: guardar_cuenta_nueva)
                         error = function(e) { message("[TIERS] create user save failed: ", e$message); "error" })
       if (identical(saved, "ocupado")) {
         showNotification(tr("niveles.usuarios.aviso.usuario_registrado"), type = "error", duration = 6)
@@ -1663,6 +1665,11 @@ tiersServer <- function(id, shared) {
       }
       if (identical(saved, "no_comprobado")) {
         showNotification(tr("cuentas.error.usuario_no_comprobado"), type = "error", duration = 6)
+        return()
+      }
+      if (identical(saved, "cupo_lleno")) {
+        showNotification(tr("niveles.cupo.lleno"), type = "error", duration = 8)
+        clients_refresh(clients_refresh() + 1L)   # the strip and the button catch up
         return()
       }
       if (!identical(saved, "ok")) {
@@ -2242,6 +2249,36 @@ tiersServer <- function(id, shared) {
     tiers_bloqueadas_server("bloq", shared, permitido = is_principal,
                             refresh = security_lock_refresh, actividad = activity_refresh)
 
+    # The client's seats, from the accounts as they are now (not the
+    # registry's current_users, which follows them after each save).
+    cupo_rv <- reactive({
+      cid <- current_client_id()
+      if (!nzchar(cid %||% "") || identical(cid, "hd-admin")) return(NULL)
+      clients_refresh()
+      # A failed read (its req) must not take the button with it: no strip,
+      # and the button falls back to the registry.
+      u <- tryCatch(all_usuarios_rv(), error = function(e) NULL)
+      cupo_cliente(u, tryCatch(read_client_registry(), error = function(e) NULL), cid)
+    })
+    output$cupo_ui <- renderUI({
+      if (!isTRUE(puede_editar())) return(NULL)   # who may create accounts
+      c <- cupo_rv()
+      if (is.null(c)) return(NULL)
+      nivel <- if (c$quedan <= 0L) "danger" else if (c$quedan <= 2L) "warning" else "primary"
+      pct <- min(100, round(100 * c$usadas / c$tope))
+      div(class = "card-body py-2 border-bottom hd-cupo",
+        div(class = "d-flex flex-wrap gap-3 small mb-1",
+          tags$span(tr("niveles.correo.limite.activos"), ": ", tags$strong(c$usadas)),
+          tags$span(tr("niveles.correo.limite.limite"), ": ", tags$strong(c$tope)),
+          tags$span(tr("niveles.correo.limite.disponibles"), ": ",
+                    tags$strong(class = paste0("text-", nivel), c$quedan))),
+        div(class = "progress", style = "height:6px;", role = "progressbar",
+            `aria-valuenow` = c$usadas, `aria-valuemin` = 0, `aria-valuemax` = c$tope,
+            `aria-label` = tr("niveles.cupo.barra", usadas = c$usadas, tope = c$tope),
+            div(class = paste0("progress-bar bg-", nivel), style = sprintf("width:%d%%;", pct))),
+        if (c$quedan <= 0L) tags$p(class = "small text-danger mb-0 mt-1", tr("niveles.cupo.lleno")))
+    })
+
     # ── New-user button: dynamic based on client's remaining user slots ────────
     output$new_user_btn_ui <- renderUI({
       if (!isTRUE(puede_editar())) return(NULL)   # T167: only who may create
@@ -2251,7 +2288,7 @@ tiersServer <- function(id, shared) {
       # hd-admin has no user-limit concept — always show normal button
       if (!nzchar(cid) || cid == "hd-admin") {
         return(actionButton(ns("btn_new_user"),
-                            tagList(icon("user-plus"), " Nueva cuenta"),
+                            tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                             class = "btn btn-sm btn-outline-primary"))
       }
 
@@ -2264,36 +2301,36 @@ tiersServer <- function(id, shared) {
       # If registry entry missing, fall back to normal button
       if (is.null(row) || !nrow(row)) {
         return(actionButton(ns("btn_new_user"),
-                            tagList(icon("user-plus"), " Nueva cuenta"),
+                            tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                             class = "btn btn-sm btn-outline-primary"))
       }
 
-      cur <- as.integer(row$current_users[1])
-      max <- as.integer(row$max_users[1])
-      rem <- max - cur
+      # The same seats the strip shows (cupo_rv): the accounts as they are now.
+      c <- cupo_rv()
+      rem <- if (is.null(c)) as.integer(row$max_users[1]) - as.integer(row$current_users[1]) else c$quedan
 
       if (rem <= 0) {
         # At capacity: show "Solicitar usuarios" (or "Solicitud enviada" if already sent)
         if (isTRUE(solicitar_usuarios_sent())) {
           tags$span(class = "btn btn-sm btn-secondary disabled",
-                    tagList(icon("check"), " Solicitud enviada"))
+                    tagList(icon("check"), " ", tr("niveles.cupo.boton.enviada")))
         } else {
           actionButton(ns("btn_solicitar_usuarios"),
-                       tagList(icon("hand-paper"), " Solicitar usuarios"),
+                       tagList(icon("hand-paper"), " ", tr("niveles.cupo.boton.solicitar")),
                        class = "btn btn-sm btn-warning")
         }
       } else if (rem <= 2) {
         # Warning zone: normal button with an amber badge showing slots left
         tagList(
           actionButton(ns("btn_new_user"),
-                       tagList(icon("user-plus"), " Nueva cuenta"),
+                       tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                        class = "btn btn-sm btn-outline-warning"),
           tags$span(class = "badge bg-warning text-dark ms-1",
                     tagList(icon("triangle-exclamation"), " ", rem))
         )
       } else {
         actionButton(ns("btn_new_user"),
-                     tagList(icon("user-plus"), " Nueva cuenta"),
+                     tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva")),
                      class = "btn btn-sm btn-outline-primary")
       }
     })
@@ -3466,8 +3503,19 @@ tiersServer <- function(id, shared) {
         create_invite(email = email_in, display_name = dname_in,
                       client_id = client_in, tier = tier_in,
                       invited_by = shared$current_user()),
+        cupo_lleno = function(e) {   # PENDIENTES:289: no seat for one more
+          cupo_lleno_registrar("enviar_invitacion", "invites", shared$current_user(), client_in,
+                               tryCatch(shared$home_client_id(), error = function(e2) NULL), e$cupo)
+          e
+        },
         error = function(e) { message("[INVITE] create failed: ", e$message); NULL }
       )
+      if (inherits(token, "cupo_lleno")) {
+        output$inv_send_error <- renderUI(tags$p(class = "text-danger small mt-1",
+          tr("niveles.cupo.invitacion_lleno", usadas = token$cupo$usadas,
+             apartados = token$cupo$apartados, tope = token$cupo$tope)))
+        return()
+      }
       if (is.null(token)) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1", "Error al crear la invitación."))

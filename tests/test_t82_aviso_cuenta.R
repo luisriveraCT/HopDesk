@@ -102,6 +102,7 @@ reservar_usuario <- function(username, ...) username
 .hd_admin_agregar <- function(df, fila) dplyr::bind_rows(df, fila)
 auth_save_usuarios <- function(df, client_id, base = NULL, evento = NULL) assign(paste0(client_id, "/usuarios.rds"), df, envir = .mem)
 .usuarios_en_credenciales <- function() character()
+cupo_comprobar <- function(...) invisible(NULL)   # the seat (persistence.R): tests/test_cupo_usuarios.R
 res <- activar_invitacion(list(client_id = CID, tier = "analysis", email = "x@y.mx", token = "tk"),
   list(nombre = "Pau Pérez", puesto = "Analista", usuario = "paup", contrasena = "Una-clave-larga-9", confirmar = "Una-clave-larga-9"))
 ok("5.1 la activación funciona", isTRUE(res$ok))
