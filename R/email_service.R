@@ -848,6 +848,48 @@ email_staff_alta_html <- function(tipo, datos, tema = NULL, idioma = NULL) {
                footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma)
 }
 
+# ── The client hears it too (Luis, 2026-12-21) ────────────────────────────────
+# A celebratory mail to the request's contact e-mail: when its client is
+# proposed ("solicitud") and when it is approved ("aprobado"; the Dev
+# invitation goes apart, with its link). Words in niveles.correo.cliente_alta.*.
+CLIENTE_ALTA_TIPOS <- c("solicitud", "aprobado")
+
+email_cliente_alta_html <- function(tipo, cliente, tema = NULL, idioma = NULL) {
+  stopifnot(tipo %in% CLIENTE_ALTA_TIPOS)
+  cuerpo <- sprintf(
+    '<p style="margin:0 0 14px;font-size:20px;font-weight:bold;">%s</p><p style="margin:0 0 14px;">%s</p><p style="margin:0;">%s</p>',
+    .email_t(paste0("cliente_alta.", tipo, ".titulo"), idioma, cliente = cliente),
+    .email_t(paste0("cliente_alta.", tipo, ".texto"), idioma, cliente = cliente),
+    .email_t(paste0("cliente_alta.", tipo, ".cierre"), idioma))
+  .email_shell(cuerpo, preheader = tr(paste0("niveles.correo.cliente_alta.", tipo, ".preheader"), cliente = cliente,
+                                      idioma = idioma %||% hd_idioma()),
+               footer = .email_footer_default(idioma = idioma), tema = tema, idioma = idioma)
+}
+
+# Sends it and leaves ONE line in hd-admin's log (aviso_cliente_correo). No
+# valid contact e-mail: nothing sent, the line says so. Never throws; TRUE
+# when it went out. tema: the client's theme once its folder exists.
+avisar_cliente_alta <- function(tipo, cliente, cliente_id, correo, quien = "sistema", casa = NULL, tema = NULL) {
+  tryCatch({
+    correo <- tolower(trimws(as.character(correo %||% "")))
+    valido <- length(correo) == 1L && !is.na(correo) && grepl("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", correo)
+    enviado <- if (valido) isTRUE(tryCatch(send_email(
+      correo, tr(paste0("niveles.correo.cliente_alta.", tipo, ".asunto"), cliente = as.character(cliente)),
+      email_cliente_alta_html(tipo, as.character(cliente), tema = tema)), error = function(e) FALSE)) else FALSE
+    if (exists("log_action", mode = "function"))
+      log_action(user = quien, module = "clientes", action = "aviso_cliente_correo",
+                 description = sprintf("Aviso al cliente (%s) de '%s': %s", tipo, as.character(cliente),
+                                       if (!valido) "sin correo de contacto" else if (enviado) "enviado" else "fallido"),
+                 target_id = as.character(cliente_id %||% NA_character_),
+                 metadata = list(tipo = tipo, enviado = enviado, con_correo = valido),
+                 client_id = "hd-admin", viewer_home_client_id = casa)
+    invisible(enviado)
+  }, error = function(e) {
+    message("[CLIENTS] aviso al cliente '", tipo, "' falló: ", conditionMessage(e))
+    invisible(FALSE)
+  })
+}
+
 # Sends the notice and leaves ONE line in hd-admin's log (aviso_staff_correo:
 # how many were sent, how many failed). Never throws; returns the number sent.
 # quien / casa: the account behind the action and its home, for the log line.

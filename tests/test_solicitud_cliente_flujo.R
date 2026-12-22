@@ -95,8 +95,10 @@ res <- tryCatch(withCallingHandlers(testServer(tiersServer, args = list(shared =
        identical(f$metadata$contacto, "contacto@ejemplo.com") && identical(as.integer(f$metadata$limite), 5L))
   ok("1 su escritura es un /parte de staff, nunca sin_evento",
      "solicitud_nuevo_cliente/parte" %in% acciones() && !"sin_evento" %in% acciones())
-  ok("1 un correo al staff con can_manage_invites (luis), no a quien no lo tiene (paco)",
-     length(correos) == 1L && identical(correos[[1]]$to, "luis@ejemplo.com") &&
+  # Luis 2026-12-21: plus the celebratory mail to the client's contact (test_correos_alta.R).
+  ok("1 un correo al staff con can_manage_invites (luis), no a quien no lo tiene (paco); y uno al contacto",
+     length(correos) == 2L && identical(correos[[1]]$to, "luis@ejemplo.com") &&
+       identical(correos[[2]]$to, "contacto@ejemplo.com") &&
        grepl(CID, correos[[1]]$html, fixed = TRUE) && grepl("Grupo Prueba", correos[[1]]$subject, fixed = TRUE))
   f <- fila_de("aviso_staff_correo")
   ok("1 el correo lleva el botón directo a Solicitudes (?ir=solicitudes)",
@@ -130,9 +132,9 @@ res <- tryCatch(withCallingHandlers(testServer(tiersServer, args = list(shared =
   ok("2 sus escrituras son /parte (registro, solicitud, tema e invitación Dev); ninguna sin_evento",
      sum(acciones() == "aprobacion_cliente/parte") == 4L && !"sin_evento" %in% acciones())
   # Luis 2026-12-21: plus the Dev invitation to the contact (test_dev_por_cliente.R).
-  ok("2 el correo de cliente aprobado al staff, y la invitación Dev al contacto",
-     length(correos) == 2L && grepl("aprobado", correos[[1]]$subject, ignore.case = TRUE) &&
-       identical(correos[[2]]$to, "contacto@ejemplo.com") &&
+  ok("2 el correo de cliente aprobado al staff, la bienvenida al contacto y la invitación Dev",
+     length(correos) == 3L && grepl("aprobado", correos[[1]]$subject, ignore.case = TRUE) &&
+       identical(correos[[2]]$to, "contacto@ejemplo.com") && identical(correos[[3]]$to, "contacto@ejemplo.com") &&
        identical(fila_de("aviso_staff_correo")$metadata$tipo, "aprobado"))
   ok("2 una línea [CLIENTS] al entrar y otra al terminar",
      any(grepl("[CLIENTS] aprobacion_cliente: luis", consola, fixed = TRUE)) &&

@@ -478,6 +478,7 @@ ACCIONES_STAFF <- list(
   # 2026-12-18: the new client's flow, step by step (hd-admin only).
   carpeta_cliente_creada  = list(clase = "S"),
   aviso_staff_correo      = list(clase = "S"),
+  aviso_cliente_correo    = list(clase = "S"),   # Luis 2026-12-21: the celebratory mail to the client
   conteo_usuarios         = list(clase = "S"),
   emergency_lock          = list(clase = "S"),
   emergency_unlock        = list(clase = "S"),

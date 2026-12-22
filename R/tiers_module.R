@@ -2723,6 +2723,7 @@ tiersServer <- function(id, shared) {
       activity_refresh(activity_refresh() + 1L)
       avisar_staff_alta("solicitud", list(cliente = dname, id = cid_prop, contacto = email,
                                           limite = max_u, por = quien), quien = quien, casa = casa)
+      avisar_cliente_alta("solicitud", dname, cid_prop, email, quien = quien, casa = casa)   # Luis 2026-12-21
     }, ignoreInit = TRUE)
 
     # ── Review request modal (principal only) ─────────────────────────────────
@@ -2922,6 +2923,8 @@ tiersServer <- function(id, shared) {
       session$userData$reviewing_req_id <- NULL
       avisar_staff_alta("aprobado", list(cliente = row$display_name, id = cliente, contacto = row$contact_email,
                                          limite = row$max_users, por = reviewer), quien = reviewer, casa = v$casa)
+      avisar_cliente_alta("aprobado", row$display_name, cliente, row$contact_email, quien = reviewer, casa = v$casa,
+                          tema = tryCatch(correo_tema(cliente), error = function(e) NULL))   # Luis 2026-12-21
       # Every client has a Dev (Luis, 2026-12-21): the approval invites it, to
       # the request's contact e-mail. Never stops the approval (the client is
       # already created): without it, the "sin Dev" notice says what is missing.
