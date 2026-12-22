@@ -28,24 +28,33 @@ reporteUI <- function(id) {
 
   tagList(
     # ── CSS ──────────────────────────────────────────────────────────────────
+    # One menu in the whole app (D2, 2026-12-21): the Reporte keeps the app's
+    # band, with its ☰ (and on a phone its ⋯, www/hd_barra_movil.js), and its
+    # own actions sit in a strip under the band, where the other tabs have
+    # their control bar. The report itself is the iframe below: what prints
+    # and what the PDF holds is the iframe's page, which none of this touches.
     tags$style(HTML("
-      .rpt-fab-main {
-        width:44px;height:44px;border-radius:50%;background:var(--hd-leg-superficie-f5f0e8);
-        border:none;cursor:pointer;display:flex;align-items:center;
-        justify-content:center;box-shadow:var(--hd-leg-sombra-000000-12d688);
-        color:var(--hd-texto);transition:transform .15s ease,box-shadow .15s ease;
-        flex-shrink:0;
+      .rpt-wrap { top:var(--hd-barra-alto) !important; }
+      .rpt-marco { display:flex; flex-direction:column; height:100%; }
+      .rpt-barra {
+        flex:none; display:flex; align-items:center; gap:var(--hd-esp-2);
+        padding:6px 12px; background:var(--hd-superficie); border-bottom:1px solid var(--hd-borde);
       }
-      .rpt-fab-main:hover { transform:scale(1.08); box-shadow:var(--hd-leg-sombra-000000-453bbb); }
-      .rpt-fab-bubble {
-        width:38px;height:38px;border-radius:50%;background:var(--hd-leg-superficie-f5f0e8);
-        border:none;cursor:pointer;display:none;align-items:center;
-        justify-content:center;box-shadow:var(--hd-leg-sombra-000000-0d67d2);
-        color:var(--hd-texto);transition:transform .15s ease;flex-shrink:0;
+      .rpt-barra-fin { margin-left:auto; display:flex; align-items:center; gap:var(--hd-esp-2); }
+      .rpt-act { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:32px; }
+      .rpt-zoom { min-width:44px; text-align:center; font-size:.8rem; font-weight:700;
+                  color:var(--hd-texto-2); user-select:none; }
+      .rpt-visor { flex:1 1 auto; min-height:0; }
+      .rpt-visor > .shiny-html-output { height:100%; }
+      @media (max-width: 768px) {
+        .rpt-barra { padding:4px 8px; gap:4px; }
+        .rpt-barra-fin { gap:4px; }
+        .rpt-act { width:44px; height:44px; padding:0; }
+        .rpt-act-texto { display:none; }
       }
-      .rpt-fab-bubble:hover { transform:scale(1.1); }
       .rpt-settings-panel {
-        position:fixed;top:0;right:-340px;width:320px;height:100vh;
+        position:fixed;top:var(--hd-barra-alto);right:-340px;width:320px;max-width:100vw;
+        height:calc(100vh - var(--hd-barra-alto));
         background:var(--hd-superficie);z-index:10020;
         box-shadow:var(--hd-leg-sombra-000000-8810b0);
         transition:right .28s cubic-bezier(.4,0,.2,1);
@@ -53,64 +62,34 @@ reporteUI <- function(id) {
       }
     ")),
 
-    # ── Full-screen report iframe wrapper ────────────────────────────────────
+    # ── The report: the actions' strip, then the iframe ──────────────────────
     div(
-      id    = ns("rpt_main_wrap"),
+      id    = ns("rpt_main_wrap"), class = "rpt-wrap",
       style = "position:fixed;inset:0;background:var(--hd-superficie);z-index:500;overflow:hidden;display:none;",
-      uiOutput(ns("report_viewer"))
-    ),
-
-    # ── Floating Action Button cluster ───────────────────────────────────────
-    div(
-      id    = ns("fab_root"),
-      style = "position:fixed;bottom:24px;right:24px;z-index:10010;display:none;flex-direction:column;align-items:center;gap:10px;",
-
-      # Bubble: Back (←)  — top of stack
-      tags$button(id = ns("fab_back"), class = "rpt-fab-bubble",
-                  title = tr("tablas.reporte.ui.volver"), HTML(svg_back)),
-
-      # Bubble: Zoom In
-      tags$button(id = ns("fab_zoom_in"), class = "rpt-fab-bubble",
-                  title = tr("tablas.reporte.ui.acercar"), HTML(svg_zoom_in)),
-
-      # Zoom level indicator
-      tags$div(
-        id    = ns("zoom_label"),
-        style = paste0(
-          "display:none;font-size:.68rem;font-weight:700;color:var(--hd-texto);",
-          "background:var(--hd-leg-superficie-f5f0e8);border-radius:10px;padding:2px 8px;",
-          "box-shadow:var(--hd-leg-sombra-000000-e70fe4);text-align:center;",
-          "min-width:38px;line-height:1.6;cursor:default;user-select:none;"
+      div(class = "rpt-marco",
+        div(
+          id = ns("rpt_barra"), class = "rpt-barra", role = "toolbar",
+          `aria-label` = tr("tablas.reporte.ui.acciones"),
+          tags$button(type = "button", id = ns("act_volver"), class = "btn btn-outline-secondary btn-sm rpt-act",
+                      title = tr("tablas.reporte.ui.volver"), `aria-label` = tr("tablas.reporte.ui.volver"),
+                      HTML(svg_back), tags$span(class = "rpt-act-texto", tr("tablas.reporte.ui.volver"))),
+          div(class = "rpt-barra-fin",
+            tags$button(type = "button", id = ns("act_alejar"), class = "btn btn-outline-secondary btn-sm rpt-act",
+                        title = tr("tablas.reporte.ui.alejar"), `aria-label` = tr("tablas.reporte.ui.alejar"),
+                        HTML(svg_zoom_out)),
+            tags$span(id = ns("zoom_label"), class = "rpt-zoom", `aria-live` = "polite", "100%"),
+            tags$button(type = "button", id = ns("act_acercar"), class = "btn btn-outline-secondary btn-sm rpt-act",
+                        title = tr("tablas.reporte.ui.acercar"), `aria-label` = tr("tablas.reporte.ui.acercar"),
+                        HTML(svg_zoom_in)),
+            tags$button(type = "button", id = ns("act_completa"), class = "btn btn-outline-secondary btn-sm rpt-act",
+                        title = tr("tablas.reporte.ui.pantalla_completa"), `aria-label` = tr("tablas.reporte.ui.pantalla_completa"),
+                        HTML(paste0(svg_expand, svg_compress))),
+            tags$button(type = "button", id = ns("act_config"), class = "btn btn-outline-secondary btn-sm rpt-act",
+                        title = tr("tablas.reporte.ui.configuracion"), `aria-label` = tr("tablas.reporte.ui.configuracion"),
+                        HTML(svg_gear), tags$span(class = "rpt-act-texto", tr("tablas.reporte.ui.configuracion")))
+          )
         ),
-        "100%"
-      ),
-
-      # Bubble: Zoom Out
-      tags$button(id = ns("fab_zoom_out"), class = "rpt-fab-bubble",
-                  title = tr("tablas.reporte.ui.alejar"), HTML(svg_zoom_out)),
-
-      # Bubble: Fullscreen
-      tags$button(id = ns("fab_fullscreen"), class = "rpt-fab-bubble",
-                  title = tr("tablas.reporte.ui.pantalla_completa"),
-                  HTML(paste0(svg_expand, svg_compress))),
-
-      # Bubble: Settings (gear)
-      tags$button(id = ns("fab_settings"), class = "rpt-fab-bubble",
-                  title = tr("tablas.reporte.ui.configuracion"), HTML(svg_gear)),
-
-      # Main FAB button — hamburger / ×
-      tags$button(
-        id = ns("fab_main"), class = "rpt-fab-main", title = tr("tablas.reporte.ui.acciones"),
-        HTML(paste0(
-          '<span id="', ns("fab_lines"),
-          '" style="display:flex;flex-direction:column;gap:3px;align-items:center;">',
-          '<span style="display:block;width:16px;height:2px;background:currentColor;border-radius:1px;"></span>',
-          '<span style="display:block;width:16px;height:2px;background:currentColor;border-radius:1px;"></span>',
-          '<span style="display:block;width:16px;height:2px;background:currentColor;border-radius:1px;"></span>',
-          '</span>',
-          '<span id="', ns("fab_x"),
-          '" style="display:none;font-size:22px;font-weight:300;line-height:1;">&#215;</span>'
-        ))
+        div(class = "rpt-visor", uiOutput(ns("report_viewer")))
       )
     ),
 
@@ -179,23 +158,6 @@ reporteUI <- function(id) {
   var NS = "', NS_PREFIX, '";
   function el(id)  { return document.getElementById(NS + id); }
   function qel(id) { return document.getElementById(id); }
-  var fabOpen = false;
-
-  function setDisplay(id, v) { var e=el(id); if(e) e.style.display=v; }
-
-  function toggleFab() {
-    fabOpen = !fabOpen;
-    ["fab_back","fab_zoom_in","fab_zoom_out","fab_fullscreen","fab_settings"].forEach(function(id) {
-      setDisplay(id, fabOpen ? "flex" : "none");
-    });
-    // zoom label uses inline-block to stay compact
-    var zl = el("zoom_label");
-    if (zl) zl.style.display = fabOpen ? "block" : "none";
-    var lines = el("fab_lines"), x = el("fab_x");
-    if (lines) lines.style.display = fabOpen ? "none" : "flex";
-    if (x)     x.style.display     = fabOpen ? "block" : "none";
-  }
-  function closeFab() { if (fabOpen) toggleFab(); }
 
   function openSettings()  {
     var p = el("rpt_settings_panel"); if (p) p.style.right = "0";
@@ -281,34 +243,28 @@ reporteUI <- function(id) {
       wrap.querySelectorAll(".fs-expand").forEach(function(e){ e.style.display = inFs?"none":"block"; });
       wrap.querySelectorAll(".fs-compress").forEach(function(e){ e.style.display = inFs?"block":"none"; });
     }
-    // Also update icons in the fab cluster itself
-    var fab = el("fab_root");
-    if (fab) {
-      fab.querySelectorAll(".fs-expand").forEach(function(e){ e.style.display = inFs?"none":"block"; });
-      fab.querySelectorAll(".fs-compress").forEach(function(e){ e.style.display = inFs?"block":"none"; });
-    }
   });
 
   // Event delegation
   document.addEventListener("click", function(e) {
     var t = e.target;
-    if (t.closest("#" + NS + "fab_main"))    { toggleFab();   return; }
-    if (t.closest("#" + NS + "fab_back")) {
-      closeFab();
+    if (!t.closest) return;
+    if (t.closest("#" + NS + "act_volver")) {
+      closeSettings();
       var bncTab = document.querySelector(".nav-link[data-value=BNC]");
       if (bncTab) bncTab.click();
       return;
     }
-    if (t.closest("#" + NS + "fab_zoom_in"))    { zoomIn();  return; }
-    if (t.closest("#" + NS + "fab_zoom_out"))   { zoomOut(); return; }
-    if (t.closest("#" + NS + "fab_fullscreen")) { toggleFullscreen(); return; }
-    if (t.closest("#" + NS + "fab_settings"))   { openSettings(); closeFab(); return; }
+    if (t.closest("#" + NS + "act_acercar"))  { zoomIn();  return; }
+    if (t.closest("#" + NS + "act_alejar"))   { zoomOut(); return; }
+    if (t.closest("#" + NS + "act_completa")) { toggleFullscreen(); return; }
+    if (t.closest("#" + NS + "act_config"))   { openSettings(); return; }
     if (t.closest("#" + NS + "rpt_settings_close")) { closeSettings(); return; }
   });
 
-  // Messages from Shiny server
+  // Messages from Shiny server (the name rpt_reset_fab is the server\'s, kept)
   Shiny.addCustomMessageHandler("rpt_close_settings", function(m) { closeSettings(); });
-  Shiny.addCustomMessageHandler("rpt_reset_fab",       function(m) { closeFab(); closeSettings(); resetZoom(); });
+  Shiny.addCustomMessageHandler("rpt_reset_fab",       function(m) { closeSettings(); resetZoom(); });
 })();
     ')))
   )
@@ -461,14 +417,6 @@ reporteServer <- function(id, shared, active_tab = NULL) {
         client_id             = tryCatch(shared$effective_client_id(), error = function(e) NULL),
         viewer_home_client_id = tryCatch(shared$home_client_id(),      error = function(e) NULL)
       ), error = function(e) NULL)
-    }, ignoreInit = TRUE)
-
-    # ── FAB back button → switch to BNC ─────────────────────────────────────
-    observeEvent(input$fab_back_click, {
-      shiny::updateNavbarPage(
-        session = shiny::getDefaultReactiveDomain(),
-        inputId = "nav", selected = "BNC"
-      )
     }, ignoreInit = TRUE)
 
     # ctas_bancos loaded once for bank-name resolution (not in shared) — mirrors
@@ -788,7 +736,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
       html <- report_html()
       if (is.null(html)) {
         div(
-          style = "display:flex;align-items:center;justify-content:center;height:100vh;",
+          style = "display:flex;align-items:center;justify-content:center;height:100%;",
           div(class = "text-center text-muted",
             div(class = "spinner-border mb-3", role = "status"),
             tags$p(tr("tablas.reporte.ui.generando"))
@@ -797,7 +745,7 @@ reporteServer <- function(id, shared, active_tab = NULL) {
       } else {
         tags$iframe(
           srcdoc    = html,
-          style     = "width:100%;height:100vh;border:none;display:block;",
+          style     = "width:100%;height:100%;border:none;display:block;",
           scrolling = "yes"
         )
       }
