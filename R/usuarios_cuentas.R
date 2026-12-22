@@ -212,7 +212,7 @@ guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character
   # path; nothing is reserved. Its audit line here, once for both paths.
   # The included Dev (the client's first live IT-tier account, Luis 2026-12-21)
   # takes no seat, so it is never refused for one.
-  dev_incluido <- identical(fila$tier, nivel_ti()) && is.na(cuenta_dev_incluida(usuarios))
+  dev_incluido <- identical(fila$tier, nivel_ti()) && isTRUE(is.na(cuenta_dev_incluida(usuarios)))
   if (!dev_incluido) tryCatch(cupo_comprobar(usuarios, client_id), cupo_lleno = function(e) {
     cupo_lleno_registrar(evento$accion %||% "crear_usuario", evento$modulo %||% "usuarios",
                          evento$usuario, client_id, evento$home, e$cupo, target_id = fila$account_code)

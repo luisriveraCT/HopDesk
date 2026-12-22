@@ -3754,9 +3754,9 @@ tiersServer <- function(id, shared) {
       # TEMA stage 5: the invited client's theme (its default until it chooses).
       html_body <- email_invite_html(dname_in, client_name, invite_url,
                                      inviter_name = inviter_name,
-                                     tema = correo_tema(client_in),   # TEMA 6-9: one rule for every mail
                                      # Luis 2026-12-21: the Dev comes included with the plan
-                                     nota = if (identical(tier_in, nivel_ti())) "invitacion.dev_incluida")
+                                     nota = if (identical(tier_in, nivel_ti())) "invitacion.dev_incluida",
+                                     tema = correo_tema(client_in))   # TEMA 6-9: one rule for every mail
       sent <- send_email(to      = email_in,
                          subject = paste0("Invitación a HopDesk — ", client_name),
                          html    = html_body)
