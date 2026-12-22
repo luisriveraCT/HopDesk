@@ -105,8 +105,9 @@ confirmar <- function(libro = "ap") {
 
 # ══ A · What shows ═══════════════════════════════════════════════════════════
 ok("fixture app started (one company, Pagos MXN/USD, Cobros)", arrancar(0L, 38995L))
-ok("A1: Pagos MXN shows its 4 pending payments by due date (P2, P3, P1, P4); USD's waits",
-   identical(vis(AP), c("P2", "P3", "P1", "P4")))
+# The registry's default order (ORDENES_omision.md, eab16986): Importe descending.
+ok("A1: Pagos MXN shows its 4 pending payments by amount, largest first (P1, P2, P3, P4); USD's waits",
+   identical(vis(AP), c("P1", "P2", "P3", "P4")))
 ok("A2: the catalog badge per row: Sin CLABE / Sin catálogo / Incluido / Incluido",
    identical(unlist(ev(sprintf("['P2','P3','P1','P4'].map(function(id){ return %s.innerText.trim(); })",
                                sprintf("HDT.fila('%s', id).querySelectorAll('td')[0]", AP)))),
@@ -118,7 +119,7 @@ ok("A4: the account (alias) shows for a catalog supplier, empty when not in the 
 ok("A5: row buttons by status: ⇕ and ✎ on catalog rows, only 🔍 on the one not in the catalog",
    isTRUE(ev(sprintf("!!%s && !!%s && !%s && !!%s && !%s", boton_fila(AP, "P1", "cambiar_cuenta"), boton_fila(AP, "P1", "editar"),
                      boton_fila(AP, "P1", "buscar"), boton_fila(AP, "P3", "buscar"), boton_fila(AP, "P3", "cambiar_cuenta")))))
-ok("A6: Cobros MXN shows its 2 collections by due date (C2, C1)", identical(vis(AR), c("C2", "C1")))
+ok("A6: Cobros MXN shows its 2 collections by amount, largest first (C1, C2)", identical(vis(AR), c("C1", "C2")))
 ok("A7: the header counts the 4 pending (MXN $ 26,700.00) and the payment file 2 included",
    grepl("4 pendiente(s)", encabezado(), fixed = TRUE) && grepl("26,700.00", encabezado(), fixed = TRUE) &&
      grepl("Archivo de pagos (2)", encabezado(), fixed = TRUE))
@@ -255,7 +256,7 @@ boton_zip <- function() ev("(document.getElementById('ph-download_all')||{}).tex
 # (P1-P4 were confirmed above: P5, P6 and Q1 are left.)
 ok("J6: the preview is the engine's table; what the ZIP leaves out says what is missing (BODEGAS USD: sin CLABE)",
    poll_until(function() isTRUE(ev(sprintf("!!HDT.estado('%s')", DZ))), timeout_s = 10) &&
-     identical(sub("#.*$", "", vis(DZ)), c("P5", "P6", "Q1")) &&
+     identical(sub("#.*$", "", vis(DZ)), c("P5", "Q1", "P6")) &&   # Importe desc (ORDENES_omision.md)
      grepl("Sin CLABE", fila_txt("P6"), fixed = TRUE) && !grepl("Sin ", fila_txt("P5"), fixed = TRUE))
 entran <- sum(!vapply(c("P5", "P6", "Q1"), function(id) grepl("Sin ", fila_txt(id), fixed = TRUE), logical(1)))
 ok(sprintf("J7: the button counts only what goes in the ZIP (%d of %d)", entran, length(vis(DZ))),
@@ -278,7 +279,10 @@ if (nzchar(modal())) cerrar_modal()
 ok("G0: fixture with 850 more payments", arrancar(850L, 38996L))
 ok("G1: all 854 MXN payments are in the table, in window mode",
    length(vis(AP)) == 854L && identical(estado(AP)$modo, "ventana"))
-ok("G2: the last one (due last) is not painted before searching", is.null(ev(sprintf("HDT.fila('%s', 'X0850')", AP))))
+# Importe desc (ORDENES_omision.md): X0850 (950.00) is now the first row; the last one
+# in the table's order is the one window mode leaves unpainted.
+ok("G2: the table's last row (smallest amount) is not painted before scrolling",
+   is.null(ev(sprintf("HDT.fila('%s', %s)", AP, jsonlite::toJSON(utils::tail(vis(AP), 1L), auto_unbox = TRUE)))))
 buscar(AP, "ultimo")
 ok("G3: a search by supplier finds it", identical(vis(AP), "X0850"))
 buscar(AP, "REF-ULTIMA")

@@ -105,8 +105,9 @@ llega <- function(cond, s = 10) poll_until(function() isTRUE(tryCatch(cond(), er
 ok("Empresas loads on the engine", abrir())
 
 # ── E1-E5 · data, columns, search, filter ───────────────────────────────────
-ok("E2: the deleted company is out; the 4 others in stored order",
-   identical(vis(), c("e-ng", "e-nts", "e-ncs", "e-tst")))
+# The registry's default order (ORDENES_omision.md, eab16986): Iniciales ascending.
+ok("E2: the deleted company is out; the 4 others by Iniciales (NCS, NG, NTS, TST)",
+   identical(vis(), c("e-ncs", "e-ng", "e-nts", "e-tst")))
 titulos <- unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", A)))
 ok("E1: columns # / Iniciales / Razón Social / RFC / Estado (from the dictionary)",
    identical(titulos, c("#", "Iniciales", "Razón Social", "RFC", "Estado")))
@@ -126,9 +127,10 @@ ok("E3: the filter on Estado offers Activa and Inactiva",
      txt <- ev(sprintf("document.querySelector('#%s').innerText", A))
      grepl("Activa", txt) && grepl("Inactiva", txt) })
 invisible(ev("document.body.click()")); Sys.sleep(0.3)
-ok("E5: sorting by Iniciales works and leaves the action column alone",
+# Iniciales is the default column: the first click flips it (hdtable.js).
+ok("E5: sorting by Iniciales works (descending: it was the default) and leaves the action column alone",
    { clic(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.firstChild && th.firstChild.textContent === 'Iniciales'; })[0]", A))
-     identical(vis(), c("e-ncs", "e-ng", "e-nts", "e-tst")) })
+     identical(vis(), c("e-tst", "e-nts", "e-ng", "e-ncs")) })
 invisible(abrir())
 
 # ── E6/E7 · edit by id ──────────────────────────────────────────────────────

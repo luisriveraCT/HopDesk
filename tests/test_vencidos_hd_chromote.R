@@ -108,6 +108,15 @@ ok("D1: overdue rows only -- the future one (3999) and the intercompany one by n
 titulos <- unlist(ev(sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null; }).map(function(th){ return th.firstChild.textContent; })", A)))
 ok("D2: the columns of today, Documento / Origen / Venc. original / Moneda hidden but optional",
    identical(titulos, c("Tipo", "Empresa", "Fecha venc.", "Parte", "Referencia", "Importe", "Etiqueta")))
+# The registry's default order (hd_registro `orden`, ORDENES_omision.md, eab16986):
+# Vencidos opens by Fecha venc. ascending, with its arrow. Two clicks on that header
+# (the first flips it, the second clears it) leave the server's factory order,
+# which D3 and the rest of this test check as before.
+th_fecha <- sprintf("Array.from(document.querySelectorAll('#%s thead th')).filter(function(th){ return th.dataset.col != null && th.firstChild.textContent === 'Fecha venc.'; })[0]", A)
+ok("D3a: it opens in the registry's default order, Fecha venc. ascending",
+   { o <- estado()$orden; identical(as.integer(o$col), as.integer(ev(sprintf("Number(%s.dataset.col)", th_fecha)))) && o$dir == 1 })
+clic(th_fecha); clic(th_fecha)
+ok("D3b: two clicks on its header leave no order (no arrow): the factory order", estado()$orden$col == -1)
 l <- lista(); mxn_cobros <- l[(which(l == "banda:2:cobro")[1] + 1):(which(l == "banda:2:pago")[1] - 1)]
 ok("D3: factory order -- the tagged invoice first (1004, A), then by amount; the group as one unit",
    grepl("\\|1004\\|", mxn_cobros[1]) && startsWith(mxn_cobros[2], "grupo:") && grepl("\\|1005\\|", mxn_cobros[3]))

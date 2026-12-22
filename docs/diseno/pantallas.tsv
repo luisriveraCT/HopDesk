@@ -162,6 +162,7 @@ config.sincro	Configuración › Sincronización	seccion	config	R/settings/setti
 config.sincro.activar	Activar sincronización	modal	config.sincro	R/settings/settings_sincro.R	modal:.sincro_activar_modal				pendiente	
 config.sincro.desactivar	Desactivar sincronización	modal	config.sincro	R/settings/settings_sincro.R	modal:settings_sincro_observer@input$sincro_toggle_change				pendiente	
 app.cambio_contrasena	Cambio de contraseña requerido	modal	pagina.login	app.R	modal:server				pendiente	Aparece al entrar cuando la contraseña debe cambiarse
+correo.cliente_alta	Correo: cliente propuesto o aprobado (al contacto del cliente)	correo		R/email_service.R	correo:email_cliente_alta_html				pendiente	Celebración al proponer y al aprobar un cliente; lo manda avisar_cliente_alta()
 correo.bienvenida	Correo: bienvenida	correo		R/email_service.R	correo:email_welcome_html				pendiente	
 correo.invitacion	Correo: invitación	correo		R/email_service.R	correo:email_invite_html				pendiente	
 correo.limite_alcanzado	Correo: límite de usuarios alcanzado	correo		R/email_service.R	correo:email_user_limit_reached_html				pendiente	
