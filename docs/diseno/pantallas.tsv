@@ -1,9 +1,12 @@
 id	nombre	tipo	padre	archivo	ancla	niveles	permiso	tablas	diseno	notas
 pagina.carga	Pantalla de carga	pagina		www/overlay_init.js	texto:window._hldSoltar				pendiente	Cubre la app mientras se recarga después del login
+pagina.emitir	Entrega del pase de sesión	pagina		app.R	pagina:emitir				pendiente	Sin pantalla: responde 204 con la cookie hd_pase después de entrar con contraseña (sesión persistente)
 pagina.invite	Activación de invitado	pagina		app.R	pagina:invite				pendiente	Arriba de secure_app; no pasa por el login
 pagina.login	Inicio de sesión	pagina		app.R	texto:shinymanager::secure_app(				pendiente	
 pagina.olvide	Olvidé mi contraseña	pagina		app.R	pagina:olvide				pendiente	
 pagina.reset	Nueva contraseña (enlace del correo)	pagina		app.R	pagina:reset				pendiente	
+pagina.salir_pase	Borrado del pase de sesión	pagina		app.R	pagina:salir_pase				pendiente	Sin pantalla: responde 204 borrando la cookie hd_pase al dar Salir (sesión persistente)
+pagina.token	Entrada con la sesión guardada	pagina		app.R	pagina:token				pendiente	Sin pantalla: sin token vivo y con un pase bueno responde 302 a ?token= nuevo (sesión persistente)
 boton.agregar	Botón Agregar	boton		app.R	texto:actionButton("btn_add_entry"				pendiente	
 boton.buscar	Botón Buscar facturas (lupa)	boton		app.R	texto:actionButton("btn_search"				pendiente	
 boton.config	Botón Configuración	boton		app.R	texto:actionButton("btn_settings"				pendiente	
@@ -49,8 +52,8 @@ bnc.eliminar_conf	¿Eliminar esta confirmación?	modal	bnc.historial.confirmacio
 bnc.eliminar_mov	¿Eliminar movimientos?	modal	bnc.libro	R/bancos_module.R	modal:.bnc_pedir_eliminar			eliminar_mov	pendiente	
 bnc.eliminar_sesion	¿Eliminar sesión de importación?	modal	bnc.importar	R/bancos_module.R	modal:bancosServer@input$btn_eliminar_sesion				pendiente	
 bnc.historial	Historial / Papelera	subpestana	bnc	R/bancos_module.R	nav:historial				pendiente	
-bnc.historial.confirmaciones	Historial de confirmaciones	subpestana	bnc.historial	R/bancos_module.R	nav:Historial de confirmaciones			historial_conf	pendiente	
-bnc.historial.papelera	Papelera	subpestana	bnc.historial	R/bancos_module.R	nav:Papelera			papelera	pendiente	
+bnc.historial.confirmaciones	Historial de confirmaciones	subpestana	bnc.historial	R/bancos_module.R	nav:tablas.bancos.ui.historial_confirmaciones			historial_conf	pendiente	
+bnc.historial.papelera	Papelera	subpestana	bnc.historial	R/bancos_module.R	nav:tablas.bancos.ui.papelera			papelera	pendiente	
 bnc.importar	Importar TXT	subpestana	bnc	R/bancos_module.R	nav:importar			importar_txt	pendiente	
 bnc.libro	Libro de Banco	subpestana	bnc	R/bancos_module.R	nav:libro			libro_banco	pendiente	
 bnc.libro.excel	Libro de Banco en Excel	excel	bnc.libro	R/bancos_module.R	descarga:download_libro				pendiente	
@@ -113,6 +116,7 @@ tiers.clientes.editar	Editar cliente	modal	tiers.clientes	R/tiers_module.R	modal
 tiers.clientes.revisar	Revisar solicitud	modal	tiers.clientes	R/tiers_module.R	modal:tiersServer@solicitudes_t$revisar()				pendiente	
 tiers.clientes.solicitud	Solicitud de nuevo cliente	modal	tiers.clientes	R/tiers_module.R	modal:tiersServer@input$btn_new_client_req				pendiente	
 tiers.config_niveles	Config. de Tiers	subpestana	tiers	R/tiers_module.R	nav:tier_config				pendiente	
+tiers.config_niveles.reauth	Confirmar contraseña para editar permisos	modal	tiers.config_niveles	R/tiers_module.R	modal:tiersServer@input$btn_toggle_lock				pendiente	Sesión persistente: desbloquear la configuración pide la contraseña otra vez
 tiers.invitaciones	Invitaciones	subpestana	tiers	R/tiers_module.R	nav:invites			invitaciones	pendiente	
 tiers.invitaciones.enviada	Invitación enviada	modal	tiers.invitaciones	R/tiers_module.R	modal:tiersServer@input$btn_send_invite				pendiente	
 tiers.notificaciones	Notificaciones	subpestana	tiers	R/tiers_module.R	nav:notifications			cola_correos	pendiente	
