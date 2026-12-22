@@ -472,6 +472,8 @@ ACCIONES_STAFF <- list(
   otorgar_acceso_staff    = list(clase = "S"),
   intento_acceso_staff    = list(clase = "S"),
   aprobacion_cliente      = list(clase = "S"),
+  # Luis 2026-12-21: the approval invites the client's Dev (staff action).
+  invitacion_dev_cliente  = list(clase = "S"),
   rechazo_cliente         = list(clase = "S"),
   # 2026-12-18: the new client's flow, step by step (hd-admin only).
   carpeta_cliente_creada  = list(clase = "S"),
