@@ -40,12 +40,12 @@ dd <- data.frame(Fecha = as.Date(c("2026-11-10", "2026-11-20", "2026-11-20")), M
 cal <- suppressMessages(as.character(calendar_html(dd, as.Date("2026-11-01"), "MXN", title_prefix = "Pagos", ledger = "AP",
                                                    input_id = "cal-cal_click", tags_day = list("2026-11-20" = "urgent"))))
 dir_p <- tempfile("cal_movil"); dir.create(dir_p)
-for (f in c("hd_temas.css", "hd_clasico_legado.css", "cal_movil.css", "cal_movil.js")) file.copy(file.path("www", f), dir_p)
+for (f in c("hd_temas.css", "hd_clasico_legado.css", "hd_movil.css", "cal_movil.css", "cal_movil.js")) file.copy(file.path("www", f), dir_p)
 es <- jsonlite::fromJSON("www/i18n/es.json")
 pagina <- function(con_movil) paste0(
   '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
   '<link rel="stylesheet" href="hd_temas.css"><link rel="stylesheet" href="hd_clasico_legado.css">',
-  as.character(app_styles()),
+  as.character(app_styles()), '<link rel="stylesheet" href="hd_movil.css">',   # as app.R: every phone lays out with hd_movil.css
   if (con_movil) '<link rel="stylesheet" href="cal_movil.css">' else '',
   '<script>window.__enviado = []; window.Shiny = { setInputValue: function (id, v) { window.__enviado.push({ id: id, date: (v && v.date) || (typeof v === \'string\' ? v : null) }); } };',
   'var __d = ', jsonlite::toJSON(es[grepl("^comun\\.calendario\\.", names(es))], auto_unbox = TRUE),
