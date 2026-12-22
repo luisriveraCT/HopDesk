@@ -203,6 +203,9 @@ ok("the copy button puts the RAW value on the clipboard", identical(copiado, esp
 tip_vis <- function() isTRUE(ev("(function(){ var t=document.querySelector('.hdt-tip'); return !!t && !t.hidden; })()"))
 tip_texto <- function() ev("(document.querySelector('.hdt-tip .hdt-tip-texto')||{}).textContent || ''")
 abrir_tip <- function(td) {
+  # A bubble still open from an earlier check would answer for this cell: close it first.
+  ev("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); true")
+  poll_until(function() !tip_vis(), timeout_s = 2)
   p <- centro(td); raton("mouseMoved", p[[1]] - 5, p[[2]]); raton("mouseMoved", p[[1]], p[[2]])
   poll_until(tip_vis, timeout_s = 2)
 }
@@ -212,8 +215,12 @@ ok("R0: the bubble opens on an amount", abrir_tip(td5))
 valor5 <- tip_texto()
 celda <- ev(sprintf("(function(){ var r=%s.getBoundingClientRect(); return [r.left, r.bottom, r.width]; })()", td5))
 bot <- ev("(function(){ var r=document.querySelector('.hdt-tip .hdt-tip-copiar').getBoundingClientRect(); return [r.left + r.width/2, r.top + r.height/2]; })()")
-caja <- ev("(function(){ var r=document.querySelector('.hdt-tip').getBoundingClientRect(); return [r.top, r.left]; })()")
-ok("R1: the bubble touches its cell (no gap to cross)", abs(caja[[1]] - celda[[2]]) <= 1)
+caja <- ev("(function(){ var r=document.querySelector('.hdt-tip').getBoundingClientRect(); return [r.top, r.bottom]; })()")
+celda_tb <- ev(sprintf("(function(){ var r=%s.getBoundingClientRect(); return [r.top, r.bottom]; })()", td5))
+# Below its cell, or above it when there's no room below: either way, touching.
+toca <- abs(caja[[1]] - celda_tb[[2]]) <= 1 || abs(caja[[2]] - celda_tb[[1]]) <= 1
+ok("R1: the bubble touches its cell (no gap to cross)", toca)
+if (!isTRUE(toca)) cat("    bubble", format(unlist(caja)), "cell", format(unlist(celda_tb)), "\n")
 # A slow path: down from the cell, along the next row, then into the bubble.
 x0 <- celda[[1]] + celda[[3]] / 2; y0 <- celda[[2]] - 4
 for (k in 0:6) { raton("mouseMoved", x0 + (bot[[1]] - x0) * k / 6, y0 + (bot[[2]] - y0) * k / 6); Sys.sleep(0.09) }
