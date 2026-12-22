@@ -337,28 +337,6 @@ R/ppl_generator.R	dolar americano	1
 R/ppl_generator.R	m n	1
 R/ppl_generator.R	moneda nacional	1
 R/ppl_generator.R	áéíóúñü	1
-R/reporte_module.R	Cliente	1
-R/reporte_module.R	Company	1
-R/reporte_module.R	Currency	1
-R/reporte_module.R	Customer	1
-R/reporte_module.R	Divisa	1
-R/reporte_module.R	Documento	2
-R/reporte_module.R	Empresa	2
-R/reporte_module.R	Fecha de contabilización	1
-R/reporte_module.R	Fecha de vencimiento	1
-R/reporte_module.R	Importe	1
-R/reporte_module.R	Moneda	2
-R/reporte_module.R	Nombre de acreedor	1
-R/reporte_module.R	Nombre del cliente	1
-R/reporte_module.R	Nombre del proveedor	1
-R/reporte_module.R	Nº de documento	1
-R/reporte_module.R	Parte	2
-R/reporte_module.R	Proveedor	1
-R/reporte_module.R	Saldo vencido	3
-R/reporte_module.R	Socio de negocios	1
-R/reporte_module.R	Vendor	1
-R/reporte_module.R	cards-grid cards-3col	1
-R/reporte_module.R	cards-grid cards-4col	1
 R/s3_lote.R	Authorization	1
 R/s3_lote.R	cubeta no permitida	1
 R/s3_lote.R	el transporte fallo	1

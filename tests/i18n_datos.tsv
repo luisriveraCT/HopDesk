@@ -457,3 +457,25 @@ R/interco_module.R	Fecha de contabilización	nombre de columna de SAP/ERP: los d
 R/interco_module.R	Documento	nombre de columna de SAP/ERP: los datos se leen por ese nombre (también el importe de .fmt_totals()); dato, no texto de pantalla
 R/interco_module.R	Factura	nombre de columna de SAP/ERP: los datos se leen por ese nombre (también el importe de .fmt_totals()); dato, no texto de pantalla
 R/interco_module.R	Moneda	nombre de columna de SAP/ERP: los datos se leen por ese nombre (también el importe de .fmt_totals()); dato, no texto de pantalla
+R/reporte_module.R	cards-grid cards-3col	clases CSS de la rejilla de tarjetas (técnico, no texto)
+R/reporte_module.R	cards-grid cards-4col	clases CSS de la rejilla de tarjetas (técnico, no texto)
+R/reporte_module.R	Cliente	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Company	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Currency	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Customer	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Divisa	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Documento	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Empresa	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Fecha de contabilización	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Fecha de vencimiento	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Importe	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Moneda	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Nº de documento	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Nombre de acreedor	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Nombre del cliente	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Nombre del proveedor	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Parte	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Proveedor	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Saldo vencido	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Socio de negocios	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
+R/reporte_module.R	Vendor	nombre de columna de SAP/ERP (o un alias para reconocerla): los datos se leen por ese nombre; dato, no texto de pantalla
