@@ -990,7 +990,10 @@ documento_fuentes_css <- function(dir = .doc_fuentes_dir()) {
 # the default theme. One copy for every document that paints in R.
 tema_pintar <- function(html, tema = NULL) {
   tema <- tema %||% HD_TEMA_OMISION
-  marcas <- unique(regmatches(html, gregexpr("\\{\\{[a-z0-9-]+(@[0-9]+)?\\}\\}", html))[[1]])
+  # perl = TRUE: the default engine counts positions wrongly after a
+  # character above U+FFFF (an emoji such as U+1F389 in a mail's title) and
+  # cut «{{superficie-2}}» into «uperficie-2}» (2026-12-21, the Integrador).
+  marcas <- unique(regmatches(html, gregexpr("\\{\\{[a-z0-9-]+(@[0-9]+)?\\}\\}", html, perl = TRUE))[[1]])
   for (mk in marcas) {
     p <- strsplit(substr(mk, 3L, nchar(mk) - 2L), "@", fixed = TRUE)[[1]]
     v <- if (length(p) == 2L) tema_mezcla(p[1], as.integer(p[2]), tema) else tema_color(p[1], tema)

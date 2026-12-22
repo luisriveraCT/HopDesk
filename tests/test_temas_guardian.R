@@ -802,6 +802,12 @@ entre <- function(desde, hasta) { i <- grep(desde, app_txt)[1]; j <- i - 1L + gr
 ok("the sign-in page (secure_app's tags_top) links hd_temas.css, where acceso-* live",
    any(grepl("href = paste0(\"hd_temas.css?v=\", HD_TEMAS_CSS_VERSION)", entre("tags_top = tagList\\(", "head_auth = "), fixed = TRUE)))
 
+# tema_pintar() with a character above U+FFFF before a {{rol}} (an emoji in
+# a mail's title): every marker still resolves (2026-12-21).
+ok("tema_pintar(): an emoji (above U+FFFF) before the markers does not cut them",
+   local({ x <- paste0(intToUtf8(127881), " {{superficie-2}} {{acento@20}}")
+     r <- tryCatch(tema$tema_pintar(x, "marca"), error = function(e) NULL)
+     !is.null(r) && !grepl("{{", r, fixed = TRUE) && startsWith(r, intToUtf8(127881)) }))
 ok("the activation / forgot / reset page (.invite_page_shell) links hd_temas.css, where acceso-* live",
    any(grepl("href = paste0(\"hd_temas.css?v=\", HD_TEMAS_CSS_VERSION)", entre("^\\.invite_page_shell <- function", "^}"), fixed = TRUE)))
 
