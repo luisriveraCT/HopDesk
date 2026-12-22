@@ -22,6 +22,9 @@
 
 .pt_clave_periodo <- function(lbl, hoy, granularidad) {
   hoy <- as.Date(hoy)
+  # [CAMBIA HOY PASIVOS] (Navidad 2, Luis 2026-12-21) today's column is titled
+  # "<tablas.pasivos.hoy> \u00b7 <period>": the period is what follows the dot.
+  lbl <- sub("^.*\u00b7 ", "", lbl)
   if (granularidad == "day") return(sprintf("d%+d", as.integer(as.Date(lbl) - hoy)))
   dias <- seq(hoy - 2000L, hoy + 2000L, by = "day")
   fmt  <- switch(granularidad, week = "%G-W%V", month = "%Y-%m", year = "%Y")
