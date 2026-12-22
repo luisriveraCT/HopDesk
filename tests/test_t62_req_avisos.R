@@ -157,7 +157,8 @@ test_that("2/5/6: crear, cancelar y restaurar publican después de escribir, con
   hid <- h$id[h$accion == "creada"]
   a <- para("beto")
   expect_identical(a$clave, paste0(req_evento_clave(hid, "creada"), "|beto"))   # 5: the CM35 event id (+ |user)
-  expect_identical(a$enlace, "REQ"); expect_true(grepl(r$folio, a$titulo, fixed = TRUE))
+  expect_identical(a$enlace, paste0("REQ:", r$id));   # MÓVIL F3: that requisition
+  expect_true(grepl(r$folio, a$titulo, fixed = TRUE))
   expect_false(grepl("2000|2,000", a$clave))                # no amounts in the clave
   requisiciones_papelera(CID, r$id, "ana"); requisiciones_restaurar(CID, r$id, "ana")
   expect_identical(nrow(para("beto")), 3L)
@@ -279,15 +280,15 @@ test_that("pagos: una confirmación que no es de una requisición no avisa; una 
   expect_identical(nrow(avisos()), n)
 })
 
-test_that("el aviso de un comentario enlaza la pestaña Requisiciones (REQ): el feed solo enlaza valores de pestaña", {
+test_that("el aviso de un comentario abre esa requisición (REQ:<id>, MÓVIL F3; antes solo la pestaña)", {
   reiniciar(); gente()
   r <- requisicion_crear(CID, base_req, "ana")
   requisicion_comentar(CID, r$id, "¿Ya llegó?", "beto")
   a <- para("ana")
   a <- a[grepl("^req:", a$clave), , drop = FALSE]
   expect_identical(nrow(a), 1L)
-  expect_identical(a$enlace, "REQ")
-  expect_true(grepl("^[A-Z]{2,6}$", a$enlace))        # what panorama_module.R's feed links
+  expect_identical(a$enlace, paste0("REQ:", r$id))
+  expect_true(grepl("^REQ:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", a$enlace))   # what Panorama's REQ:<id> takes (E2)
 })
 
 test_that("Panorama: el chip Requisiciones existe y un comentario de requisición también cae ahí", {

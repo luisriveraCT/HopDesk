@@ -161,6 +161,9 @@ ui <- bslib::page_navbar(
     # MÓVIL F2 punto 4: the Calendario on a phone, a compact month with dots and the
     # chosen day listed under it (www/cal_movil.*; a laptop sees nothing new).
     tags$link(rel = "stylesheet", type = "text/css", href = "cal_movil.css?v=1"), tags$script(src = "cal_movil.js?v=1"),
+    # MÓVIL F3 parte 2: a requisition's detail on a phone (full screen, 44 px
+    # decision buttons; www/req_movil.css; a laptop sees nothing new).
+    tags$link(rel = "stylesheet", type = "text/css", href = "req_movil.css?v=1"),
     tema_head(),   # theme tokens (www/hd_temas.css) + <html data-hd-tema>, R/tema_registro.R
     # T88-1b: the loading overlay on the app page too, in <head> so it paints before the first frame (www/overlay_init.js)
     tags$head(tags$script(src = "overlay_init.js?v=13", `data-pagina` = "app")),
@@ -1943,6 +1946,16 @@ server <- function(input, output, session) {
       f <- req_puente$abrir
       if (is.function(f)) f(provision_id) else invisible(FALSE)
     },
+    # MÓVIL F3 (D2): one requisition's detail by its id -- Panorama's REQ:<id>
+    # (E2) and the approval e-mail's ?req=<id>. The module takes the id (its
+    # permission, a well-formed id) and opens it once its list is read; here
+    # only the tab is chosen. TRUE when the id was taken.
+    req_abrir_detalle = function(id) {
+      f <- req_puente$abrir_detalle
+      if (!is.function(f) || !isTRUE(f(id))) return(invisible(FALSE))
+      updateNavbarPage(session, "nav", selected = "REQ")
+      invisible(TRUE)
+    },
     sap_data          = sap_data,
     carga_lista       = .carga_lista,   # AWS1b: read-only for modules (Panorama's last visit waits for it)
     sap_loading       = sap_loading,
@@ -2258,6 +2271,20 @@ server <- function(input, output, session) {
   req_srv <- requisicionesServer("req", shared, activa = reactive(identical(input$nav, "REQ")),
                                  abrir_provision = pt$abrir_provision_manual)
   req_puente$abrir <- req_srv$abrir_por_provision
+  req_puente$abrir_detalle <- req_srv$abrir_por_id
+  # MÓVIL F3: the approval e-mail's button carries ?req=<id> (scripts/
+  # notificaciones_job.R). Once signed in, with the permissions read, that
+  # requisition opens; an id the session cannot see opens nothing. Once per
+  # session (a guard flag, not once = TRUE: see emergency_lock_checked).
+  req_enlace_visto <- reactiveVal(FALSE)
+  observe({
+    if (isTRUE(req_enlace_visto()) || .es_puerta) return()
+    info <- current_user_info()
+    if (is.null(info) || identical(info$user, "unknown") || !isTRUE(.permisos_fuentes(info, tier_efectivo())$leidos)) return()
+    req_enlace_visto(TRUE)
+    id <- tryCatch(parseQueryString(isolate(session$clientData$url_search) %||% "")$req, error = function(e) NULL)
+    if (is.character(id) && length(id) == 1L && nzchar(id)) isolate(shared$req_abrir_detalle(id))
+  })
   # shared$req_version(): moves when this process wrote requisitions or their
   # evidence (the same in-memory counter the tab polls), so other tabs'
   # clips refresh. Cheap: no S3.
