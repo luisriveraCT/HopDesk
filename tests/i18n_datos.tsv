@@ -546,3 +546,7 @@ R/adjuntos_cfdi.R	Rfc	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Fo
 R/adjuntos_cfdi.R	Serie	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
 R/adjuntos_cfdi.R	Total	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
 R/adjuntos_cfdi.R	Version	nombre de atributo o nodo del XML del CFDI (Rfc, Serie, Folio, Version, Fecha, Total, Emisor, Receptor): así se lee el archivo; dato
+R/notes_handlers.R	(Sin título)	título que se GUARDA en la nota cuando viene vacío (dato de la nota, no texto de pantalla); el panel muestra tr("tablas.notas.sin_titulo") cuando falta
+R/ui_components.R	note-item mb-1 p-2 border rounded	clases CSS de una nota (técnico, no texto)
+R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura	razón de HD_BOTONES_SIN_ESPERA: documentación del registro que lee su guardián, no se muestra
+R/ui_components.R	Tarjeta entera de Hoy: solo navega a su pestaña, y el giro dejaría la tarjeta en blanco	razón de HD_BOTONES_SIN_ESPERA: documentación del registro que lee su guardián, no se muestra

@@ -12,7 +12,7 @@ notes_panel_ui <- function(notes_df, current_user = "unknown", current_user_code
   if (!nrow(notes_df)) {
     return(div(
       class = "notes-panel p-3",
-      tags$em(class = "text-muted", "— Sin notas para este mes —")
+      tags$em(class = "text-muted", tr("tablas.notas.panel.vacio"))
     ))
   }
 
@@ -41,7 +41,7 @@ notes_panel_ui <- function(notes_df, current_user = "unknown", current_user_code
               tags$span(class = "badge note-badge-personal", hd_icono("lock"), tr("tablas.notas.insignia.personal"))
             else
               tags$span(class = "badge note-badge-public",   hd_icono("globe"), tr("tablas.notas.insignia.publica")),
-            tags$strong(class = "note-title", n$title %||% "(Sin título)")
+            tags$strong(class = "note-title", n$title %||% tr("tablas.notas.sin_titulo"))
           ),
           if (is_author)
             div(class = "d-flex gap-2",
@@ -57,7 +57,7 @@ notes_panel_ui <- function(notes_df, current_user = "unknown", current_user_code
           tags$p(class = "mb-0 mt-1 note-body",
                  style = "white-space: pre-wrap;", n$body),
         tags$div(class = "note-meta",
-          paste0("Por: ", n$author %||% "?"))
+          tr("tablas.notas.por", autor = n$author %||% "?"))
       )
     })
   )
@@ -71,21 +71,21 @@ note_edit_modal <- function(ledger, note_row = NULL, token = NULL) {
   token   <- token %||% uuid::UUIDgenerate()
 
   modalDialog(
-    title     = if (is_new) "Nueva nota" else "Editar nota",
+    title     = tr(if (is_new) "tablas.notas.modal.nueva" else "tablas.notas.modal.editar"),
     easyClose = TRUE,
     footer    = tagList(
-      actionButton(paste0("cancel_note_", ns_pre, "_", token), "Cancelar"),
-      actionButton(paste0("save_note_",   ns_pre, "_", token), "Guardar",
+      actionButton(paste0("cancel_note_", ns_pre, "_", token), tr("comun.cancelar")),
+      actionButton(paste0("save_note_",   ns_pre, "_", token), tr("comun.guardar"),
                    class = "btn-primary")
     ),
     textInput(
       paste0("note_title_", ns_pre),
-      "Título",
+      tr("tablas.notas.modal.titulo"),
       value = if (!is_new) note_row$title %||% "" else ""
     ),
     textAreaInput(
       paste0("note_body_", ns_pre),
-      "Detalle",
+      tr("tablas.notas.modal.detalle"),
       rows  = 6,
       value = if (!is_new) note_row$body %||% "" else ""
     ),

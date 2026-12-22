@@ -80,9 +80,9 @@ notes_handlers <- function(input, output, session, shared,
         div(class = "notes-resize-handle"),
         div(class = "notes-panel-scroll",
           div(class = "notes-panel-header",
-            tags$strong(class = "small text-primary", "Notas — ",
-                        mes_es(input$month_sel %||% hoy_usuario())),
-            actionButton("add_note", tagList(icon("plus"), " Agregar"),
+            tags$strong(class = "small text-primary",
+                        tr("tablas.notas.panel.titulo", mes = mes_es(input$month_sel %||% hoy_usuario()))),
+            actionButton("add_note", tagList(icon("plus"), " ", tr("tablas.notas.panel.agregar")),
                          class = "btn btn-sm btn-primary")
           ),
           notes_panel_ui(.notes_month(),
@@ -122,18 +122,18 @@ notes_handlers <- function(input, output, session, shared,
     active_note_id(if (!is_new) row$id else NULL)
 
     showModal(modalDialog(
-      title     = if (is_new) "Nueva nota" else "Editar nota",
+      title     = tr(if (is_new) "tablas.notas.modal.nueva" else "tablas.notas.modal.editar"),
       easyClose = TRUE,
       footer = tagList(
-        actionButton("note_cancel",        "Cancelar",      class = "btn btn-secondary"),
-        actionButton("note_save_personal", tagList(icon("lock"),  " Nota personal"),
+        actionButton("note_cancel",        tr("comun.cancelar"), class = "btn btn-secondary"),
+        actionButton("note_save_personal", tagList(icon("lock"),  " ", tr("tablas.notas.modal.guardar_personal")),
                      class = "btn btn-outline-secondary"),
-        actionButton("note_save_public",   tagList(icon("globe"), " Nota pública"),
+        actionButton("note_save_public",   tagList(icon("globe"), " ", tr("tablas.notas.modal.guardar_publica")),
                      class = "btn btn-primary")
       ),
-      textInput("note_title_input", "Título",
+      textInput("note_title_input", tr("tablas.notas.modal.titulo"),
         value = if (!is_new) row$title %||% "" else ""),
-      textAreaInput("note_body_input", "Detalle", rows = 6,
+      textAreaInput("note_body_input", tr("tablas.notas.modal.detalle"), rows = 6,
         value = if (!is_new) row$body %||% "" else "")
     ))
   }
@@ -260,12 +260,12 @@ notes_handlers <- function(input, output, session, shared,
             active_note_id(nid)
             active_note_lgr(row$ledger[1] %||% "AR")
             showModal(modalDialog(
-              title = "Eliminar nota", size = "s", easyClose = TRUE,
-              paste0("¿Eliminar \"", row$title[1], "\"?"),
+              title = tr("tablas.notas.eliminar.titulo"), size = "s", easyClose = TRUE,
+              tr("tablas.notas.eliminar.pregunta", titulo = row$title[1]),
               footer = tagList(
-                actionButton("note_delete_cancel",  "Cancelar",
+                actionButton("note_delete_cancel",  tr("comun.cancelar"),
                              class = "btn btn-secondary"),
-                actionButton("note_delete_confirm", "Eliminar",
+                actionButton("note_delete_confirm", tr("tablas.notas.eliminar.boton"),
                              class = "btn btn-danger")
               )
             ))
@@ -286,7 +286,7 @@ notes_handlers <- function(input, output, session, shared,
     ev_nota <- list(accion = "eliminar_nota", modulo = "notes",
                     usuario = tryCatch(current_user(), error = function(e) "system"),
                     home = tryCatch(shared$home_client_id(), error = function(e) NULL),
-                    descripcion = paste0("Nota eliminada: ", if (nrow(deleted_row)) deleted_row$title[1] else nid),
+                    descripcion = tr("tablas.notas.log.eliminada", titulo = if (nrow(deleted_row)) deleted_row$title[1] else nid),
                     target_id = nid,
                     metadata = list(ledger = if (nrow(deleted_row)) deleted_row$ledger[1] else NA_character_))
     guardado <- tryCatch({ save_notes(df, client_id = shared$effective_client_id(), base = df_base, evento = ev_nota); TRUE },

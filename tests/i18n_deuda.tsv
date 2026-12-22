@@ -183,20 +183,6 @@ R/mercado_datos.R	Tipos de referencia del BCE	1
 R/mercado_datos.R	proceso hijo	1
 R/monedas.R	Moneda	1
 R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	1
-R/notes_handlers.R	(Sin título)	3
-R/notes_handlers.R	Agregar	1
-R/notes_handlers.R	Cancelar	2
-R/notes_handlers.R	Detalle	1
-R/notes_handlers.R	Editar nota	1
-R/notes_handlers.R	Eliminar	1
-R/notes_handlers.R	Eliminar nota	1
-R/notes_handlers.R	Nota eliminada:	1
-R/notes_handlers.R	Nota personal	1
-R/notes_handlers.R	Nota pública	1
-R/notes_handlers.R	Notas —	1
-R/notes_handlers.R	Nueva nota	1
-R/notes_handlers.R	Título	1
-R/notes_handlers.R	¿Eliminar "	1
 R/pagar_hoy_module.R	Abrir mapa intercompany para	1
 R/pagar_hoy_module.R	Archivo de pagos (	1
 R/pagar_hoy_module.R	Archivo de pagos —	1
@@ -447,18 +433,6 @@ R/tiers_module.R	panel para desactivar cuentas antes de confirmar.	1
 R/tiers_module.R	pero hay que compartirlo a mano. Ver docs/EMAIL_SERVICE_RUNBOOK.md.	1
 R/tiers_module.R	que se aplican encima del tier.	1
 R/tiers_module.R	— buscar cliente —	1
-R/ui_components.R	(Sin título)	1
-R/ui_components.R	Cancelar	1
-R/ui_components.R	Detalle	1
-R/ui_components.R	Editar nota	1
-R/ui_components.R	Guardar	1
-R/ui_components.R	Nueva nota	1
-R/ui_components.R	Por:	1
-R/ui_components.R	Tarjeta entera de Hoy: solo navega a su pestaña, y el giro dejaría la tarjeta en blanco	1
-R/ui_components.R	Título	1
-R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura	1
-R/ui_components.R	note-item mb-1 p-2 border rounded	1
-R/ui_components.R	— Sin notas para este mes —	1
 R/visor_documentos.R	Cache-Control	2
 R/visor_documentos.R	Content-Disposition	1
 R/visor_documentos.R	Referrer-Policy	1
