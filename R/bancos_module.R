@@ -972,7 +972,9 @@ bancosServer <- function(id, shared) {
     # Empresa only while every account shows (one account = one company).
     libro_columnas <- reactive({
       todas <- (input$libro_cuenta %||% "__todas__") == "__todas__"
-      c(if (todas) list(col_empresa("Empresa", "tablas.facturas.empresa")),
+      # MÓVIL F2 punto 3: the company's name, its initials on a phone (Luis).
+      c(if (todas) list(col_empresa("Empresa", "tablas.facturas.empresa",
+                                    iniciales_movil = tryCatch(shared$company_map(), error = function(e) NULL))),
         list(col_fecha_hora("FechaHora", "tablas.bancos.fecha_hora"),
              col_texto("Moneda", "tablas.facturas.moneda", recorte = FALSE),
              col_insignia("Tipo", "tablas.facturas.tipo", mapa = list(

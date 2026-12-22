@@ -1240,6 +1240,7 @@
     st.celdas = arr(f.celdas).map(function (c) {
       return { mostrar: arr(c.mostrar), orden: arr(c.orden), copiar: arr(c.copiar), tono: c.tono ? arr(c.tono) : null,
                completo: c.completo ? arr(c.completo) : null, valor: c.valor ? arr(c.valor) : null,
+               corto: c.corto ? arr(c.corto) : null,
                cid: c.cid ? arr(c.cid) : null, marca: c.marca ? arr(c.marca) : null,
                boton: c.boton ? arr(c.boton) : null, cn: c.n ? arr(c.n) : null, mano: c.mano ? arr(c.mano) : null,
                aprox: c.aprox ? arr(c.aprox) : null, aproxTotal: c.aprox_total ? String(c.aprox_total) : '',
@@ -1591,6 +1592,9 @@
   // otherwise the same text, plain.
   function pintarCelda(st, td, j, i) {
     var c = st.cols[j], v = st.celdas[j].mostrar[i];
+    // MÓVIL F2 punto 3: a company's initials on a phone (col_empresa's
+    // iniciales_movil); the bubble still says its name (tipAbrir: mostrar).
+    if (c.tipo === 'empresa' && esMovil() && st.celdas[j].corto && st.celdas[j].corto[i]) v = st.celdas[j].corto[i];
     // tono_celda (T17a): an amount's tone -- by its sign, the text; by a
     // state, the cell too. Only the closed list reaches here (the server
     // drops anything else); the class name is cleaned all the same.
