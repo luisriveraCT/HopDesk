@@ -2402,7 +2402,10 @@ tiersServer <- function(id, shared) {
             `aria-valuenow` = c$usadas, `aria-valuemin` = 0, `aria-valuemax` = c$tope,
             `aria-label` = tr("niveles.cupo.barra", usadas = c$usadas, tope = c$tope),
             div(class = paste0("progress-bar bg-", nivel), style = sprintf("width:%d%%;", pct))),
-        if (c$quedan <= 0L) tags$p(class = "small text-danger mb-0 mt-1", tr("niveles.cupo.lleno")))
+        if (c$quedan <= 0L) tags$p(class = "small text-danger mb-0 mt-1", tr("niveles.cupo.lleno")),
+        # The included Dev apart, never added to the seats (Luis 2026-12-21:
+        # «que se sienta sutil … que viene incluido»; cuenta_dev_incluida()).
+        tags$p(class = "small text-muted fst-italic mb-0 mt-1", tr("niveles.cupo.dev_incluida")))
     })
 
     # ── New-user button: dynamic based on client's remaining user slots ────────
@@ -2536,9 +2539,9 @@ tiersServer <- function(id, shared) {
       }, character(1))
       div(class = "alert alert-warning d-flex gap-2 align-items-start py-2",
           icon("triangle-exclamation", class = "mt-1"),
-          div(tags$strong(tr("clientes.dev.sin_dev_staff_titulo", n = as.character(length(nombres)))),
+          div(tags$strong(tr("niveles.dev.sin_dev_staff_titulo", n = as.character(length(nombres)))),
               tags$div(class = "small", paste(nombres, collapse = ", ")),
-              tags$div(class = "small text-muted", tr("clientes.dev.sin_dev_staff_texto"))))
+              tags$div(class = "small text-muted", tr("niveles.dev.sin_dev_staff_texto"))))
     })
     # Usuarios of a client: the same notice for that client, to whoever sees
     # the panel (its words say who can fix it).
@@ -2550,11 +2553,11 @@ tiersServer <- function(id, shared) {
       if (dev_vivo(u)) return(NULL)
       inv <- tryCatch(read_pending_invites(), error = function(e) NULL)
       if (invitacion_dev_pendiente(inv, cid)) return(NULL)
-      clave <- if (nivel_ti() %in% niveles_invitables_por(current_tier())) "clientes.dev.sin_dev_tope"
-               else if (isTRUE(viewer_is_staff())) "clientes.dev.sin_dev_staff_cliente" else "clientes.dev.sin_dev_cliente"
+      clave <- if (nivel_ti() %in% niveles_invitables_por(current_tier())) "niveles.dev.sin_dev_tope"
+               else if (isTRUE(viewer_is_staff())) "niveles.dev.sin_dev_staff_cliente" else "niveles.dev.sin_dev_cliente"
       div(class = "alert alert-warning d-flex gap-2 align-items-start py-2 mb-3",
           icon("triangle-exclamation", class = "mt-1"),
-          div(tags$strong(tr("clientes.dev.sin_dev_titulo", nivel = nivel_nombre(nivel_ti()))),
+          div(tags$strong(tr("niveles.dev.sin_dev_titulo", nivel = nivel_nombre(nivel_ti()))),
               tags$div(class = "small", tr(clave, nivel = nivel_nombre(nivel_ti())))))
     })
 
@@ -2927,12 +2930,12 @@ tiersServer <- function(id, shared) {
                                           evento = evento_parte_de("aprobacion_cliente", "clientes", reviewer, v$casa)),
                       error = function(e) { message("[CLIENTS] Dev invitation failed: ", conditionMessage(e)); NULL })
       if (is.null(dev)) {
-        showNotification(tr("clientes.dev.no_invitado"), type = "warning", duration = 10)
+        showNotification(tr("niveles.dev.no_invitado"), type = "warning", duration = 10)
       } else {
-        showNotification(tr(if (dev$enviado) "clientes.dev.invitado_ok" else "clientes.dev.invitado_sin_correo",
+        showNotification(tr(if (dev$enviado) "niveles.dev.invitado_ok" else "niveles.dev.invitado_sin_correo",
                             correo = tolower(trimws(row$contact_email))), type = "message", duration = 8)
         tryCatch(log_action(user = reviewer, module = "clientes", action = "invitacion_dev_cliente",
-                            description = tr("clientes.dev.log", cliente = cliente),
+                            description = tr("niveles.dev.log", cliente = cliente),
                             target_id = cliente, s3_key = "hd-admin/pending_invites.rds",
                             metadata = list(cliente = cliente, tier = nivel_ti(), correo_enviado = dev$enviado),
                             client_id = cliente, viewer_home_client_id = v$casa),
@@ -3061,7 +3064,9 @@ tiersServer <- function(id, shared) {
       active_users <- if (needs_deact) {
         tryCatch({
           u <- auth_load_usuarios(client_id = cid)
-          u[is.na(u$deleted) | u$deleted != TRUE, , drop = FALSE]
+          # The included Dev takes no seat, so it is never on the list to
+          # deactivate (Luis 2026-12-21; cuenta_dev_incluida()).
+          u[(is.na(u$deleted) | u$deleted != TRUE) & !u$account_code %in% cuenta_dev_incluida(u), , drop = FALSE]
         }, error = function(e) NULL)
       } else NULL
 
@@ -3746,7 +3751,9 @@ tiersServer <- function(id, shared) {
       # TEMA stage 5: the invited client's theme (its default until it chooses).
       html_body <- email_invite_html(dname_in, client_name, invite_url,
                                      inviter_name = inviter_name,
-                                     tema = correo_tema(client_in))   # TEMA 6-9: one rule for every mail
+                                     tema = correo_tema(client_in),   # TEMA 6-9: one rule for every mail
+                                     # Luis 2026-12-21: the Dev comes included with the plan
+                                     nota = if (identical(tier_in, nivel_ti())) "invitacion.dev_incluida")
       sent <- send_email(to      = email_in,
                          subject = paste0("Invitación a HopDesk — ", client_name),
                          html    = html_body)

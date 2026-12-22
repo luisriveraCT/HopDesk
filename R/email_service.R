@@ -505,8 +505,11 @@ invite_activation_url <- function(token, session = NULL) {
 # and "I'll ask someone first" -- and it is the honest answer to "who is
 # emailing me". Empty when the inviter could not be resolved, in which case
 # the sentence simply drops the name instead of inventing one.
+# nota: an extra dictionary line under the explanation (a key of
+# niveles.correo.*, e.g. "invitacion.dev_incluida"), or NULL.
 email_invite_html <- function(display_name, client_name, invite_url,
-                              expires_hours = 48, inviter_name = "", tema = NULL, idioma = NULL) {
+                              expires_hours = 48, inviter_name = "", tema = NULL, idioma = NULL,
+                              nota = NULL) {
   who <- trimws(inviter_name %||% "")
   opening <- if (nzchar(who))
     .email_t("invitacion.abre_con", idioma, quien = who, cliente = client_name)
@@ -517,13 +520,14 @@ email_invite_html <- function(display_name, client_name, invite_url,
   body <- sprintf(
     '<p style="margin:0 0 14px;font-size:19px;font-weight:bold;color:{{leg-texto-07090d}};">%s</p>
      <p style="margin:0 0 14px;">%s</p>
-     <p style="margin:0 0 14px;">%s</p>
+     <p style="margin:0 0 14px;">%s</p>%s
      <p style="margin:0 0 4px;">%s</p>
      %s
      %s
      <p style="margin:18px 0 0;font-size:13px;color:{{texto-2}};">%s</p>',
     .email_t("saludo", idioma, nombre = display_name), opening,
     .email_t("invitacion.que_es", idioma, cliente = client_name),
+    if (is.null(nota)) "" else sprintf('\n     <p style="margin:0 0 14px;color:{{texto-2}};">%s</p>', .email_t(nota, idioma)),
     .email_t("invitacion.entrar", idioma),
     .email_button(invite_url, tr("niveles.correo.invitacion.boton", idioma = idioma %||% hd_idioma())),
     .email_fallback_url(invite_url, idioma),
@@ -621,7 +625,8 @@ email_user_limit_warning_html <- function(client_name, current_users, max_users,
 </div>
 ', .email_t("aviso.titulo", idioma), .email_t("aviso.texto", idioma, cliente = client_name),
    .email_t("limite.activos", idioma), current_users, .email_t("limite.limite", idioma), max_users,
-   .email_t("limite.disponibles", idioma), remaining, .email_t("aviso.nota", idioma)), tema)
+   .email_t("limite.disponibles", idioma), remaining,
+   paste0(.email_t("limite.dev_incluida", idioma), "<br>", .email_t("aviso.nota", idioma))), tema)
 }
 
 email_user_limit_reached_html <- function(client_name, current_users, max_users, tema = NULL, idioma = NULL) {
@@ -642,7 +647,8 @@ email_user_limit_reached_html <- function(client_name, current_users, max_users,
 </div>
 ', .email_t("tope.titulo", idioma), .email_t("tope.texto", idioma, cliente = client_name),
    .email_t("limite.activos", idioma), current_users, max_users,
-   .email_t("tope.bloqueo", idioma), .email_t("tope.nota", idioma)), tema)
+   paste0(.email_t("tope.bloqueo", idioma), "<br><span style=\"font-size:13px;color:{{texto-2}}\">",
+          .email_t("limite.dev_incluida", idioma), "</span>"), .email_t("tope.nota", idioma)), tema)
 }
 
 email_user_request_html <- function(client_name, current_users, max_users, contact_email, tema = NULL, idioma = NULL) {

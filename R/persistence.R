@@ -4122,15 +4122,36 @@ initialize_client_folder <- function(client_id, created_by = "system") {
 # Recomputes current_users from the client's live usuarios.rds and updates
 # client_registry.rds. Fire-and-forget — never throws.
 
+# Luis 2026-12-21: one Dev account comes included with every client ("cortesía",
+# never shown as a seat): the client's first live account of the IT tier does
+# not count toward max_users. Its account_code, or NA when there is none.
+# Only ONE: a second Dev takes a seat like any account. Pure.
+cuenta_dev_incluida <- function(usuarios) {
+  ti <- get0("nivel_ti", mode = "function", ifnotfound = function() NA_character_)()
+  if (!is.data.frame(usuarios) || !nrow(usuarios) || is.na(ti)) return(NA_character_)
+  vivo <- !(usuarios[["deleted"]] %in% TRUE) & !(usuarios[["activo"]] %in% FALSE)
+  if (length(vivo) != nrow(usuarios)) vivo <- rep(TRUE, nrow(usuarios))
+  i <- which(usuarios[["tier"]] %in% ti & vivo)
+  if (!length(i)) return(NA_character_)
+  as.character(usuarios[["account_code"]][i[1]])
+}
+
+# The accounts that take a seat: not deleted, minus the included Dev.
+cuentas_con_lugar <- function(usuarios) {
+  if (!is.data.frame(usuarios) || !nrow(usuarios)) return(0L)
+  vivas <- !(usuarios[["deleted"]] %in% TRUE)
+  dev <- cuenta_dev_incluida(usuarios)
+  as.integer(sum(vivas) - (!is.na(dev)))
+}
+
 update_client_user_count <- function(client_id) {
   tryCatch({
     bucket <- .s3_bucket()
     raw <- suppressMessages(suppressWarnings(
       aws.s3::s3readRDS(object = paste0(client_id, "/usuarios.rds"), bucket = bucket)
     ))
-    n_active <- if (is.null(raw) || !is.data.frame(raw) || !nrow(raw)) 0L else {
-      nrow(raw[is.na(raw$deleted) | raw$deleted != TRUE, , drop = FALSE])
-    }
+    # The included Dev takes no seat (cuenta_dev_incluida, Luis 2026-12-21).
+    n_active <- if (is.null(raw) || !is.data.frame(raw) || !nrow(raw)) 0L else cuentas_con_lugar(raw)
     found <- FALSE
     modificar_client_registry(function(registry) {
       idx <- which(registry$client_id == client_id)
@@ -4247,8 +4268,8 @@ cupo_cliente <- function(usuarios, registro, cid) {
   if (nrow(fila) != 1L) return(NULL)
   tope <- suppressWarnings(as.integer(fila$max_users[1]))
   if (is.na(tope) || tope < 1L) return(NULL)
-  borrada <- if ("deleted" %in% names(usuarios)) usuarios$deleted %in% TRUE else rep(FALSE, nrow(usuarios))
-  usadas <- sum(!borrada)
+  # The included Dev takes no seat (Luis 2026-12-21; cuentas_con_lugar()).
+  usadas <- cuentas_con_lugar(usuarios)
   list(usadas = usadas, tope = tope, quedan = max(0L, tope - usadas))
 }
 
@@ -4326,8 +4347,18 @@ create_invite <- function(email, display_name, client_id, tier, invited_by,
     stringsAsFactors = FALSE
   )
   modificar_pending_invites(function(inv) {
-    apartados <- sum(inv$client_id %in% client_id & inv$status %in% "pending" &
-                     !(invitacion_vencida(inv$expires_at) %in% TRUE))
+    vigentes <- inv$client_id %in% client_id & inv$status %in% "pending" &
+                !(invitacion_vencida(inv$expires_at) %in% TRUE)
+    # The included Dev (Luis 2026-12-21): while the client has no live Dev, ONE
+    # Dev invitation is the included one -- it neither checks nor takes a seat.
+    ti <- get0("nivel_ti", mode = "function", ifnotfound = function() NA_character_)()
+    sin_dev <- !is.na(ti) && (function() {
+      u <- if (is.function(usuarios)) tryCatch(usuarios(), error = function(e) NULL) else usuarios
+      is.data.frame(u) && is.na(cuenta_dev_incluida(u))
+    })()
+    dev_pend <- vigentes & inv$tier %in% ti
+    if (sin_dev && identical(tier, ti) && !any(dev_pend)) return(.hd_admin_agregar(inv, new_row))
+    apartados <- sum(vigentes) - (sin_dev && any(dev_pend))
     cupo_comprobar(usuarios, client_id, apartados = apartados)
     .hd_admin_agregar(inv, new_row)
   }, evento = evento)

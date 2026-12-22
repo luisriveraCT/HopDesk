@@ -210,7 +210,10 @@ guardar_cuenta_nueva <- function(usuarios, fila, client_id, ocupados = character
                                  acceso_staff = FALSE) {
   # The seat first (PENDIENTES:289): a full client gets no account, by any
   # path; nothing is reserved. Its audit line here, once for both paths.
-  tryCatch(cupo_comprobar(usuarios, client_id), cupo_lleno = function(e) {
+  # The included Dev (the client's first live IT-tier account, Luis 2026-12-21)
+  # takes no seat, so it is never refused for one.
+  dev_incluido <- identical(fila$tier, nivel_ti()) && is.na(cuenta_dev_incluida(usuarios))
+  if (!dev_incluido) tryCatch(cupo_comprobar(usuarios, client_id), cupo_lleno = function(e) {
     cupo_lleno_registrar(evento$accion %||% "crear_usuario", evento$modulo %||% "usuarios",
                          evento$usuario, client_id, evento$home, e$cupo, target_id = fila$account_code)
     stop(e)
@@ -468,14 +471,15 @@ invitar_dev_cliente <- function(cliente, nombre_cliente, correo, por, por_nivel,
   correo <- tolower(trimws(as.character(correo %||% "")))
   if (is.na(correo) || !grepl("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", correo)) return(NULL)
   if (!nivel_ti() %in% niveles_invitables_por(por_nivel)) return(NULL)
-  nombre <- tr("clientes.dev.invitado")
+  nombre <- tr("niveles.dev.invitado")
   token <- create_invite(email = correo, display_name = nombre, client_id = cliente,
                          tier = nivel_ti(), invited_by = por, evento = evento)
   url <- invite_activation_url(token, session)
   enviado <- tryCatch(send_email(
-    to = correo, subject = tr("clientes.dev.asunto", cliente = nombre_cliente),
+    to = correo, subject = tr("niveles.dev.asunto", cliente = nombre_cliente),
     html = email_invite_html(nombre, nombre_cliente, url, inviter_name = invitador_nombre,
-                             tema = tryCatch(correo_tema(cliente), error = function(e) NULL))),
+                             tema = tryCatch(correo_tema(cliente), error = function(e) NULL),
+                             nota = "invitacion.dev_incluida")),
     error = function(e) { message("[CLIENTS] Dev invitation mail failed: ", conditionMessage(e)); FALSE })
   list(token = token, url = url, enviado = isTRUE(enviado))
 }

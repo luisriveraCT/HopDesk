@@ -92,7 +92,7 @@ compartido <- function(user, tier, cid = "hd-admin") list(
   current_user_info   = reactiveVal(list(user = user, tier = tier, is_staff = is_staff_tier(tier), client_id = "hd-admin")),
   usuario             = reactiveVal(list(user = user, tier = tier, permisos = permisos_resueltos(tier))),
   effective_client_id = function() cid, home_client_id = function() "hd-admin",
-  current_user = function() user, jump_client_id = function() if (cid == "hd-admin") NULL else cid,
+  current_user = function() user, jump_client_id = function(...) if (cid == "hd-admin") NULL else cid,
   permisos_version = reactiveVal(0L), hop_grants_db = reactiveVal(NULL), grupos_db = reactiveVal(NULL))
 s3_memoria_reset()
 assign("hd-admin/usuarios.rds", cuenta("luis", TOP, email = "luis@ejemplo.com"), envir = .mem)
@@ -126,7 +126,7 @@ tryCatch(suppressMessages(testServer(tiersServer, args = list(shared = compartid
   ok("C.3 without a contact e-mail: approved, no invitation, a warning",
      CID2 %in% leer("hd-admin/client_registry.rds")$client_id &&
        !any(leer("hd-admin/pending_invites.rds")$client_id == CID2) &&
-       any(avisos == tr("clientes.dev.no_invitado")) && is.null(fila_de("invitacion_dev_cliente")))
+       any(avisos == tr("niveles.dev.no_invitado")) && is.null(fila_de("invitacion_dev_cliente")))
   session$setInputs(main_tab = "clients"); session$flushReact()
   aviso_clientes <<- html(output$clientes_sin_dev_ui)
   fin <<- TRUE
@@ -142,18 +142,51 @@ usuarios_ui <- function(cid, tier, user = "luis") {
   })), error = function(e) message("  ERROR testServer: ", conditionMessage(e)))
   out
 }
-t1 <- tr("clientes.dev.sin_dev_titulo", nivel = nivel_nombre(TI))
+t1 <- tr("niveles.dev.sin_dev_titulo", nivel = nivel_nombre(TI))
 a_inv <- usuarios_ui(CID, TOP)
 a_sin <- usuarios_ui(CID2, TOP)
 ok("D.2 Usuarios of a client: nothing while its Dev invitation is pending; the notice when there is none (top: «invítalo»)",
    identical(a_inv, "") && grepl(t1, a_sin, fixed = TRUE) &&
-     grepl(tr("clientes.dev.sin_dev_tope", nivel = nivel_nombre(TI)), a_sin, fixed = TRUE))
+     grepl(tr("niveles.dev.sin_dev_tope", nivel = nivel_nombre(TI)), a_sin, fixed = TRUE))
 assign(paste0(CID2, "/usuarios.rds"), cuenta("adm", CLI, CID2), envir = .mem)
 a_cli <- usuarios_ui(CID2, TI, user = "adm")
 assign(paste0(CID2, "/usuarios.rds"), rbind(cuenta("adm", CLI, CID2), cuenta("dev", TI, CID2)), envir = .mem)
 a_dev <- usuarios_ui(CID2, TOP)
 ok("D.3 a client-side viewer gets «pide a HopDesk»; once a live Dev exists, no notice",
-   grepl(tr("clientes.dev.sin_dev_cliente", nivel = nivel_nombre(TI)), a_cli, fixed = TRUE) && identical(a_dev, ""))
+   grepl(tr("niveles.dev.sin_dev_cliente", nivel = nivel_nombre(TI)), a_cli, fixed = TRUE) && identical(a_dev, ""))
+
+cat("== E. the included Dev takes no seat (Luis: «viene incluido») ==\n")
+cinco <- rbind(cuenta("a", CLI, "c"), cuenta("b", CLI, "c"), cuenta("e", CLI, "c"), cuenta("f", CLI, "c"))
+ok("E.1 one live Dev is included; a second takes a seat; a deleted one is not included",
+   identical(cuentas_con_lugar(cinco), 4L) && identical(cuentas_con_lugar(rbind(cinco, cuenta("d", TI, "c"))), 4L) &&
+     identical(cuentas_con_lugar(rbind(cinco, cuenta("d", TI, "c"), cuenta("d2", TI, "c"))), 5L) &&
+     is.na(cuenta_dev_incluida(cuenta("d", TI, "c", deleted = TRUE))) &&
+     identical(cuenta_dev_incluida(rbind(cinco, cuenta("d", TI, "c"))), "U_d") &&
+     identical(cuenta_dev_incluida(rbind(cuenta("d", TI, "c"), cinco, cuenta("d2", TI, "c"))), "U_d"))
+s3_memoria_reset()
+assign("hd-admin/client_registry.rds", .hd_admin_agregar(.schema_client_registry()[0, , drop = FALSE],
+       data.frame(client_id = "c", display_name = "Grupo C", status = "active", max_users = 5L, current_users = 9L,
+                  stringsAsFactors = FALSE)), envir = .mem)
+assign("c/usuarios.rds", rbind(cinco, cuenta("d", TI, "c")), envir = .mem)
+update_client_user_count("c")
+ok("E.2 update_client_user_count: 4 accounts + the Dev = 4 used",
+   identical(as.integer(get("hd-admin/client_registry.rds", envir = .mem)$current_users), 4L))
+assign("hd-admin/usuarios.rds", cuenta("luis", TOP, email = "luis@ejemplo.com"), envir = .mem)
+cupo <- ""
+tryCatch(suppressMessages(testServer(tiersServer, args = list(shared = compartido("luis", TOP, "c")), {
+  session$flushReact(); cupo <<- html(output$new_user_btn_ui)
+})), error = function(e) message("  ERROR testServer: ", conditionMessage(e)))
+ok("E.3 Usuarios of the client: «4 de 5 · 1 disponibles» and the Dev apart, not added",
+   grepl(tr("niveles.cupo.resumen", usadas = "4", limite = "5", disponibles = "1"), cupo, fixed = TRUE) &&
+     grepl(tr("niveles.cupo.dev_incluida"), cupo, fixed = TRUE))
+limpiar(); assign("hd-admin/pending_invites.rds", .schema_pending_invites(), envir = .mem)
+invitar_dev_cliente("c", "Grupo C", "dev@c.mx", por = "luis", por_nivel = TOP)
+ok("E.4 the Dev invitation says it comes included; another invitation does not",
+   grepl(tr("niveles.correo.invitacion.dev_incluida"), correos[[1]]$html, fixed = TRUE) &&
+     !grepl(tr("niveles.correo.invitacion.dev_incluida"), email_invite_html("X", "C", "https://x/?invite=1"), fixed = TRUE))
+ok("E.5 the capacity mails (warning and full) carry the included Dev line",
+   grepl(tr("niveles.correo.limite.dev_incluida"), email_user_limit_warning_html("C", 4L, 5L), fixed = TRUE) &&
+     grepl(tr("niveles.correo.limite.dev_incluida"), email_user_limit_reached_html("C", 5L, 5L), fixed = TRUE))
 
 cat(sprintf("\n=== %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0) quit(status = 1)
