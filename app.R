@@ -143,6 +143,10 @@ PANORAMA_ES_INICIO <- TRUE
 # (admin deployment) and a tier's tab list chooses from. One list for the
 # first paint (menu_css_inicial) and the menu's one observer (T87-M8).
 HD_PESTANAS_FINANCIERAS <- c("PAN", "CAL", "VEN", "PH", "BNC", "IC", "PSV", "REQ", "FC", "RPT")
+# HOTFIX2 (2026-12-22): app.R corre en su propio entorno en shinyapps; las
+# funciones de R/ (movil_pestanas_opciones) viven en el global y no la veían:
+# «object HD_PESTANAS_FINANCIERAS not found» tumbaba la sesión al entrar.
+assign("HD_PESTANAS_FINANCIERAS", HD_PESTANAS_FINANCIERAS, envir = globalenv())
 
 # ── UI ─────────────────────────────────────────────────────────────────────────
 ui <- bslib::page_navbar(
