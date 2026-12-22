@@ -663,3 +663,19 @@ R/tema_registro.R	color-mix(in srgb,	expresión CSS que arma el generador de tem
 R/tema_registro.R	Every theme first gets the common block (.HD_PUENTE_COMUN: the page and	comentario que el generador escribe en www/hd_temas.css, no se muestra
 R/tema_registro.R	at the theme's roles, only under the themes with puente = TRUE. Clasico	comentario que el generador escribe en www/hd_temas.css, no se muestra
 R/tema_registro.R	has no bridge: apart from the common block, Bootstrap stays as it is.	comentario que el generador escribe en www/hd_temas.css, no se muestra
+R/avisos_datos.R	Saldo vencido	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Moneda	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Tipo	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Empresa	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Documento	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Parte	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Fecha de contabilización	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Código de cliente	nombre de columna de los datos (SAP/agenda), no se muestra
+R/avisos_datos.R	Código de proveedor	nombre de columna de los datos (SAP/agenda), no se muestra
+R/erp_connector_registry.R	Service Layer URL	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
+R/erp_connector_registry.R	Company (CompanyDB)	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
+R/erp_connector_registry.R	Verificar certificado SSL	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
+R/erp_connector_registry.R	Usuario	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
+R/erp_connector_registry.R	Contraseña	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
+R/erp_connector_registry.R	SAP Business One — Service Layer	nombre del producto del conector (marca), no se traduce
+R/erp_connector_registry.R	Unknown erp_type or missing test_fn:	mensaje guardado en last_test_message (dato de la conexión); error de programación

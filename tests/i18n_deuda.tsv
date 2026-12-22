@@ -7,28 +7,12 @@ R/app_audit.R	HD Staff	1
 R/auth.R	Esta cuenta ha sido bloqueada. Contacta a tu administrador.	1
 R/avisos_correos.R	Fraunces,Georgia,serif	1
 R/avisos_correos.R	Lato,Arial,sans-serif	1
-R/avisos_datos.R	Código de cliente	1
-R/avisos_datos.R	Código de proveedor	1
-R/avisos_datos.R	Documento	2
-R/avisos_datos.R	Empresa	2
-R/avisos_datos.R	Fecha de contabilización	2
-R/avisos_datos.R	Moneda	3
-R/avisos_datos.R	Parte	2
-R/avisos_datos.R	Saldo vencido	2
-R/avisos_datos.R	Tipo	2
 R/avisos_umbrales.R	Código de cliente	1
 R/cashflow_preview_module.R	Moneda	1
 R/cashflow_preview_module.R	Tipo	1
 R/cashflow_preview_module.R	dd MMM	1
 R/diagnostico_cliente.R	s=%s cid=%s	1
 R/diagnostico_cliente.R	vivas=%d abriendo=%d/max=%d solape=%.1fs bloqueado=%.1fs	1
-R/erp_connector_registry.R	Company (CompanyDB)	1
-R/erp_connector_registry.R	Contraseña	1
-R/erp_connector_registry.R	SAP Business One — Service Layer	1
-R/erp_connector_registry.R	Service Layer URL	1
-R/erp_connector_registry.R	Unknown erp_type or missing test_fn:	1
-R/erp_connector_registry.R	Usuario	1
-R/erp_connector_registry.R	Verificar certificado SSL	1
 R/forecasting_source_banxico.R	BANXICO_TOKEN not configured	1
 R/forecasting_source_banxico.R	JSON parse failed	1
 R/forecasting_source_banxico.R	missing serie in fetch_params	1
