@@ -92,67 +92,6 @@ R/hd_piezas.R	Empty, empty-with-search and loading messages are always shown.	1
 R/hd_piezas.R	New data keeps scroll, sort, search and selection (minus ids that no longer exist).	1
 R/hd_piezas.R	Rows are identified by id, never by position.	1
 R/hd_piezas.R	Sorting uses each cell's real value, not its formatted text.	1
-R/hd_registro.R	Abono parcial	1
-R/hd_registro.R	Accesos de salto	1
-R/hd_registro.R	Actividad y Bitácora Global	1
-R/hd_registro.R	Agenda de Hoy · Cobros	1
-R/hd_registro.R	Agenda de Hoy · Pagos	1
-R/hd_registro.R	Amortización del asistente	1
-R/hd_registro.R	Avisos publicados (Panorama › Publicar)	1
-R/hd_registro.R	Bitácora de descargas (pronósticos)	1
-R/hd_registro.R	Business Partners SAP	1
-R/hd_registro.R	Calendario de mercado (staff)	1
-R/hd_registro.R	Catálogo de bancos	1
-R/hd_registro.R	Clientes registrados	1
-R/hd_registro.R	Cola de correos	1
-R/hd_registro.R	Conflictos al editar un pasivo	1
-R/hd_registro.R	Contactos activos	1
-R/hd_registro.R	Cuentas (pestaña Bancos)	1
-R/hd_registro.R	Cuentas bloqueadas	1
-R/hd_registro.R	Cuentas de empresa	1
-R/hd_registro.R	Datos crudos de SAP	1
-R/hd_registro.R	De quién recibo avisos (Panorama)	1
-R/hd_registro.R	Descargar todos los pagos	1
-R/hd_registro.R	Detalle del día · vista Resumen	1
-R/hd_registro.R	Eliminar movimientos (confirmación)	1
-R/hd_registro.R	Empresas	1
-R/hd_registro.R	Escáner IC	1
-R/hd_registro.R	Evidencia · tabla pegada de Excel	1
-R/hd_registro.R	Facturas (lupa del Calendario)	1
-R/hd_registro.R	Facturas de una celda de la Escalera	1
-R/hd_registro.R	Facturas del Mapa IC	1
-R/hd_registro.R	Facturas del par intercompany	1
-R/hd_registro.R	Flujo de caja (vista previa)	1
-R/hd_registro.R	Historial de confirmaciones	1
-R/hd_registro.R	Importar TXT (vista previa)	1
-R/hd_registro.R	Invitaciones pendientes	1
-R/hd_registro.R	Libro de Banco	1
-R/hd_registro.R	Lista de pasivos	1
-R/hd_registro.R	Métodos de pronóstico	1
-R/hd_registro.R	Papelera	1
-R/hd_registro.R	Papelera de pasivos	1
-R/hd_registro.R	Pasivos · Costo de la deuda	1
-R/hd_registro.R	Pasivos · Servicio de la deuda (12 meses)	1
-R/hd_registro.R	Pasivos · Tabla	1
-R/hd_registro.R	Proveedores · catálogo activo	1
-R/hd_registro.R	Proveedores · inactivos	1
-R/hd_registro.R	Provisiones de una celda (Pasivos)	1
-R/hd_registro.R	Provisiones del asistente	1
-R/hd_registro.R	Reasignar cuenta	1
-R/hd_registro.R	Registro IC guardado	1
-R/hd_registro.R	Reporte de BajíoNet	1
-R/hd_registro.R	Requisiciones	1
-R/hd_registro.R	Revisión del Excel de proveedores	1
-R/hd_registro.R	Saldos por empresa y contraparte	1
-R/hd_registro.R	Selector de provisiones (Agregar evidencia)	1
-R/hd_registro.R	Sincro de agenda	1
-R/hd_registro.R	Solicitudes pendientes	1
-R/hd_registro.R	Suscripciones de pronóstico	1
-R/hd_registro.R	Todo el historial (Panorama)	1
-R/hd_registro.R	Usuarios	1
-R/hd_registro.R	Vencidos	1
-R/hd_registro.R	Vencidos · Escalera de vencimientos	1
-R/hd_registro.R	Ver archivos de pago	1
 R/hd_table.R	Date	1
 R/hd_table.R	bar action '%s'	1
 R/hd_table.R	has a tono or destacar	1
