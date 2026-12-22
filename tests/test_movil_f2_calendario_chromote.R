@@ -47,7 +47,7 @@ pagina <- function(con_movil) paste0(
   '<link rel="stylesheet" href="hd_temas.css"><link rel="stylesheet" href="hd_clasico_legado.css">',
   as.character(app_styles()),
   if (con_movil) '<link rel="stylesheet" href="cal_movil.css">' else '',
-  '<script>window.__enviado = []; window.Shiny = { setInputValue: function (id, v) { window.__enviado.push({ id: id, date: v && v.date }); } };',
+  '<script>window.__enviado = []; window.Shiny = { setInputValue: function (id, v) { window.__enviado.push({ id: id, date: (v && v.date) || (typeof v === \'string\' ? v : null) }); } };',
   'var __d = ', jsonlite::toJSON(es[grepl("^comun\\.calendario\\.", names(es))], auto_unbox = TRUE),
   '; window.hdT = function (k) { return __d[k] || k; };</script>',
   if (con_movil) '<script src="cal_movil.js"></script>' else '',
@@ -131,6 +131,23 @@ tryCatch({
   ev("(function(){ var o = document.querySelector('.cal-outer'); o.innerHTML = o.innerHTML.replace(/<div class=\"cal-movil-dia\"[\\s\\S]*$/, '').replace(/ cal-movil-sel/g, '').replace(/ data-cal-movil=\"1\"/g, ''); return true; })()")
   pausa(0.5)
   ok("[phone] drawn again, the 20th is still the chosen day", identical(as.integer(panel()$filas), 2L))
+  # Sliding the month: left = December, right = October (month_sel, as the picker).
+  desliza <- function(x0, x1) {
+    y <- ev("Math.round(document.querySelector('.cal-grid').getBoundingClientRect().top + 60)")
+    invisible(b$Input$dispatchTouchEvent(type = "touchStart", touchPoints = list(list(x = x0, y = y))))
+    invisible(b$Input$dispatchTouchEvent(type = "touchMove", touchPoints = list(list(x = (x0 + x1) / 2, y = y))))
+    invisible(b$Input$dispatchTouchEvent(type = "touchEnd", touchPoints = list()))
+    pausa(0.3)
+  }
+  ev("window.__enviado = []; true")
+  desliza(300, 80); desliza(80, 300)
+  env <- ev("window.__enviado.filter(function (e) { return e.id === 'month_sel'; })")
+  ev("window.__enviado = []; true")
+  invisible(b$Input$dispatchTouchEvent(type = "touchStart", touchPoints = list(list(x = 200, y = 300))))
+  invisible(b$Input$dispatchTouchEvent(type = "touchEnd", touchPoints = list()))
+  pausa(0.3)
+  ok(sprintf("[phone] sliding left asks for December, right for October (%s)", paste(vapply(env, function(e) e$date %||% "?", ""), collapse = ", ")),
+     length(env) == 2L && identical(env[[1]]$date, "2026-12-01") && identical(env[[2]]$date, "2026-10-01"))
   pantalla(1000L, 700L)
   pausa(0.5)
   ok("[phone -> 1000 px] wider than a phone the list goes and the tiles are as before",

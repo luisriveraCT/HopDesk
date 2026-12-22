@@ -76,6 +76,10 @@ ok("no text written by hand: textContent only from t(), the date or a cloned til
    all(grepl("textContent = (t\\(|tituloDe\\(|''$)", regmatches(sin_com_js, gregexpr("textContent = [^;]+", sin_com_js))[[1]])))
 ok("the button fires the tile's own onclick (cal_click), letting one click through",
    grepl("dejarPasar = true; tile.click(); dejarPasar = false;", js, fixed = TRUE))
+ok("sliding sideways sends month_sel, the month picker's own input (hopMPickSel), only on a phone",
+   grepl("Shiny.setInputValue('month_sel', mes, { priority: 'event' });", js, fixed = TRUE) &&
+     grepl("Shiny.setInputValue('month_sel', newVal, {priority: 'event'});", leer("R/ui_components.R"), fixed = TRUE) &&
+     grepl("if (!MQ.matches || ev.touches.length !== 1", js, fixed = TRUE))
 ok("it never writes style or display", !grepl("\\.style\\.|display\\s*=(?!=)", sin_com_js, perl = TRUE))
 
 # ── 4. What calendar_html() gives ───────────────────────────────────────────

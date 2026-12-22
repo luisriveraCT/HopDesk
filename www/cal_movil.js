@@ -92,6 +92,27 @@
     pintar(tile.closest('.cal-grid'), tile);
   }, true);
 
+  // Sliding the month sideways: left = next month, right = the one before.
+  // It sends month_sel, the same input the month picker sends (hopMPickSel,
+  // R/ui_components.R). A slide is mostly sideways and at least 50 px.
+  var toque = null;
+  document.addEventListener('touchstart', function (ev) {
+    toque = null;
+    if (!MQ.matches || ev.touches.length !== 1 || !ev.target.closest || !ev.target.closest('.cal-outer .cal-grid')) return;
+    toque = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, grid: ev.target.closest('.cal-grid') };
+  }, { passive: true });
+  document.addEventListener('touchend', function (ev) {
+    if (!toque || !ev.changedTouches.length) return;
+    var dx = ev.changedTouches[0].clientX - toque.x, dy = ev.changedTouches[0].clientY - toque.y, grid = toque.grid;
+    toque = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    var una = grid.querySelector('.cal-tile:not(.cal-tile--empty)'), f = una && fechaDe(una);
+    if (!f || !window.Shiny) return;
+    var p = f.split('-'), d = new Date(+p[0], +p[1] - 1 + (dx < 0 ? 1 : -1), 1);
+    var mes = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
+    Shiny.setInputValue('month_sel', mes, { priority: 'event' });
+  }, { passive: true });
+
   new MutationObserver(alDibujar).observe(document.documentElement, { childList: true, subtree: true });
   // Turning to a phone width (or back) after the calendar was drawn.
   var alCambiar = function () {
