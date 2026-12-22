@@ -52,7 +52,7 @@ HD_CELDA_MARCAS <- list(
   vencida    = list(icono = "!",      clave = "tablas.celda.vencida"),
   confirmada = list(icono = "\u2713", clave = "tablas.celda.confirmada"))
 HD_CELDA_BOTONES <- list(
-  provision   = list(icono = "\u26a1", clave = "tablas.accion.provision"),
+  provision   = list(icono = "fa:bolt:oro", clave = "tablas.accion.provision"),
   comprobante = list(icono = "\u21a9", clave = "tablas.accion.comprobante"))
 
 # Dictionary key -> text; anything that isn't a key is used as-is.

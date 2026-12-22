@@ -49,7 +49,20 @@ cadenas_r <- function(f) {
 sin_comentarios_js <- function(l) {
   x <- paste(l, collapse = "\n")
   x <- gsub("/\\*.*?\\*/", "", x, perl = TRUE)
-  gsub("(^|[^:\"'\\\\])//[^\n]*", "\\1", x, perl = TRUE)
+  escapes_js(gsub("(^|[^:\"'\\\\])//[^\n]*", "\\1", x, perl = TRUE))
+}
+# A JS escape is the character it writes: '\\uD83D\\uDCCE' (a surrogate pair),
+# '\\u26a1' and '\\u{1F4CE}' (hdtable.js drew a clip that way, unseen).
+# perl = TRUE: on Windows the default engine miscounts after a non-BMP character.
+escapes_js <- function(x) {
+  par <- "\\\\u([dD][89abAB][0-9a-fA-F]{2})\\\\u([dD][c-fC-F][0-9a-fA-F]{2})"
+  for (m in unique(regmatches(x, gregexpr(par, x, perl = TRUE))[[1]])) {
+    h <- strtoi(substr(m, 3, 6), 16L); l <- strtoi(substr(m, 9, 12), 16L)
+    x <- gsub(m, intToUtf8(0x10000 + (h - 0xD800) * 1024 + (l - 0xDC00)), x, fixed = TRUE)
+  }
+  for (m in unique(regmatches(x, gregexpr("\\\\u\\{[0-9a-fA-F]+\\}|\\\\u[0-9a-fA-F]{4}", x, perl = TRUE))[[1]]))
+    x <- gsub(m, intToUtf8(strtoi(gsub("[^0-9a-fA-F]", "", substring(m, 3)), 16L)), x, fixed = TRUE)
+  x
 }
 
 r_files  <- c(list.files("R", pattern = "\\.R$", recursive = TRUE, full.names = TRUE), "app.R")
@@ -67,13 +80,13 @@ names(conteo) <- sub("^\\./", "", names(conteo))
 
 # The ratchet: other fronts' files, asked in coordinacion/TEMA.md (2026-12-21).
 PENDIENTES <- c(
-  "R/hd_table.R"         = 7,   # T: the row actions' icons (buscar, contactos, provision, inactivar, ...)
-  "R/hd_columnas.R"      = 1,   # T: provision's ⚡
-  "R/hd_registro.R"      = 2,   # T: ⚡ in two tables' notas
   "R/requisiciones_module.R" = 1)  # E: ⚠ when a picture has no source
 
 ok("el guardián lee los archivos (R, JS, diccionarios, CSS)",
    length(r_files) > 50L && length(json_files) == 2L && length(js_files) > 3L)
+ok("el guardián ve un emoji escrito con escape en JS (par sustituto, \\u26a1, \\u{...}) y no en un comentario",
+   cuenta(sin_comentarios_js(c("var a = '\\uD83D\\uDCCE 3';", "var b = '\\u26a1', c = '\\u{1F50C}';",
+                                "var d = '\\u2713 \\u00e9'; // '\\uD83C\\uDF89'"))) == 3)
 ok("el guardián ve un emoji escrito con escape en una cadena de R",
    local({ f <- tempfile(fileext = ".R"); writeLines('x <- "\\U0001f512 Personal"; # 🎉 en comentario no cuenta', f)
      cuenta(cadenas_r(f)) == 1 }))

@@ -77,6 +77,22 @@
     if (texto != null) e.textContent = texto;
     return e;
   }
+  // An action's or a cell button's icon: "fa:<name>" or "fa:<name>:<color>"
+  // is a Font Awesome icon with the theme's icon colour (hd_icono(), never an
+  // emoji: Luis, 2026-12-21); anything else stays text (the typographic
+  // glyphs ✎ ↩ ⇕ ＋ ↶ ✓). `resto`: text after the icon (the clip's count).
+  var FA_ICONO = /^fa:([a-z0-9-]+)(?::([a-z]+))?$/;
+  function nodoIcono(tag, cls, icono, resto) {
+    var m = FA_ICONO.exec(icono == null ? '' : String(icono));
+    if (!m) return nodo(tag, cls, resto != null ? icono + resto : icono);
+    var e = nodo(tag, cls), i = document.createElement('i');
+    i.className = 'fa-solid fa-' + m[1] + ' hd-ic' + (m[2] ? ' hd-ic-' + m[2] : '');
+    i.setAttribute('aria-hidden', 'true');
+    e.appendChild(i);
+    if (resto != null) e.appendChild(document.createTextNode(resto));
+    return e;
+  }
+  var ICONO_ADJUNTOS = 'fa:paperclip';
   // Lowercase, accent-free: what search compares.
   function plano(s) {
     return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -1408,10 +1424,10 @@
       var molde = nodo('div', 'hdt-acc-molde');
       molde.setAttribute('aria-hidden', 'true');
       if (st.p.agregado) molde.appendChild(nodo('span', 'hdt-agregado', '\u2713'));
-      if (st.p.adjuntos) molde.appendChild(nodo('span', 'hdt-accion hdt-adjuntos', '\uD83D\uDCCE 99'));
+      if (st.p.adjuntos) molde.appendChild(nodoIcono('span', 'hdt-accion hdt-adjuntos', ICONO_ADJUNTOS, ' 99'));
       st.accFila.forEach(function (a) {
         var texto = a.estilo === 'texto';
-        molde.appendChild(nodo('span', 'hdt-accion' + (texto ? ' hdt-accion-texto' : ''), texto ? a.titulo : a.icono));
+        molde.appendChild(nodoIcono('span', 'hdt-accion' + (texto ? ' hdt-accion-texto' : ''), texto ? a.titulo : a.icono));
       });
       tha.appendChild(molde);
       tr.appendChild(tha);
@@ -1437,7 +1453,7 @@
       frag.appendChild(v);
     }
     if (n) {
-      var b = nodo('button', 'hdt-accion hdt-adjuntos', '\uD83D\uDCCE ' + FMT_N.format(n));
+      var b = nodoIcono('button', 'hdt-accion hdt-adjuntos', ICONO_ADJUNTOS, ' ' + FMT_N.format(n));
       b.type = 'button';
       b.dataset.accion = 'adjuntos';
       b.title = t('tablas.accion.adjuntos');
@@ -1463,7 +1479,7 @@
       // An action this row doesn't show leaves an invisible gap of its own
       // width, so every action keeps its column across rows.
       if ((permitidas && !permitidas[a.accion]) || (a.accion === 'provision' && !st.prov[i])) {
-        var hueco = nodo('span', 'hdt-accion hdt-accion-hueco' + (texto ? ' hdt-accion-texto' : ''), texto ? a.titulo : a.icono);
+        var hueco = nodoIcono('span', 'hdt-accion hdt-accion-hueco' + (texto ? ' hdt-accion-texto' : ''), texto ? a.titulo : a.icono);
         hueco.setAttribute('aria-hidden', 'true');
         td.appendChild(hueco);
         return;
@@ -1471,8 +1487,8 @@
       // "agregar" on a row already in the Agenda: ✓, and the same button
       // takes it out (accion "quitar_agenda").
       var quitar = a.accion === 'agregar' && st.p.agregado && st.agr[i];
-      var b = nodo('button', 'hdt-accion' + (texto ? ' hdt-accion-texto' : '') + (quitar ? ' hdt-quitar-agenda' : ''),
-                   quitar ? '\u2713' : texto ? a.titulo : a.icono);
+      var b = nodoIcono('button', 'hdt-accion' + (texto ? ' hdt-accion-texto' : '') + (quitar ? ' hdt-quitar-agenda' : ''),
+                        quitar ? '\u2713' : texto ? a.titulo : a.icono);
       b.type = 'button';
       b.dataset.accion = quitar ? 'quitar_agenda' : a.accion;
       b.title = quitar ? t('tablas.accion.quitar_agenda') : a.titulo;
@@ -1657,7 +1673,7 @@
     // painted; the server ignores it all the same.
     var oc = OCULTAS[st.root.id];
     if (bo && cfg.botones[bo] && !st.bloq[i] && !(oc && oc.indexOf(bo) >= 0)) {
-      var b = nodo('button', 'hdt-celda-btn', cfg.botones[bo].icono);
+      var b = nodoIcono('button', 'hdt-celda-btn', cfg.botones[bo].icono);
       b.type = 'button';
       b.dataset.accion = bo;
       b.title = cfg.botones[bo].titulo;
@@ -2026,13 +2042,13 @@
       var texto = a.estilo === 'texto';
       var g = a.grupo ? filasAccionGrupo(st, u, a.accion) : null;
       if (!g || !g.filas.length) {
-        var hueco = nodo('span', 'hdt-accion hdt-accion-hueco' + (texto ? ' hdt-accion-texto' : ''), texto ? a.titulo : a.icono);
+        var hueco = nodoIcono('span', 'hdt-accion hdt-accion-hueco' + (texto ? ' hdt-accion-texto' : ''), texto ? a.titulo : a.icono);
         hueco.setAttribute('aria-hidden', 'true');
         td.appendChild(hueco);
         return;
       }
       var quitar = g.accion === 'quitar_agenda';
-      var b = nodo('button', 'hdt-accion' + (quitar ? ' hdt-quitar-agenda' : ''), quitar ? '\u2713' : a.icono);
+      var b = nodoIcono('button', 'hdt-accion' + (quitar ? ' hdt-quitar-agenda' : ''), quitar ? '\u2713' : a.icono);
       b.type = 'button';
       b.dataset.accion = a.accion;
       b.title = quitar ? t('tablas.accion.quitar_agenda') : a.titulo;
