@@ -50,7 +50,7 @@ panoramaPublicarUI <- function(id) {
               shiny::span(class = "pan-contador", id = ns("mensaje_n"), paste0("0 / ", PANORAMA_MENSAJE_MAX))),
             shiny::div(class = "pan-campo pan-adjuntos",   # Luis 2026-12-22: images and tables
               shiny::tags$head(
-                shiny::tags$link(rel = "stylesheet", href = "requisiciones.css?v=9"),
+                shiny::tags$link(rel = "stylesheet", href = "requisiciones.css?v=10"),
                 shiny::tags$script(src = "requisiciones_paste.js?v=2")),
               shiny::div(class = "pan-etiqueta", tr("panorama.publicar.adjuntos.titulo")),
               shiny::div(id = ns("adj_zona"), class = "hdreq-zona pan-adj-zona", tabindex = "0",
