@@ -220,6 +220,9 @@ R/tiers_module.R	no se pudo leer client_registry	motivo técnico de cortar(): va
 R/tiers_module.R	no se pudo leer client_requests	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
 R/tiers_module.R	ya está en el registro	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
 R/tiers_module.R	ya estaba	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	Cuenta '	descripción de la bitácora (log_action: crear_usuario / eliminar_usuario), no se muestra como texto de pantalla
+R/tiers_module.R	Permisos/tier de '	descripción de la bitácora (log_action: editar_usuario), no se muestra como texto de pantalla
+R/tiers_module.R	Solicitud de %s resuelta: %d aprobado(s), %d denegado(s).	message_text que se guarda en la notificación de staff (append_hd_notification): es dato guardado, como last_test_message
 R/pasivos_wizard_steps.R	card mb-2 border	clase CSS de la tarjeta de categoría, no es texto
 R/pasivos_wizard_steps.R	card mb-2 border-primary shadow-sm	clase CSS de la tarjeta de categoría, no es texto
 R/pasivos_wizard_module.R	, the row could not be built:	descripción de la bitácora (.wiz_log), no se muestra

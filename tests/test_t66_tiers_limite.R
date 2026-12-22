@@ -123,7 +123,8 @@ tm <- paste(readLines(F_T, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 ok("both fields are hd_numero_input(..., formato = \"entero\")",
    # [CAMBIA] 2026-12-18: the request's label comes from the dictionary.
    grepl('hd_numero_input\\(ns\\("req_max_users"\\), tr\\("niveles.clientes.limite_usuarios"\\), formato = "entero"', tm) &&
-     grepl('hd_numero_input\\(ns\\("edit_max_users"\\), "Límite de usuarios", formato = "entero"', tm))
+     # [CAMBIA] 2026-12-22: the edit's label too (i18n sweep of Usuarios).
+     grepl('hd_numero_input\\(ns\\("edit_max_users"\\), tr\\("niveles.clientes.limite_usuarios"\\), formato = "entero"', tm))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

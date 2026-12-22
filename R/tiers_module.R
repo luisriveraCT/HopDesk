@@ -24,10 +24,10 @@
 # .payment_audit_can_view, etc.) must already exist when this file is
 # sourced, which app.R's source() order guarantees.
 .ACTIVITY_VIEWS <- list(
-  list(id = "actividad", label = "Actividad", icon = "clock-rotate-left",
+  list(id = "actividad", label = "niveles.actividad.vista.actividad", icon = "clock-rotate-left",
        can_view = function(shared) TRUE,
        ui       = function(ns) auditLogViewerUI(ns("activity_viewer"))),
-  list(id = "pagos", label = "Archivos de pago", icon = "file-invoice-dollar",
+  list(id = "pagos", label = "niveles.actividad.vista.pagos", icon = "file-invoice-dollar",
        can_view = .payment_audit_can_view,
        ui       = function(ns) pagosAuditViewerUI(ns("pagos_viewer")))
 )
@@ -88,7 +88,7 @@ tiers_ir_a <- function(url_search) {
   list(
     # ── Tab: Usuarios ──────────────────────────────────────────────────────
     usuarios = bslib::nav_panel(
-      title = tagList(icon("users"), " Usuarios"),
+      title = tagList(icon("users"), " ", tr("niveles.pestana.usuarios")),
       value = "usuarios",
       div(
         class = "mt-3",
@@ -100,7 +100,7 @@ tiers_ir_a <- function(url_search) {
               class = "card border-0 shadow-sm",
               div(
                 class = "card-header bg-white py-2 d-flex align-items-center justify-content-between",
-                tags$span(class = "fw-semibold", tagList(icon("users"), " Cuentas del sistema")),
+                tags$span(class = "fw-semibold", tagList(icon("users"), " ", tr("niveles.usuarios.cuentas"))),
                 uiOutput(ns("new_user_btn_ui"))
               ),
               uiOutput(ns("cupo_ui")),   # the client's seats (cupo_cliente)
@@ -114,11 +114,11 @@ tiers_ir_a <- function(url_search) {
                           tagList(icon("user-plus"), " ", tr("niveles.cupo.boton.nueva"))),
                   fluidRow(
                     column(6,
-                      textInput(ns("new_display_name"), "Nombre para mostrar",
-                                placeholder = "Ej: Tesorería")
+                      textInput(ns("new_display_name"), tr("niveles.usuarios.alta.nombre"),
+                                placeholder = tr("niveles.usuarios.alta.nombre_ej"))
                     ),
                     column(6,
-                      textInput(ns("new_username"), "Nombre de usuario",
+                      textInput(ns("new_username"), tr("niveles.usuarios.alta.usuario"),
                                 placeholder = "Ej: tesoreria")
                     )
                   ),
@@ -133,22 +133,22 @@ tiers_ir_a <- function(url_search) {
                                       tr("cuentas.usuarios.correo_opcional_ayuda")))
                   ),
                   fluidRow(
-                    column(6, passwordInput(ns("new_password"),  "Contraseña")),
-                    column(6, passwordInput(ns("new_password2"), "Confirmar contraseña"))
+                    column(6, passwordInput(ns("new_password"),  tr("niveles.usuarios.alta.contrasena"))),
+                    column(6, passwordInput(ns("new_password2"), tr("niveles.usuarios.confirmar_contrasena")))
                   ),
                   fluidRow(
                     column(6, uiOutput(ns("new_tier_ui"))),
                     column(6,
                       tags$div(style = "margin-top:26px;",
-                        checkboxInput(ns("new_activo"), "Cuenta activa", value = TRUE))
+                        checkboxInput(ns("new_activo"), tr("niveles.usuarios.alta.activa"), value = TRUE))
                     )
                   ),
                   div(
                     class = "d-flex gap-2 mt-1",
                     actionButton(ns("btn_save_new_user"),
-                                 tagList(icon("floppy-disk"), " Crear cuenta"),
+                                 tagList(icon("floppy-disk"), " ", tr("niveles.usuarios.alta.crear")),
                                  class = "btn btn-primary btn-sm"),
-                    actionButton(ns("btn_cancel_new_user"), "Cancelar",
+                    actionButton(ns("btn_cancel_new_user"), tr("comun.cancelar"),
                                  class = "btn btn-outline-secondary btn-sm")
                   )
                 )
@@ -163,72 +163,69 @@ tiers_ir_a <- function(url_search) {
         div(
           class = "alert alert-light border small mt-3",
           icon("circle-info", class = "text-primary"),
-          tags$strong(" Tier vs. Permisos: "),
-          "El tier define el rol base del usuario y sus permisos por defecto. ",
-          "Los permisos individuales son ", tags$em("overrides"),
-          " que se aplican encima del tier. ",
-          "Un JSON vacío significa que el usuario tiene exactamente los permisos de su tier."
+          tags$strong(" ", tr("niveles.usuarios.nota.titulo"), " "),
+          HTML(tr("niveles.usuarios.nota.texto"))
         )
       )
     ),
 
     # ── Tab: Actividad ────────────────────────────────────────────────────
     actividad = bslib::nav_panel(
-      title = tagList(icon("clock-rotate-left"), " Actividad"),
+      title = tagList(icon("clock-rotate-left"), " ", tr("niveles.pestana.actividad")),
       value = "actividad",
       div(
         class = "mt-3",
         tags$h6(class = "fw-semibold mb-0",
-                tagList(icon("clock-rotate-left"), " Registro de actividad del sistema")),
+                tagList(icon("clock-rotate-left"), " ", tr("niveles.actividad.titulo"))),
         uiOutput(ns("activity_section"))
       )
     ),
 
     # ── Tab: Seguridad (principal only) — hidden entirely from clients ────
     security = bslib::nav_panel(
-      title = tagList(icon("shield-halved"), " Seguridad"),
+      title = tagList(icon("shield-halved"), " ", tr("niveles.pestana.seguridad")),
       value = "security",
       uiOutput(ns("security_section"))
     ),
 
     # ── Tab: Clientes (principal / hopdesk) — hidden entirely from clients ─
     clients = bslib::nav_panel(
-      title = tagList(icon("building-user"), " Clientes"),
+      title = tagList(icon("building-user"), " ", tr("niveles.pestana.clientes")),
       value = "clients",
       uiOutput(ns("clients_section"))
     ),
 
     # ── Tab: Invitaciones (can_manage_invites) — visible to dev too ───────
     invites = bslib::nav_panel(
-      title = tagList(icon("envelope-open-text"), " Invitaciones"),
+      title = tagList(icon("envelope-open-text"), " ", tr("niveles.pestana.invitaciones")),
       value = "invites",
       uiOutput(ns("invites_section"))
     ),
 
     # ── Tab: Accesos de Salto — hidden entirely from clients ──────────────
     hop_perms = bslib::nav_panel(
-      title = tagList(icon("key"), " Accesos de Salto"),
+      title = tagList(icon("key"), " ", tr("niveles.pestana.accesos")),
       value = "hop_perms",
       uiOutput(ns("hop_section"))
     ),
 
     # ── Tab: Notificaciones (principal / hopdesk) — hidden entirely from clients
     notifications = bslib::nav_panel(
-      title = tagList(icon("bell"), " Notificaciones"),
+      title = tagList(icon("bell"), " ", tr("niveles.pestana.notificaciones")),
       value = "notifications",
       uiOutput(ns("notifications_section"))
     ),
 
     # ── Tab: Bitácora Global — hidden entirely from clients ───────────────
     global_audit = bslib::nav_panel(
-      title = tagList(icon("scroll"), " Bitácora Global"),
+      title = tagList(icon("scroll"), " ", tr("niveles.pestana.bitacora")),
       value = "global_audit",
       uiOutput(ns("global_audit_section"))
     ),
 
     # ── Tab: Config. de Tiers (who sees Usuarios; editing: T167) ──────────
     tier_config = bslib::nav_panel(
-      title = tagList(icon("sliders"), " Config. de Tiers"),
+      title = tagList(icon("sliders"), " ", tr("niveles.pestana.config")),
       value = "tier_config",
       uiOutput(ns("tier_config_section"))
     )
@@ -405,7 +402,7 @@ tiers_ir_a <- function(url_search) {
       lapply(claves[grupo_de == g], perm_fila))
   })
 
-  display_name <- row$display_name %||% row$username %||% "Usuario"
+  display_name <- row$display_name %||% row$username %||% tr("cuentas.usuarios.usuario")
 
   div(
     id = ns("editor_permisos_card"),   # T79: "editar" scrolls here
@@ -421,7 +418,7 @@ tiers_ir_a <- function(url_search) {
         div(
           tags$p(class = "mb-0",
                  style = "font-size:.7rem; opacity:.65; text-transform:uppercase; letter-spacing:.8px;",
-                 "Editando permisos de"),
+                 tr("niveles.usuarios.editor.editando")),
           tags$h5(class = "mb-0 fw-bold", style = "font-size:1.05rem;", display_name),
           div(class = "d-flex align-items-center gap-2 mt-1",
               tags$span(
@@ -448,7 +445,7 @@ tiers_ir_a <- function(url_search) {
                      "document.getElementById('%s')?.scrollIntoView({behavior:'smooth',block:'start'});return false;",
                      id_grupo(g)),
                    tr(paste0("permisos.grupo_corto.", g))))),
-      tags$h6(class = "fw-semibold mb-2 small text-muted text-uppercase", "Datos del usuario"),
+      tags$h6(class = "fw-semibold mb-2 small text-muted text-uppercase", tr("niveles.usuarios.editor.datos")),
       # T31: the user name is shown, not edited (no input: the server never
       # reads one). Job title and e-mail are edited here, next to the name.
       div(class = "mb-2",
@@ -466,20 +463,20 @@ tiers_ir_a <- function(url_search) {
                     value = if (is.na(row$email %||% NA)) "" else row$email, width = "100%")),
       .tiers_correos_extra_ui(ns, row),
       div(class = "mb-2",
-          passwordInput(ns("edit_password"), "Nueva contraseña (vacío = sin cambio)",
+          passwordInput(ns("edit_password"), tr("niveles.usuarios.editor.contrasena"),
                         value = "", width = "100%")),
       div(class = "mb-2",
-          passwordInput(ns("edit_password2"), "Confirmar contraseña",
+          passwordInput(ns("edit_password2"), tr("niveles.usuarios.confirmar_contrasena"),
                         value = "", width = "100%")),
       div(class = "mb-3",
-          checkboxInput(ns("edit_activo"), "Activo", value = isTRUE(row$activo))),
+          checkboxInput(ns("edit_activo"), tr("niveles.usuarios.editor.activo"), value = isTRUE(row$activo))),
       tags$hr(class = "my-2"),
       div(class = "mb-3",
-          tags$label("Tier", class = "form-label small fw-semibold mb-1"),
+          tags$label(tr("niveles.usuarios.nivel"), class = "form-label small fw-semibold mb-1"),
           selectInput(ns("edit_tier"), NULL,
                       choices = tier_choices, selected = tier, width = "100%")),
       tags$h6(id = ns("editor_permisos_seccion"),
-              class = "fw-semibold mb-2 small text-muted text-uppercase", "Permisos granulares"),
+              class = "fw-semibold mb-2 small text-muted text-uppercase", tr("niveles.usuarios.editor.permisos")),
       div(class = "border rounded", perm_rows),
 
       # ── Allowed clients (principal editing hopdesk/principal with can_jump_clients) ──
@@ -496,7 +493,7 @@ tiers_ir_a <- function(url_search) {
         tagList(
           tags$hr(class = "my-2"),
           tags$h6(class = "fw-semibold mb-2 small text-muted text-uppercase",
-                  tagList(icon("arrow-right-arrow-left"), " Contextos de cliente permitidos")),
+                  tagList(icon("arrow-right-arrow-left"), " ", tr("niveles.usuarios.editor.contextos"))),
           checkboxGroupInput(
             ns("edit_allowed_clients"),
             label   = NULL,
@@ -511,9 +508,9 @@ tiers_ir_a <- function(url_search) {
           # T167: only for who may save (can_edit_accounts); the server checks it again.
           if (isTRUE(puede_guardar))
             actionButton(ns("btn_save_perms"),
-                         tagList(icon("floppy-disk"), " Guardar cambios"),
+                         tagList(icon("floppy-disk"), " ", tr("niveles.usuarios.guardar_cambios")),
                          class = "btn btn-primary btn-sm"),
-          actionButton(ns("btn_cancel_perms"), "Cancelar",
+          actionButton(ns("btn_cancel_perms"), tr("comun.cancelar"),
                        class = "btn btn-outline-secondary btn-sm"))
     )
   )
@@ -1389,14 +1386,14 @@ tiersServer <- function(id, shared) {
       }
 
       showModal(modalDialog(
-        title = tagList(icon("arrow-right-arrow-left"), " Cambiar contexto de cliente"),
+        title = tagList(icon("arrow-right-arrow-left"), " ", tr("niveles.contexto.titulo")),
         tags$p(class = "text-muted small mb-3",
-               "Usuarios, Empresas y datos se filtrarán por el cliente seleccionado."),
-        selectInput(ns("modal_ctx_select"), label = "Cliente:",
+               tr("niveles.contexto.ayuda")),
+        selectInput(ns("modal_ctx_select"), label = tr("niveles.contexto.cliente"),
                     choices = choices, selected = current_client_id(), width = "100%"),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("modal_ctx_confirm"), "Cambiar contexto",
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("modal_ctx_confirm"), tr("niveles.contexto.cambiar"),
                        class = "btn btn-primary",
                        icon  = icon("arrow-right-arrow-left"))
         ),
@@ -1446,12 +1443,12 @@ tiersServer <- function(id, shared) {
       locked <- tier_config_locked()
       if (locked) {
         actionButton(ns("btn_toggle_lock"),
-                     tagList(icon("lock"), " Editar configuración"),
+                     tagList(icon("lock"), " ", tr("niveles.config.editar")),
                      class = "btn btn-outline-secondary fw-semibold",
                      style = "font-size:.8rem; padding:5px 16px; letter-spacing:.2px;")
       } else {
         actionButton(ns("btn_toggle_lock"),
-                     tagList(icon("lock-open"), " Bloquear"),
+                     tagList(icon("lock-open"), " ", tr("niveles.config.bloquear")),
                      class = "btn btn-danger fw-bold",
                      style = "font-size:.8rem; padding:5px 16px;")
       }
@@ -1616,7 +1613,7 @@ tiersServer <- function(id, shared) {
       tier_keys <- Filter(puede_dar_nivel, niveles_asignables(viewer_tier, viewer_is_staff))
 
       choices <- setNames(tier_keys, vapply(tier_keys, nivel_nombre, character(1)))
-      selectInput(ns("new_tier"), "Tier", choices = choices, selected = nivel_alta(), width = "100%")
+      selectInput(ns("new_tier"), tr("niveles.usuarios.nivel"), choices = choices, selected = nivel_alta(), width = "100%")
     })
 
     # ── Giving a staff tier (Luis 2026-12-21) ─────────────────────────────────
@@ -1850,13 +1847,14 @@ tiersServer <- function(id, shared) {
       # Warn extra loudly when deleting a protected account
       extra_warning <- if (protegido) {
         tags$p(class = "text-danger fw-semibold mb-0",
-               icon("triangle-exclamation"), " Esta es una cuenta ", nivel_nombre(tier), ". Quedar\u00e1n ",
-               usuarios_vivos_nivel(sin_fila, tier), " cuenta(s) de ese nivel despu\u00e9s de eliminar.")
+               icon("triangle-exclamation"), " ",
+               tr("niveles.usuarios.eliminar.protegida", nivel = nivel_nombre(tier),
+                  n = usuarios_vivos_nivel(sin_fila, tier)))
       } else NULL
 
       showModal(modalDialog(
-        title = tagList(icon("trash"), " Eliminar cuenta"),
-        tags$p("Vas a eliminar permanentemente la cuenta:"),
+        title = tagList(icon("trash"), " ", tr("niveles.usuarios.eliminar.titulo")),
+        tags$p(tr("niveles.usuarios.eliminar.texto")),
         tags$div(
           class = "alert alert-warning py-2",
           tags$strong(dname), tags$span(class = "text-muted ms-2", paste0("@", uname)),
@@ -1867,13 +1865,11 @@ tiersServer <- function(id, shared) {
         ),
         extra_warning,
         tags$p(class = "text-muted small mb-0",
-               icon("database"), " La cuenta quedar\u00e1 ",
-               tags$strong("oculta"), " en el sistema, pero sus datos, movimientos y entradas ",
-               "manuales se conservan en la base de datos para fines de auditor\u00eda."),
+               icon("database"), " ", HTML(tr("niveles.usuarios.eliminar.oculta"))),
         footer = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton(ns("btn_confirm_delete"),
-                       tagList(icon("trash"), " S\u00ed, eliminar"),
+                       tagList(icon("trash"), " ", tr("niveles.usuarios.eliminar.confirmar")),
                        class = "btn btn-danger btn-sm")
         ),
         easyClose = TRUE
@@ -2257,7 +2253,7 @@ tiersServer <- function(id, shared) {
     output$security_section <- renderUI({
       if (!isTRUE(is_principal())) {
         return(div(class = "alert alert-warning mt-3",
-                   icon("lock"), " Esta sección solo está disponible para cuentas Principal."))
+                   icon("lock"), " ", tr("niveles.bloqueadas.solo_principal")))
       }
 
       # Depends on the tier only: the locked accounts are a table of the
@@ -2272,12 +2268,10 @@ tiersServer <- function(id, shared) {
         div(class = "card border-0 shadow-sm mb-3",
           div(class = "card-header py-2 fw-semibold",
               style = "background:var(--hd-aviso-suave);",
-              tagList(icon("lock"), " Bloquear cuenta de emergencia")),
+              tagList(icon("lock"), " ", tr("niveles.bloqueadas.titulo"))),
           div(class = "card-body",
             tags$p(class = "small text-muted",
-                   "Bloquea inmediatamente el acceso de una cuenta. ",
-                   "Las sesiones activas de esa cuenta se terminarán en el siguiente ciclo de verificación (hasta 60s). ",
-                   "El bloqueo persiste hasta que lo reviertas manualmente."),
+                   tr("niveles.bloqueadas.ayuda")),
             fluidRow(
               column(4, {
                 # Collect all active usernames across every registered client folder.
@@ -2299,11 +2293,11 @@ tiersServer <- function(id, shared) {
                 }, error = function(e) character(0))
                 selectizeInput(
                   ns("sec_lock_user"),
-                  label    = "Nombre de usuario",
+                  label    = tr("niveles.usuarios.alta.usuario"),
                   choices  = all_unames,
                   multiple = TRUE,
                   options  = list(
-                    placeholder    = "Buscar o escribir usuario...",
+                    placeholder    = tr("niveles.bloqueadas.usuario_ej"),
                     create         = TRUE,
                     maxItems       = 1L,
                     searchField    = "value",
@@ -2312,11 +2306,11 @@ tiersServer <- function(id, shared) {
                   width = "100%"
                 )
               }),
-              column(6, textInput(ns("sec_lock_reason"), "Motivo", placeholder = "Credenciales comprometidas")),
+              column(6, textInput(ns("sec_lock_reason"), tr("niveles.bloqueadas.motivo"), placeholder = tr("niveles.bloqueadas.motivo_ej"))),
               column(2,
                 tags$div(style = "margin-top:26px;",
                   actionButton(ns("btn_lock_account"),
-                               tagList(icon("lock"), " Bloquear"),
+                               tagList(icon("lock"), " ", tr("niveles.bloqueadas.bloquear")),
                                class = "btn btn-warning btn-sm w-100")))
             )
           )
@@ -2325,7 +2319,7 @@ tiersServer <- function(id, shared) {
         # ── Currently locked accounts ────────────────────────────────────────
         div(class = "card border-0 shadow-sm",
           div(class = "card-header py-2 fw-semibold d-flex align-items-center justify-content-between",
-              tagList(icon("shield-halved"), " Cuentas bloqueadas actualmente"),
+              tagList(icon("shield-halved"), " ", tr("niveles.bloqueadas.actuales")),
               actionButton(ns("btn_sec_refresh"), tagList(icon("arrows-rotate")),
                            class = "btn btn-sm btn-outline-secondary")),
           div(class = "card-body p-0", tiers_bloqueadas_ui(ns("bloq")))
@@ -2590,7 +2584,7 @@ tiersServer <- function(id, shared) {
     output$clients_section <- renderUI({
       if (!isTRUE(is_hopdesk()) && !isTRUE(is_principal())) {
         return(div(class = "alert alert-warning mt-3",
-                   icon("lock"), " Esta sección solo está disponible para Hopdesk y Principal."))
+                   icon("lock"), " ", tr("niveles.clientes.solo_staff_principal")))
       }
 
       # Depends on the tier only: the pending requests and the registered
@@ -2652,7 +2646,7 @@ tiersServer <- function(id, shared) {
         textInput(ns("req_client_id"), tr("niveles.solicitudes.modal.id"),
                   placeholder = "acme-corp"),
         textInput(ns("req_display_name"), tr("niveles.solicitudes.modal.nombre"),
-                  placeholder = "Acme Corporation S.A. de C.V."),
+                  placeholder = tr("niveles.solicitudes.modal.nombre_ej")),
         textInput(ns("req_contact_email"), tr("niveles.solicitudes.modal.contacto"),
                   placeholder = "admin@acmecorp.com"),
         hd_numero_input(ns("req_max_users"), tr("niveles.clientes.limite_usuarios"), formato = "entero", value = 5, min = 1, max = 500),
@@ -3033,23 +3027,22 @@ tiersServer <- function(id, shared) {
       req(nrow(row) == 1)
 
       showModal(modalDialog(
-        title  = tagList(icon("pencil"), sprintf(" Editar — %s", row$display_name[1])),
+        title  = tagList(icon("pencil"), " ", tr("niveles.clientes.editar.titulo", cliente = row$display_name[1])),
         footer = tagList(
-          modalButton("Cancelar"),
-          actionButton(ns("btn_save_client_edit"), tagList(icon("floppy-disk"), " Guardar cambios"),
+          modalButton(tr("comun.cancelar")),
+          actionButton(ns("btn_save_client_edit"), tagList(icon("floppy-disk"), " ", tr("niveles.usuarios.guardar_cambios")),
                        class = "btn btn-primary btn-sm")
         ),
         size = "m", easyClose = FALSE,
-        textInput(ns("edit_display_name"), "Nombre del cliente",
+        textInput(ns("edit_display_name"), tr("niveles.clientes.editar.nombre"),
                   value = row$display_name[1]),
-        textInput(ns("edit_contact_email"), "Email de contacto",
+        textInput(ns("edit_contact_email"), tr("niveles.clientes.editar.correo"),
                   value = row$contact_email[1] %||% ""),
-        hd_numero_input(ns("edit_max_users"), "Límite de usuarios", formato = "entero",
+        hd_numero_input(ns("edit_max_users"), tr("niveles.clientes.limite_usuarios"), formato = "entero",
                         value = row$max_users[1], min = 1L, max = 500L, step = 1L),
         tags$p(class = "text-muted small mt-2",
                tagList(icon("info-circle"),
-                       " Si el nuevo límite es menor que los usuarios activos, se mostrará un ",
-                       "panel para desactivar cuentas antes de confirmar."))
+                       " ", tr("niveles.clientes.editar.limite_ayuda")))
       ))
       session$userData$editing_client_id <- cid
     }, ignoreInit = TRUE)
@@ -3123,25 +3116,25 @@ tiersServer <- function(id, shared) {
       } else NULL
 
       showModal(modalDialog(
-        title     = tagList(icon("exclamation-triangle"), " Confirmar cambios"),
+        title     = tagList(icon("exclamation-triangle"), " ", tr("niveles.clientes.confirmar.titulo")),
         footer    = tagList(
-          modalButton("Cancelar"),
+          modalButton(tr("comun.cancelar")),
           actionButton(ns("btn_confirm_limit_change"),
-                       tagList(icon("check"), " Confirmar"),
+                       tagList(icon("check"), " ", tr("comun.confirmar")),
                        class = "btn btn-warning btn-sm")
         ),
         size      = "m",
         easyClose = FALSE,
 
         tags$dl(class = "row mb-2",
-          tags$dt(class = "col-sm-5", "Cliente"),
+          tags$dt(class = "col-sm-5", tr("niveles.clientes.confirmar.cliente")),
           tags$dd(class = "col-sm-7", row$display_name[1]),
           if (new_dname != row$display_name[1]) tagList(
-            tags$dt(class = "col-sm-5", "Nuevo nombre"),
+            tags$dt(class = "col-sm-5", tr("niveles.clientes.confirmar.nuevo_nombre")),
             tags$dd(class = "col-sm-7", new_dname)
           ),
           if (old_max != new_max) tagList(
-            tags$dt(class = "col-sm-5", "Límite de usuarios"),
+            tags$dt(class = "col-sm-5", tr("niveles.clientes.limite_usuarios")),
             tags$dd(class = "col-sm-7",
               tagList(
                 tags$span(class = "text-muted", old_max), " → ",
@@ -3159,14 +3152,13 @@ tiersServer <- function(id, shared) {
           div(class = "alert alert-warning mt-2 mb-0",
             tags$p(class = "fw-semibold mb-2",
                    tagList(icon("triangle-exclamation"),
-                           sprintf(" El nuevo límite (%d) es menor que los usuarios activos (%d).",
-                                   new_max, cur))),
+                           " ", tr("niveles.clientes.confirmar.excede", tope = as.integer(new_max),
+                                   activos = as.integer(cur)))),
             tags$p(class = "small mb-2",
-                   "Selecciona las cuentas que se mantendrán activas. ",
-                   "Las no seleccionadas quedarán desactivadas. No perderán sus datos."),
+                   tr("niveles.clientes.confirmar.seleccionar")),
             checkboxGroupInput(
               ns("limit_confirm_keep"),
-              label    = "Cuentas a mantener activas:",
+              label    = tr("niveles.clientes.confirmar.mantener"),
               choices  = deact_choices,
               selected = active_users$account_code   # all start checked
             ),
@@ -3193,8 +3185,8 @@ tiersServer <- function(id, shared) {
       n_max  <- as.integer(p$new_max_users)
       color  <- if (n_keep <= n_max) "text-success" else "text-danger"
       tags$p(class = paste("small fw-semibold mt-1", color),
-             sprintf("Manteniendo activos: %d / %d (límite nuevo: %d)",
-                     n_keep, as.integer(p$current_users), n_max))
+             tr("niveles.clientes.confirmar.contador", n = n_keep,
+                total = as.integer(p$current_users), tope = n_max))
     })
 
     observeEvent(input$btn_confirm_limit_change, {
@@ -3406,25 +3398,25 @@ tiersServer <- function(id, shared) {
         div(class = "card border-0 shadow-sm",
           div(class = "card-header py-2 fw-semibold small",
               style = "background:var(--hd-leg-superficie-2-f0f7ff);",
-              tagList(icon("user-plus"), " Agregar contacto")),
+              tagList(icon("user-plus"), " ", tr("niveles.contactos.agregar_titulo"))),
           div(class = "card-body",
             fluidRow(
-              column(4, textInput(ns("contact_name"),  "Nombre",
-                                  placeholder = "Ej: María García")),
-              column(4, textInput(ns("contact_email"), "Email",
+              column(4, textInput(ns("contact_name"),  tr("niveles.contactos.nombre"),
+                                  placeholder = tr("niveles.contactos.nombre_ej"))),
+              column(4, textInput(ns("contact_email"), tr("niveles.contactos.correo"),
                                   placeholder = "maria@empresa.com")),
-              column(4, textInput(ns("contact_role"),  "Cargo (opcional)",
-                                  placeholder = "CFO, IT Admin…"))
+              column(4, textInput(ns("contact_role"),  tr("niveles.contactos.cargo"),
+                                  placeholder = tr("niveles.contactos.cargo_ej")))
             ),
             fluidRow(
               column(6,
                 checkboxInput(ns("contact_limit_alerts"),
-                              "Recibir alertas de límite de usuarios", value = TRUE)
+                              tr("niveles.contactos.alertas"), value = TRUE)
               ),
               column(6,
                 div(style = "margin-top:26px;",
                   actionButton(ns("btn_add_contact"),
-                               tagList(icon("plus"), " Agregar"),
+                               tagList(icon("plus"), " ", tr("niveles.contactos.agregar")),
                                class = "btn btn-primary btn-sm")
                 )
               )
@@ -3533,7 +3525,7 @@ tiersServer <- function(id, shared) {
       can_invite <- isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev())
       if (!can_invite) {
         return(div(class = "alert alert-warning mt-3",
-                   icon("lock"), " No tienes permiso para gestionar invitaciones."))
+                   icon("lock"), " ", tr("niveles.invitaciones.sin_permiso")))
       }
       # The pending invitations and the email queue are tables of the engine
       # (tiers_invitaciones_server, tiers_cola_server), refreshed through
@@ -3565,26 +3557,26 @@ tiersServer <- function(id, shared) {
               div(
                 class = "card border-0 shadow-sm mb-3",
                 div(class = "card-header bg-white py-2 fw-semibold",
-                    tagList(icon("envelope"), " Nueva invitación")),
+                    tagList(icon("envelope"), " ", tr("niveles.invitaciones.nueva"))),
                 div(
                   class = "card-body",
-                  textInput(ns("inv_email"),        "Email del invitado",
+                  textInput(ns("inv_email"),        tr("niveles.invitaciones.correo"),
                             placeholder = "usuario@empresa.com"),
-                  textInput(ns("inv_display_name"), "Nombre para mostrar",
-                            placeholder = "Ej: Ana Martínez"),
+                  textInput(ns("inv_display_name"), tr("niveles.usuarios.alta.nombre"),
+                            placeholder = tr("niveles.invitaciones.nombre_ej")),
                   # T58: where the invitation goes, read-only -- the client
                   # being viewed, with its group's name and logo. The same
                   # .inv_destino() decides it in Enviar's handler; nothing
                   # comes from the browser.
                   .inv_destino_ui(destino),
-                  selectInput(ns("inv_tier"), "Tier inicial",
+                  selectInput(ns("inv_tier"), tr("niveles.invitaciones.nivel"),
                               choices = setNames(niveles_invitables_por(current_tier()),
                                                  vapply(niveles_invitables_por(current_tier()), nivel_nombre, character(1))),
                               width = "100%"),
                   uiOutput(ns("inv_send_error")),
                   div(
                     class = "d-flex gap-2 mt-2",
-                    actionButton(ns("btn_send_invite"), tagList(icon("paper-plane"), " Enviar"),
+                    actionButton(ns("btn_send_invite"), tagList(icon("paper-plane"), " ", tr("niveles.invitaciones.enviar")),
                                  class = "btn btn-primary btn-sm",
                                  disabled = isTRUE(destino$en_casa),
                                  title = if (isTRUE(destino$en_casa)) tr("niveles.invitaciones.entra_a_cliente")),
@@ -3599,7 +3591,7 @@ tiersServer <- function(id, shared) {
               div(
                 class = "card border-0 shadow-sm mb-3",
                 div(class = "card-header bg-white py-2 fw-semibold",
-                    tagList(icon("clock"), " Invitaciones pendientes")),
+                    tagList(icon("clock"), " ", tr("niveles.invitaciones.pendientes"))),
                 div(class = "card-body p-0", tiers_invitaciones_ui(ns("invit")))
               ),
               # ── Email queue panel ──────────────────────────────────────────
@@ -3653,8 +3645,7 @@ tiersServer <- function(id, shared) {
           tags$div(class = "small", esvc$detail),
           if (!isTRUE(esvc$mode == "live"))
             tags$div(class = "small text-muted mt-1",
-                     "Las invitaciones se siguen creando y el enlace se muestra al enviarlas, ",
-                     "pero hay que compartirlo a mano. Ver docs/EMAIL_SERVICE_RUNBOOK.md.")
+                     tr("niveles.invitaciones.correo_manual"))
         )
       )
     })
@@ -3686,7 +3677,7 @@ tiersServer <- function(id, shared) {
 
       if (!nzchar(client_in %||% "")) {
         output$inv_send_error <- renderUI(
-          tags$p(class = "text-danger small mt-1", "No se pudo determinar el cliente destino."))
+          tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.sin_destino")))
         return()
       }
       # Staff at home (hd-admin) invites nobody (Coordinador, T58): the
@@ -3704,18 +3695,18 @@ tiersServer <- function(id, shared) {
       tier_in <- trimws(input$inv_tier %||% "")
       if (!tier_in %in% niveles_invitables_por(current_tier())) {
         output$inv_send_error <- renderUI(
-          tags$p(class = "text-danger small mt-1", "Tier no permitido."))
+          tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nivel_no_permitido")))
         return()
       }
 
       if (!grepl("^[^@]+@[^@]+\\.[^@]+$", email_in)) {
         output$inv_send_error <- renderUI(
-          tags$p(class = "text-danger small mt-1", "Email no válido."))
+          tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.correo_invalido")))
         return()
       }
       if (!nzchar(dname_in)) {
         output$inv_send_error <- renderUI(
-          tags$p(class = "text-danger small mt-1", "El nombre es obligatorio."))
+          tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nombre_obligatorio")))
         return()
       }
       token <- tryCatch(
@@ -3737,7 +3728,7 @@ tiersServer <- function(id, shared) {
       }
       if (is.null(token)) {
         output$inv_send_error <- renderUI(
-          tags$p(class = "text-danger small mt-1", "Error al crear la invitación."))
+          tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.error_crear")))
         return()
       }
       # The invite exists: empty the form so a second "Enviar" can't send the
@@ -3784,7 +3775,7 @@ tiersServer <- function(id, shared) {
                                      nota = if (identical(tier_in, nivel_ti())) "invitacion.dev_incluida",
                                      tema = correo_tema(client_in))   # TEMA 6-9: one rule for every mail
       sent <- send_email(to      = email_in,
-                         subject = paste0("Invitación a HopDesk — ", client_name),
+                         subject = tr("niveles.invitaciones.asunto", cliente = client_name),
                          html    = html_body)
       output$inv_send_error <- renderUI(NULL)
 
@@ -3793,30 +3784,28 @@ tiersServer <- function(id, shared) {
       # means instead of the invitee waiting for a mail that never arrives.
       showModal(modalDialog(
         title = if (isTRUE(sent))
-          tagList(icon("paper-plane"), " Invitación enviada")
+          tagList(icon("paper-plane"), " ", tr("niveles.invitaciones.enviada"))
         else
-          tagList(icon("triangle-exclamation"), " Invitación creada — correo NO enviado"),
+          tagList(icon("triangle-exclamation"), " ", tr("niveles.invitaciones.no_enviada")),
         if (isTRUE(sent)) {
-          tags$p("Se envió un correo a ", tags$strong(email_in),
-                 ". El enlace expira en 48 horas.")
+          tags$p(HTML(tr("niveles.invitaciones.enviada_texto",
+                         correo = paste0("<strong>", htmltools::htmlEscape(email_in), "</strong>"))))
         } else {
           tagList(
             tags$p(class = "text-danger",
-                   "La invitación existe, pero el correo no pudo enviarse: ",
+                   tr("niveles.invitaciones.fallo"), " ",
                    tags$strong(email_error_of(sent))),
-            tags$p(class = "small text-muted",
-                   "Quedó en la cola de emails para reintentar. Mientras tanto, ",
-                   "comparte manualmente el enlace de activación:")
+            tags$p(class = "small text-muted", tr("niveles.invitaciones.cola"))
           )
         },
         tags$div(
           class = "mt-2",
-          tags$label(class = "form-label small fw-semibold", "Enlace de activación"),
+          tags$label(class = "form-label small fw-semibold", tr("niveles.invitaciones.enlace")),
           tags$input(type = "text", class = "form-control form-control-sm",
                      readonly = NA, value = invite_url,
                      onclick = "this.select()")
         ),
-        footer = modalButton("Cerrar"), easyClose = TRUE, size = "l"
+        footer = modalButton(tr("comun.cerrar")), easyClose = TRUE, size = "l"
       ))
       invites_refresh(invites_refresh() + 1L)
       # Real gap, not just unlogged noise: this creates a usable signup
@@ -4078,14 +4067,9 @@ tiersServer <- function(id, shared) {
     })
 
     .HOP_DURATIONS <- c(
-      "2 horas"   = "7200",
-      "6 horas"   = "21600",
-      "12 horas"  = "43200",
-      "24 horas"  = "86400",
-      "1 semana"  = "604800",
-      "1 mes"     = "2592000",
-      "Sin límite" = "0"
-    )
+      "7200", "21600", "43200", "86400", "604800", "2592000", "0")
+    names(.HOP_DURATIONS) <- vapply(c("2h", "6h", "12h", "24h", "semana", "mes", "sin_limite"),
+                                    function(k) tr(paste0("niveles.accesos.duracion.", k)), "")
 
     .client_label <- function(cid, registry) {
       nm <- registry$display_name[registry$client_id == cid]
@@ -4094,9 +4078,9 @@ tiersServer <- function(id, shared) {
 
     .dur_label <- function(secs) {
       secs <- suppressWarnings(as.numeric(secs))
-      if (!is.finite(secs) || secs == 0) return("Sin límite")
+      if (!is.finite(secs) || secs == 0) return(tr("niveles.accesos.duracion.sin_limite"))
       lut <- c(7200, 21600, 43200, 86400, 604800, 2592000)
-      nms <- c("2h", "6h", "12h", "24h", "1 semana", "1 mes")
+      nms <- c("2h", "6h", "12h", "24h", tr("niveles.accesos.duracion.semana"), tr("niveles.accesos.duracion.mes"))
       nms[which.min(abs(lut - secs))]
     }
 
@@ -4107,12 +4091,12 @@ tiersServer <- function(id, shared) {
       can_see <- isTRUE(shared$current_user_info()$is_staff)
       if (!can_see) {
         return(div(class = "alert alert-warning mt-3",
-                   icon("lock"), " Solo disponible para cuentas Hopdesk y Principal."))
+                   icon("lock"), " ", tr("niveles.accesos.solo_staff")))
       }
       header_row <- div(
         class = "d-flex align-items-center justify-content-between mt-3 mb-3",
         tags$h6(class = "fw-semibold mb-0",
-                tagList(icon("key"), " Accesos de Salto")),
+                tagList(icon("key"), " ", tr("niveles.pestana.accesos"))),
         actionButton(ns("btn_hop_refresh"), icon("rotate"),
                      class = "btn btn-sm btn-outline-secondary")
       )
@@ -4230,7 +4214,7 @@ tiersServer <- function(id, shared) {
           }))
         } else {
           div(class = "alert alert-light border small mb-3",
-              icon("inbox", class = "text-muted"), " Sin solicitudes pendientes.")
+              icon("inbox", class = "text-muted"), " ", tr("niveles.accesos.sin_solicitudes"))
         }
 
         # Staff list for direct grant form
@@ -4254,7 +4238,7 @@ tiersServer <- function(id, shared) {
             class = "card-body py-3 px-3",
             tags$h6(
               class = "fw-semibold mb-3",
-              tagList(icon("circle-arrow-right", style = "color:var(--hd-leg-acento-c2185b)"), " Conceder acceso directo")
+              tagList(icon("circle-arrow-right", style = "color:var(--hd-leg-acento-c2185b)"), " ", tr("niveles.accesos.directo"))
             ),
             if (length(staff_choices)) {
               tagList(
@@ -4264,8 +4248,8 @@ tiersServer <- function(id, shared) {
                     class = "col-auto",
                     selectInput(
                       ns("direct_grantee"),
-                      label    = "Personal:",
-                      choices  = c("— seleccionar —" = "", staff_choices),
+                      label    = tr("niveles.accesos.personal"),
+                      choices  = c(stats::setNames("", tr("niveles.accesos.seleccionar")), staff_choices),
                       selected = "",
                       width    = "240px"
                     )
@@ -4275,14 +4259,14 @@ tiersServer <- function(id, shared) {
               )
             } else {
               div(class = "text-muted small",
-                  icon("users-slash"), " Sin personal Hopdesk/Dev registrado.")
+                  icon("users-slash"), " ", tr("niveles.accesos.sin_personal"))
             }
           )
         )
 
         tagList(
           tags$p(class = "small fw-semibold text-muted mb-2",
-                 sprintf("Solicitudes pendientes (%d)", nrow(pending_reqs))),
+                 tr("niveles.accesos.pendientes", n = nrow(pending_reqs))),
           req_cards,
           direct_section
         )
@@ -4305,41 +4289,41 @@ tiersServer <- function(id, shared) {
             div(
               class = "card-body py-3 px-3",
               tags$h6(class = "fw-semibold mb-3",
-                      tagList(icon("paper-plane"), " Solicitar acceso temporal")),
+                      tagList(icon("paper-plane"), " ", tr("niveles.accesos.solicitar"))),
               tags$p(class = "text-muted small mb-2",
-                     "Selecciona los clientes. El principal asignará la duración por cliente."),
+                     tr("niveles.accesos.solicitar_ayuda")),
               checkboxGroupInput(
                 ns("hop_req_clients"),
-                label    = "Clientes:",
+                label    = tr("niveles.accesos.clientes"),
                 choices  = client_choices,
                 selected = NULL,
                 inline   = TRUE
               ),
               textAreaInput(
                 ns("hop_req_message"),
-                label       = "Razón / contexto (opcional):",
+                label       = tr("niveles.accesos.razon"),
                 value       = "",
-                placeholder = "Ej. Revisar configuración intercompany",
+                placeholder = tr("niveles.accesos.razon_ej"),
                 rows        = 2,
                 width       = "100%"
               ),
               actionButton(
                 ns("btn_hop_request_submit"),
-                tagList(icon("paper-plane"), " Enviar solicitud"),
+                tagList(icon("paper-plane"), " ", tr("niveles.accesos.enviar")),
                 class = "btn btn-primary btn-sm mt-1"
               )
             )
           )
         } else {
           div(class = "alert alert-warning mt-2",
-              tagList(icon("triangle-exclamation"), " No hay clientes registrados disponibles."))
+              tagList(icon("triangle-exclamation"), " ", tr("niveles.accesos.sin_registrados")))
         }
 
         # History: show per-client decisions from decisions_json
         history_section <- if (nrow(my_reqs)) {
           recent <- my_reqs[seq_len(min(5L, nrow(my_reqs))), , drop = FALSE]
           tagList(
-            tags$p(class = "small fw-semibold text-muted mt-3 mb-1", "Historial:"),
+            tags$p(class = "small fw-semibold text-muted mt-3 mb-1", tr("niveles.accesos.historial")),
             do.call(tagList, lapply(seq_len(nrow(recent)), function(i) {
               r         <- recent[i, ]
               clients_v <- tryCatch(jsonlite::fromJSON(r$clients_json   %||% "[]"),
@@ -4617,7 +4601,7 @@ tiersServer <- function(id, shared) {
         registry$client_id != "hd-admin", , drop = FALSE]
 
       if (!nrow(active_reg))
-        return(div(class = "text-muted small", "No hay clientes activos."))
+        return(div(class = "text-muted small", tr("niveles.accesos.sin_activos")))
 
       selected_ids <- vapply(selected, `[[`, character(1), "client_id")
       avail_reg    <- active_reg[!active_reg$client_id %in% selected_ids, , drop = FALSE]
@@ -4636,15 +4620,15 @@ tiersServer <- function(id, shared) {
           selectizeInput(
             ns("dg_client_search"),
             label   = NULL,
-            choices = c("— buscar cliente —" = "", avail_choices),
+            choices = c(stats::setNames("", tr("niveles.accesos.buscar_opcion")), avail_choices),
             selected = "",
-            options = list(placeholder = "Buscar cliente…"),
+            options = list(placeholder = tr("niveles.accesos.buscar")),
             width   = "100%"
           )
         ),
         actionButton(
           ns("dg_add_client"),
-          tagList(icon("plus"), " Agregar"),
+          tagList(icon("plus"), " ", tr("niveles.accesos.agregar")),
           class = "btn btn-sm btn-outline-secondary"
         )
       )
@@ -4680,16 +4664,16 @@ tiersServer <- function(id, shared) {
 
       tagList(
         tags$p(class = "text-muted small mb-1",
-               sprintf("Agregar clientes para %s:", grantee)),
+               tr("niveles.accesos.agregar_para", usuario = grantee)),
         search_row,
         if (length(added_rows))
           div(class = "mt-1 mb-1", do.call(tagList, added_rows))
         else
-          div(class = "text-muted small fst-italic mb-1", "Sin clientes agregados."),
+          div(class = "text-muted small fst-italic mb-1", tr("niveles.accesos.sin_agregados")),
         if (length(selected))
           actionButton(
             ns("btn_direct_grant"),
-            tagList(icon("circle-arrow-right"), " Conceder acceso"),
+            tagList(icon("circle-arrow-right"), " ", tr("niveles.accesos.conceder")),
             class = "btn btn-sm btn-primary mt-2"
           )
       )
@@ -4811,7 +4795,7 @@ tiersServer <- function(id, shared) {
       can_see <- isTRUE(is_hopdesk()) || isTRUE(is_principal())
       if (!can_see) {
         return(div(class = "alert alert-warning mt-3",
-                   icon("lock"), " Solo disponible para cuentas Hopdesk y Principal."))
+                   icon("lock"), " ", tr("niveles.notificaciones.solo_staff")))
       }
       notif_refresh()
       notifs <- tryCatch(read_hd_notifications(), error = function(e) NULL)
@@ -4819,7 +4803,7 @@ tiersServer <- function(id, shared) {
       if (is.null(notifs) || !nrow(notifs)) {
         return(div(class = "mt-3 alert alert-light border",
                    icon("bell-slash", class = "text-muted"),
-                   " Sin notificaciones."))
+                   " ", tr("niveles.notificaciones.ninguna")))
       }
 
       # Newest first
@@ -4833,10 +4817,10 @@ tiersServer <- function(id, shared) {
         div(
           class = "d-flex align-items-center justify-content-between mt-3 mb-2",
           tags$h6(class = "fw-semibold mb-0",
-                  tagList(icon("bell"), " Notificaciones del sistema")),
+                  tagList(icon("bell"), " ", tr("niveles.notificaciones.titulo"))),
           div(
             class = "d-flex gap-2",
-            actionButton(ns("btn_mark_all_read"), tagList(icon("check-double"), " Marcar todas"),
+            actionButton(ns("btn_mark_all_read"), tagList(icon("check-double"), " ", tr("niveles.notificaciones.marcar_todas")),
                          class = "btn btn-sm btn-outline-secondary"),
             actionButton(ns("btn_notif_refresh"), icon("rotate"),
                          class = "btn btn-sm btn-outline-secondary")
@@ -4881,7 +4865,7 @@ tiersServer <- function(id, shared) {
                     onclick = sprintf(
                       "Shiny.setInputValue('%s','%s',{priority:'event'})",
                       ns("mark_notif_read"), n$id),
-                    "Marcar leída"
+                    tr("niveles.notificaciones.marcar_leida")
                   )
               )
             )
@@ -4942,7 +4926,7 @@ tiersServer <- function(id, shared) {
       if (!can_see) {
         return(div(class = "alert alert-warning mt-3",
                    icon("lock"),
-                   " Requiere permiso ", tags$code("can_view_client_audit_logs"), "."))
+                   " ", tr("niveles.bitacora.requiere_permiso"), " ", tags$code("can_view_client_audit_logs")))
       }
       auditLogViewerUI(ns("global_viewer"))
     })
@@ -5125,9 +5109,9 @@ tiersServer <- function(id, shared) {
         if (length(visible) > 1)
           div(class = "d-flex justify-content-end mb-2",
               actionButton(ns("activity_view_cycle"),
-                           tagList(icon(view_entry$icon), " ", view_entry$label),
+                           tagList(icon(view_entry$icon), " ", tr(view_entry$label)),
                            class = "btn btn-sm btn-primary",
-                           title = "Cambiar de vista"))
+                           title = tr("niveles.actividad.cambiar_vista")))
         else NULL,
         view_entry$ui(ns)
       )
