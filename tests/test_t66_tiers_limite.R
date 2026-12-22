@@ -32,6 +32,7 @@ cargar <- function(archivo, nombres) for (e in parse(archivo, keep.source = FALS
     eval(e, envir = globalenv())
 cargar("R/ui_components.R", c("HD_NUMERO_FORMATOS", ".hd_numero_decimales", "hd_numero_texto", "hd_numero_deps",
                               "hd_numero_input", "hd_numero_update", "hd_numero_revisar"))
+cargar("R/persistence.R", "cuenta_dev_incluida")   # the limit change leaves the included Dev out (Luis 2026-12-21)
 F_T <- Sys.getenv("TIERS_R", "R/tiers_module.R")
 ex <- parse(F_T, keep.source = FALSE, encoding = "UTF-8")
 manejador <- function(evento) {

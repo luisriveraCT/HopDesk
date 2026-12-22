@@ -53,6 +53,7 @@ for (e in parse("R/search_module.R", keep.source = FALSE))
     eval(e, globalenv())
 source("R/agenda_filas.R")
 source("R/pagar_hoy_module.R")
+source("tests/helpers/hd_icono.R")   # its buttons carry hd_icono (93b41666)
 
 # ── 1-2 · Byte for byte against master ──────────────────────────────────────
 pagos <- data.frame(

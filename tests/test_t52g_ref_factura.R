@@ -52,6 +52,7 @@ for (e in parse("R/search_module.R", keep.source = FALSE))
 MODULO <- Sys.getenv("PH_MODULE", "R/pagar_hoy_module.R")
 source("R/agenda_filas.R")   # staged() reads agenda_pendientes() (T60)
 source(MODULO)
+source("tests/helpers/hd_icono.R")   # its buttons carry hd_icono (93b41666)
 
 # Stubs (after the module). Every payment file's rows are recorded.
 PPL <- list(); ultimo_modal <- NULL

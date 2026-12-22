@@ -892,10 +892,16 @@ T72_DEUDA_EVENTO <- c(
   "R/persistence.R::modificar_hop_requests" = 1L,
   "R/persistence.R::modificar_parte_alias_map" = 1L,
   "R/persistence.R::modificar_partner_policies" = 1L,
-  "R/persistence.R::modificar_pending_invites" = 1L,
   "R/persistence.R::modificar_policy_catalog" = 1L,
   "R/persistence.R::modificar_policy_moves" = 1L,
   "R/persistence.R::purgar_invitaciones_vencidas" = 1L,
+  # 2026-12-21: modificar_pending_invites took evento= (Dev por cliente), so its one
+  # write without an event moved out to its callers that pass none yet.
+  "R/persistence.R::accept_invite" = 1L,
+  "R/persistence.R::resolve_invite" = 1L,
+  "R/tiers_module.R::tiersServer" = 2L,
+  "R/usuarios_cuentas.R::.devolver_invitacion" = 1L,
+  "R/usuarios_cuentas.R::.tomar_invitacion" = 1L,
   "R/persistence.R::register_username" = 1L,
   "R/persistence.R::rename_empresa_initials" = 7L,
   "R/persistence.R::save_agenda_sync_config" = 1L,
@@ -4132,7 +4138,7 @@ cuenta_dev_incluida <- function(usuarios) {
   vivo <- !(usuarios[["deleted"]] %in% TRUE) & !(usuarios[["activo"]] %in% FALSE)
   if (length(vivo) != nrow(usuarios)) vivo <- rep(TRUE, nrow(usuarios))
   i <- which(usuarios[["tier"]] %in% ti & vivo)
-  if (!length(i)) return(NA_character_)
+  if (!length(i) || is.null(usuarios[["account_code"]])) return(NA_character_)
   as.character(usuarios[["account_code"]][i[1]])
 }
 
