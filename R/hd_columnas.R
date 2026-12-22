@@ -79,15 +79,44 @@ HD_CELDA_BOTONES <- list(
 # take a share of the spare width like any other column (Documento): the
 # rest of the value is cut, and the bubble shows it whole.
 col_texto <- function(campo, titulo = NULL, recorte = TRUE, opcional = FALSE, visible = TRUE, ancho = NULL,
-                      fija = FALSE) {
+                      fija = FALSE, iniciales_movil = NULL) {
   if (!is.null(ancho) && !(is.numeric(ancho) && length(ancho) == 1L && !is.na(ancho) && ancho > 0))
     stop(sprintf("col_texto(\"%s\"): `ancho` must be one positive number (px).", campo), call. = FALSE)
   .hd_fija(.hd_opcional(.hd_col("texto", campo, titulo, "izquierda", recorte = isTRUE(recorte), ancho = ancho,
-    valores = function(x) {
+    valores = .hd_iniciales_movil(function(x) {
       txt <- as.character(x)
       txt[is.na(txt)] <- ""
       list(mostrar = txt, orden = .hd_plano(txt), copiar = txt)
-    }), opcional, visible), fija)
+    }, iniciales_movil)), opcional, visible), fija)
+}
+
+# MÓVIL F2: a company column's initials on a phone (<= 768 px, www/hdtable.js
+# paints `corto` instead of `mostrar` there); a laptop, sorting, copying, the
+# Excel and the bubble keep the value as it came. `mapa` is
+# shared$company_map() (initials = name). A value gets its initials when it
+# is a company's name, is already its initials, or ends in «(INI)» (Interco's
+# «Networks Trucking (NTS)»); anything else gets "" and shows as it came.
+# `mapa` may also be a function returning it (shared$company_map itself): read
+# each time the values are computed, so a map that loads after the table was
+# set up still counts, and a fixed list of columns can carry it.
+.hd_iniciales_movil <- function(valores, mapa) {
+  if (is.null(mapa) || (!is.function(mapa) && !length(mapa))) return(valores)
+  function(x) {
+    v <- valores(x)
+    if (is.function(mapa)) {
+      mapa <- tryCatch(mapa(), error = function(e) NULL)
+      if (!length(mapa)) return(v)
+    }
+    s <- trimws(v$copiar)
+    ini <- names(mapa)[match(s, unname(mapa))]
+    ya <- is.na(ini) & s %in% names(mapa)
+    ini[ya] <- s[ya]
+    suf <- sub("^.*\\(([^()]+)\\)$", "\\1", s)
+    por_suf <- is.na(ini) & grepl("\\)$", s) & suf %in% names(mapa)
+    ini[por_suf] <- suf[por_suf]
+    v$corto <- ifelse(is.na(ini), "", ini)
+    v
+  }
 }
 
 # editable (T14, piece `edicion_celda`): an amount per row typed in the cell
@@ -396,17 +425,9 @@ col_insignia <- function(campo, titulo = NULL, mapa = list(), opcional = FALSE, 
 # the bubble keeps the full name. Each row's initials travel as `corto`.
 col_empresa <- function(campo = "Empresa", titulo = NULL, opcional = FALSE, visible = TRUE, iniciales = NULL,
                         fija = FALSE, iniciales_movil = NULL) {
-  col <- col_texto(campo, titulo, recorte = FALSE, opcional = opcional, visible = visible, fija = fija)
+  col <- col_texto(campo, titulo, recorte = FALSE, opcional = opcional, visible = visible, fija = fija,
+                   iniciales_movil = if (!length(iniciales)) iniciales_movil)
   col$tipo <- "empresa"
-  if (length(iniciales_movil) && !length(iniciales)) {
-    texto_m <- col$valores
-    col$valores <- function(x) {
-      v <- texto_m(x)
-      ini <- names(iniciales_movil)[match(v$copiar, unname(iniciales_movil))]
-      v$corto <- ifelse(is.na(ini), "", ini)
-      v
-    }
-  }
   if (length(iniciales)) {
     texto <- col$valores
     col$valores <- function(x) {

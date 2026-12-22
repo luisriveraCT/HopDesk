@@ -163,7 +163,7 @@ pasivos_list_module_server <- function(id, shared) {
         .pasivos_col_categoria(),
         col_texto("tipo", "tablas.pasivos.tipo"),
         col_texto("subcategoria", "tablas.pasivos.subcategoria", opcional = TRUE, visible = FALSE),
-        col_texto("empresa", "tablas.pasivos.empresa", recorte = FALSE),
+        col_texto("empresa", "tablas.pasivos.empresa", recorte = FALSE, iniciales_movil = shared$company_map),   # MÓVIL F2: initials on a phone
         col_texto("parte", "tablas.pasivos.parte"),
         col_texto("moneda", "tablas.pasivos.moneda", recorte = FALSE),
         col_insignia("estado", "tablas.pasivos.estado", mapa = list(
@@ -292,7 +292,7 @@ pasivos_papelera_server <- function(id, shared) {
         col_texto("nombre", "tablas.pasivos.nombre"),
         .pasivos_col_categoria(),
         col_texto("tipo", "tablas.pasivos.tipo"),
-        col_texto("empresa", "tablas.pasivos.empresa", recorte = FALSE),
+        col_texto("empresa", "tablas.pasivos.empresa", recorte = FALSE, iniciales_movil = shared$company_map),   # MÓVIL F2: initials on a phone
         col_texto("parte", "tablas.pasivos.parte"),
         col_texto("moneda", "tablas.pasivos.moneda", recorte = FALSE),
         col_numero("n_prov", "tablas.pasivos.n_provisiones"),
