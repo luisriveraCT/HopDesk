@@ -189,8 +189,9 @@ ok("D.2 the other staff tier at home: moving a client-tier account to staff is r
 
 reiniciar(); con_viewer(TOPE); html <- ""
 corrio <- correr(shared_de(TOPE, casa = FALSE), function(env) { html <<- opciones_alta(env); alta(env, "nuevo_staff", STAFF2) })
-ok("D.3 the top in a jump (acme): no staff tier offered; a forged one refused; nothing written",
-   corrio && !grepl(sprintf('value="%s"', STAFF2), html, fixed = TRUE) &&
+sin_staff <- function(h) !any(vapply(niveles_staff(), function(t) grepl(sprintf('value="%s"', t), h, fixed = TRUE), NA))
+ok("D.3 the top in a jump (acme): NO staff tier offered (none of them); a forged one refused; nothing written",
+   corrio && sin_staff(html) && grepl(sprintf('value="%s"', CLI), html, fixed = TRUE) &&
      !existe("nuevo_staff", K_AC) && !existe("nuevo_staff") && "intento_acceso_staff" %in% acciones())
 
 reiniciar(); con_viewer(TOPE); html <- ""; paso <- list()
@@ -246,6 +247,29 @@ reiniciar(); con_viewer(TOPE)
 corrio <- correr(shared_de(TOPE, casa = FALSE), function(env) alta(env, "nueva_cli", CLI))
 ok("D.10 a client tier in a jump: no confirmation, written as always",
    corrio && existe("nueva_cli", K_AC) && MODALES == 0L && !"otorgar_acceso_staff" %in% acciones())
+
+# Luis 2026-12-21 (his capture: a jump into a client, Nueva cuenta listed
+# Principal and HopDesk): in a CLIENT folder no list ever offers a staff
+# tier, whoever looks -- the top, the other staff tier, the client's own IT.
+cat("== E. a client folder never offers a staff tier ==\n")
+for (v in list(list(TOPE, FALSE), list(STAFF2, FALSE))) {
+  reiniciar(); con_viewer(v[[1]]); alta_h <- ""; edit_h <- ""; antes_ac <- get(K_AC, envir = .mem)
+  corrio <- correr(shared_de(v[[1]], casa = v[[2]]), function(env) {
+    session <- get("session", envir = env); output <- get("output", envir = env)
+    alta_h <<- opciones_alta(env)
+    session$setInputs(`usuarios-tabla-accion` = list(accion = "editar", ids = "ana", nonce = 1)); session$flushReact()
+    edit_h <<- paste(as.character(output$perm_editor_ui$html %||% ""), collapse = "")
+    for (t in niveles_staff()) {
+      session$setInputs(edit_tier = t, edit_activo = TRUE, edit_password = "", edit_password2 = "",
+                        btn_save_perms = stats::runif(1)); session$flushReact()
+    }
+  })
+  ok(sprintf("E.%s %s in a jump: Nueva cuenta and Editar nivel list no staff tier; forged edits to each refused, nothing written",
+             v[[1]], v[[1]]),
+     corrio && sin_staff(alta_h) && nzchar(edit_h) && sin_staff(edit_h) &&
+       grepl(sprintf('value="%s"', CLI), edit_h, fixed = TRUE) && identical(get(K_AC, envir = .mem)$tier, antes_ac$tier) &&
+       sum(acciones() == "intento_acceso_staff") == length(niveles_staff()) - !nivel_al_menos(v[[1]], TOPE))
+}
 
 cat(sprintf("\n=== %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0) quit(status = 1)
