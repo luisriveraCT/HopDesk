@@ -39,7 +39,7 @@ cargar("R/persistence.R", c("unstage_pagar_hoy", "evento_parte_de"))   # T72-F: 
 cargar("R/bancos_persistence.R", "autor_registrable")   # CM35: Confirmar records who (confirmado_por)
 cargar("R/pagos_audit_viewer_module.R", c(".cuenta_digitos", "cuenta_foto", "cuenta_confirmacion_texto",
                                           "cuenta_id_de_numero"))   # T104: Confirmar's origin account
-cargar("R/ui_components.R", "app_styles")
+cargar("R/ui_components.R", c("app_styles", "HD_ICONO_COLORES", "hd_icono"))   # hd_icono: Vaciar agenda y Descargar (93b41666)
 cargar("R/ui_components.R", c("HD_NUMERO_FORMATOS", ".hd_numero_decimales", "hd_numero_texto", "hd_numero_deps",
                               "hd_numero_input", "hd_numero_update", "hd_numero_revisar"))   # T66
 cargar("R/search_module.R", c(".datos_sap_filas", ".datos_sap_columnas", "datos_sap_tabla", "datos_sap_visor"))
