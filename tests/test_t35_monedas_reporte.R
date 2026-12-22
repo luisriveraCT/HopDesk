@@ -66,6 +66,10 @@ a$html <- gsub(FUENTE_LATO, "", a$html, perl = TRUE)
 # drops them; nothing else of the page may change.
 n_sello <- cuenta('<svg class="rpt-sello"', a$html)
 a$html <- gsub('\\s*<svg class="rpt-sello".*?</svg>', "", a$html, perl = TRUE)
+# [CAMBIA MÓVIL F2 punto 5] The phone block (one column under 600 px, screen
+# only) is appended at the end of the sheet: it is taken out here, from its
+# comment to </style>. Print and the PDF never apply it.
+a$html <- sub("(?s)\\s*/\\* -- MOVIL F2 punto 5:.*?(?=</style>)", "\n", a$html, perl = TRUE)
 ref <- sub('@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");',
            "", ref, fixed = TRUE)
 ref <- sub('font-family:"Inter"', 'font-family:"Lato"', ref, fixed = TRUE)

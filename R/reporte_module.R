@@ -2027,6 +2027,35 @@ reporteServer <- function(id, shared, active_tab = NULL) {
     .pulse-badge-urg{background:{{etq-a-texto}};color:{{texto-inverso}};}
     .pulse-badge-imp{background:{{etq-c-texto}};color:{{texto-inverso}};}
     .pulse-badge-both{background:{{etq-b-texto}};color:{{texto-inverso}};}
+    /* -- MOVIL F2 punto 5: a phone in portrait reads ONE column --
+       Only on a screen narrower than 600 px (the iframe of the tab on a phone, or
+       the downloaded HTML opened on one): print and the PDF keep the letter
+       page (8.5in, wider than this). The page is zoomed to a readable size and
+       laid out at the width that zoom leaves; every row of boxes stacks. */
+    @media screen and (max-width: 600px){
+      html,body{background:{{superficie}};}
+      body{display:block;padding:0;}
+      .page{--rpt-movil-zoom:1.4;zoom:var(--rpt-movil-zoom);width:auto;
+        min-height:0;margin:0 0 12px;box-shadow:none;break-after:auto;}
+      .rpt-header{flex-direction:column;align-items:flex-start;gap:10px;padding:16px 14px 14px;}
+      .rpt-title{white-space:normal;}
+      .rpt-meta{align-items:flex-start;}
+      .rpt-brand-text{text-align:left;}
+      .section,.pulse-section{padding:12px 12px 14px;}
+      .rpt-footer{flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;}
+      .totals-row,.group-split,.pulse-kpi-row,.pulse-bottom{flex-direction:column;}
+      .tot-box{min-height:0;}
+      .tot-amount{font-size:22px;}
+      .cards-3col,.cards-4col{grid-template-columns:1fr;}
+      .mov-block-inner{flex-direction:column;}
+      .mov-card{width:auto;border-right:none;border-bottom:1px solid {{leg-borde-e8ecf4}};}
+      .mov-block-tbl{overflow-x:auto;}
+      .mov-desc{max-width:none;white-space:normal;}
+      .group-split-col .mov-table{table-layout:auto;}
+      .group-split-col .mov-table th,.group-split-col .mov-table td{white-space:normal;}
+      .group-split-col .mov-amt{white-space:nowrap;}
+      svg{max-width:100%;height:auto;}
+    }
   '
 
   # ── Pulse pages (current week + next week) ───────────────────────────────────
