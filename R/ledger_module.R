@@ -869,7 +869,8 @@ ledgerModuleServer <- function(id, config, shared) {
       else NULL
       detail_lu <- .fresh_lu(
         keys, ctx$amt,
-        unique(detail_np[, c("Empresa","Moneda","Documento","Parte","Codigo","Importe","FechaEff"), drop = FALSE]))
+        unique(detail_np[, intersect(c("Empresa","Moneda","Documento","Parte","Codigo","Importe","FechaEff","parcialidad"),
+                                     names(detail_np)), drop = FALSE]))
       # found 2026-08-04 (live crash: "undefined columns selected" at the
       # final column-select below): in summary mode, `keys` already carries
       # its own Parte (from .resolve_summary_sel()/.summary_sel_to_keys()) --
@@ -880,6 +881,17 @@ ledgerModuleServer <- function(id, config, shared) {
       # column-select. detail_lu is the authoritative, freshly-read source
       # for Parte/Codigo/FechaEff -- keys only needs to contribute the join
       # columns here, exactly like stage_all's inv_keys already does.
+      # Each key's own installment (parcialidad, .parcialidad_filas()): two
+      # installments of one invoice with the same amount are two rows, and
+      # sending one sends that one only. merge() matches NA with NA: an
+      # invoice of one due date joins as before.
+      con_parc <- all(c("parcialidad") %in% intersect(names(keys), names(detail_lu)))
+      if (con_parc) {
+        keys$parcialidad      <- .agenda_parcialidad(keys$parcialidad)
+        detail_lu$parcialidad <- .agenda_parcialidad(detail_lu$parcialidad)
+        por <- c("Empresa","Moneda","Documento","Importe","parcialidad")
+        new_rows <- merge(keys[, por, drop = FALSE], detail_lu, by = por)
+      } else
       new_rows  <- merge(keys[, c("Empresa","Moneda","Documento","Importe"), drop = FALSE],
                          detail_lu, by = c("Empresa","Moneda","Documento","Importe"))
       new_rows[["id"]]        <- vapply(seq_len(nrow(new_rows)), function(x) uuid::UUIDgenerate(), character(1))
@@ -906,7 +918,7 @@ ledgerModuleServer <- function(id, config, shared) {
       if (!nrow(new_rows)) return()
       new_rows <- new_rows[, c("id","ledger","Empresa","Moneda","Documento",
                                 "Parte","Codigo","tipo_item","Importe","FechaVenc","staged_by","staged_at","status","source",
-                                "fecha_factura"), drop = FALSE]
+                                "fecha_factura", "parcialidad"), drop = FALSE]
       # Read fresh from S3 first, not this session's possibly-stale in-memory
       # copy -- this writes the whole table back, so a stale base would
       # silently drop another session's concurrent stage/unstage. Must be
@@ -1079,7 +1091,8 @@ ledgerModuleServer <- function(id, config, shared) {
         key_now <- paste(df_now[["Empresa"]], df_now[["Moneda"]], df_now[["Documento"]])
         key_inv <- paste(inv_keys[["Empresa"]], inv_keys[["Moneda"]], inv_keys[["Documento"]])
         lu <- unique(df_now[key_now %in% key_inv,
-               c("Empresa","Moneda","Documento","Parte","Codigo","Importe","FechaEff"), drop = FALSE])
+               intersect(c("Empresa","Moneda","Documento","Parte","Codigo","Importe","FechaEff","parcialidad"), names(df_now)),
+               drop = FALSE])
         if (nrow(lu)) return(lu)
       }
       fallback_lu
@@ -2304,6 +2317,14 @@ dia_filas_agenda <- function(a_mano, fuente, usuario, ledger, confirmaciones) {
       d   <- data.frame(ledger = ledger, Empresa = emp, Moneda = mon, Documento = doc, stringsAsFactors = FALSE)
       unica <- length(.mudanza_docs_unicos(.mudanza_doc(d), facturas)) == 1L
       idx <- idx[fph %in% f | (is.na(fph) & unica)]
+    }
+    # The key's installment (.parcialidad_filas()): only its Agenda row moves,
+    # never its sibling's. An Agenda row without it (sent before, or the
+    # whole invoice) moves as before.
+    p <- if ("parcialidad" %in% names(keys)) .agenda_parcialidad(keys[["parcialidad"]][i]) else as.Date(NA)
+    if (length(idx) && !is.na(p) && "parcialidad" %in% names(ph)) {
+      pph <- .agenda_parcialidad(ph[["parcialidad"]][idx])
+      idx <- idx[is.na(pph) | pph %in% p]
     }
     if (!length(idx)) next
     ph[["FechaVenc"]][idx] <- eff_date

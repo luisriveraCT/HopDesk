@@ -397,7 +397,8 @@ pagarHoyUI <- function(id) {
         provision_id    = as.character(factura_rows$provision_id[i] %||% NA_character_),
         # The invoice's identity for compute_confirmed_flags(): closes it
         # even if the ERP later moves its balance.
-        fecha_factura   = as.Date(factura_rows$fecha_factura[i] %||% NA)
+        fecha_factura   = as.Date(factura_rows$fecha_factura[i] %||% NA),
+        parcialidad     = as.Date(factura_rows$parcialidad[i] %||% NA)   # its installment only
       )))
     # T93: a confirmation that comes from the bank's report carries its
     # clave de rastreo, authorisation and row in respuestas_banco (extra:
@@ -2499,7 +2500,8 @@ pagarHoyServer <- function(id, shared) {
               confirmado_at   = Sys.time(),
               confirmado_por  = autor_registrable(shared$current_user()),   # CM35
               eliminado       = FALSE,
-              fecha_factura   = as.Date(factura_rows$fecha_factura[i] %||% NA)
+              fecha_factura   = as.Date(factura_rows$fecha_factura[i] %||% NA),
+              parcialidad     = as.Date(factura_rows$parcialidad[i] %||% NA)   # its installment only
             )))
           # Same as the AP confirm: appended to S3's current table; on a
           # failed read nothing is confirmed and the items stay in Agenda.
