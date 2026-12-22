@@ -2112,6 +2112,7 @@
   "requisiciones.evidencia.zona": "Pega aquí una captura o celdas de Excel (Ctrl+V), o arrastra archivos: PNG, JPG, WEBP, PDF o XLSX.",
   "requisiciones.evidencia.elegir": "Elegir archivos",
   "requisiciones.evidencia.ninguna": "Sin evidencia todavía.",
+  "requisiciones.evidencia.sin_vista": "No se pudo mostrar la imagen",
   "requisiciones.evidencia.agregado": "Se agregó {nombre}.",
   "requisiciones.evidencia.no_agregado": "No se agregó {nombre}: {motivo}",
   "requisiciones.evidencia.quitar": "Quitar (va a la papelera)",

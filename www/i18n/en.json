@@ -2112,6 +2112,7 @@
   "requisiciones.evidencia.zona": "Paste a screenshot or Excel cells here (Ctrl+V), or drop files: PNG, JPG, WEBP, PDF or XLSX.",
   "requisiciones.evidencia.elegir": "Choose files",
   "requisiciones.evidencia.ninguna": "No evidence yet.",
+  "requisiciones.evidencia.sin_vista": "The image could not be shown",
   "requisiciones.evidencia.agregado": "{nombre} was added.",
   "requisiciones.evidencia.no_agregado": "{nombre} was not added: {motivo}",
   "requisiciones.evidencia.quitar": "Remove (goes to the trash)",
