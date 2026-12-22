@@ -1,0 +1,40 @@
+/* =============================================================================
+   www/req_movil.css  (MÓVIL F3, Parte 2) -- a requisition's detail on a phone
+   Whoever approves does it from the phone (Luis, 2026-12-21): the detail
+   window (abrir_detalle(), R/requisiciones_module.R) fills the screen, its
+   title wraps, and the Aprobación block (Aprobar / Devolver / Rechazar, the
+   confirmation) and the comments take whole-width 44 px buttons. Only the
+   detail window (.modal-dialog that holds .hdreq-det) and only at 768 px or
+   less: a laptop sees nothing new. Colours by role only.
+   Paso 0: hopdesk_coord/tablas/tareas/MOVIL_F3_aprobar_paso0.md
+   ============================================================================= */
+@media (max-width: 768px) {
+  /* The window: the whole screen, no margin, no rounded frame. */
+  .modal-dialog:has(.hdreq-det) { width: 100vw; max-width: 100vw; margin: 0; min-height: 100dvh; }
+  .modal-dialog:has(.hdreq-det) .modal-content { min-height: 100dvh; border: 0; border-radius: 0; }
+  .modal-dialog:has(.hdreq-det) .modal-body { padding: 0 var(--hd-esp-3) var(--hd-esp-3); }
+  /* Its head stays in sight while the body scrolls: folio and title (they
+     wrap), the stage, and a 44 px close. */
+  .modal-dialog:has(.hdreq-det) .hd-modal-encabezado {
+    position: sticky; top: 0; z-index: 3; flex-wrap: wrap; row-gap: 4px;
+    margin: 0 calc(-1 * var(--hd-esp-3)) var(--hd-esp-2); padding: var(--hd-esp-2) var(--hd-esp-3);
+    background: var(--hd-superficie); border-bottom: 1px solid var(--hd-borde);
+  }
+  .modal-dialog:has(.hdreq-det) .hd-modal-titulo {
+    order: 0; flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 1.05rem;
+  }
+  .modal-dialog:has(.hdreq-det) .hd-modal-cerrar { order: 1; width: 44px; height: 44px; padding: 0; margin: -6px -8px -6px 0; }
+  .modal-dialog:has(.hdreq-det) .hd-modal-extra { order: 2; flex: 1 1 100%; }
+
+  /* Aprobación: the decision's comment, then the buttons one under another. */
+  .hdreq-det .hdreq-aprob-botones, .hdreq-det .hdreq-aprob-confirmar { flex-direction: column; align-items: stretch; gap: var(--hd-esp-2); }
+  .hdreq-det .hdreq-aprob-botones .btn, .hdreq-det .hdreq-aprob-confirmar .btn { width: 100%; min-height: 44px; font-size: 1rem; }
+  /* Comments: the box, then Enviar under it. */
+  .hdreq-det .hdreq-comentar { flex-direction: column; align-items: stretch; }
+  .hdreq-det .hdreq-comentar .btn { width: 100%; min-height: 44px; font-size: 1rem; }
+  /* 16 px in the boxes: a phone does not zoom the page when one is touched. */
+  .hdreq-det textarea, .hdreq-det input[type="text"] { font-size: 16px; }
+  /* The read view's bar (Editar and the rest) and its links: a finger's size. */
+  .hdreq-det .hdreq-det-barra .btn, .hdreq-det .hdreq-det-acciones .btn { min-height: 44px; }
+  .hdreq-det .hdreq-det-historial > summary { min-height: 44px; display: flex; align-items: center; }
+}
