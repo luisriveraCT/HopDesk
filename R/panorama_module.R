@@ -822,6 +822,16 @@ panoramaServer <- function(id, shared, activa = shiny::reactive(TRUE), ir_a = fu
     shiny::observeEvent(input$ir, {
       tab <- input$ir
       if (!panorama_enlace_ok(tab)) return()
+      # Correo del usuario (5): one requisition (REQ:<id>) opens through the
+      # Requisiciones bridge, which changes tab itself; without it, or if it
+      # does not take the id, the tab.
+      rid <- panorama_req_id(tab)
+      if (!is.null(rid)) {
+        abrir <- shared$req_abrir_detalle
+        ok <- is.function(abrir) && isTRUE(tryCatch(abrir(rid), error = function(e) FALSE))
+        if (!ok) ir_a("REQ")
+        return(invisible())
+      }
       mes <- notas_enlace_mes(tab)
       if (is.null(mes)) {
         # The exact place (PANORAMA_DESTINOS): the tab, then its view -- the
