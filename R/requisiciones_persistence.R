@@ -691,7 +691,7 @@ requisicion_crear <- function(client_id, datos, por, home = NULL) {
   .req_publicar_evento(cid, id, h, "creada", por)
   .req_avisar_por_aprobar(cid, id, por, cfg)   # T138: to the approvers, when it needs one (never throws)
   tryCatch(avisos_actividad(cid, "crear_requisicion", por,
-                            list(cuerpo = paste(folio, v$titulo, sep = " \u00b7 "), enlace = "REQ")),
+                            list(cuerpo = paste(folio, v$titulo, sep = " \u00b7 "), enlace = paste0("REQ:", id))),   # MÓVIL F3: opens this one
            error = function(e) message("[requisiciones] aviso de equipo (crear) no se publicó"))
   list(id = id, folio = folio)
 }
@@ -1630,7 +1630,7 @@ req_avisos_destinatarios <- function(usuarios, config, prefs, interesados, autor
     titulo = tr(paste0("requisiciones.aviso.", evento), usuario = if (nzchar(autor)) autor else "\u2014",
                 folio = fila$folio %||% "", titulo = fila$titulo %||% ""),
     cuerpo = cuerpo, severidad = "info",
-    clave = clave, enlace = "REQ", autor = autor, repetir = FALSE))
+    clave = clave, enlace = paste0("REQ:", fila$id), autor = autor, repetir = FALSE))   # MÓVIL F3: opens this one (Panorama, REQ:<id>)
   invisible(TRUE)
 }
 
@@ -1701,7 +1701,7 @@ requisicion_comentar <- function(client_id, requisicion_id, texto, por, home = N
       titulo = tr("requisiciones.aviso.comentario", folio = fila$folio),
       cuerpo = if (nchar(t) > 140L) paste0(substr(t, 1L, 140L), "…") else t,
       severidad = "info", clave = paste0("req:", requisicion_id),
-      enlace = "REQ", autor = por))   # the Requisiciones tab's value: Panorama's feed only links tabs (T62)
+      enlace = paste0("REQ:", requisicion_id), autor = por))   # MÓVIL F3: opens this one (Panorama, REQ:<id>; before, only the tab, T62)
     TRUE
   }, error = function(e) { message("[requisiciones] aviso de comentario falló: ", conditionMessage(e)); FALSE })
   list(id = id, aviso_ok = aviso_ok)

@@ -1483,6 +1483,33 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
       invisible(TRUE)
     }
 
+    # MÓVIL F3 (D2, OK del Coordinador 2026-12-21): one requisition's detail by
+    # its id, from outside the tab -- Panorama's REQ:<id> and the approval
+    # e-mail's ?req=<id> (app.R, shared$req_abrir_detalle). This tab reads S3
+    # only while it is open, so the id waits here until its list arrives and
+    # abrir_detalle() opens it as a click on its row would (the same
+    # permission, "no existe" when it is not in the session's list). TRUE
+    # when the id was taken.
+    abrir_pend <- shiny::reactiveVal(NULL)
+    abrir_por_id <- function(id) {
+      id <- as.character(id %||% "")[1]
+      if (is.na(id) || !grepl("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$", id)) return(invisible(FALSE))
+      if (!puede_o_avisa(shared, "can_view_requisiciones")) return(invisible(FALSE))
+      abrir_pend(tolower(id))
+      invisible(TRUE)
+    }
+    shiny::observe({
+      id <- abrir_pend(); if (is.null(id)) return()
+      v <- vista_segura()
+      if (is.null(v)) return()   # its list not read yet: waits for it
+      shiny::isolate({
+        abrir_pend(NULL)
+        # Not in this session's list (gone, or not this person's to see): said, never silent.
+        if (!id %in% v$id) shiny::showNotification(tr("requisiciones.error.enlace_no_disponible"), type = "warning")
+        else abrir_detalle(id)
+      })
+    })
+
     shiny::observeEvent(input$mover_ok, {
       if (!puede_o_avisa(shared, "can_edit_requisiciones")) return()
       ids <- pend_mover(); if (!length(ids)) return()
@@ -1539,6 +1566,6 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
     # For tests and for the integrator's wiring.
     invisible(list(tabla = t, detalle_id = detalle_id, vista = vista, datos = datos_lista,
                    carpeta_sel = carpeta_sel, ver_papelera = ver_papelera, pegado = pegado,
-                   lectura = lectura, abrir_por_provision = abrir_por_provision))
+                   lectura = lectura, abrir_por_provision = abrir_por_provision, abrir_por_id = abrir_por_id))
   })
 }

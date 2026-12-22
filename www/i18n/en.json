@@ -1522,6 +1522,7 @@
   "requisiciones.error.prioridad": "Priority is a whole number from 1 to 10.",
   "requisiciones.error.carpeta": "That folder no longer exists or is in the trash.",
   "requisiciones.error.no_existe": "That requisition no longer exists.",
+  "requisiciones.error.enlace_no_disponible": "That requisition is gone, or you do not have access to it.",
   "requisiciones.error.pagada": "This requisition is already paid; it can only be viewed.",
   "requisiciones.error.en_papelera": "This requisition is in the trash. Restore it to change it.",
   "requisiciones.error.provision_no_existe": "That provision no longer exists.",

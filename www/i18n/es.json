@@ -1522,6 +1522,7 @@
   "requisiciones.error.prioridad": "La prioridad es un número entero del 1 al 10.",
   "requisiciones.error.carpeta": "Esa carpeta ya no existe o está en la papelera.",
   "requisiciones.error.no_existe": "Esa requisición ya no existe.",
+  "requisiciones.error.enlace_no_disponible": "Esa requisición ya no está o no tienes acceso.",
   "requisiciones.error.pagada": "Esta requisición ya se pagó; solo se puede consultar.",
   "requisiciones.error.en_papelera": "Esta requisición está en la papelera. Restáurala para cambiarla.",
   "requisiciones.error.provision_no_existe": "Esa provisión ya no existe.",
