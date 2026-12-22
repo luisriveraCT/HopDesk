@@ -159,6 +159,7 @@ tiers_ir_a <- function(url_search) {
           ),
           column(width = 5, uiOutput(ns("perm_editor_ui")))
         ),
+        actualizador_ui(ns("actualizador")),   # Luis 2026-12-22 (R/actualizador.R)
         div(
           class = "alert alert-light border small mt-3",
           icon("circle-info", class = "text-primary"),
@@ -1265,6 +1266,7 @@ tiersServer <- function(id, shared) {
     current_client_id <- reactive({
       tryCatch(shared$effective_client_id(), error = function(e) tolower(Sys.getenv("CLIENT_ID")))
     })
+    actualizador_server("actualizador", shared, current_client_id)
 
     # Hopdesk's own staff vs. a client's user. Fails CLOSED: if the viewer's
     # identity can't be resolved we treat them as a client, so a half-loaded

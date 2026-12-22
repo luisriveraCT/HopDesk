@@ -1,0 +1,470 @@
+# =============================================================================
+# R/actualizador.R
+# Actualizador local para clientes cuyo ERP solo se alcanza por VPN (FASE 1).
+#
+# Diseño: hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md
+# Contrato equipo <-> puerta: actualizador/CONTRATO.md
+# Puerta (Lambda): actualizador/lambda/index.mjs
+#
+# Lo que hace la app (este archivo):
+#   1. Emite el código de activación de un solo uso y arma el .cmd que se
+#      descarga desde Usuarios (permiso can_download_updater).
+#   2. Publica para la puerta, en JSON, en <cliente>/actualizador/:
+#        codigos/<sha256(codigo)>.json   el código pendiente (24 h)
+#        plan.json                       las conexiones activas SIN secretos
+#        revocados.json                  equipos y usuarios revocados
+#   3. Promueve lo que suben los equipos (<cliente>/erp_entrante/<eq>/…) al
+#      snapshot del ERP: pasa las filas crudas por la homologate_fn del
+#      registro, reemplaza SOLO las empresas que trajo la corrida (y solo si
+#      su dato es más nuevo) y deja cada corrida en la bitácora (log_action).
+#
+# Lo que nunca hace: mandar secretos del ERP al equipo, ni llaves de AWS.
+# Las piezas que tocan S3 reciben un `almacen` (get/put/listar), así las
+# pruebas usan uno en memoria y nunca parchan aws.s3.
+# =============================================================================
+
+ACTUALIZADOR_CADA_MIN       <- 30L
+ACTUALIZADOR_CODIGO_HORAS   <- 24
+ACTUALIZADOR_ESTADO_KEY     <- "actualizador_estado.rds"
+ACTUALIZADOR_VERSION_PLAN   <- 1L
+# Tope de cada llamada a S3 de la promoción: corre dentro de la sesión y una
+# llamada colgada no debe frenarla.
+ACTUALIZADOR_S3_SEG         <- 8
+# Fallos seguidos de la promoción por cliente: se anota el primero y luego uno
+# de cada N (≈ una vez por hora a una vuelta por minuto); al volver a
+# funcionar, una línea con cuántos hubo.
+ACTUALIZADOR_FALLOS_CADA    <- 60L
+
+# La URL de la puerta (HOPDESK_ACTUALIZADOR_URL), o NA si no está puesta o
+# no tiene forma de URL. https siempre; http solo a 127.0.0.1 (puerta local de
+# pruebas, actualizador/lambda/servidor_local.mjs).
+actualizador_url <- function(u = Sys.getenv("HOPDESK_ACTUALIZADOR_URL")) {
+  u <- sub("/+$", "", trimws(u %||% ""))
+  if (grepl("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$", u) ||
+      grepl("^http://127\\.0\\.0\\.1:[0-9]{1,5}$", u)) u else NA_character_
+}
+
+# ── almacén ──────────────────────────────────────────────────────────────────
+# get(clave) -> texto, o NULL SOLO cuando S3 dice que no existe (una lectura
+# fallida detiene: nunca se toma como vacío); put(clave, texto); listar(prefijo,
+# despues_de) -> claves en orden. Las claves son completas (<cliente>/…).
+.act_almacen_s3 <- function(bucket = .s3_bucket()) {
+  list(
+    get = function(clave) {
+      if (identical(s3_objeto_existe(clave, bucket), FALSE)) return(NULL)
+      r <- NULL
+      utils::capture.output(r <- httr::with_config(httr::timeout(ACTUALIZADOR_S3_SEG), aws.s3::get_object(clave, bucket = bucket)), type = "output")
+      txt <- rawToChar(r); Encoding(txt) <- "UTF-8"; txt
+    },
+    put = function(clave, texto) {
+      utils::capture.output(aws.s3::put_object(
+        what = charToRaw(enc2utf8(texto)), object = clave, bucket = bucket,
+        headers = list(`Content-Type` = "application/json")), type = "output")
+      invisible(TRUE)
+    },
+    listar = function(prefijo, despues_de = NULL) {
+      r <- NULL
+      # El tope va con with_config: los argumentos extra de get_bucket() terminan en la consulta.
+      utils::capture.output(r <- httr::with_config(httr::timeout(ACTUALIZADOR_S3_SEG),
+        aws.s3::get_bucket(bucket = bucket, prefix = prefijo, max = Inf, marker = despues_de %||% NULL)), type = "output")
+      claves <- vapply(r, function(o) o$Key %||% NA_character_, character(1))
+      sort(claves[!is.na(claves)])
+    }
+  )
+}
+
+.act_clave <- function(cid, rel) {
+  cid <- tolower(trimws(cid %||% ""))
+  if (!grepl("^[a-z0-9][a-z0-9_-]{0,39}$", cid))
+    stop("actualizador: client_id inválido", call. = FALSE)
+  paste0(cid, "/", rel)
+}
+.act_json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
+                                                       na = "null", digits = NA))
+.act_leer_json <- function(almacen, clave) {
+  t <- almacen$get(clave)
+  if (is.null(t)) return(NULL)
+  jsonlite::fromJSON(sub("^﻿", "", t), simplifyVector = FALSE)
+}
+.act_iso <- function(t) format(as.POSIXct(t, tz = "UTC"), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+.act_sha256 <- function(s) as.character(openssl::sha256(enc2utf8(s)))
+
+# ── 1. código de activación ──────────────────────────────────────────────────
+# Base64url de 24 bytes al azar (32 caracteres). Solo su hash queda en S3.
+actualizador_codigo_nuevo <- function() {
+  b <- openssl::base64_encode(openssl::rand_bytes(24))
+  chartr("+/", "-_", gsub("=+$", "", b))
+}
+
+actualizador_emitir_codigo <- function(cid, usuario, emitido_por, almacen = .act_almacen_s3(),
+                                        ahora = Sys.time(), codigo = actualizador_codigo_nuevo()) {
+  if (!is.character(usuario) || length(usuario) != 1L || !grepl("^[^\\s|/\\\\]{1,120}$", usuario, perl = TRUE))
+    stop("actualizador: usuario inválido", call. = FALSE)
+  reg <- list(cliente = tolower(cid), usuario = usuario, emitido_por = emitido_por,
+              emitido = .act_iso(ahora), vence = .act_iso(ahora + ACTUALIZADOR_CODIGO_HORAS * 3600))
+  almacen$put(.act_clave(cid, paste0("actualizador/codigos/", .act_sha256(codigo), ".json")), .act_json(reg))
+  codigo
+}
+
+# ── 2. plan y revocados ──────────────────────────────────────────────────────
+# Del registro de conectores (ERP_CONNECTOR_REGISTRY) sale qué consultar; de
+# las conexiones del cliente (erp_connections.rds), a dónde y para qué
+# empresas. Solo los campos de configuración declarados por el tipo, nunca
+# `secrets_encrypted`. Un tipo sin `extraccion` no se puede correr desde un
+# equipo y se omite.
+actualizador_plan_construir <- function(conexiones, registro = ERP_CONNECTOR_REGISTRY,
+                                         cada_min = ACTUALIZADOR_CADA_MIN) {
+  objetivos <- list()
+  if (is.data.frame(conexiones) && nrow(conexiones)) {
+    for (i in seq_len(nrow(conexiones))) {
+      fila <- conexiones[i, , drop = FALSE]
+      activa <- isTRUE(as.logical(fila$active[[1]])) &&
+                !isTRUE(as.logical(fila[["deleted"]][[1]] %||% FALSE))
+      tipo <- as.character(fila$erp_type[[1]])
+      ent  <- registro[[tipo]]
+      if (!activa || is.null(ent) || is.null(ent$extraccion)) next
+      cfg_todo <- tryCatch(jsonlite::fromJSON(fila$config[[1]], simplifyVector = TRUE), error = function(e) NULL)
+      if (!is.list(cfg_todo)) next
+      nombres <- vapply(ent$config_fields, function(f) f$name, character(1))
+      cfg <- cfg_todo[intersect(names(cfg_todo), nombres)]
+      if ("ssl_verify" %in% names(cfg))
+        cfg$ssl_verify <- isTRUE(cfg$ssl_verify) || identical(tolower(as.character(cfg$ssl_verify)), "true")
+      empresas <- tryCatch(as.character(unlist(jsonlite::fromJSON(fila$company_initials[[1]]))),
+                           error = function(e) character(0))
+      for (emp in unique(toupper(empresas[nzchar(empresas)]))) {
+        objetivos[[length(objetivos) + 1L]] <- list(
+          id_conexion = as.character(fila$id[[1]]), erp_type = tipo, empresa = emp,
+          config = cfg, extraccion = ent$extraccion)
+      }
+    }
+  }
+  list(version = ACTUALIZADOR_VERSION_PLAN, cada_min = as.integer(cada_min), objetivos = objetivos)
+}
+
+actualizador_publicar_plan <- function(cid, conexiones, almacen = .act_almacen_s3(), ahora = Sys.time()) {
+  plan <- actualizador_plan_construir(conexiones)
+  plan$generado <- .act_iso(ahora)
+  almacen$put(.act_clave(cid, "actualizador/plan.json"), .act_json(plan))
+  # La puerta cierra sin revocados.json: se crea vacío la primera vez.
+  if (is.null(almacen$get(.act_clave(cid, "actualizador/revocados.json"))))
+    almacen$put(.act_clave(cid, "actualizador/revocados.json"),
+                .act_json(list(equipos = I(character(0)), usuarios = I(character(0)))))
+  invisible(plan)
+}
+
+# Revoca un equipo o un usuario (todos sus equipos). Relee antes de escribir.
+actualizador_revocar <- function(cid, id_equipo = NULL, usuario = NULL, almacen = .act_almacen_s3()) {
+  clave <- .act_clave(cid, "actualizador/revocados.json")
+  r <- .act_leer_json(almacen, clave) %||% list()
+  eq <- unique(c(as.character(unlist(r$equipos)), id_equipo))
+  us <- unique(c(as.character(unlist(r$usuarios)), usuario))
+  almacen$put(clave, .act_json(list(equipos = I(eq), usuarios = I(us))))
+  invisible(list(equipos = eq, usuarios = us))
+}
+
+actualizador_revocados <- function(cid, almacen = .act_almacen_s3()) {
+  r <- .act_leer_json(almacen, .act_clave(cid, "actualizador/revocados.json")) %||% list()
+  list(equipos = as.character(unlist(r$equipos)), usuarios = as.character(unlist(r$usuarios)))
+}
+
+# Los equipos activados del cliente, uno por fila.
+actualizador_equipos <- function(cid, almacen = .act_almacen_s3()) {
+  claves <- almacen$listar(.act_clave(cid, "erp_entrante/_equipos/"))
+  rev <- actualizador_revocados(cid, almacen)
+  filas <- lapply(claves, function(k) {
+    e <- tryCatch(.act_leer_json(almacen, k), error = function(e) NULL)
+    if (!is.list(e) || is.null(e$id_equipo)) return(NULL)
+    data.frame(id_equipo = e$id_equipo, usuario = e$usuario %||% NA_character_,
+               nombre_equipo = e$huella$nombre_equipo %||% NA_character_,
+               usuario_windows = e$huella$usuario_windows %||% NA_character_,
+               alta = e$alta %||% NA_character_,
+               revocado = e$id_equipo %in% rev$equipos || (e$usuario %||% "") %in% rev$usuarios,
+               stringsAsFactors = FALSE)
+  })
+  filas <- Filter(Negate(is.null), filas)
+  if (!length(filas)) return(data.frame(id_equipo = character(), usuario = character(),
+                                        nombre_equipo = character(), usuario_windows = character(),
+                                        alta = character(), revocado = logical()))
+  do.call(rbind, filas)
+}
+
+# ── 3. el .cmd ───────────────────────────────────────────────────────────────
+# Rellena la plantilla de actualizador/equipo/ (marcadores del contrato, §8).
+# Cada valor se valida ANTES de entrar al .cmd: nada que pueda romper la
+# línea de un .cmd (comillas, %, ^, &, saltos) llega a escribirse.
+actualizador_cmd_rellenar <- function(plantilla, url, cid, usuario, codigo, ps1) {
+  url <- actualizador_url(url)
+  if (is.na(url)) stop("actualizador: URL de la puerta inválida", call. = FALSE)
+  if (!grepl("^[a-z0-9][a-z0-9_-]{0,39}$", cid)) stop("actualizador: cliente inválido", call. = FALSE)
+  if (!grepl("^[A-Za-z0-9._@-]{1,120}$", usuario)) stop("actualizador: usuario inválido", call. = FALSE)
+  if (!grepl("^[A-Za-z0-9_-]{20,100}$", codigo)) stop("actualizador: código inválido", call. = FALSE)
+  marcas <- c("{{PUERTA_URL}}", "{{CLIENTE}}", "{{USUARIO}}", "{{CODIGO}}", "{{ACTUALIZADOR_PS1}}")
+  faltan <- marcas[!vapply(marcas, grepl, logical(1), x = plantilla, fixed = TRUE)]
+  if (length(faltan)) stop("actualizador: a la plantilla le faltan ", paste(faltan, collapse = ", "), call. = FALSE)
+  x <- plantilla
+  for (par in list(c("{{PUERTA_URL}}", url), c("{{CLIENTE}}", cid), c("{{USUARIO}}", usuario),
+                   c("{{CODIGO}}", codigo)))
+    x <- gsub(par[1], par[2], x, fixed = TRUE)
+  # El .ps1 va al final (después de #HOPDESK-PS1-INICIO#), sustituido al último
+  # para que su propio texto nunca se lea como marcador.
+  gsub("{{ACTUALIZADOR_PS1}}", ps1, x, fixed = TRUE)
+}
+
+# ── 4. promoción al snapshot ─────────────────────────────────────────────────
+.schema_actualizador_estado <- function() tibble::tibble(
+  id    = character(),   # "equipo:<id_equipo>" | "empresa:<INICIALES>"
+  valor = character()    # equipo: última clave procesada; empresa: `generado` ISO
+)
+
+# Las filas crudas de un libro -> filas canónicas con la homologate_fn del tipo.
+.act_homologar <- function(filas, ledger, erp_type, registro = ERP_CONNECTOR_REGISTRY) {
+  fn_nombre <- registro[[erp_type]]$homologate_fn
+  if (is.null(fn_nombre) || !exists(fn_nombre, mode = "function"))
+    stop("actualizador: tipo de ERP sin homologate_fn: ", erp_type, call. = FALSE)
+  if (!length(filas)) return(NULL)
+  df <- jsonlite::fromJSON(.act_json(filas), simplifyDataFrame = TRUE)
+  get(fn_nombre, mode = "function")(df, ledger)
+}
+
+# Une el snapshot actual con lo que trajo el equipo: quita las filas de las
+# empresas cubiertas y pone las nuevas. Las demás empresas quedan intactas.
+actualizador_combinar <- function(actual, nuevas, empresas_cubiertas) {
+  quedan <- if (is.data.frame(actual) && nrow(actual) && "Empresa" %in% names(actual))
+    actual[!actual$Empresa %in% empresas_cubiertas, , drop = FALSE] else NULL
+  dplyr::bind_rows(quedan, nuevas)
+}
+
+# deps: listar/leer (almacén), cargar_snapshot(ledger), guardar_snapshot(df, ledger),
+# estado() -> tibble, guardar_estado(cambios tibble), log(usuario, accion, desc, id, meta).
+# Devuelve un resumen: paquetes, empresas actualizadas, reportes registrados.
+actualizador_promover <- function(cid, cmap, almacen, deps, registro = ERP_CONNECTOR_REGISTRY) {
+  estado <- deps$estado()
+  val <- function(id) { v <- estado$valor[estado$id == id]; if (length(v)) v[[1]] else NA_character_ }
+  marca_emp <- list()
+  marcas <- list()
+  nuevas <- list(AR = list(), AP = list())
+  cubiertas <- list(AR = character(), AP = character())
+  resumen <- list(paquetes = 0L, empresas = character(), reportes = 0L, rechazados = 0L)
+
+  equipos <- almacen$listar(.act_clave(cid, "erp_entrante/_equipos/"))
+  ids <- sub("\\.json$", "", basename(equipos))
+  ids <- ids[grepl("^eq_[0-9a-f]{16}$", ids)]
+  dueno <- list()
+  for (k in equipos) {
+    e <- tryCatch(.act_leer_json(almacen, k), error = function(e) NULL)
+    if (is.list(e) && !is.null(e$id_equipo)) dueno[[e$id_equipo]] <- e$usuario %||% NA_character_
+  }
+
+  for (eq in ids) {
+    pref <- .act_clave(cid, paste0("erp_entrante/", eq, "/"))
+    ultima <- val(paste0("equipo:", eq))
+    claves <- almacen$listar(pref, if (is.na(ultima)) NULL else ultima)
+    if (!is.na(ultima)) claves <- claves[claves > ultima]
+    if (!length(claves)) next
+    for (k in claves) {
+      paquete <- tryCatch(.act_leer_json(almacen, k), error = function(e) NULL)
+      if (grepl("_reporte\\.json$", k) && is.list(paquete)) {
+        objs <- paquete$objetivos %||% list()
+        desc <- paste(vapply(objs, function(o) sprintf("%s:%s AR=%s AP=%s%s",
+                  o$empresa %||% "?", o$estado %||% "?", o$filas$AR %||% 0, o$filas$AP %||% 0,
+                  if (!is.null(o$error) && nzchar(o$error %||% "")) paste0(" (", substr(o$error, 1, 120), ")") else ""),
+                  character(1)), collapse = "; ")
+        deps$log(dueno[[eq]] %||% NA_character_, "corrida",
+                 sprintf("%s · %s · %ss · %s", paquete$huella$nombre_equipo %||% eq,
+                         paquete$corrida %||% "", paquete$duracion_seg %||% "?", desc),
+                 eq, list(equipo = paquete$huella$nombre_equipo, usuario_windows = paquete$huella$usuario_windows,
+                          corrida = paquete$corrida, duracion_seg = paquete$duracion_seg,
+                          version = paquete$version_actualizador, subida_datos = paquete$subida_datos,
+                          objetivos = objs))
+        resumen$reportes <- resumen$reportes + 1L
+      } else if (grepl("_datos\\.json$", k)) {
+        ok_paquete <- is.list(paquete) && identical(paquete$cliente, tolower(cid)) &&
+                      identical(paquete$id_equipo, eq) && is.list(paquete$objetivos)
+        if (!ok_paquete) { resumen$rechazados <- resumen$rechazados + 1L; next }
+        gen <- paquete$generado %||% ""
+        for (o in paquete$objetivos) {
+          emp <- toupper(o$empresa %||% "")
+          nombre <- if (nzchar(emp) && emp %in% names(cmap)) unname(as.character(cmap[emp])) else NA_character_
+          if (!identical(o$estado, "ok") || is.na(nombre)) next
+          previa <- marca_emp[[emp]] %||% val(paste0("empresa:", emp))
+          if (!is.na(previa) && !(gen > previa)) next   # nunca un dato más viejo
+          filas_emp <- list()
+          bien <- TRUE
+          crudas <- 0L; quedan <- 0L
+          for (lib in c("AR", "AP")) {
+            filas <- o$libros[[lib]] %||% list()
+            df <- tryCatch(.act_homologar(filas, lib, o$erp_type, registro),
+                           error = function(e) { message("[ACT] ", emp, " ", lib, " no homologa: ", conditionMessage(e)); bien <<- FALSE; NULL })
+            if (!is.null(df) && nrow(df)) df$Empresa <- nombre
+            filas_emp[[lib]] <- df
+            crudas <- crudas + length(filas); quedan <- quedan + if (is.null(df)) 0L else nrow(df)
+          }
+          # El ERP mandó facturas y la conversión no dejó ninguna: algo cambió en
+          # el formato (fechas, montos). Se conserva lo que había, nunca se vacía
+          # la empresa. 0 facturas que llegan como 0 sí la vacían (todo pagado).
+          if (bien && crudas > 0L && quedan == 0L) {
+            message(sprintf("[ACT] %s: %d filas del ERP y ninguna pasó la conversión; se conserva el snapshot", emp, crudas))
+            bien <- FALSE
+          }
+          if (!bien) { resumen$rechazados <- resumen$rechazados + 1L; next }
+          for (lib in c("AR", "AP")) {
+            # Si un paquete más nuevo de la misma empresa ya llegó en esta vuelta, gana.
+            nuevas[[lib]] <- Filter(function(x) !identical(x$emp, emp), nuevas[[lib]])
+            nuevas[[lib]][[length(nuevas[[lib]]) + 1L]] <- list(emp = emp, df = filas_emp[[lib]])
+            cubiertas[[lib]] <- union(cubiertas[[lib]], nombre)
+          }
+          marca_emp[[emp]] <- gen
+        }
+        resumen$paquetes <- resumen$paquetes + 1L
+      }
+      marcas[[paste0("equipo:", eq)]] <- k
+    }
+  }
+
+  for (lib in c("AR", "AP")) {
+    if (!length(cubiertas[[lib]])) next
+    actual <- deps$cargar_snapshot(lib)
+    df_nuevas <- dplyr::bind_rows(lapply(nuevas[[lib]], `[[`, "df"))
+    deps$guardar_snapshot(actualizador_combinar(actual, df_nuevas, cubiertas[[lib]]), lib)
+  }
+  for (emp in names(marca_emp)) marcas[[paste0("empresa:", emp)]] <- marca_emp[[emp]]
+  if (length(marcas))
+    deps$guardar_estado(tibble::tibble(id = names(marcas), valor = unname(vapply(marcas, as.character, character(1)))))
+  resumen$empresas <- names(marca_emp)
+  resumen
+}
+
+# La versión con S3 de verdad, para la carga de la sesión. Corre como trabajo
+# del sistema (sin dominio de sesión: no es una escritura del usuario que
+# abrió la app) y nunca más de una vez por minuto y cliente en este proceso.
+# Un fallo se anota y no detiene la carga: la app sigue con el snapshot que hay.
+.act_ultima_revision <- new.env(parent = emptyenv())
+.act_fallos <- new.env(parent = emptyenv())
+actualizador_promover_seguro <- function(cid, cmap, cada_seg = 60, promover = NULL) {
+  cid <- tolower(trimws(cid %||% ""))
+  if (!nzchar(cid) || !length(cmap)) return(invisible(NULL))
+  ult <- .act_ultima_revision[[cid]]
+  if (!is.null(ult) && difftime(Sys.time(), ult, units = "secs") < cada_seg) return(invisible(NULL))
+  assign(cid, Sys.time(), envir = .act_ultima_revision)
+  promover <- promover %||% function() {
+    almacen <- .act_almacen_s3()
+    deps <- list(
+      estado = function() leer_tabla_para_escribir(ACTUALIZADOR_ESTADO_KEY, cid, .schema_actualizador_estado),
+      guardar_estado = function(cambios) modificar_tabla(
+        ACTUALIZADOR_ESTADO_KEY, cid, .schema_actualizador_estado,
+        function(t) {
+          for (i in seq_len(nrow(cambios))) {
+            j <- which(t$id == cambios$id[i])
+            # Las marcas solo avanzan (otra sesión pudo promover lo mismo).
+            if (length(j)) { if (cambios$valor[i] > t$valor[j[1]]) t$valor[j[1]] <- cambios$valor[i] }
+            else t <- tibble::add_row(t, id = cambios$id[i], valor = cambios$valor[i])
+          }
+          t
+        },
+        evento = evento_sistema("actualizador", "promover", sprintf("%d marcas", nrow(cambios)))),
+      cargar_snapshot = function(lib) load_sap_snapshot(lib, client_id = cid)$data,
+      guardar_snapshot = function(df, lib) save_sap_snapshot(df, lib, client_id = cid),
+      log = function(usuario, accion, desc, id, meta) log_action(
+        user = paste0("actualizador:", usuario %||% "?"), module = "actualizador", action = accion,
+        description = desc, target_id = id, metadata = meta, client_id = cid, viewer_home_client_id = cid)
+    )
+    actualizador_promover(cid, cmap, almacen, deps)
+  }
+  shiny::withReactiveDomain(NULL, tryCatch({
+    r <- promover()
+    n <- .act_fallos[[cid]] %||% 0L
+    if (n > 0L) message(sprintf("[ACT] promoción de %s funciona otra vez, después de %d fallos seguidos", cid, n))
+    assign(cid, 0L, envir = .act_fallos)
+    if (r$paquetes || r$reportes)
+      message(sprintf("[ACT] %s: %d paquetes, %d reportes, empresas=%s, rechazados=%d",
+                      cid, r$paquetes, r$reportes, paste(r$empresas, collapse = ","), r$rechazados))
+    r
+  }, error = function(e) {
+    # Nunca detiene la sesión: la app sigue con el snapshot que hay. Al log,
+    # el primer fallo y luego uno de cada ACTUALIZADOR_FALLOS_CADA.
+    n <- (.act_fallos[[cid]] %||% 0L) + 1L
+    assign(cid, n, envir = .act_fallos)
+    if (n == 1L || n %% ACTUALIZADOR_FALLOS_CADA == 0L)
+      message(sprintf("[ACT] promoción falló para %s (%d seguidos): %s", cid, n, conditionMessage(e)))
+    NULL
+  }))
+}
+
+# ── 5. Usuarios: la tarjeta «Actualizador local» ─────────────────────────────
+# Solo se dibuja para quien tiene can_download_updater; la descarga lo vuelve
+# a preguntar en el servidor (la tarjeta escondida no es la protección).
+ACTUALIZADOR_DIR <- "actualizador/equipo"
+ACTUALIZADOR_PLANTILLA <- "Activar-Actualizador-HopDesk.plantilla.cmd"
+ACTUALIZADOR_PS1 <- "actualizador.ps1"
+
+# El .cmd con la plantilla y el .ps1 del repo. CRLF en todo el archivo y con
+# el salto final: el .ps1 que extrae el .cmd sale idéntico al del repo (el .cmd
+# quita el BOM del .ps1 y lo vuelve a poner al escribirlo). Sin BOM al inicio:
+# cmd.exe leería mal la primera línea.
+actualizador_cmd_desde_archivos <- function(url, cid, usuario, codigo, dir = ACTUALIZADOR_DIR) {
+  # La plantilla termina en {{ACTUALIZADOR_PS1}}: su salto final lo pone el .ps1.
+  leer <- function(f) paste(readLines(f, encoding = "UTF-8", warn = FALSE), collapse = "\r\n")
+  actualizador_cmd_rellenar(leer(file.path(dir, ACTUALIZADOR_PLANTILLA)), url, cid, usuario, codigo,
+                            paste0(leer(file.path(dir, ACTUALIZADOR_PS1)), "\r\n"))
+}
+
+actualizador_ui <- function(id) shiny::uiOutput(shiny::NS(id, "tarjeta"))
+
+actualizador_server <- function(id, shared, client_id) {
+  shiny::moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    usuario <- shiny::reactive(tryCatch(shared$usuario(), error = function(e) NULL))
+    permitido <- shiny::reactive(isTRUE(puede(usuario(), "can_download_updater")))
+
+    output$tarjeta <- shiny::renderUI({
+      if (!permitido()) return(NULL)
+      disponible <- !is.na(actualizador_url())
+      shiny::div(
+        class = "card border-0 shadow-sm mt-3",
+        shiny::div(class = "card-header bg-white py-2",
+                   shiny::tags$span(class = "fw-semibold",
+                                    shiny::tagList(hd_icono("download"), " ", tr("niveles.actualizador.titulo")))),
+        shiny::div(
+          class = "card-body",
+          shiny::tags$p(class = "small mb-2", tr("niveles.actualizador.descripcion")),
+          if (disponible) shiny::tagList(
+            shiny::downloadButton(ns("descargar"), tr("niveles.actualizador.descargar"),
+                                  class = "btn btn-primary btn-sm", icon = hd_icono("download")),
+            shiny::tags$small(class = "text-muted d-block mt-2", tr("niveles.actualizador.vence")))
+          else shiny::tags$small(class = "text-muted", tr("niveles.actualizador.no_configurado"))
+        )
+      )
+    })
+
+    output$descargar <- shiny::downloadHandler(
+      filename = function() "Activar-Actualizador-HopDesk.cmd",
+      content = function(file) {
+        u <- usuario()
+        avisar <- function(clave) { shiny::showNotification(tr(clave), type = "warning", duration = 8); stop(clave, call. = FALSE) }
+        if (!isTRUE(puede(u, "can_download_updater"))) avisar("niveles.actualizador.sin_permiso")
+        cid <- tolower(client_id())
+        url <- actualizador_url()
+        if (is.na(url)) avisar("niveles.actualizador.no_configurado")
+        plantilla_f <- file.path(ACTUALIZADOR_DIR, ACTUALIZADOR_PLANTILLA)
+        ps1_f <- file.path(ACTUALIZADOR_DIR, ACTUALIZADOR_PS1)
+        if (!file.exists(plantilla_f) || !file.exists(ps1_f)) avisar("niveles.actualizador.error")
+        conexiones <- tryCatch(load_erp_connections(cid), error = function(e) NULL)
+        if (is.null(conexiones)) avisar("niveles.actualizador.error")
+        plan <- tryCatch(actualizador_publicar_plan(cid, conexiones), error = function(e) {
+          message("[ACT] plan no publicado: ", conditionMessage(e)); NULL })
+        if (is.null(plan)) avisar("niveles.actualizador.error")
+        if (!length(plan$objetivos)) avisar("niveles.actualizador.sin_conexion")
+        codigo <- tryCatch(actualizador_emitir_codigo(cid, u$user, emitido_por = u$user),
+                           error = function(e) { message("[ACT] código no emitido: ", conditionMessage(e)); NULL })
+        if (is.null(codigo)) avisar("niveles.actualizador.error")
+        txt <- actualizador_cmd_desde_archivos(url, cid, u$user, codigo)
+        writeBin(charToRaw(enc2utf8(txt)), file)
+        tryCatch(log_action(user = u$user, module = "actualizador", action = "descargar",
+                            description = sprintf("%d objetivos en el plan", length(plan$objetivos)),
+                            client_id = cid,
+                            viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) cid)),
+                 error = function(e) message("[ACT] descarga no registrada: ", conditionMessage(e)))
+      }
+    )
+  })
+}

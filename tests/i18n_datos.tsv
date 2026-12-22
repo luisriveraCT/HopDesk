@@ -304,3 +304,7 @@ R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico 
 R/data_pipeline.R	Fecha de contabilización	nombre de columna de los datos de SAP (llave de la mudanza), no se muestra
 R/sesion_pase.R	Lax	valor del atributo SameSite de la cookie del pase, no se muestra
 R/persistence.R	Date	nombre de clase de R en inherits(), no se muestra
+R/actualizador.R	Activar-Actualizador-HopDesk.cmd	nombre del archivo descargado (el .cmd lo busca así en las instrucciones)
+R/actualizador.R	Activar-Actualizador-HopDesk.plantilla.cmd	nombre de un archivo del repo (actualizador/equipo/)
+R/actualizador.R	Empresa	nombre de columna del snapshot del ERP
+R/erp_connector_registry.R	DocumentStatus eq 'bost_Open'	filtro OData que se manda a SAP, no se muestra
