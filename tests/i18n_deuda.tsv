@@ -65,41 +65,6 @@ R/forecasting_metric_registry.R	USD/MXN FIX	1
 R/forecasting_metric_registry.R	Yahoo Finance	1
 R/forecasting_metric_registry.R	métricas de Yahoo pasan a Banxico o al BCE	1
 R/forecasting_metric_registry.R	se agregaron métricas nuevas de la siembra	1
-R/forecasting_module.R	1 año	1
-R/forecasting_module.R	180 días	1
-R/forecasting_module.R	30 días	1
-R/forecasting_module.R	90 días	1
-R/forecasting_module.R	Actualizar	1
-R/forecasting_module.R	Actualizar todas las métricas	1
-R/forecasting_module.R	Cancelar	2
-R/forecasting_module.R	Consumidor:	1
-R/forecasting_module.R	Crear	1
-R/forecasting_module.R	Edición de curva manual disponible en la Etapa 6.2.	1
-R/forecasting_module.R	Editar suscripción	1
-R/forecasting_module.R	Error:	1
-R/forecasting_module.R	Guardar	1
-R/forecasting_module.R	Método nuevo:	1
-R/forecasting_module.R	Método:	1
-R/forecasting_module.R	Métodos instalados	1
-R/forecasting_module.R	Métodos y suscripciones	1
-R/forecasting_module.R	Métrica	1
-R/forecasting_module.R	Métrica:	2
-R/forecasting_module.R	Nueva suscripción global	1
-R/forecasting_module.R	Observaciones	1
-R/forecasting_module.R	Período	1
-R/forecasting_module.R	Promedio	1
-R/forecasting_module.R	Rango	1
-R/forecasting_module.R	Registro de consultas	1
-R/forecasting_module.R	Series	1
-R/forecasting_module.R	Sin datos — utilice 'Actualizar'	1
-R/forecasting_module.R	Sin historial	2
-R/forecasting_module.R	Sin observaciones almacenadas.	1
-R/forecasting_module.R	Suscripciones activas	1
-R/forecasting_module.R	Suscripción global	1
-R/forecasting_module.R	Valores futuros (curva manual)	1
-R/forecasting_module.R	el método de la suscripción	1
-R/forecasting_module.R	la suscripción global de "%s"	1
-R/forecasting_module.R	Último valor	1
 R/forecasting_source_banxico.R	BANXICO_TOKEN not configured	1
 R/forecasting_source_banxico.R	JSON parse failed	1
 R/forecasting_source_banxico.R	missing serie in fetch_params	1

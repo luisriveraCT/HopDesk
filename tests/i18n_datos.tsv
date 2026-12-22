@@ -445,3 +445,5 @@ R/vencidos_module.R	Pago	valor de la columna Tipo; en pantalla lo pinta col_insi
 R/vencidos_module.R	Parte	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
 R/vencidos_module.R	Saldo vencido	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
 R/vencidos_module.R	Tipo	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/forecasting_module.R	el método de la suscripción	argumento «que» de .guardar_subs(): solo va a la descripción de la bitácora (log_action) cuando falla el guardado; el aviso en pantalla es tr("comun.error_guardar")
+R/forecasting_module.R	la suscripción global de "%s"	argumento «que» de .guardar_subs(): solo va a la descripción de la bitácora (log_action) cuando falla el guardado; el aviso en pantalla es tr("comun.error_guardar")
