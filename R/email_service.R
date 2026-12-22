@@ -494,7 +494,9 @@ EMAIL_ICONOS <- list(
 .email_icono <- function(clave) {
   ic <- EMAIL_ICONOS[[clave]]
   stopifnot(!is.null(ic))
-  tam <- if (grepl("8226", ic[["glifo"]], fixed = TRUE)) 13L else 22L
+  # Measured in Chrome (CORREO_paso2): a plain "+" and the dots read small at
+  # the size of the other glyphs, so they go larger.
+  tam <- if (grepl("8226", ic[["glifo"]], fixed = TRUE)) 19L else if (identical(ic[["glifo"]], "+")) 30L else 22L
   sprintf(
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" valign="middle" width="44" height="44" bgcolor="{{%s}}" style="width:44px;height:44px;background:{{%s}};border-radius:50%%;font-family:Arial,Helvetica,sans-serif;font-size:%dpx;font-weight:bold;line-height:44px;color:{{icono-texto}};">%s</td></tr></table>',
     ic[["rol"]], ic[["rol"]], tam, ic[["glifo"]])
