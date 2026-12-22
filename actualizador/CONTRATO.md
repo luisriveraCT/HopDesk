@@ -1,6 +1,6 @@
 # Actualizador local — contrato entre el equipo y la puerta de entrada
 
-Versión 1. Lo mantiene el INTEGRADOR. Diseño completo: `hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md`.
+Versión 1.1. Lo mantiene el INTEGRADOR. Diseño completo: `hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md`.
 
 Este contrato describe cómo se hablan:
 - el script del equipo: `actualizador/equipo/actualizador.ps1`, más el `.cmd` de activación;
@@ -31,6 +31,7 @@ Todo se guarda en `%LOCALAPPDATA%\HopDesk\Actualizador\`.
 | `config.json` | `PuertaUrl`, `Cliente`, `Usuario`, `IdEquipo` | Ninguna (no tiene secretos) |
 | `llave.bin` | La llave privada RSA de 2048 bits, en XML de `ToXmlString($true)` | DPAPI `CurrentUser` |
 | `erp_<id_conexion>.bin` | `{"user":"…","password":"…"}` de cada conexión | DPAPI `CurrentUser` |
+| `estado.json` | `desfase_seg`, `fallos_firma`, `cada_min` vigente, `huella_activacion` | Ninguna (no tiene secretos) |
 | `pendientes\` | Hasta 3 paquetes que no se pudieron subir | Ninguna |
 | `actualizador.log` | El registro local. Al pasar 1 MB se renombra a `.log.1` | Ninguna |
 
@@ -118,7 +119,7 @@ Todos los errores tienen la forma `{ "ok": false, "error": "<clave>", "hora_serv
 | HTTP | `error` | Qué hace el equipo |
 |---|---|---|
 | 400 | `solicitud_invalida` | Lo registra y no reintenta hasta la siguiente repetición |
-| 401 | `firma_invalida` | Lo registra. Si se repite 3 veces seguidas, deja de correr |
+| 401 | `firma_invalida` | Lo registra. Si se repite 3 veces seguidas, borra la tarea y deja el motivo en el log. El contador vive en `estado.json` |
 | 401 | `reloj` | Calcula `desfase_seg = hora_servidor - ahora`, lo guarda y reintenta una vez de inmediato |
 | 403 | `codigo_invalido`, `codigo_vencido`, `codigo_usado` | Solo en `/activar`. Avisa al usuario: «Descarga un actualizador nuevo desde HopDesk» |
 | 403 | `equipo_desconocido`, `revocado` | Se detiene: borra la tarea programada y deja el motivo en el registro |
@@ -192,6 +193,14 @@ Se sube **siempre**, aunque no haya habido VPN.
 
 `subida_datos` vale `ok`, `fallo` o `no_aplica`.
 
+### 7.3 Paquetes pendientes
+
+- Si una corrida trae datos, esos datos sustituyen a los pendientes.
+- Si una corrida no trae datos (por ejemplo, sin VPN), el equipo sube el pendiente más nuevo a la URL `datos` de esa corrida.
+- El paquete subido conserva adentro su `corrida` y su `generado` originales. El servidor promueve por `generado` y por empresa, y nunca reemplaza un dato más nuevo con uno más viejo.
+- Se guardan como máximo 3 pendientes; el más viejo se descarta.
+- Si `/corrida` falla, no hay URL de reporte. En ese caso solo queda el log local.
+
 ## 8. La tarea programada
 
 - Es una tarea por usuario, oculta y sin permisos de administrador.
@@ -199,5 +208,13 @@ Se sube **siempre**, aunque no haya habido VPN.
 - Corre `conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\HopDesk\Actualizador\actualizador.ps1"`.
 - Empieza un minuto después de instalarse y se repite cada `cada_min` minutos (por ahora 30). Si el plan trae otro valor, el script vuelve a registrar la tarea.
 - Usa `-StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -Hidden -ExecutionTimeLimit 00:15:00`.
-- `actualizador.ps1 -Quitar` borra la tarea y toda la carpeta.
+- `actualizador.ps1 -Quitar` borra la tarea y toda la carpeta. No avisa al servidor: para dar de baja el equipo en HopDesk se usa «Revocar» en Usuarios.
+- `-Instalar` sigue este orden:
+  1. llama a `/activar`;
+  2. corre `/corrida` en modo interactivo, que pide con `Get-Credential` la credencial de cada `id_conexion` que no tenga `erp_<id>.bin`, corre y sube;
+  3. registra la tarea.
+
+  En la tarea oculta, una conexión sin credencial queda como `sin_credencial`. `-Ahora` sí pregunta.
+- La plantilla del `.cmd` trae el `.ps1` adentro, en el marcador `{{ACTUALIZADOR_PS1}}`, después de la línea `#HOPDESK-PS1-INICIO#`. La app valida los otros 4 marcadores con regex antes de rellenarlos, y el `.ps1` los vuelve a validar.
+- **Paginación:** el equipo avanza `$skip` con las filas recibidas y no sigue el texto de `nextLink`. Se detiene con una página vacía, o cuando no hay `nextLink` y la página llega incompleta. El tope es de 2000 páginas por libro.
 - `actualizador.ps1 -Ahora` corre una vez en primer plano, para diagnóstico.
