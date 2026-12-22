@@ -138,6 +138,9 @@ if (length(write_start)) {
 # =============================================================================
 cat("\n-- Part C: .audit_detail_kind() --\n")
 {
+  # The detail renderers call tr() (i18n of Actividad): load the dictionary
+  # when the runner has not (it loads tests by pieces).
+  if (!exists("tr", mode = "function")) suppressMessages(source("R/i18n.R"))
   source("R/audit_log_viewer_module.R", local = FALSE)
   ok('.audit_detail_kind("tiers", "guardar_tier_config") -> "tiers_config_diff"',
      identical(.audit_detail_kind("tiers", "guardar_tier_config"), "tiers_config_diff"))

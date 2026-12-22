@@ -48,6 +48,11 @@ PERMISOS <- list(
   # (R/panorama_publicar_module.R) and the note delete (R/notes_handlers.R).
   can_moderate_panorama          = list(grupo = "grupo"),
   can_configure_erp              = list(grupo = "grupo"),
+  # Luis 2026-12-22: download the local updater (actualizador/) from Usuarios,
+  # for a client whose ERP is only reachable through a VPN. Tier dev by
+  # default; per user for anyone else. Read by actualizador_server()
+  # (R/actualizador.R), on the download itself.
+  can_download_updater           = list(grupo = "grupo"),
   # The IC registry only: Admin edits it without the ERP connection's secrets.
   can_manage_interco             = list(grupo = "grupo"),
   can_manage_sync                = list(grupo = "grupo"),

@@ -69,6 +69,7 @@ source("R/auth_reset.R")
 # T162: the failed sign-in limit (auth_check_credentials() calls it).
 source("R/login_intentos.R")
 source("R/sesion_pase.R")      # sesión persistente: the signed pass in an HttpOnly cookie
+source("R/actualizador.R")     # Luis 2026-12-22: local updater for a client whose ERP is behind a VPN
 source("R/tiers_module.R")
 source("R/empresas_module.R")
 source("R/interco_module.R")
@@ -3624,6 +3625,27 @@ server <- function(input, output, session) {
   })
   autoInvalidate <- reactive({ invalidateLater(30 * 60 * 1000); Sys.time() })   # PERF-MEM: not reactiveTimer()
   observeEvent(autoInvalidate(), { load_sap_data() })
+
+  # Actualizador local (R/actualizador.R, Luis 2026-12-22): what a client's
+  # machine brought from its ERP through the VPN is promoted into the snapshot
+  # once the client's companies are known, and again every 5 minutes while the
+  # session is open (at most once a minute per client in this process). When
+  # something was promoted, this session re-reads the snapshot it shows.
+  actualizador_tick <- reactive({ invalidateLater(5 * 60 * 1000); Sys.time() })
+  observeEvent(list(company_map_rv(), actualizador_tick()), {
+    cmap <- company_map_rv()
+    cid  <- tryCatch(effective_client_id(), error = function(e) NULL)
+    if (!length(cmap) || is.null(cid) || !nzchar(cid)) return()
+    r <- actualizador_promover_seguro(cid, cmap)
+    if (!length(r$empresas)) return()
+    for (lib in c("AR", "AP")) {
+      snap <- tryCatch(load_sap_snapshot(lib, client_id = cid), error = function(e) NULL)
+      if (is.null(snap)) next
+      d <- isolate(sap_data()) %||% list(); d[lib] <- list(snap$data); sap_data(d)
+      i <- isolate(sap_snapshot_info()) %||% list()
+      i[lib] <- list(list(ts = snap$saved_at, is_live = FALSE)); sap_snapshot_info(i)
+    }
+  }, priority = -5)
 
   # ── Cash Flow Word export ─────────────────────────────────────────────────
   setup_cashflow_export_server(input, output, session, shared)

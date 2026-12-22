@@ -184,19 +184,25 @@ pagosAuditViewerServer <- function(id, shared) {
       df <- fetched()
       emps <- if (!is.null(df) && nrow(df)) sort(unique(df$empresa[!is.na(df$empresa) & nzchar(df$empresa)])) else character(0)
       users <- if (!is.null(df) && nrow(df)) sort(unique(df$user[!is.na(df$user) & nzchar(df$user)])) else character(0)
+      # Values "Todas"/"Todos": the filters' "all" (filtered() and usuario_sel()
+      # compare them); only their labels come from the dictionary.
+      todas <- stats::setNames("Todas", tr("tablas.archivos_pago.filtro.todas"))
+      todos <- stats::setNames("Todos", tr("tablas.actividad.modulos.todos"))
       updateSelectInput(session, "pagos_emp_sel",
-                        choices = c("Todas", emps),
+                        choices = c(todas, emps),
                         selected = if (isTRUE(input$pagos_emp_sel %in% emps)) input$pagos_emp_sel else "Todas")
       updateSelectInput(session, "pagos_user_sel",
-                        choices = c("Todos", users),
+                        choices = c(todos, users),
                         selected = if (isTRUE(input$pagos_user_sel %in% users)) input$pagos_user_sel else "Todos")
     })
 
     output$panel <- renderUI({
       if (!isTRUE(can_view())) {
         return(div(class = "alert alert-warning mt-3", icon("lock"),
-                   " Requiere permiso ", tags$code("can_view_payment_audit"), "."))
+                   " ", tr("tablas.actividad.requiere_permiso"), " ", tags$code("can_view_payment_audit")))
       }
+      todas <- stats::setNames("Todas", tr("tablas.archivos_pago.filtro.todas"))
+      todos <- stats::setNames("Todos", tr("tablas.actividad.modulos.todos"))
       tagList(
         tags$style(HTML(.AUDIT_STICKY_CSS)),
         div(id = ns("sticky_scope"),
@@ -204,7 +210,7 @@ pagosAuditViewerServer <- function(id, shared) {
             div(
               class = "d-flex align-items-end gap-2 flex-wrap",
               div(style = "min-width:330px;",
-                  tags$label("Rango (fecha y hora)", class = "form-label small fw-semibold mb-1"),
+                  tags$label(tr("tablas.actividad.filtro.rango"), class = "form-label small fw-semibold mb-1"),
                   shinyWidgets::airDatepickerInput(
                     ns("pagos_range"), label = NULL,
                     range = TRUE, timepicker = TRUE,
@@ -213,17 +219,17 @@ pagosAuditViewerServer <- function(id, shared) {
                     language = "es",
                     update_on = "close", width = "100%")),
               div(style = "min-width:170px;",
-                  tags$label("Empresa", class = "form-label small fw-semibold mb-1"),
-                  selectInput(ns("pagos_emp_sel"), NULL, choices = c("Todas"), width = "100%")),
+                  tags$label(tr("tablas.actividad.detalle.col.empresa"), class = "form-label small fw-semibold mb-1"),
+                  selectInput(ns("pagos_emp_sel"), NULL, choices = todas, width = "100%")),
               div(style = "min-width:170px;",
-                  tags$label("Usuario", class = "form-label small fw-semibold mb-1"),
-                  selectInput(ns("pagos_user_sel"), NULL, choices = c("Todos"), width = "100%")),
+                  tags$label(tr("tablas.actividad.usuario"), class = "form-label small fw-semibold mb-1"),
+                  selectInput(ns("pagos_user_sel"), NULL, choices = todos, width = "100%")),
               actionButton(ns("pagos_refresh"), icon("rotate"),
-                          class = "btn btn-sm btn-outline-secondary", title = "Actualizar"),
-              downloadButton(ns("pagos_export_pdf"), " Exportar PDF",
+                          class = "btn btn-sm btn-outline-secondary", title = tr("tablas.actividad.actualizar")),
+              downloadButton(ns("pagos_export_pdf"), paste0(" ", tr("tablas.actividad.exportar_pdf")),
                             class = "btn btn-sm btn-outline-primary",
                             icon = icon("file-pdf"),
-                            title = "Exportar a PDF el rango y filtros actuales"),
+                            title = tr("tablas.actividad.exportar_pdf_ayuda")),
               if (.btr_puede())
                 actionButton(ns("btr_subir"), tr("tablas.archivos_pago.btr.subir"), icon = icon("file-import"),
                              class = "btn btn-sm btn-outline-success")
@@ -264,7 +270,7 @@ pagosAuditViewerServer <- function(id, shared) {
         # log_archivo_generado()), so leave this column blank rather than
         # show a confusingly redundant/wrong "Individual" for a report.
         origen    = ifelse(is.na(df$tipo) | df$tipo != "pago_ppl", "",
-                           ifelse(!is.na(df$source) & df$source == "zip_bulk", "ZIP (todos)", "Individual")),
+                           ifelse(!is.na(df$source) & df$source == "zip_bulk", tr("tablas.actividad.detalle.origen_zip"), tr("tablas.actividad.detalle.origen_individual"))),
         .acciones = rep("detalle", nrow(df)),
         stringsAsFactors = FALSE
       )
@@ -318,25 +324,25 @@ pagosAuditViewerServer <- function(id, shared) {
 
       showModal(modalDialog(
         title = tagList(icon("receipt"),
-                        if (is_pago) " Detalle del archivo de pagos" else " Detalle del archivo generado"),
+                        " ", tr(if (is_pago) "tablas.archivos_pago.detalle.titulo_pagos" else "tablas.archivos_pago.detalle.titulo_generado")),
         size = "l", easyClose = TRUE,
         div(class = "mb-3 small",
-          tags$div(tags$strong("Usuario: "), row$user[1]),
-          tags$div(tags$strong("Fecha: "), format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S")),
-          tags$div(tags$strong("Tipo: "), .tipo_label(row$tipo[1])),
-          tags$div(tags$strong("Empresa: "), row$empresa[1], " (", row$moneda[1], ")"),
-          if (is_pago) tags$div(tags$strong("Cuenta origen: "), pagos_cuenta_origen_texto(row$cuenta_origen[1], row$tipo[1])),
-          if (is_pago) tags$div(tags$strong("Origen: "),
-                                if (identical(row$source[1], "zip_bulk")) "ZIP (todos)" else "Individual"),
-          tags$div(tags$strong("Archivo: "), row$archivo[1])
+          tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.usuario"), " ")), row$user[1]),
+          tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.fecha"), " ")), format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S")),
+          tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.tipo"), " ")), .tipo_label(row$tipo[1])),
+          tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresa"), " ")), row$empresa[1], " (", row$moneda[1], ")"),
+          if (is_pago) tags$div(tags$strong(paste0(tr("tablas.actividad.cuenta_origen"), " ")), pagos_cuenta_origen_texto(row$cuenta_origen[1], row$tipo[1])),
+          if (is_pago) tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.origen"), " ")),
+                                tr(if (identical(row$source[1], "zip_bulk")) "tablas.actividad.detalle.origen_zip" else "tablas.actividad.detalle.origen_individual")),
+          tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.archivo"), " ")), row$archivo[1])
         ),
         if (is_pago) {
           ben <- parse_pago_beneficiarios(row$beneficiarios[1])
           if (nrow(ben))
             tags$table(class = "table table-sm table-hover small",
               tags$thead(class = "table-light",
-                tags$tr(tags$th("Beneficiario"), tags$th("CLABE"), tags$th("Banco"),
-                        tags$th(class = "text-end", "Importe"), tags$th("Concepto"))),
+                tags$tr(tags$th(tr("tablas.actividad.detalle.col.beneficiario")), tags$th(tr("tablas.actividad.detalle.col.clabe")), tags$th(tr("tablas.actividad.detalle.col.banco")),
+                        tags$th(class = "text-end", tr("tablas.actividad.detalle.col.importe")), tags$th(tr("tablas.actividad.detalle.col.concepto")))),
               tags$tbody(
                 lapply(seq_len(nrow(ben)), function(i)
                   tags$tr(
@@ -348,7 +354,7 @@ pagosAuditViewerServer <- function(id, shared) {
                   ))
               )
             )
-          else tags$p(class = "text-muted small", "Sin beneficiarios registrados.")
+          else tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_beneficiarios"))
         } else {
           det <- parse_pago_detalle(row$detalle[1])
           if (length(det))
@@ -360,11 +366,11 @@ pagosAuditViewerServer <- function(id, shared) {
                 )
               )
             )
-          else tags$p(class = "text-muted small", "Sin detalle adicional registrado.")
+          else tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_detalle"))
         },
         footer = tagList(
-          modalButton("Cerrar"),
-          downloadButton(ns("dl_pago_pdf"), tagList(icon("file-pdf"), " Descargar recibo (PDF)"),
+          modalButton(tr("comun.cerrar")),
+          downloadButton(ns("dl_pago_pdf"), tagList(icon("file-pdf"), " ", tr("tablas.archivos_pago.detalle.descargar_recibo")),
                          class = "btn btn-primary")
         )
       ))
@@ -388,9 +394,9 @@ pagosAuditViewerServer <- function(id, shared) {
         if (!requireNamespace("pagedown", quietly = TRUE)) {
           writeLines(html_content, file)
           showNotification(
-            tagList(tags$strong("Instala pagedown primero:"), tags$br(),
+            tagList(tags$strong(tr("tablas.actividad.instala_pagedown")), tags$br(),
                    tags$code('install.packages("pagedown")'), tags$br(),
-                   tags$small("Se descargó el recibo como HTML mientras tanto.")),
+                   tags$small(tr("tablas.archivos_pago.recibo_html"))),
             type = "warning", duration = 15)
           return()
         }
@@ -430,7 +436,7 @@ pagosAuditViewerServer <- function(id, shared) {
       content = function(file) {
         showNotification(
           tagList(tags$span(class = "spinner-border spinner-border-sm me-1"),
-                  "Generando PDF… (puede tomar unos segundos)"),
+                  tr("tablas.actividad.generando_pdf")),
           id = "pagos_export_notif", type = "message", duration = NULL)
         on.exit(removeNotification("pagos_export_notif"), add = TRUE)
 
@@ -458,9 +464,9 @@ pagosAuditViewerServer <- function(id, shared) {
         if (!requireNamespace("pagedown", quietly = TRUE)) {
           file.copy(html_path, file, overwrite = TRUE)
           showNotification(
-            tagList(tags$strong("Instala pagedown primero:"), tags$br(),
+            tagList(tags$strong(tr("tablas.actividad.instala_pagedown")), tags$br(),
                    tags$code('install.packages("pagedown")'), tags$br(),
-                   tags$small("Se descargó el reporte como HTML mientras tanto.")),
+                   tags$small(tr("tablas.actividad.descargado_html"))),
             type = "warning", duration = 15)
           return(invisible(NULL))
         }
@@ -629,25 +635,25 @@ pagosAuditViewerServer <- function(id, shared) {
              sprintf("%s · %s · %s", format(as.POSIXct(row$ts[1]), "%d/%m/%Y %H:%M:%S"),
                      row$user[1] %||% "", .tipo_label(row$tipo[1] %||% "pago_ppl"))),
     div(class = "edesc",
-      tags$div(tags$strong("Empresa: "), row$empresa[1] %||% "",
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.empresa"), " ")), row$empresa[1] %||% "",
                if (!is.na(row$moneda[1]) && nzchar(row$moneda[1] %||% ""))
                  paste0(" (", row$moneda[1], ")") else ""),
-      if (is_pago) tags$div(tags$strong("Cuenta origen: "), pagos_cuenta_origen_texto(row$cuenta_origen[1], row$tipo[1])),
-      if (is_pago) tags$div(tags$strong("Origen: "),
-                            if (identical(row$source[1], "zip_bulk")) "ZIP (todos)" else "Individual"),
-      tags$div(tags$strong("Archivo: "), row$archivo[1] %||% ""),
-      tags$div(tags$strong("Total: "),
+      if (is_pago) tags$div(tags$strong(paste0(tr("tablas.actividad.cuenta_origen"), " ")), pagos_cuenta_origen_texto(row$cuenta_origen[1], row$tipo[1])),
+      if (is_pago) tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.origen"), " ")),
+                            tr(if (identical(row$source[1], "zip_bulk")) "tablas.actividad.detalle.origen_zip" else "tablas.actividad.detalle.origen_individual")),
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.archivo"), " ")), row$archivo[1] %||% ""),
+      tags$div(tags$strong(paste0(tr("tablas.actividad.detalle.campo.total"), " ")),
                monto_moneda(as.numeric(row$total[1] %||% NA), row$moneda[1] %||% NA_character_),
-               if (is_pago) sprintf(" (%s pago(s))", as.character(row$n_pagos[1] %||% "")) else "")
+               if (is_pago) paste0(" ", tr("tablas.actividad.detalle.n_pagos", n = as.character(row$n_pagos[1] %||% ""))) else "")
     )
   )
   if (is_pago) {
     ben <- parse_pago_beneficiarios(row$beneficiarios[1])
-    if (!nrow(ben)) return(tagList(header, tags$p(class = "text-muted small", "Sin beneficiarios registrados.")))
+    if (!nrow(ben)) return(tagList(header, tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_beneficiarios"))))
     tagList(header, tags$table(class = "table table-sm table-hover small",
       tags$thead(class = "table-light",
-        tags$tr(tags$th("Beneficiario"), tags$th("CLABE"), tags$th("Banco"),
-                tags$th(class = "text-end", "Importe"), tags$th("Concepto"))),
+        tags$tr(tags$th(tr("tablas.actividad.detalle.col.beneficiario")), tags$th(tr("tablas.actividad.detalle.col.clabe")), tags$th(tr("tablas.actividad.detalle.col.banco")),
+                tags$th(class = "text-end", tr("tablas.actividad.detalle.col.importe")), tags$th(tr("tablas.actividad.detalle.col.concepto")))),
       tags$tbody(lapply(seq_len(nrow(ben)), function(i)
         tags$tr(tags$td(ben$alias[i]), tags$td(ben$clabe[i]), tags$td(ben$banco[i]),
                 tags$td(class = "text-end", monto_moneda(ben$importe[i], row$moneda[1] %||% NA_character_, codigo = FALSE)),
@@ -655,7 +661,7 @@ pagosAuditViewerServer <- function(id, shared) {
     ))
   } else {
     det <- parse_pago_detalle(row$detalle[1])
-    if (!length(det)) return(tagList(header, tags$p(class = "text-muted small", "Sin detalle adicional registrado.")))
+    if (!length(det)) return(tagList(header, tags$p(class = "text-muted small", tr("tablas.actividad.detalle.sin_detalle"))))
     tagList(header, tags$table(class = "table table-sm small",
       tags$tbody(lapply(names(det), function(k)
         tags$tr(tags$td(class = "fw-semibold", k), tags$td(paste(unlist(det[[k]]), collapse = ", ")))))
@@ -674,15 +680,15 @@ generate_pagos_audit_html_doc <- function(export_df, meta_info = list(), tema = 
   df <- df[order(df$ts, decreasing = TRUE), , drop = FALSE]
 
   meta_rows <- list(
-    c("Rango exportado", sprintf("%s — %s",
+    c(tr("tablas.actividad.pdf.rango"), sprintf("%s — %s",
       format(as.POSIXct(meta_info$date_from %||% Sys.time()), "%d/%m/%Y %H:%M"),
       format(as.POSIXct(meta_info$date_to   %||% Sys.time()), "%d/%m/%Y %H:%M"))),
-    c("Empresa (filtro)",  if (nzchar(meta_info$empresa_filter %||% "")) meta_info$empresa_filter else "Todas"),
-    c("Usuario (filtro)",  if (nzchar(meta_info$usuario_filter %||% "")) meta_info$usuario_filter else "Todos"),
-    c("Cliente",           meta_info$client_label %||% "—"),
-    c("Generado por",      meta_info$generated_by  %||% "—"),
-    c("Fecha de generación", format(Sys.time(), "%d/%m/%Y %H:%M:%S")),
-    c("Total de entradas", as.character(nrow(df)))
+    c(tr("tablas.archivos_pago.pdf.filtro_empresa"), if (nzchar(meta_info$empresa_filter %||% "")) meta_info$empresa_filter else tr("tablas.archivos_pago.filtro.todas")),
+    c(tr("tablas.actividad.pdf.filtro_usuario"), if (nzchar(meta_info$usuario_filter %||% "")) meta_info$usuario_filter else tr("tablas.actividad.modulos.todos")),
+    c(tr("tablas.actividad.cliente"),            meta_info$client_label %||% "—"),
+    c(tr("tablas.actividad.pdf.generado_por"),   meta_info$generated_by  %||% "—"),
+    c(tr("tablas.actividad.pdf.fecha_generacion"), format(Sys.time(), "%d/%m/%Y %H:%M:%S")),
+    c(tr("tablas.actividad.pdf.total_entradas"), as.character(nrow(df)))
   )
   meta_html <- tags$table(class = "meta-tbl",
     lapply(meta_rows, function(r) tags$tr(tags$td(class = "k", r[1]), tags$td(class = "v", r[2]))))
@@ -690,25 +696,23 @@ generate_pagos_audit_html_doc <- function(export_df, meta_info = list(), tema = 
   summ <- .pagos_tipo_summary(df)
   summary_html <- if (!nrow(summ)) NULL else
     tags$table(class = "audit-tbl", style = "max-width:520px; margin:10px auto;",
-      tags$thead(tags$tr(tags$th("Tipo"), tags$th("Entradas"))),
+      tags$thead(tags$tr(tags$th(tr("tablas.actividad.detalle.col.tipo")), tags$th(tr("tablas.actividad.detalle.col.entradas")))),
       tags$tbody(lapply(seq_len(nrow(summ)), function(i)
         tags$tr(tags$td(summ$tipo[i]), tags$td(as.character(summ$n[i]))))))
 
   cover <- tags$div(class = "cover pb",
     tags$div(class = "wordmark", "HOPDESK"),
-    tags$h1("Registro Oficial de Archivos de Pago"),
-    tags$h2("Documento generado automáticamente por el sistema"),
+    tags$h1(tr("tablas.archivos_pago.pdf.titulo")),
+    tags$h2(tr("tablas.actividad.pdf.subtitulo")),
     meta_html,
     summary_html,
     tags$div(class = "conf",
-      "Este documento refleja exactamente lo registrado en la bitácora de archivos de pago al momento de su ",
-      "generación, a partir de un registro permanente e inmutable. Cualquier alteración posterior a su ",
-      "descarga no queda reflejada aquí.")
+      tr("tablas.archivos_pago.pdf.nota"))
   )
 
   tipo_of <- function(sub_df) {
     labs <- .tipo_label(sub_df$tipo)
-    ifelse(is.na(labs) | !nzchar(labs), "(sin tipo)", labs)
+    ifelse(is.na(labs) | !nzchar(labs), tr("tablas.archivos_pago.pdf.sin_tipo"), labs)
   }
   tipos <- sort(unique(tipo_of(df)))
 
@@ -719,8 +723,8 @@ generate_pagos_audit_html_doc <- function(export_df, meta_info = list(), tema = 
                     tags$col(style = "width:20%"), tags$col(style = "width:10%"),
                     tags$col(style = "width:16%"), tags$col(style = "width:10%"),
                     tags$col(style = "width:20%")),
-      tags$thead(tags$tr(tags$th("Hora"), tags$th("Usuario"), tags$th("Empresa"), tags$th("Moneda"),
-                         tags$th("Cuenta origen"), tags$th(class = "text-end", "Cant."), tags$th("Archivo"))),
+      tags$thead(tags$tr(tags$th(tr("tablas.actividad.hora")), tags$th(tr("tablas.actividad.usuario")), tags$th(tr("tablas.actividad.detalle.col.empresa")), tags$th(tr("tablas.actividad.detalle.col.moneda")),
+                         tags$th(tr("tablas.actividad.detalle.col.cuenta_origen")), tags$th(class = "text-end", tr("tablas.actividad.detalle.col.cantidad")), tags$th(tr("tablas.actividad.detalle.col.archivo")))),
       tags$tbody(lapply(seq_len(nrow(sub)), function(i)
         tags$tr(
           tags$td(format(as.POSIXct(sub$ts[i]), "%d/%m/%Y %H:%M:%S")),
@@ -735,7 +739,7 @@ generate_pagos_audit_html_doc <- function(export_df, meta_info = list(), tema = 
     cards <- tagList(lapply(seq_len(nrow(sub)), function(i) .pagos_pdf_entry_block(sub[i, , drop = FALSE])))
     tagList(
       tags$div(class = "pb"),
-      tags$div(class = "sec-hdr", sprintf("%s (%d entrada%s)", tp, nrow(sub), if (nrow(sub) == 1) "" else "s")),
+      tags$div(class = "sec-hdr", tr_n("tablas.actividad.pdf.seccion", nrow(sub), modulo = tp)),
       quick_tbl,
       cards
     )
@@ -743,14 +747,14 @@ generate_pagos_audit_html_doc <- function(export_df, meta_info = list(), tema = 
 
   if (!nrow(df)) sections <- list(tagList(
     tags$div(class = "pb"),
-    tags$div(class = "sec-hdr", "Sin entradas"),
-    tags$div(class = "no-data", "No hay entradas en el rango/filtros exportados.")
+    tags$div(class = "sec-hdr", tr("tablas.actividad.pdf.sin_entradas")),
+    tags$div(class = "no-data", tr("tablas.actividad.pdf.sin_entradas_texto"))
   ))
 
   html_doc <- tags$html(
     tags$head(
       tags$meta(charset = "UTF-8"),
-      tags$title("Registro Oficial de Archivos de Pago — HopDesk"),
+      tags$title(tr("tablas.archivos_pago.pdf.titulo_doc")),
       tags$style(HTML(documento_fuentes_css())),   # T136: Lato embedded
       tags$style(HTML(tema_pintar(.AUDIT_PDF_CSS, tema)))
     ),

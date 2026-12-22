@@ -49,3 +49,6 @@ www/hd_temas.css	TEMA
 www/hd_tema_bootstrap.css	TEMA
 scripts/generar_temas_css.R	TEMA
 tests/test_temas_guardian.R	TEMA
+actualizador/CONTRATO.md	integrador
+actualizador/lambda/*	integrador
+R/actualizador.R	integrador

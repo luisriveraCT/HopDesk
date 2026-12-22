@@ -27,3 +27,4 @@ wipe_scripts
 # mocks, which is exactly what must never be loadable next to live data.
 tests
 logs
+actualizador/lambda

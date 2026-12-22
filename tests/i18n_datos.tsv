@@ -220,6 +220,9 @@ R/tiers_module.R	no se pudo leer client_registry	motivo técnico de cortar(): va
 R/tiers_module.R	no se pudo leer client_requests	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
 R/tiers_module.R	ya está en el registro	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
 R/tiers_module.R	ya estaba	motivo técnico de cortar(): va a la línea [CLIENTS] y a la metadata de la bitácora; el aviso en pantalla sale de su clave tr()
+R/tiers_module.R	Cuenta '	descripción de la bitácora (log_action: crear_usuario / eliminar_usuario), no se muestra como texto de pantalla
+R/tiers_module.R	Permisos/tier de '	descripción de la bitácora (log_action: editar_usuario), no se muestra como texto de pantalla
+R/tiers_module.R	Solicitud de %s resuelta: %d aprobado(s), %d denegado(s).	message_text que se guarda en la notificación de staff (append_hd_notification): es dato guardado, como last_test_message
 R/pasivos_wizard_steps.R	card mb-2 border	clase CSS de la tarjeta de categoría, no es texto
 R/pasivos_wizard_steps.R	card mb-2 border-primary shadow-sm	clase CSS de la tarjeta de categoría, no es texto
 R/pasivos_wizard_module.R	, the row could not be built:	descripción de la bitácora (.wiz_log), no se muestra
@@ -304,6 +307,99 @@ R/cashflow_export_module.R	exit status %s, no file, no message	detalle técnico 
 R/data_pipeline.R	Fecha de contabilización	nombre de columna de los datos de SAP (llave de la mudanza), no se muestra
 R/sesion_pase.R	Lax	valor del atributo SameSite de la cookie del pase, no se muestra
 R/persistence.R	Date	nombre de clase de R en inherits(), no se muestra
+R/actualizador.R	Activar-Actualizador-HopDesk.cmd	nombre del archivo descargado (el .cmd lo busca así en las instrucciones)
+R/actualizador.R	Activar-Actualizador-HopDesk.plantilla.cmd	nombre de un archivo del repo (actualizador/equipo/)
+R/actualizador.R	Empresa	nombre de columna del snapshot del ERP
+R/erp_connector_registry.R	DocumentStatus eq 'bost_Open'	filtro OData que se manda a SAP, no se muestra
 R/panorama_datos.R	Cache-Control	encabezado HTTP de la imagen de una publicación, no se muestra
 R/panorama_datos.R	Referrer-Policy	encabezado HTTP de la imagen de una publicación, no se muestra
 R/panorama_datos.R	sin client_id	motivo interno de una lectura fallida (va al registro del servidor), no se muestra
+R/audit_log_viewer_module.R	Todos	valor de los filtros Módulo/Acción/Usuario que significa «todos» (lo comparan usuario_sel() y fmt_filter()); su etiqueta visible sale de tr("tablas.actividad.modulos.todos")
+R/audit_log_viewer_module.R	Word	nombre de producto en .CF_FORMATO_LABELS, igual en todos los idiomas
+R/audit_log_viewer_module.R	Excel	nombre de producto en .CF_FORMATO_LABELS, igual en todos los idiomas
+R/audit_log_viewer_module.R	dd/MM/yy HH:mm	formato de fecha de airDatepickerInput (patrón técnico, no texto)
+R/pagos_audit_viewer_module.R	Todas	valor del filtro Empresa que significa «todas» (lo compara filtered()); su etiqueta visible sale de tr("tablas.archivos_pago.filtro.todas")
+R/pagos_audit_viewer_module.R	Todos	valor del filtro Usuario que significa «todos» (lo compara usuario_sel()); su etiqueta visible sale de tr("tablas.actividad.modulos.todos")
+R/pagos_audit_viewer_module.R	dd/MM/yy HH:mm	formato de fecha de airDatepickerInput (patrón técnico, no texto)
+R/proveedores_excel.R	Latin-ASCII	identificador de transliteración de stringi (técnico, no texto)
+R/proveedores_excel.R	nombre del beneficiario	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	nombre del proveedor	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	razon social	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	nombre beneficiario	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	alias del beneficiario	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	alias beneficiario	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	alias corto	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	banco destino	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	clave banco	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	clave del banco	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	banco beneficiario	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	tipo de cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	tipo cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	no cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	no de cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	num de cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	numero de cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	num cuenta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	cuenta clabe	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	no cuenta clabe	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	clabe interbancaria	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	no de cuenta clabe	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	r f c	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	correo electronico	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	e mail	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	tipo de relacion	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	tipo relacion	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	fecha de registro	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	fecha registro	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	fecha de alta	alias de encabezado que la importación de Excel compara con el encabezado normalizado del archivo del usuario (PROV_EXCEL_CAMPOS); no se muestra
+R/proveedores_excel.R	Date	clase de R que se revisa con inherits() (técnico, no texto)
+R/proveedores_excel.R	BANCO NACIONAL DE MEXICO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	BBVA MEXICO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	BBVA BANCOMER	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	SANTANDER MEXICO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	HSBC MEXICO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	BANCO DEL BAJIO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	DEL BAJIO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	SCOTIABANK INVERLAT	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	BANORTE IXE	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	BANK OF AMERICA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	JP MORGAN	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	VE POR MAS	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CBM BANCO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CITI MEXICO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CREDIT SUISSE	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	KAPITAL BANK	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	MULTIVA BANCO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	INTERCAM BANCO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	ABC CAPITAL	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	MIZUHO BANK	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	BANK OF CHINA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	HIPOTECARIA FEDERAL	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	MULTIVA CBOLSA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CB INTERCAM	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CI BOLSA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	HDI SEGUROS	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	NU MEXICO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	TACTIV CB	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	ASP INTEGRA OPC	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	ASP INTEGRA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CAJA POP MEXICANA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CRISTOBAL COLON	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	CAJA TELEFONISTA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	FONDO FIRA	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	MERCADO PAGO W	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	MERCADO PAGO	nombre de banco como lo escriben los archivos y SAP, para reconocer el banco al importar; dato, no texto de pantalla
+R/proveedores_excel.R	cuenta bb	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	cuenta bajio	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	Cuenta BB	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	tarjeta de debito	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	Tarjeta de Débito	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	tarjeta de credito	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	Tarjeta de Crédito	valor de tipo de cuenta como se guarda en el catálogo de proveedores (y el que llega en el archivo); dato
+R/proveedores_excel.R	Nombre	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/proveedores_excel.R	Alias	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/proveedores_excel.R	Banco	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/proveedores_excel.R	Tipo de cuenta	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/proveedores_excel.R	Correo	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/proveedores_excel.R	Tipo de relación	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso
+R/proveedores_excel.R	Proveedores	encabezado u hoja de la plantilla de Excel de ida y vuelta: la importación lo vuelve a leer, traducirlo rompería el regreso

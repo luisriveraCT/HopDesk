@@ -244,22 +244,26 @@ requisicionesUI <- function(id) {
   ns <- shiny::NS(id)
   htmltools::tagList(
     htmltools::tags$head(
-      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=9"),
+      htmltools::tags$link(rel = "stylesheet", href = "requisiciones.css?v=10"),
       htmltools::tags$script(src = "requisiciones_paste.js?v=2"),
-      htmltools::tags$script(src = "requisiciones_carpetas.js?v=1")),
+      htmltools::tags$script(src = "requisiciones_carpetas.js?v=1"),
+      htmltools::tags$script(src = "requisiciones_barra.js?v=1")),
     htmltools::div(class = "hdreq",
       htmltools::div(class = "hdreq-lado hd-marca", shiny::uiOutput(ns("carpetas"))),
       htmltools::div(class = "hdreq-principal",
         htmltools::div(class = "hdreq-barra",
           shiny::uiOutput(ns("botones"), inline = TRUE),
           htmltools::div(class = "hdreq-barra-der",
-            bslib::input_switch(ns("solo_mias"), tr("requisiciones.solo_mias"), value = FALSE),
-            # CM35: paid ones stay listed (Luis); this hides them.
-            bslib::input_switch(ns("ocultar_pagadas"), tr("requisiciones.ocultar_pagadas"), value = FALSE),
             shiny::uiOutput(ns("boton_papelera"), inline = TRUE))),
         shiny::uiOutput(ns("aviso_lectura")),
         shiny::uiOutput(ns("presupuesto")),   # T164
-        hd_table_ui(ns("t"), alto = "ventana")),
+        hd_table_ui(ns("t"), alto = "ventana"),
+        # The switches go in the list's filter row, next to «Exportar a Excel»
+        # (www/requisiciones_barra.js moves this node there; hidden until then).
+        htmltools::div(class = "hdreq-interruptores", `data-hdreq-tabla` = ns("t-hdt"),
+          bslib::input_switch(ns("solo_mias"), tr("requisiciones.solo_mias"), value = FALSE),
+          # CM35: paid ones stay listed (Luis); this hides them.
+          bslib::input_switch(ns("ocultar_pagadas"), tr("requisiciones.ocultar_pagadas"), value = FALSE))),
       # Hidden download link driven by the evidence buttons (attachment, stored type).
       htmltools::div(style = "display:none;", shiny::downloadLink(ns("descargar"), "")))
   )
@@ -842,7 +846,10 @@ requisicionesServer <- function(id, shared, activa = NULL, abrir_provision = NUL
               title = e$nombre,
               onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("ver_imagen"),
                                 jsonlite::toJSON(e$id, auto_unbox = TRUE)),
-              if (!is.null(src)) htmltools::tags$img(src = src, alt = e$nombre) else htmltools::span("⚠"))
+              if (!is.null(src)) htmltools::tags$img(src = src, alt = e$nombre)
+                else htmltools::span(class = "hdreq-mini-sin", title = tr("requisiciones.evidencia.sin_vista"),
+                                     role = "img", `aria-label` = tr("requisiciones.evidencia.sin_vista"),
+                                     hd_icono("triangle-exclamation", "ambar")))
           } else if (identical(e$tipo, "tabla")) {
             htmltools::tags$button(`data-hd-espera` = "no", type = "button", class = "hdreq-doc",
               onclick = sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'})", ns("ver_tabla"),

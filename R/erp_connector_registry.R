@@ -24,6 +24,11 @@
 #                    is the one function a new connector MUST implement to be
 #                    usable — everything else in this app reads the
 #                    canonical shape, never a specific ERP's own field names.
+#   extraccion     — (optional) what the local updater (actualizador/, run on a
+#                    client's machine behind its VPN) asks the ERP for: its
+#                    transport family and the queries. Sent to the machine in
+#                    plan.json (R/actualizador.R); a type without it cannot be
+#                    run from a machine. Contract: actualizador/CONTRATO.md §6.
 # =============================================================================
 
 # Stable identifier for the SAP Business One connector -- referenced instead
@@ -55,7 +60,22 @@ ERP_CONNECTOR_REGISTRY <- setNames(list(
       list(name = "password", label = "Contraseña", type = "password")
     ),
     test_fn       = "test_sap_b1_service_layer_connection",
-    homologate_fn = ".parse_invoices"
+    homologate_fn = ".parse_invoices",
+    # The same queries fetch_ar()/fetch_ap() make (R/sap_api.R). Written out, not
+    # .SAP_AR_SELECT: this file is also sourced alone and in alphabetical order
+    # (before sap_api.R); tests/test_actualizador.R B6 checks they stay equal.
+    extraccion = list(
+      familia = "http_odata",
+      login   = list(ruta = "/Login", cookie = "B1SESSION",
+                     cuerpo = list(CompanyDB = "{company}", UserName = "{user}", Password = "{password}")),
+      logout  = list(ruta = "/Logout"),
+      libros  = list(
+        AR = list(ruta = "/Invoices",         filtro = "DocumentStatus eq 'bost_Open'", campos = c("DocNum", "NumAtCard", "CardCode", "CardName", "FederalTaxID", "DocDate", "DocDueDate",
+                                                    "DocCurrency", "DocTotal", "DocTotalFc", "PaidToDate")),
+        AP = list(ruta = "/PurchaseInvoices", filtro = "DocumentStatus eq 'bost_Open'", campos = c("DocNum", "NumAtCard", "CardCode", "CardName", "FederalTaxID", "DocDate", "DocDueDate",
+                                                    "DocCurrency", "DocTotal", "DocTotalFc", "PaidToDate"))),
+      pagina = 500L, conexion_seg = 3L, pagina_seg = 8L
+    )
   )
 ), SAP_B1_ERP_TYPE)
 

@@ -79,8 +79,7 @@ conteo <- c(
 names(conteo) <- sub("^\\./", "", names(conteo))
 
 # The ratchet: other fronts' files, asked in coordinacion/TEMA.md (2026-12-21).
-PENDIENTES <- c(
-  "R/requisiciones_module.R" = 1)  # E: ⚠ when a picture has no source
+PENDIENTES <- c()  # empty since Requisiciones' ⚠ became hd_icono() (2026-12-22)
 
 ok("el guardián lee los archivos (R, JS, diccionarios, CSS)",
    length(r_files) > 50L && length(json_files) == 2L && length(js_files) > 3L)

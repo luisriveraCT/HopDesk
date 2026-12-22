@@ -15,6 +15,14 @@
 .hdreq-barra-der { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hdreq-barra-der .form-check { margin: 0; }
 .hdreq-barra-der .bslib-input-switch { margin-bottom: 0; }
+/* «Sólo mías» and «Ocultar pagadas» in the list's filter row
+   (www/requisiciones_barra.js); hidden until they are there. */
+.hdreq-interruptores { display: none; }
+.hdt-barra > .hdreq-interruptores { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .8rem; }
+.hdreq-interruptores .shiny-input-container { width: auto; margin: 0; }
+.hdreq-interruptores .form-check { margin: 0; min-height: 0; }
+.hdreq-interruptores .form-check-label { white-space: nowrap; }
+.hdreq-mini-sin { font-size: 1.4rem; }
 
 /* Folders (T61: a tree, in Panorama's language -- only --hd-* tokens from
    www/hd_marca.css; the panel and the folder modal carry .hd-marca). */

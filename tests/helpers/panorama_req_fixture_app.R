@@ -42,6 +42,9 @@ assign("auth_load_usuarios", function(...) USUARIOS, envir = globalenv())
 # Publicar's "Alertas del equipo" reads its matrix from S3 (alertas_leer() ->
 # leer_tabla_para_escribir()): here, nobody marked (test_fixtures_completas).
 assign("alertas_leer", function(client_id) .schema_avisos_alertas(), envir = globalenv())
+# Publicar con imágenes: no S3 here -- its publications carry no documents, so
+# Panorama never reads adjuntos_documentos.rds (test_fixtures_completas).
+assign("panorama_pub_hay", function(avisos) FALSE, envir = globalenv())
 # T95b2: Pendiente reads requisiciones.rds (leer_tabla_para_escribir()): no S3 here, no requisitions.
 assign("leer_tabla_para_escribir", function(key, client_id, schema) schema(), envir = globalenv())
 assign("prefs_leer", function(cid, u) utils::modifyList(PREFS_DEFECTO, PREFS[[tolower(u)]] %||% list()), envir = globalenv())
