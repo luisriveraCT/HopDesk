@@ -26,7 +26,8 @@ EXCEPCIONES <- c(
   "R/bancos_detect.R" = "BanBajío's statement header names its currencies",
   "R/fx_banxico.R"    = "Banxico: FIX USD→MXN and its series table",
   "R/mercado.R"       = "the market calendars: the country that settles each currency (MXN→MX, USD→US, EUR→EU)",
-  "R/ppl_generator.R" = "BanBajío's PPL layout: MXN by SPEI/BCO, USD by SPID; its accounts' \"Pesos\"/\"Dólares\""
+  "R/ppl_generator.R" = "BanBajío's PPL layout: MXN by SPEI/BCO, USD by SPID; its accounts' \"Pesos\"/\"Dólares\"",
+  "scripts/demo_colibri_datos.R" = "the synthetic DEMO Grupo Colibrí: its design fixes the currencies of its invoices, accounts and liabilities (MXN and USD); data of the demo, not a choice of the app"
 )
 
 .pass <- 0L; .fail <- 0L
