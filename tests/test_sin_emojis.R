@@ -70,8 +70,6 @@ PENDIENTES <- c(
   "R/hd_table.R"         = 7,   # T: the row actions' icons (buscar, contactos, provision, inactivar, ...)
   "R/hd_columnas.R"      = 1,   # T: provision's ⚡
   "R/hd_registro.R"      = 2,   # T: ⚡ in two tables' notas
-  "R/global.R"           = 1,   # integrador: ⏳ of a staged day in the calendar
-  "R/pagar_hoy_module.R" = 2,   # integrador: 🗑 Vaciar agenda, ⬇ Descargar
   "R/requisiciones_module.R" = 1)  # E: ⚠ when a picture has no source
 
 ok("el guardián lee los archivos (R, JS, diccionarios, CSS)",

@@ -802,6 +802,8 @@
   "tablas.pagos.resumen": "Resumen:",
   "tablas.pagos.pildora": "{n} pago(s) {total}",
   "tablas.pagos.descargar_zip": "Descargar ZIP ({n} pagos)",
+  "tablas.pagos.descargar_n": "Descargar ({n} pagos)",
+  "tablas.agenda.vaciar": "Vaciar agenda",
   "tablas.pagos.nota_alias": "Solo entran al ZIP los proveedores con alias y CLABE en el catálogo de Bancos; los demás se omiten.",
   "tablas.pagos.sin_pagos": "No hay pagos en la agenda.",
   "tablas.pagos.vacio": "No hay pagos en la agenda.",

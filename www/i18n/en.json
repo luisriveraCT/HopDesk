@@ -802,6 +802,8 @@
   "tablas.pagos.resumen": "Summary:",
   "tablas.pagos.pildora": "{n} payment(s) {total}",
   "tablas.pagos.descargar_zip": "Download ZIP ({n} payments)",
+  "tablas.pagos.descargar_n": "Download ({n} payments)",
+  "tablas.agenda.vaciar": "Clear agenda",
   "tablas.pagos.nota_alias": "Only suppliers with an alias and CLABE in the Banks catalog go into the ZIP; the rest are left out.",
   "tablas.pagos.sin_pagos": "There are no payments in the agenda.",
   "tablas.pagos.vacio": "There are no payments in the agenda.",
