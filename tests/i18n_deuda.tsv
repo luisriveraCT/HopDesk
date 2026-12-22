@@ -617,23 +617,6 @@ R/ui_components.R	Título	1
 R/ui_components.R	Título de un aviso que hace de enlace: solo navega (repetirlo da lo mismo) y el giro escondería el título mientras dura	1
 R/ui_components.R	note-item mb-1 p-2 border rounded	1
 R/ui_components.R	— Sin notas para este mes —	1
-R/vencidos_module.R	Cobro	2
-R/vencidos_module.R	Código de cliente	2
-R/vencidos_module.R	Código de proveedor	2
-R/vencidos_module.R	Documento	4
-R/vencidos_module.R	Empresa	7
-R/vencidos_module.R	Factura	1
-R/vencidos_module.R	Fecha	3
-R/vencidos_module.R	Fecha de contabilización	2
-R/vencidos_module.R	Fecha de vencimiento	2
-R/vencidos_module.R	Importe	2
-R/vencidos_module.R	ImporteVer.aprox	1
-R/vencidos_module.R	Ledger	8
-R/vencidos_module.R	Moneda	3
-R/vencidos_module.R	Pago	2
-R/vencidos_module.R	Parte	2
-R/vencidos_module.R	Saldo vencido	2
-R/vencidos_module.R	Tipo	3
 R/visor_documentos.R	Cache-Control	2
 R/visor_documentos.R	Content-Disposition	1
 R/visor_documentos.R	Referrer-Policy	1

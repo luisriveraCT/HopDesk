@@ -428,3 +428,20 @@ R/data_pipeline.R	Saldo vencido (moneda)	nombre de columna de SAP/ERP (o un alia
 R/data_pipeline.R	Socio de negocios	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
 R/data_pipeline.R	Tipo	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
 R/data_pipeline.R	Vendor	nombre de columna de SAP/ERP (o un alias para reconocerla): el data.frame se lee y se escribe por ese nombre; dato, no texto de pantalla
+R/vencidos_module.R	Cobro	valor de la columna Tipo; en pantalla lo pinta col_insignia() con su clave (tablas.facturas.cobro / .pago); dato
+R/vencidos_module.R	Código de cliente	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Código de proveedor	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Documento	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Empresa	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Factura	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Fecha	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Fecha de contabilización	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Fecha de vencimiento	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Importe	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	ImporteVer.aprox	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Ledger	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Moneda	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Pago	valor de la columna Tipo; en pantalla lo pinta col_insignia() con su clave (tablas.facturas.cobro / .pago); dato
+R/vencidos_module.R	Parte	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Saldo vencido	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
+R/vencidos_module.R	Tipo	nombre de columna (SAP/ERP o de la tabla del motor): los datos se leen y se escriben por ese nombre y el título visible sale de su clave; dato, no texto de pantalla
