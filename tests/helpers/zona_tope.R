@@ -64,6 +64,7 @@ list(
     "R/cashflow_export_module.R" = 3L,
     "R/empresas_module.R" = 2L,   # T138: the approval switch's "since", in the browser's zone with %Z
     "R/escalera_vencimientos.R" = 1L,   # T154: the SAP cut-off in the footer, in the browser's zone, zone written
+    "R/vencidos_module.R" = 1L,   # Libro SAP: the snapshot's time in the modal, in the browser's zone, zone written
     "R/forecasting_module.R" = 2L,
     "R/fx_banxico.R" = 1L,
     "R/global.R" = 3L,
@@ -75,5 +76,5 @@ list(
     "R/settings/settings_sincro.R" = 1L,
     "R/tiers_module.R" = 3L,   # T162: Cuentas bloqueadas, a sign-in wait's «hasta HH:MM», in the browser's zone with %Z
     "R/ui_components.R" = 1L,
-    "app.R" = 5L)
+    "app.R" = 4L)
 )

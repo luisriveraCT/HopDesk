@@ -388,7 +388,7 @@ libro_sap_encabezado <- function(datos, info, libros, zona = ZONA_OMISION) {
   partes <- vapply(intersect(c("AR", "AP"), libros), function(l) {
     ts <- info[[l]]$ts
     libro <- tr(paste0("tablas.escalera.libro.", tolower(l)))
-    filas <- format(as.integer(n[[l]]), big.mark = ",")
+    filas <- as.integer(n[[l]])   # tr() writes it with its thousands mark
     if (is.null(ts) || !length(ts) || is.na(ts[1])) tr("tablas.libro_sap.libro_sin_foto", libro = libro, n = filas)
     else tr("tablas.libro_sap.libro", libro = libro, n = filas, zona = zona,
             fecha = format(as.POSIXct(ts[1]), "%d/%m/%Y %H:%M", tz = zona))
@@ -400,7 +400,7 @@ libro_sap_encabezado <- function(datos, info, libros, zona = ZONA_OMISION) {
 libro_sap_nombre <- function(cliente, libros, info, zona = ZONA_OMISION) {
   ts <- unlist(lapply(intersect(c("AR", "AP"), libros), function(l) { x <- info[[l]]$ts; if (length(x)) as.numeric(as.POSIXct(x[1])) }))
   ts <- ts[!is.na(ts)]
-  fecha <- if (length(ts)) format(as.POSIXct(max(ts), origin = "1970-01-01"), "%Y-%m-%d_%H%M", tz = zona) else format(Sys.Date())
+  fecha <- if (length(ts)) format(as.POSIXct(max(ts), origin = "1970-01-01"), "%Y-%m-%d_%H%M", tz = zona) else format(hoy_en(zona))
   paste(c(cliente[nzchar(cliente %||% "")], tr("tablas.libro_sap.archivo"), paste(intersect(c("AR", "AP"), libros), collapse = "-"), fecha),
         collapse = "_")
 }
