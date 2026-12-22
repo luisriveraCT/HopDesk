@@ -52,6 +52,14 @@ reporteUI <- function(id) {
         .rpt-act { width:44px; height:44px; padding:0; }
         .rpt-act-texto { display:none; }
       }
+      /* Printing the Reporte tab (the browser's own Imprimir): only the
+         report, as when the band was hidden. The PDF is the report's page,
+         printed on the server: none of this reaches it. */
+      @media print {
+        body:has(.rpt-wrap[style*='display: block']) nav.navbar,
+        .rpt-barra, .rpt-settings-panel { display:none !important; }
+        .rpt-wrap { top:0 !important; }
+      }
       .rpt-settings-panel {
         position:fixed;top:var(--hd-barra-alto);right:-340px;width:320px;max-width:100vw;
         height:calc(100vh - var(--hd-barra-alto));

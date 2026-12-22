@@ -64,6 +64,11 @@ ok("the JS answers the strip's ids, and nothing toggles a fab any more",
    all(vapply(names(acciones), function(id) grepl(sprintf('NS + "%s"', id), mod, fixed = TRUE), logical(1))) &&
      !grepl("toggleFab|closeFab|fabOpen", mod))
 
+ok("printed from the browser (Imprimir) on the Reporte: the band, the strip and the settings panel stay off the page, the report from the top",
+   grepl("@media print {", mod, fixed = TRUE) &&
+     grepl("body:has(.rpt-wrap[style*='display: block']) nav.navbar,", mod, fixed = TRUE) &&
+     grepl(".rpt-barra, .rpt-settings-panel { display:none !important; }", mod, fixed = TRUE) &&
+     grepl(".rpt-wrap { top:0 !important; }", mod, fixed = TRUE))
 # The report's page: identical to the base's (what prints, what the PDF holds).
 BASE <- Sys.getenv("RPT_BASE_REF", "coord/tanda111")
 base_f <- tempfile(fileext = ".R"); system2("git", c("show", sprintf("%s:R/reporte_module.R", BASE)), stdout = base_f); base <- leer(base_f)
