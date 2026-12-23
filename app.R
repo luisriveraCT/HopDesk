@@ -1353,6 +1353,18 @@ server <- function(input, output, session) {
 
   # Sesión persistente: after a sign-in WITH the password (not one by pass,
   # not a reload of the same token), the page fetches its pass once.
+  # Once this browser HOLDS its pass (the fetch answered 204, or this page came
+  # in by pass), ?token= leaves the address bar (replaceState, the rest of the
+  # query stays): a copied link or the history no longer carries a live token,
+  # and a reload comes back through the pass. Without the pass (no key, or the
+  # fetch failed) the token stays, as before: a reload must not ask for the
+  # password. replaceState fires no event, so clientData$url_search -- what
+  # sesion_token() reads for T133/T148 -- keeps this session's token.
+  .js_quitar_token <- paste0(
+    "var hdQuitarToken=function(){try{var u=new URL(window.location.href);",
+    "if(!u.searchParams.has('token'))return;u.searchParams.delete('token');",
+    "var q=u.searchParams.toString();",
+    "window.history.replaceState(window.history.state,'',u.pathname+(q?'?'+q:'')+u.hash);}catch(e){}};")
   pase_pedido <- reactiveVal(FALSE)
   observe({
     info <- current_user_info()
@@ -1364,7 +1376,11 @@ server <- function(input, output, session) {
                                             login_at = isolate(res_auth$login_at), hd_via_pase = via), tok),
                     error = function(e) NULL)
     if (is.character(cod) && grepl("^[0-9a-f]{32}$", cod))
-      shinyjs::runjs(sprintf("fetch('./?emitir=%s',{credentials:'same-origin',cache:'no-store'});", cod))
+      shinyjs::runjs(paste0(.js_quitar_token, sprintf(
+        "fetch('./?emitir=%s',{credentials:'same-origin',cache:'no-store'}).then(function(r){if(r&&r.status===204)hdQuitarToken();},function(){});",
+        cod)))
+    else if (via && isTRUE(tryCatch(sesion_pase_activo(), error = function(e) FALSE)))
+      shinyjs::runjs(paste0(.js_quitar_token, "hdQuitarToken();"))
   })
 
   logout_logged <- reactiveVal(FALSE)
