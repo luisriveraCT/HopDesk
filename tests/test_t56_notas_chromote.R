@@ -92,20 +92,49 @@ JS_FIN_CONTENIDO <- "(function(){
   return JSON.stringify(malas); })()"
 JS_AL_INICIO <-"(function(){ document.querySelectorAll('*').forEach(function(e){ if (e.scrollTop) e.scrollTop = 0; }); return true; })()"
 # The vertical scrollbars showing at once: the page plus every box of the
-# active panes whose content overflows a scrolling overflow-y.
-JS_BARRAS <- "(function(){
-  var n = 0, de = [];
+# active panes whose content overflows a scrolling overflow-y. A table's own
+# box (.hdt-scroll) already at the engine's minimum (header + HDT_ALTO_MIN
+# rows, www/hdtable.js) is not counted: in a short window under a tall
+# header the tab box has to scroll anyway, and the engine never shrinks a
+# table below that on purpose (TIERS/global_audit at 1293x632, Coordinador
+# 2026-12-22). It is listed in `minimas` instead.
+HDT_ALTO_MIN <- as.integer(sub(".*\\bHDT_ALTO_MIN\\s*=\\s*([0-9]+).*", "\\1",
+  grep("\\bHDT_ALTO_MIN\\s*=\\s*[0-9]+", readLines("www/hdtable.js", warn = FALSE), value = TRUE)[1]))
+if (is.na(HDT_ALTO_MIN) || HDT_ALTO_MIN < 1L) stop("t56: HDT_ALTO_MIN not found in www/hdtable.js")
+JS_EN_MINIMO <- sprintf("function enMinimo(e) {
+    if (!e.classList || !e.classList.contains('hdt-scroll')) return false;
+    var th = e.querySelector('thead'), tr = e.querySelector('tbody tr:not(.hdt-esp)');
+    if (!th || !tr) return false;
+    return e.clientHeight <= th.offsetHeight + %d * tr.getBoundingClientRect().height + 2;
+  }", HDT_ALTO_MIN)
+# The rule's own case: two made-up table boxes with 30 rows of 20 px, one as
+# tall as its header + HDT_ALTO_MIN rows (not counted), one 4 rows taller
+# (counted). Built off-screen, measured, removed.
+JS_MINIMO_CASO <- paste0("(function(){ ", JS_EN_MINIMO, "
+  function caja(filas) { var d = document.createElement('div'); d.className = 'hdt-scroll';
+    d.style.cssText = 'position:absolute;left:-9999px;top:0;width:300px;overflow-y:auto;';
+    var t = '<table><thead><tr style=\"height:30px\"><th>x</th></tr></thead><tbody>';
+    for (var i = 0; i < 30; i++) t += '<tr style=\"height:20px\"><td>' + i + '</td></tr>';
+    d.innerHTML = t + '</tbody></table>'; document.body.appendChild(d);
+    d.style.height = (d.querySelector('thead').offsetHeight + filas * 20) + 'px'; return d; }
+  var a = caja(", HDT_ALTO_MIN, "), b = caja(", HDT_ALTO_MIN + 4L, ");
+  var r = { minima: enMinimo(a), mas_alta: enMinimo(b), desborda: a.scrollHeight > a.clientHeight + 2 };
+  a.remove(); b.remove(); return JSON.stringify(r); })()")
+JS_BARRAS <- paste0("(function(){
+  var n = 0, de = [], minimas = [];
+  ", JS_EN_MINIMO, "
   var se = document.scrollingElement; if (se.scrollHeight > se.clientHeight + 2) { n++; de.push('página'); }
   var vistos = new Set();
   document.querySelectorAll('.tab-pane.active, .tab-pane.active *').forEach(function(e){
     if (vistos.has(e)) return; vistos.add(e);
     var cs = getComputedStyle(e); if (!/(auto|scroll)/.test(cs.overflowY)) return;
     var r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return;
+    if (e.scrollHeight > e.clientHeight + 2 && enMinimo(e)) { minimas.push('hdt-scroll'); return; }
     if (e.scrollHeight > e.clientHeight + 2) { n++; de.push(e.className && typeof e.className === 'string' ? e.className.split(/\\s+/).slice(0,2).join('.') : e.tagName); } });
   var caja = document.querySelector('.tab-pane.active .hd-scroll-pestana');
   var cs = caja ? getComputedStyle(caja) : null;
-  return JSON.stringify({ barras: n, de: de, caja: !!caja, overflow: cs ? cs.overflowY : null,
-    max_alto: cs ? cs.maxHeight : null, hueco: caja ? getComputedStyle(caja, '::after').height : null }); })()"
+  return JSON.stringify({ barras: n, de: de, minimas: minimas, caja: !!caja, overflow: cs ? cs.overflowY : null,
+    max_alto: cs ? cs.maxHeight : null, hueco: caja ? getComputedStyle(caja, '::after').height : null }); })()")
 mostrar <- function(valor) ev(sprintf("(function(){ var a = document.querySelector(\"nav.navbar a[data-value='%1$s']\") ||
   document.querySelector(\".nav-link[data-value='%1$s']\"); if (!a) return false;
   if (window.jQuery) jQuery(a).tab('show'); a.click(); return true; })()", valor))
@@ -180,6 +209,11 @@ tryCatch(for (quien in c("staff", "cliente")) {
   invisible(b$Emulation$setDeviceMetricsOverride(width = ANCHO, height = ALTO, deviceScaleFactor = 1, mobile = FALSE))
   invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
   poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('auth-user_id')"), error = function(e) FALSE)), timeout_s = 60)
+  if (quien == "staff") {   # the scrollbar rule's own case, once
+    caso <- jsonlite::fromJSON(ev(JS_MINIMO_CASO))
+    ok(sprintf("the scrollbar rule: a table box at its minimum (header + %d rows, HDT_ALTO_MIN) is not counted; %d rows taller is",
+               HDT_ALTO_MIN, 4L), isTRUE(caso$desborda) && isTRUE(caso$minima) && identical(caso$mas_alta, FALSE))
+  }
   ev(sprintf("(function(){ var u = document.getElementById('auth-user_id'), p = document.getElementById('auth-user_pwd');
      u.value = %s; p.value = %s; $(u).trigger('change'); $(p).trigger('change'); return true; })()",
      jsonlite::toJSON(Sys.getenv(U), auto_unbox = TRUE), jsonlite::toJSON(Sys.getenv(P), auto_unbox = TRUE)))
@@ -218,7 +252,9 @@ tryCatch(for (quien in c("staff", "cliente")) {
         lugar <- sprintf("%s · %s%s", quien, tb, if (nzchar(pl)) paste0("/", pl) else "")
         ok(sprintf("%s: its box keeps its own scroll (overflow-y auto, a max-height; T51) and the room (an ::after of 56px)", lugar),
            isTRUE(s$caja) && identical(s$overflow, "auto") && !identical(s$max_alto, "none") && identical(s$hueco, "56px"))
-        ok(sprintf("%s: at most one vertical scrollbar (%s)", lugar, paste(s$de, collapse = ", ")), s$barras <= 1L)
+        ok(sprintf("%s: at most one vertical scrollbar (%s)%s", lugar, paste(s$de, collapse = ", "),
+                   if (length(s$minimas)) sprintf("; not counted: a table at its minimum of %d rows", HDT_ALTO_MIN) else ""),
+           s$barras <= 1L)
       }
     }
   }
