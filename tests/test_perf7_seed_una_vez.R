@@ -71,6 +71,15 @@ src <- tryCatch(suppressWarnings(system2("git", c("show", paste0(BASE, ":R/forec
 ok(sprintf("the base's registry (%s) is readable", BASE), length(src) > 100L)
 viejo <- new.env(parent = globalenv())
 eval(parse(text = src, keep.source = FALSE, encoding = "UTF-8"), viejo)
+# The one deliberate change to the seed since 3f4632d5 (2026-12-23, licence):
+# SOFR from the New York Fed first, FRED as the fallback. Everything else as
+# 3f4632d5 seeded it.
+i_sofr <- which(vapply(viejo$.FCS_METRICAS_SEMILLA, `[[`, "", 1) == "sofr")
+ok("the base's seed has sofr on FRED with the New York Fed as fallback (before the change)",
+   length(i_sofr) == 1L && identical(viejo$.FCS_METRICAS_SEMILLA[[i_sofr]][[6]], "fred") &&
+     identical(viejo$.FCS_METRICAS_SEMILLA[[i_sofr]][[7]], list("nyfed")))
+viejo$.FCS_METRICAS_SEMILLA[[i_sofr]][[6]] <- "nyfed"
+viejo$.FCS_METRICAS_SEMILLA[[i_sofr]][[7]] <- list("fred")
 
 # The cases: what S3 holds before the seed.
 fuentes_viejas <- function() {
