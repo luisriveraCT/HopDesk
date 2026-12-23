@@ -487,6 +487,21 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
   for (i in seq_along(a)[-1]) if (is.call(e[[i]]) && .t72_con_evento(e[[i]])) return(TRUE)
   FALSE
 }
+# A call that passes a /parte (evento = evento_parte_de(...) or a name bound to
+# one): after a real event of the same action it is part of that action, so
+# the path stays "evento" instead of turning "escrito" (Bancos'
+# do_eliminar_confirm: the papelera's write after the delete's event).
+.t72_con_parte <- function(e) {
+  if (!is.call(e)) return(FALSE)
+  a <- as.list(e)
+  if (!is.null(names(a)) && "evento" %in% names(a)) {
+    v <- a[["evento"]]
+    if ((is.name(v) && as.character(v) %in% .t72_env$partes) ||
+        (is.call(v) && identical(.t72_nombre(v), "evento_parte_de"))) return(TRUE)
+  }
+  for (i in seq_along(a)[-1]) if (is.call(e[[i]]) && .t72_con_parte(e[[i]])) return(TRUE)
+  FALSE
+}
 # bump_sync_version alone (a cache counter, not the user's data) after the
 # action was logged does not make it "written" again.
 .t72_solo_bump <- function(st) .t72_contiene(st, nombres = "bump_sync_version") &&
@@ -527,6 +542,7 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
     if (.t72_contiene(st, nombres = .REGISTRO_T72)) estado <- "registrado"
     else if (.t72_con_evento(st)) estado <- "evento"
     else if (estado == "evento" && .t72_solo_bump(st)) estado <- "evento"
+    else if (estado == "evento" && .t72_con_parte(st)) estado <- "evento"   # a /parte after the real event
     else if (.t72_contiene(st, .ESCRITURA_T72)) estado <- "escrito"
   }
   list(estado = estado, huecos = huecos)
@@ -616,6 +632,16 @@ escanear_camino <- function(f) {
   r <- fx(c('h <- function(input) {', '  observeEvent(input$b, {', '    .p <- evento_parte_de("a")',
             '    save_algo(x, evento = .p)', '    save_otra(x, evento = .p)', '  })', '}'))
   ok("T72-F camino: a name bound to evento_parte_de() (Confirmar's .parte_ap) is not a log -> a hole", nrow(r) == 1L)
+  # The /parte rule: after a real event, a write that passes a /parte stays "evento".
+  r <- fx(c('h <- function(x) {', '  ev <- list(accion = "a")', '  save_algo(x, evento = ev)',
+            '  save_otra(x, evento = evento_parte_de("a"))', '}'))
+  ok("/parte rule: a real event, then a write with evento_parte_de() -> no hole (Bancos' do_eliminar_confirm)", !nrow(r))
+  r <- fx(c('h <- function(input) {', '  observeEvent(input$b, {', '    .p <- evento_parte_de("a")', '    ev <- list(accion = "a")',
+            '    save_algo(x, evento = ev)', '    save_otra(x, evento = .p)', '  })', '}'))
+  ok("/parte rule: the same with a name bound to evento_parte_de() -> no hole", !nrow(r))
+  r <- fx(c('h <- function(x) {', '  ev <- list(accion = "a")', '  save_algo(x, evento = ev)',
+            '  save_otra(x, evento = evento_parte_de("a"))', '  save_mas(x)', '}'))
+  ok("/parte rule: a plain write after the /parte is still a hole", nrow(r) == 1L)
   r <- fx(c('h <- function(x) {', '  save_algo(x)', '  if (x$a) log_action(user = "u")', '  bump_sync_version("t")', '}'))
   ok("T72-E camino: a log in ONE branch, then bump_sync_version -> still a hole (only a real event survives a bump)", nrow(r) == 1L)
   # PENDIENTES 405: a closure handed to a call that runs it right away
@@ -653,14 +679,10 @@ DEUDA_CAMINO <- c(
     "R/avisos_datos.R :: correo_historial_guardar",
     "R/avisos_datos.R :: correo_partidas_guardar",
     "R/avisos_umbrales.R :: umbral_serie_guardar",
-    # Seen since PENDIENTES 405 (the closures .bnc_guardar() runs). Neither is
-    # a missing log: in do_eliminar_confirm the papelera's write passes
-    # evento_parte_de() of the action whose real event the first write already
-    # carried (a /parte after the event); in do_delete_conf_confirm the early
-    # return follows a .bnc_guardar() that failed, and .bnc_guardar() logs
-    # <accion>_fallido itself. The scan tells neither apart (PENDIENTES: the
-    # /parte rule).
-    "R/bancos_module.R :: input$do_eliminar_confirm",
+    # Seen since PENDIENTES 405 (the closures .bnc_guardar() runs). Not a
+    # missing log: the early return follows a .bnc_guardar() that failed, and
+    # .bnc_guardar() logs <accion>_fallido itself; the scan cannot tell it
+    # apart. (do_eliminar_confirm left with the /parte rule, .t72_con_parte.)
     "R/bancos_module.R :: input$do_delete_conf_confirm",
     "R/bancos_persistence.R :: enlazar_archivo_confirmaciones",
     "R/cashflow_export_module.R :: generate_cashflow_html_doc",
