@@ -20,6 +20,10 @@
 # Lectura estricta: un listado, un reporte, la ficha del equipo, revocados.json
 # o el estado que no se pudo leer NO es «sin datos»: ese equipo (o el cliente
 # entero) se salta en esta vuelta, cuenta omitido_lectura y no se avisa.
+# Huella cambiada (CONTRATO §5.3): cada negación nueva por huella_cambiada
+# (<cliente>/erp_entrante/_negados/) de un equipo no revocado, en cualquier
+# modo, deja un aviso al Dev y otro al staff; ese equipo ya no lleva el aviso
+# de 2 h. Las negaciones por «revocado» no avisan.
 # El estado (<cliente>/avisos/actualizador_vigia.rds) se escribe con
 # modificar_tabla(): relee y escribe con If-Match, y ante un conflicto vuelve a
 # leer y a aplicar el cambio. Escribe solo bajo */avisos/ (el rol no permite más).
@@ -38,7 +42,8 @@ VIGIA_EVENTOS <- c(
   "clientes", "clientes_con_equipos", "omitido_lectura", "error_cliente",
   "equipos", "vigilados", "reportes_leidos", "callados",
   "aviso_escrito", "aviso_fallido", "aviso_retirado", "retiro_fallido",
-  "estado_escrito", "estado_fallido", "prueba_no_escrito")
+  "estado_escrito", "estado_fallido", "prueba_no_escrito",
+  "negaciones_leidas", "huella_cambiada", "aviso_huella_escrito", "aviso_huella_fallido")
 
 .vigia <- new.env(parent = emptyenv())
 vigia_reiniciar <- function() .vigia$cuenta <- stats::setNames(integer(length(VIGIA_EVENTOS)), VIGIA_EVENTOS)
@@ -95,6 +100,22 @@ vigia_cargar <- function() {
   fila
 }
 
+# Las negaciones nuevas del cliente (<cliente>/erp_entrante/_negados/, las
+# escribe la puerta): list(claves, leidos), o NULL si algo no se pudo leer.
+.vigia_negados <- function(almacen, cid, fila) {
+  claves <- tryCatch(almacen$listar(.act_clave(cid, "erp_entrante/_negados/"), fila$ultima_clave), error = function(e) NULL)
+  if (is.null(claves)) return(NULL)
+  claves <- sort(claves[claves > fila$ultima_clave & grepl("\\.json$", claves)])
+  leidos <- list()
+  for (k in claves) {
+    n <- tryCatch(.vigia_json(almacen, k), error = function(e) NULL)
+    if (!is.list(n)) return(NULL)
+    leidos[[length(leidos) + 1L]] <- list(clave = k, n = n)
+  }
+  vigia_contar("negaciones_leidas", length(leidos))
+  list(claves = claves, leidos = leidos)
+}
+
 # Un cliente entero. Devuelve TRUE si se revisó, FALSE si se saltó.
 vigia_cliente <- function(cid, ahora, prueba, almacen) {
   fichas <- tryCatch(almacen$listar(.act_clave(cid, "erp_entrante/_equipos/")), error = function(e) NULL)
@@ -107,6 +128,17 @@ vigia_cliente <- function(cid, ahora, prueba, almacen) {
                      error = function(e) NULL)
   rev <- tryCatch(.vigia_revocados(almacen, cid), error = function(e) NULL)
   if (is.null(estado) || is.null(rev)) { vigia_contar("omitido_lectura"); return(FALSE) }
+  # Huella cambiada: sin leer las negaciones no se avisa nada (podría ser el
+  # aviso equivocado: el de 2 h en lugar del de la huella).
+  fn <- which(estado$id_equipo == ACTUALIZADOR_VIGIA_NEGADOS)
+  neg_antes <- if (length(fn)) estado[fn[1], , drop = FALSE]
+               else actualizador_vigia_fila_nueva(cid, ACTUALIZADOR_VIGIA_NEGADOS, list(), ahora)
+  negs <- .vigia_negados(almacen, cid, neg_antes)
+  if (is.null(negs)) { vigia_contar("omitido_lectura"); return(FALSE) }
+  huellas <- actualizador_vigia_huellas(negs$leidos)
+  # Las que faltan por avisar en esta vuelta: si alguna queda (un aviso que no
+  # se escribió, un equipo que no se pudo leer), la marca de _negados/ no avanza.
+  pendientes <- intersect(names(huellas), ids)
 
   cambios <- list()
   for (id in ids) {
@@ -119,6 +151,11 @@ vigia_cliente <- function(cid, ahora, prueba, almacen) {
     fila <- .vigia_equipo(almacen, cid, id, antes)
     if (is.null(fila)) { vigia_contar("omitido_lectura"); next }
     revocado <- id %in% rev$equipos || isTRUE((ficha$usuario %||% "") %in% rev$usuarios)
+    h <- huellas[[id]]
+    if (!is.null(h)) {
+      fh <- .act_vigia_hora(h$n$fecha)
+      if (!is.na(fh) && (is.na(fila$huella_negada) || fh > fila$huella_negada)) fila$huella_negada <- fh
+    }
     if (identical(fila$modo, "servidor") && !revocado) vigia_contar("vigilados")
     decision <- actualizador_vigia_decidir(fila, revocado, ahora)
     if (decision == "avisar") {
@@ -149,9 +186,30 @@ vigia_cliente <- function(cid, ahora, prueba, almacen) {
         } else vigia_contar("retiro_fallido")
       }
     }
+    if (!is.null(h)) {
+      clave_h <- actualizador_vigia_huella_clave(id, h$clave)
+      if (revocado || identical(fila$clave_huella, clave_h)) pendientes <- setdiff(pendientes, id)
+      else {
+        vigia_contar("huella_cambiada")
+        if (prueba) vigia_contar("prueba_no_escrito")
+        else {
+          a <- actualizador_vigia_huella_avisos(cid, id, h)
+          idc <- tryCatch(avisos_agregar(cid, a$cliente, por = "sistema"), error = function(e) NULL)
+          ids_ <- tryCatch(avisos_agregar(.VIGIA_HD_ADMIN, a$staff, por = "sistema"), error = function(e) NULL)
+          if (!is.null(idc) && !is.null(ids_)) {
+            fila$clave_huella <- clave_h; pendientes <- setdiff(pendientes, id)
+            vigia_contar("aviso_huella_escrito")
+          } else vigia_contar("aviso_huella_fallido")
+        }
+      }
+    }
     if (!isTRUE(all.equal(as.list(fila), as.list(antes), check.attributes = FALSE)) || !length(i))
       cambios[[id]] <- fila
   }
+  if (length(negs$claves) && !length(pendientes) && !prueba) {
+    neg_antes$ultima_clave <- max(c(neg_antes$ultima_clave, negs$claves))
+    cambios[[ACTUALIZADOR_VIGIA_NEGADOS]] <- neg_antes
+  } else if (!length(fn) && !prueba && !length(pendientes)) cambios[[ACTUALIZADOR_VIGIA_NEGADOS]] <- neg_antes
 
   if (length(cambios)) {
     if (prueba) vigia_contar("prueba_no_escrito")

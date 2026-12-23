@@ -22,7 +22,8 @@
 # (config.vps, llega al equipo dentro de cada objetivo), el plan que se vuelve
 # a publicar al guardar una conexión, y la tabla de equipos con «Revocar».
 # El vigía (4b, tareas/ACTUALIZADOR_fase2_aviso2h_paso0.md): las reglas puras
-# del aviso por un equipo VPS sin datos; lo corre scripts/actualizador_vigia_job.R.
+# del aviso por un equipo VPS sin datos y del aviso por huella cambiada; lo corre
+# scripts/actualizador_vigia_job.R.
 #
 # Lo que nunca hace: mandar secretos del ERP al equipo, ni llaves de AWS.
 # Las piezas que tocan S3 reciben un `almacen` (get/put/listar), así las
@@ -516,7 +517,11 @@ ACTUALIZADOR_VIGIA_ESTADOS   <- c("sin_acceso", "error_login", "sin_credencial",
   ultimo_estado  = character(),   # ok o el estado del último reporte sin ok
   clave_aviso    = character(),   # NA = sin aviso vivo en este episodio
   aviso_cliente  = character(),
-  aviso_staff    = character())
+  aviso_staff    = character(),
+  huella_negada  = as.POSIXct(character(), tz = "UTC"),   # la última negación por huella_cambiada
+  clave_huella   = character())   # la clave del último aviso de huella que salió
+# La fila del estado que guarda hasta dónde se leyó <cliente>/erp_entrante/_negados/.
+ACTUALIZADOR_VIGIA_NEGADOS <- "_negados"
 
 .act_vigia_hora <- function(x) {
   if (is.null(x) || !length(x) || is.na(x[1]) || !nzchar(as.character(x[1]))) return(as.POSIXct(NA, tz = "UTC"))
@@ -533,7 +538,8 @@ actualizador_vigia_fila_nueva <- function(cid, id_equipo, equipo, ahora) {
                  alta = .act_vigia_hora(equipo$alta), ultima_clave = .act_clave(cid, paste0("erp_entrante/", id_equipo, "/", desde)),
                  ultimo_ok = as.POSIXct(NA, tz = "UTC"), ultimo_reporte = as.POSIXct(NA, tz = "UTC"),
                  ultimo_estado = NA_character_, clave_aviso = NA_character_,
-                 aviso_cliente = NA_character_, aviso_staff = NA_character_)
+                 aviso_cliente = NA_character_, aviso_staff = NA_character_,
+                 huella_negada = as.POSIXct(NA, tz = "UTC"), clave_huella = NA_character_)
 }
 
 # Pasa los reportes nuevos (lista de list(clave, r), en orden de llave) por la
@@ -567,7 +573,11 @@ actualizador_vigia_avanzar <- function(fila, reportes) {
 # deja de vigilarse (revocado, modo usuario) o no tiene con qué medirse.
 actualizador_vigia_decidir <- function(fila, revocado, ahora, umbral_h = ACTUALIZADOR_VIGIA_HORAS) {
   vivo <- !is.na(fila$clave_aviso)
-  vigilado <- identical(fila$modo, "servidor") && !isTRUE(revocado)
+  # Una huella negada después del último dato gana: ese equipo ya tiene el
+  # aviso más preciso (actualizador_vigia_huella_avisos) y no corre más.
+  hn <- fila$huella_negada %||% as.POSIXct(NA, tz = "UTC")
+  huella <- !is.na(hn) && (is.na(fila$ultimo_ok) || hn > fila$ultimo_ok)
+  vigilado <- identical(fila$modo, "servidor") && !isTRUE(revocado) && !huella
   ref <- if (!is.na(fila$ultimo_ok)) fila$ultimo_ok else fila$alta
   callado <- vigilado && !is.na(ref) &&
     as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), ref, units = "secs")) > umbral_h * 3600
@@ -599,6 +609,59 @@ actualizador_vigia_avisos <- function(cid, fila, ahora, idioma = "es") {
     cliente = c(comun, list(titulo = tr("niveles.actualizador.vigia.titulo", idioma = idioma, equipo = equipo),
                             permiso = "can_download_updater", enlace = "TIERS")),
     staff = c(comun, list(titulo = tr("niveles.actualizador.vigia.titulo_staff", idioma = idioma, equipo = equipo, cliente = cid),
+                          niveles = niveles_staff())))
+}
+
+# La huella cambiada (CONTRATO §5.3, paso 0 de la FASE 2 §2.3): la puerta niega
+# la corrida, deja <cliente>/erp_entrante/_negados/<corrida>.json y el equipo
+# borra su tarea; HopDesk avisa al Dev y al staff, en cualquier modo. Una
+# negación por «revocado» no avisa: la pidió el Dev. El texto nombra los campos
+# del núcleo que cambiaron y solo los primeros 8 caracteres de la huella nueva.
+ACTUALIZADOR_HUELLA_NUCLEO <- c("machine_guid", "uuid", "sid")
+.act_vigia_h8 <- function(h) {
+  v <- vapply(ACTUALIZADOR_HUELLA_NUCLEO, function(k) tolower(trimws(as.character(h[[k]] %||% "")[1])), character(1))
+  substr(as.character(openssl::sha256(paste(v, collapse = "|"))), 1L, 8L)
+}
+.act_vigia_huella_cambios <- function(nueva, registrada, idioma = "es") {
+  if (!is.list(registrada) || !is.list(nueva))
+    return(tr("niveles.actualizador.vigia.huella.campo.desconocido", idioma = idioma))
+  dif <- ACTUALIZADOR_HUELLA_NUCLEO[vapply(ACTUALIZADOR_HUELLA_NUCLEO, function(k)
+    !identical(tolower(trimws(as.character(nueva[[k]] %||% "")[1])), tolower(trimws(as.character(registrada[[k]] %||% "")[1]))), logical(1))]
+  if (!length(dif)) return(tr("niveles.actualizador.vigia.huella.campo.desconocido", idioma = idioma))
+  paste(vapply(dif, function(k) tr(paste0("niveles.actualizador.vigia.huella.campo.", k), idioma = idioma), character(1)),
+        collapse = ", ")
+}
+# La negación vigente de cada equipo: list(id_equipo -> list(clave, n)), la
+# más nueva de motivo huella_cambiada entre `negados` (lista de list(clave, n)).
+actualizador_vigia_huellas <- function(negados) {
+  out <- list()
+  for (x in negados) {
+    n <- x$n
+    if (!is.list(n) || !identical(n$motivo, "huella_cambiada")) next
+    id <- as.character(n$id_equipo %||% "")[1]
+    if (!grepl("^eq_[0-9a-f]{16}$", id)) next
+    if (is.null(out[[id]]) || x$clave > out[[id]]$clave) out[[id]] <- x
+  }
+  out
+}
+actualizador_vigia_huella_clave <- function(id_equipo, clave_negado)
+  paste("actualizador_huella", id_equipo, sub("\\.json$", "", basename(clave_negado)), sep = "|")
+actualizador_vigia_huella_avisos <- function(cid, id_equipo, x, idioma = "es") {
+  n <- x$n
+  equipo <- as.character(n$huella_registrada$nombre_equipo %||% id_equipo)[1]
+  if (is.na(equipo) || !nzchar(equipo)) equipo <- id_equipo
+  nuevo <- as.character(n$huella$nombre_equipo %||% "?")[1]
+  hora <- tr("niveles.actualizador.vigia.hora", idioma = idioma,
+             hora = format(.act_vigia_hora(n$fecha), "%Y-%m-%d %H:%M", tz = ZONA_OMISION))
+  cuerpo <- tr("niveles.actualizador.vigia.huella.cuerpo", idioma = idioma, equipo = equipo, hora = hora,
+               cambios = .act_vigia_huella_cambios(n$huella, n$huella_registrada, idioma),
+               nuevo = nuevo, h8 = .act_vigia_h8(n$huella))
+  comun <- list(tipo = "automatico", severidad = "atencion", cuerpo = cuerpo,
+                clave = actualizador_vigia_huella_clave(id_equipo, x$clave), repetir = FALSE)
+  list(
+    cliente = c(comun, list(titulo = tr("niveles.actualizador.vigia.huella.titulo", idioma = idioma, equipo = equipo),
+                            permiso = "can_download_updater", enlace = "TIERS")),
+    staff = c(comun, list(titulo = tr("niveles.actualizador.vigia.huella.titulo_staff", idioma = idioma, equipo = equipo, cliente = cid),
                           niveles = niveles_staff())))
 }
 
