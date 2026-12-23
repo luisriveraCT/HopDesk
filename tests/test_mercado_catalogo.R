@@ -60,9 +60,12 @@ llave_antes <- function(m) list(flujo = "EXR", llave = sprintf("D.%s.%s.SP00.A",
 ok("1.5 el BCE: la llave de cada moneda del refresco, identica",
    length(monedas) >= 5L && all(vapply(monedas, function(m) identical(mercado_bce_llave(m), llave_antes(m)), logical(1))),
    paste(monedas, collapse = ","))
-ok("1.6 el resto de la semilla no cambia (etiqueta, fuente y metodo de sofr y gbp_usd)",
-   identical(sem$primary_source_id[sem$metric_id == "sofr"], "fred") &&
-   identical(unlist(sem$fallback_source_ids[sem$metric_id == "sofr"]), "nyfed") &&
+# sofr changes on purpose (2026-12-23, licence): the New York Fed first, FRED as
+# the fallback, like fed_funds. Everything else of the seed as it was.
+ok("1.6 el resto de la semilla no cambia (etiqueta, fuente y metodo de gbp_usd); sofr: la Fed de NY y de respaldo FRED",
+   identical(sem$primary_source_id[sem$metric_id == "sofr"], "nyfed") &&
+   identical(unlist(sem$fallback_source_ids[sem$metric_id == "sofr"]), "fred") &&
+   identical(mercado_filas("sofr")$fuente, c("nyfed", "fred")) &&
    identical(sem$default_method_id[sem$metric_id == "gbp_usd"], "yesterday_spot") &&
    identical(sem$label[sem$metric_id == "estr"], "€STR"))
 

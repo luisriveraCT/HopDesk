@@ -66,7 +66,7 @@
   list("tiie182",   "TIIE 182d",   "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    "tiie182",                        "yesterday_spot"),
   list("inpc",      "INPC",        "inflation",     "index",                 TRUE,  "banxico", list(),    "inpc",                           "spot"),
   list("udis",      "UDIS",        "inflation",     "currency_per_currency", TRUE,  "banxico", list(),    "udis",                           "spot"),
-  list("sofr",      "SOFR",        "interest_rate", "percent_annual",        FALSE, "fred",    list("nyfed"), "sofr",                           "yesterday_spot"),
+  list("sofr",      "SOFR",        "interest_rate", "percent_annual",        FALSE, "nyfed",   list("fred"), "sofr",                           "yesterday_spot"),
   list("prime",     "PRIME",       "interest_rate", "percent_annual",        FALSE, "fred",    list(),    "prime",                          "yesterday_spot"),
   list("eur_usd",   "EUR/USD",     "fx",            "currency_per_currency", FALSE, "ecb",     list(),    "bce_usd",                        "yesterday_spot"),
   list("eur_mxn",   "EUR/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    "eur_mxn",                        "yesterday_spot"),

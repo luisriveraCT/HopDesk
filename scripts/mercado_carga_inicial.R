@@ -8,8 +8,8 @@
 #   2  loads each series' history from its catalog `desde`
 #      (R/catalogo_mercado.R) to today, from its catalog sources in priority
 #      order (mercado_historia(), R/mercado_series.R): Banxico, the ECB, the
-#      New York Fed and FRED (public domain, citation requested: PRIME and
-#      SOFR come from it).
+#      New York Fed and FRED (DPRIME is public domain, citation requested:
+#      PRIME comes from it).
 # Nothing is overwritten: a date already in a series stays as it is.
 #
 # Dry by default: reads (dev and the public sources) and prints what it would

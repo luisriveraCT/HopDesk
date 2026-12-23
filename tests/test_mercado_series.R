@@ -14,10 +14,11 @@
 #   5  mercado_valor_par(): USD/MXN is the FIX, EUR/MXN with base MXN is
 #      Banxico's, EUR/USD and GBP/USD come from the ECB (crossed)
 #   6  nothing visible: no screen reads the store in phase 1
-#   7  mercado_historia(), with every source simulated: PRIME and SOFR come
-#      from FRED (its primary row) from the catalog's `desde`; a failed FRED
-#      falls back to the New York Fed for SOFR and leaves PRIME without
-#      history (never an empty «ok»); fed_funds asks the New York Fed first;
+#   7  mercado_historia(), with every source simulated: PRIME comes from
+#      FRED (its only row) from the catalog's `desde`; SOFR from the New York
+#      Fed, and from FRED when the New York Fed fails; a failed FRED leaves
+#      PRIME without history (never an empty «ok»); fed_funds asks the New
+#      York Fed first;
 #      the ECB one year at a time; Banxico's HTTP 400 is «limite»; a source
 #      that throws is a failure, not a crash; rows outside the range or not
 #      finite are dropped. Never writes.
@@ -184,13 +185,16 @@ ok("7.1 prime: FRED DPRIME desde el `desde` del catalogo, fuente fred, sin el NA
      identical(h$filas$fecha, D("2026-12-10", "2026-12-11")) && all(h$filas$fuente == "fred") && !length(h$fallas))
 llamadas <- list()
 h <- q(mercado_historia("sofr", hasta = "2026-12-23", pausa = 0))
-ok("7.2 sofr: FRED (su fila primaria) y nadie mas", identical(h$status, "ok") && length(llamadas) == 1L &&
-     identical(llamadas[[1]]$p$serie, "SOFR") && all(h$filas$fuente == "fred"))
-FRED_RESP <- list(status = "http_error", rows = NULL, error_msg = "HTTP 500"); llamadas <- list()
+ok("7.2 sofr: la Fed de NY (su fila primaria) y nadie mas", identical(h$status, "ok") && length(llamadas) == 1L &&
+     identical(llamadas[[1]]$fuente, "nyfed") && identical(llamadas[[1]]$p, list(tipo = "secured", tasa = "sofr")) &&
+     all(h$filas$fuente == "nyfed"))
+NYFED_RESP <- list(status = "http_error", rows = NULL, error_msg = "HTTP 500"); llamadas <- list()
 h <- q(mercado_historia("sofr", hasta = "2026-12-23", pausa = 0))
-ok("7.3 FRED cae: sofr toma la Fed de NY y anota la falla",
-   identical(h$status, "ok") && identical(vapply(llamadas, `[[`, "", "fuente"), c("fred", "nyfed")) &&
-     all(h$filas$fuente == "nyfed") && identical(h$fallas, "fred:http_error"))
+ok("7.3 la Fed de NY cae: sofr toma FRED (SOFR) y anota la falla",
+   identical(h$status, "ok") && identical(vapply(llamadas, `[[`, "", "fuente"), c("nyfed", "fred")) &&
+     identical(llamadas[[2]]$p$serie, "SOFR") && all(h$filas$fuente == "fred") && identical(h$fallas, "nyfed:http_error"))
+NYFED_RESP <- list(status = "ok", rows = filas_src(c("2026-12-10", "2026-12-11"), c(3.91, 3.92)))
+FRED_RESP <- list(status = "http_error", rows = NULL, error_msg = "HTTP 500")
 h <- q(mercado_historia("prime", hasta = "2026-12-23", pausa = 0))
 ok("7.4 FRED cae: prime se queda sin historia (falla, nunca un ok vacio)",
    identical(h$status, "falla") && is.null(h$filas) && identical(h$fallas, "fred:http_error"))

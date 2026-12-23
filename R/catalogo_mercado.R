@@ -49,8 +49,10 @@ MERCADO_CATALOGO <- data.frame(stringsAsFactors = FALSE,
     c("cetes28",     "banxico", "1", "SF43936",                  "tasa",      NA,    "pct_anual",      "semanal",  "MX", "7",  "2015-01-01"),
     c("inpc",        "banxico", "1", "SP1",                      "inflacion", NA,    "indice",         "mensual",  "MX", "45", "2015-01-01"),
     c("udis",        "banxico", "1", "SP68257",                  "inflacion", NA,    "mxn_por_unidad", "diaria",   "MX", "3",  "2015-01-01"),
-    c("sofr",        "fred",    "1", "SOFR",                     "tasa",      NA,    "pct_anual",      "diaria",   "US", "3",  "2018-04-02"),
-    c("sofr",        "nyfed",   "2", "secured/sofr",             "tasa",      NA,    "pct_anual",      "diaria",   "US", "3",  "2018-04-02"),
+    # SOFR and EFFR: the New York Fed first (their publisher); on FRED they are
+    # «Copyrighted: Citation required», so FRED only as a fallback.
+    c("sofr",        "nyfed",   "1", "secured/sofr",             "tasa",      NA,    "pct_anual",      "diaria",   "US", "3",  "2018-04-02"),
+    c("sofr",        "fred",    "2", "SOFR",                     "tasa",      NA,    "pct_anual",      "diaria",   "US", "3",  "2018-04-02"),
     c("fed_funds",   "nyfed",   "1", "unsecured/effr",           "tasa",      NA,    "pct_anual",      "diaria",   "US", "3",  "2016-03-01"),
     c("fed_funds",   "fred",    "2", "EFFR",                     "tasa",      NA,    "pct_anual",      "diaria",   "US", "3",  "2016-03-01"),
     c("prime",       "fred",    "1", "DPRIME",                   "tasa",      NA,    "pct_anual",      "diaria",   "US", "27", "2015-01-01"),
