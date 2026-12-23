@@ -40,6 +40,9 @@ BASE  <- sprintf("http://localhost:%d/", PORT)   # localhost: Chrome keeps Secur
 # The real app, with the pass on (fake key) and its table in a file.
 codigo_app <- sprintf('
 Sys.setenv(ARR_MODO = "normal", ARR_RAIZ = "%s", HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas-e2e")
+# Every use rotates here (production: only passes older than PASE_ROTAR_S),
+# so the row counts below see each entry by pass.
+options(hopdesk.pase_rotar_s = 0)
 setwd("%s")
 app <- source("tests/helpers/arranque_app.R")$value
 # shinyAppFile() runs this file in a child of the global env, but app.R (and
