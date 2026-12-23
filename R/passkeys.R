@@ -39,7 +39,7 @@
 #
 # Storage: hd-admin/passkeys.rds = list(llaves = one row per passkey,
 # usados = the challenges already spent, kept PASSKEY_USADOS_S). Conditional
-# PUTs of its own (.tabla_admin_modificar), never .s3_write().
+# PUTs of its own (.tabla_admin_modificar, R/sesion_pase.R), never .s3_write().
 # =============================================================================
 
 PASSKEY_RP_ENV      <- "HOPDESK_PASSKEY_RP"
@@ -217,32 +217,7 @@ passkey_reto <- function(proposito, usuario = NULL, cfg = .pk_cfg(), ahora = Sys
   .pk_completar(raw)
 }
 
-# A conditional read-change-write of an hd-admin table: cambio(tabla) -> the
-# new table, or NULL to give up (nothing written, FALSE). A 412 reads again,
-# up to PASE_INTENTOS times, and cambio() runs again on the fresh read -- so a
-# rule checked inside it (a challenge not yet spent) holds across processes.
-# TRUE when written or nothing to change; FALSE on give-up or any failure.
-.tabla_admin_modificar <- function(key, completar, cambio) tryCatch({
-  full_key <- .s3_key(key, client_id = .HD_ADMIN_CID)
-  for (i in seq_len(PASE_INTENTOS)) {
-    cerrar <- s3_op_abrir()
-    r <- tryCatch({
-      tabla <- completar(.s3_leer_para_escribir(key, .HD_ADMIN_CID))
-      nueva <- cambio(tabla)
-      if (is.null(nueva)) "nada" else if (identical(nueva, tabla)) "igual" else {
-        cab <- s3_condicion_cabeceras(full_key)
-        w <- tryCatch(aws.s3::s3saveRDS(nueva, object = full_key, bucket = .s3_bucket(), headers = cab),
-                      error = function(e) e)
-        if (inherits(w, "error")) { if (isTRUE(s3_es_412(w, cab))) "conflicto" else stop(w) } else "escrita"
-      }
-    }, finally = cerrar())
-    if (identical(r, "nada")) return(FALSE)
-    if (!identical(r, "conflicto")) return(TRUE)
-    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/%d)", key, i, PASE_INTENTOS))
-  }
-  message(sprintf("[AWS1] %d conflicts in a row on %s: nothing written", PASE_INTENTOS, key))
-  FALSE
-}, error = function(e) { message("[AWS1] write of ", key, " failed: ", conditionMessage(e)); FALSE })
+# The conditional write is .tabla_admin_modificar() (R/sesion_pase.R), shared with the pass.
 .pk_tabla_modificar <- function(cambio) .tabla_admin_modificar(PASSKEY_TABLA_KEY, .pk_completar, cambio)
 
 # ── The account, read again on every use ─────────────────────────────────────

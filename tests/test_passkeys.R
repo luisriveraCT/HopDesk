@@ -428,5 +428,49 @@ ok("17f Permisos con huella: puede_editar() antes de passkey_confirmar(), con el
 ok("17g la clave de la bitácora de edicion_negada existe", nzchar(tr("niveles.log.accion.quitar_huellas")) &&
    !identical(tr("niveles.log.accion.quitar_huellas"), "niveles.log.accion.quitar_huellas"))
 
+cat("-- 18. la escritura condicional común (.tabla_admin_modificar, R/sesion_pase.R) --\n")
+# A fake S3 with ETags: the read remembers the ETag it saw; the write carries
+# it as If-Match and gets a 412 when someone wrote in between.
+ST <- new.env()
+st_reiniciar <- function(obj) { ST$obj <- obj; ST$etag <- 1L; ST$leida <- NA; ST$escrituras <- 0L; ST$antes <- NULL; ST$conflictos <- 0L; ST$falla <- FALSE }
+.s3_key <- function(key, client_id) paste0(client_id, "/", key)
+.s3_bucket <- function() "bucket-de-prueba"
+s3_op_abrir <- function() function() invisible(NULL)
+.s3_leer_para_escribir <- function(key, client_id) { ST$leida <- ST$etag; ST$obj }
+s3_condicion_cabeceras <- function(full_key) list(`If-Match` = ST$leida)
+s3_es_412 <- function(e, cab = NULL) inherits(e, "c412")
+guardar_f <- function(objeto, full_key, cab) {
+  if (!is.null(ST$antes)) { f <- ST$antes; ST$antes <- NULL; f() }       # another process, right here
+  if (ST$conflictos > 0L) { ST$conflictos <- ST$conflictos - 1L; ST$etag <- ST$etag + 1L }
+  if (ST$falla) stop("S3 no responde")
+  if (!identical(cab$`If-Match`, ST$etag)) stop(structure(class = c("c412", "error", "condition"), list(message = "412")))
+  ST$obj <- objeto; ST$etag <- ST$etag + 1L; ST$escrituras <- ST$escrituras + 1L; invisible(TRUE)
+}
+mod_real <- function(cambio) .tabla_admin_modificar(PASSKEY_TABLA_KEY, .pk_completar, cambio, guardar = guardar_f)
+agrega <- function(t) { t$usados <- rbind(t$usados, data.frame(reto = "r1", hora = .pk_utc(T0), stringsAsFactors = FALSE)); t }
+st_reiniciar(.pk_completar(NULL))
+ok("18a escribe una vez: TRUE", isTRUE(.atrapar(mod_real(agrega))) && ST$escrituras == 1L && "r1" %in% ST$obj$usados$reto)
+ok("18b sin cambios: TRUE y no escribe", isTRUE(.atrapar(mod_real(function(t) t))) && ST$escrituras == 1L)
+ok("18c cambio() devuelve NULL: FALSE y no escribe", identical(.atrapar(mod_real(function(t) NULL)), FALSE) && ST$escrituras == 1L)
+st_reiniciar(.pk_completar(NULL)); ST$conflictos <- 1L
+ok("18d un 412: relee, vuelve a correr cambio() y escribe", isTRUE(.atrapar(mod_real(agrega))) && ST$escrituras == 1L)
+st_reiniciar(.pk_completar(NULL)); ST$conflictos <- PASE_INTENTOS
+ok("18e 412 en todos los intentos: FALSE", identical(.atrapar(mod_real(agrega)), FALSE) && ST$escrituras == 0L)
+st_reiniciar(.pk_completar(NULL)); ST$falla <- TRUE
+ok("18f S3 falla (no es 412): FALSE", identical(.atrapar(mod_real(agrega)), FALSE))
+# Condition 1 on the real writer: two processes spend the same answer.
+st_reiniciar(.pk_completar(MEM$t))
+C18 <- credencial("ana"); MEM$t <- .pk_completar(ST$obj); registrar(C18); ST$obj <- .pk_completar(MEM$t)
+r18 <- firmar(C18, op_entrar())
+v18 <- passkey_verificar_firma(.pk_respuesta(r18), .pk_completar(ST$obj), CFG, "entrar", NULL, T0 + 60)
+base18 <- ST$obj
+ST$antes <- function() { ST$obj <- agrega(ST$obj); ST$obj$usados$reto[nrow(ST$obj$usados)] <- v18$reto; ST$etag <- ST$etag + 1L }
+ok("18g otro proceso gasta el reto entre la lectura y la escritura: el 412 relee, lo ve gastado y no entra",
+   isTRUE(v18$ok) && identical(.atrapar(.pk_gastar(v18, CFG, T0 + 60, mod_real)), FALSE))
+st_reiniciar(base18)
+ok("18h sin el otro proceso, el mismo gasto pasa una vez y la segunda no",
+   isTRUE(.atrapar(.pk_gastar(v18, CFG, T0 + 60, mod_real))) && identical(.atrapar(.pk_gastar(v18, CFG, T0 + 60, mod_real)), FALSE))
+ok("18i el pase usa la misma escritura (.pase_tabla_modificar)", grepl(".tabla_admin_modificar(PASE_TABLA_KEY", paste(deparse(.pase_tabla_modificar), collapse = ""), fixed = TRUE))
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
