@@ -2,7 +2,7 @@
 # tests/test_t36_monedas_mapa_proveedores.R
 # T36 · monedas fase 3: Mapa de tesorería and Proveedores without currency
 # codes written by hand.
-#   1. The bank's words: ppl_moneda_palabra(), one list for bank accounts and
+#   1. The bank's words: moneda_palabra_banco(), one list for bank accounts and
 #      the providers' Excel. ppl_moneda_cuenta == T34 on its whole table;
 #      prov_moneda / prov_medio_pago == before, but for the cases listed.
 #   2. Mapa de tesorería (testServer): selector = base + the data's currencies.
@@ -29,7 +29,7 @@ cargar("R/global.R", c("strip_accents"))
 source(Sys.getenv("PEXC_R", "R/proveedores_excel.R"))
 
 # ── 1. The bank's words ──────────────────────────────────────────────────────
-seccion("1. ppl_moneda_palabra, ppl_moneda_cuenta, prov_moneda, prov_medio_pago")
+seccion("1. moneda_palabra_banco, ppl_moneda_cuenta, prov_moneda, prov_medio_pago")
 
 # T34's ppl_moneda_cuenta (a5c696a), verbatim.
 cuenta_t34 <- function(x, base) {
@@ -59,8 +59,8 @@ ok("bank words T34 did not know (M.N., MN, US, DLL, DLLS): before, the base",
    identical(cuenta_t34(NUEVAS, "EUR"), rep("EUR", 5)))
 ok("... now MXN, MXN, USD, USD, USD whatever the base",
    identical(ppl_moneda_cuenta(NUEVAS, "EUR"), c("MXN", "MXN", "USD", "USD", "USD")))
-ok("ppl_moneda_palabra: NA for codes and words it doesn't know",
-   identical(ppl_moneda_palabra(c("EUR", "Euros", "", NA, "xyz")), rep(NA_character_, 5)))
+ok("moneda_palabra_banco: NA for codes and words it doesn't know",
+   identical(moneda_palabra_banco(c("EUR", "Euros", "", NA, "xyz")), rep(NA_character_, 5)))
 
 # prov_moneda before T36 (a5c696a), verbatim.
 prov_moneda_antes <- function(x) {
@@ -72,8 +72,11 @@ prov_moneda_antes <- function(x) {
 }
 EXC <- c("Pesos", "M.N.", "mxn", "Dólar", "DLLS", "USD", NA, "EUR", "pesos", "PESO", "m n", "Moneda Nacional",
          "us", "dll", "dolares", "Dólar Americano", " MXN ", "N/A", "-", "", "Euros", "eur", "COP", "xyz")
-ok("prov_moneda == before on 24 values of an Excel's Moneda column (identical)",
-   identical(prov_moneda(EXC), prov_moneda_antes(EXC)))
+# moneda_de_texto() (one rule, 2026-12-23) also reads a catalog code in any
+# case: "eur" is EUR now; the other 23 values are as before.
+ESPERADO <- prov_moneda_antes(EXC); ESPERADO[EXC %in% "eur"] <- "EUR"
+ok("prov_moneda == before on 24 values of an Excel's Moneda column, but \"eur\" -> EUR",
+   identical(prov_moneda(EXC), ESPERADO))
 DISTINTAS <- c("Pesos mexicanos", "Dólares americanos", "MXN pesos", "USD dólares")
 ok("before, a longer phrase stayed as written (status incomplete)", identical(prov_moneda_antes(DISTINTAS), DISTINTAS))
 ok("... now it is the account's rule too: MXN, USD, MXN, USD",

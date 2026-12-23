@@ -164,14 +164,13 @@ proveedoresUI <- function(id) {
 # CM49: a vendor's currency as the catalog's ISO code. Vendors saved before
 # 9baa492 (2026-11-17) hold the form's old words, "Pesos"/"Dólares": the
 # table showed them raw and its currency filter split them from MXN/USD.
-# ppl_moneda_palabra() reads the bank words (Pesos, Dólares, DLLS, M.N.)
-# the PPL already reads; anything else goes through moneda_normalizar()
-# (MXP/MXV -> MXN). Empty stays empty. Display only: nothing is rewritten.
+# moneda_de_texto() (R/monedas.R) reads the bank words (Pesos, Dólares,
+# DLLS, M.N.) and the catalog codes (MXP/MXV -> MXN); anything else is shown
+# upper-cased. Empty stays empty. Display only: nothing is rewritten.
 .prov_moneda_mostrar <- function(x) {
   x <- as.character(x)
   vacia <- is.na(x) | !nzchar(trimws(x))
-  palabra <- ppl_moneda_palabra(x)
-  out <- ifelse(is.na(palabra), moneda_normalizar(x), palabra)
+  out <- moneda_de_texto(x, moneda_normalizar(x))
   out[vacia] <- ""
   out
 }
