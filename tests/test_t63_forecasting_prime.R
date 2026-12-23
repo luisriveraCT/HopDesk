@@ -17,7 +17,7 @@ suppressPackageStartupMessages({ library(dplyr); library(tibble) })
   if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]])[1] %in% nombres) eval(e, globalenv())
 .tomar("R/global.R", "S3_KEYS")
 .tomar("R/persistence.R", c(".normalize", ".s3_leer_para_escribir"))
-source("R/forecasting_schemas.R"); source("R/forecasting_persistence.R"); source("R/forecasting_metric_registry.R")
+source("R/forecasting_schemas.R"); source("R/forecasting_persistence.R"); source("R/catalogo_mercado.R"); source("R/forecasting_metric_registry.R")
 log_action <- function(...) invisible(NULL)
 
 .mem <- new.env(); .s3_preload_cache <- new.env(); .s3_missing_cache <- new.env()

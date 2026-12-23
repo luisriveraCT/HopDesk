@@ -20,7 +20,7 @@
 #   cambio_pct  % change against the previous FIX in the cache (NA if none).
 # =============================================================================
 
-FX_FIX_SERIE    <- "SF43718"
+FX_FIX_SERIE    <- mercado_codigo("usd_mxn")   # from R/catalogo_mercado.R
 FX_FIX_LLAVE    <- "fx/banxico_fix.rds"
 FX_FIX_MAX_DIAS <- 3L          # business days a FIX may be old and still shown
 FX_FIX_HORA     <- "12:30"     # Banxico determines the FIX around 12:00 CDMX
@@ -127,7 +127,8 @@ fx_fix <- function(ahora = Sys.time()) {
 
 # ── Other currencies (monedas fase 2: Exportar and Flujo's preview) ────────
 # Banxico publishes daily, in pesos per unit, the currencies of the SDR
-# basket and a few more. FX_DIVISAS_SERIES is Banxico's own table (checked
+# basket and a few more. FX_DIVISAS_SERIES is Banxico's own table, now kept
+# in the market catalog (R/catalogo_mercado.R; checked
 # against the SIE API by the integrator, 2026-11-16, figures of 13/11): it is
 # a rule of the outside world, like the FIX, and this whole file is an
 # exception of tests/test_monedas_guardian.R for that reason. A currency
@@ -140,8 +141,7 @@ fx_fix <- function(ahora = Sys.time()) {
 # request an hour per process, fails closed, never invents a figure.
 FX_BANXICO_EN     <- "MXN"     # Banxico quotes every series in pesos
 FX_FIX_MONEDA     <- "USD"     # the FIX is pesos per US dollar
-FX_DIVISAS_SERIES <- c(USD = "SF46405", EUR = "SF46410", GBP = "SF46407",
-                       JPY = "SF46406", CNY = "SF290383", CAD = "SF60632")
+FX_DIVISAS_SERIES <- mercado_divisas_banxico()   # R/catalogo_mercado.R, group "divisas"
 FX_DIVISAS_LLAVE  <- "fx/banxico_divisas.rds"
 
 .schema_fx_divisas <- function() data.frame(fecha = as.Date(character()), moneda = character(), serie = character(),

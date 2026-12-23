@@ -38,6 +38,8 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/notificaciones.R",            # T138 F3: NOTIF_PENDIENTES_KEY / NOTIF_ENVIADAS_KEY (.S3_SOLO_CRECEN, the tag's queue)
   "R/sync_bus.R", "R/ui_components.R",
   "R/login_intentos.R",            # T162: Cuentas bloqueadas shows the sign-in waits (.login_mem, LOGIN_INTENTOS_KEY)
+  "R/sesion_pase.R",               # passkeys: .tabla_admin_modificar / PASE_INTENTOS, the pass's fingerprint (.pase_huella)
+  "R/passkeys.R",                  # passkeys: Permisos con huella and «Quitar huellas» (PASSKEY_TABLA_KEY, PASSKEY_* limits)
   "R/zona.R",                      # T162: the wait's "until" hour in the browser's zone (ZONA_OMISION)
   "R/correos_pendientes.R",        # Correo del usuario (2): the editor delivers the account's queue (CORREOS_PENDIENTES_KEY)
   "R/actualizador.R"               # actualizador local: Usuarios' download card (ACTUALIZADOR_DIR, _PLANTILLA, _PS1, _CODIGO_HORAS)

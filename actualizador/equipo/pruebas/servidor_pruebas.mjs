@@ -8,7 +8,8 @@
 //   /PurchaseInvoices con $filter, $select, $top y $skip, y un tope de página como el de SAP (20).
 // Controles (POST, solo para las pruebas):
 //   /_codigo?c=<código>          siembra otro código de activación
-//   /_plan?sap=<url>             cambia la URL del ERP en el plan (un puerto cerrado = sin VPN)
+//   /_plan?sap=<url>&vps=1&cada=15   cambia el plan: la URL del ERP (un puerto cerrado = sin VPN; sin
+//                                    sap, la de siempre), config.vps (modo servidor) y cada_min
 //   /_sap?tope=20&ar=45&ap=0&nextlink=1&expira=1   comportamiento del SAP falso
 //   /_s3falla?datos=1            los PUT de datos.json responden 500
 //   /_revocar?equipo=…  /_huella?equipo=…           como servidor_local.mjs
@@ -35,9 +36,9 @@ const almacen = {
 };
 const sembrarCodigo = (c) => m.set(`${CLI}/actualizador/codigos/${sha(c)}.json`, JSON.stringify({
   cliente: CLI, usuario: USR, emitido_por: USR, vence: new Date(Date.now() + 864e5).toISOString() }));
-const plan = (sap) => m.set(`${CLI}/actualizador/plan.json`, JSON.stringify({ cada_min: 30, objetivos: [{
+const plan = (sap, vps = false, cada = 30) => m.set(`${CLI}/actualizador/plan.json`, JSON.stringify({ cada_min: cada, objetivos: [{
   id_conexion: "c_prueba", erp_type: "sap_b1_service_layer", empresa: "PR",
-  config: { url: sap, company: "PRUEBA_DB", ssl_verify: true },
+  config: { url: sap, company: "PRUEBA_DB", ssl_verify: true, ...(vps ? { vps: true } : {}) },
   extraccion: {
     familia: "http_odata",
     login: { ruta: "/Login", cuerpo: { CompanyDB: "{company}", UserName: "{user}", Password: "{password}" }, cookie: "B1SESSION" },
@@ -49,7 +50,8 @@ const plan = (sap) => m.set(`${CLI}/actualizador/plan.json`, JSON.stringify({ ca
     pagina: 500, conexion_seg: 2, pagina_seg: 8 } }] }));
 sembrarCodigo("codigo-de-prueba-0123456789abcdef");
 m.set(`${CLI}/actualizador/revocados.json`, JSON.stringify({ equipos: [], usuarios: [] }));
-plan(`http://127.0.0.1:${PUERTO_SAP}/b1s/v1`);
+const SAP_URL = `http://127.0.0.1:${PUERTO_SAP}/b1s/v1`;
+plan(SAP_URL);
 
 const puerta = crearPuerta({ almacen });
 const leer = (req) => new Promise((ok) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => ok(Buffer.concat(c).toString("utf8"))); });
@@ -71,7 +73,7 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname === "/_estado") return json(res, 200, [...m].map(([k, v]) => ({ clave: k, bytes: v.length })));
   if (u.pathname === "/_codigo") { sembrarCodigo(q("c")); return json(res, 200, { ok: true }); }
-  if (u.pathname === "/_plan") { plan(q("sap")); return json(res, 200, { ok: true }); }
+  if (u.pathname === "/_plan") { plan(q("sap") || SAP_URL, q("vps") === "1", Number(q("cada")) || 30); return json(res, 200, { ok: true }); }
   if (u.pathname === "/_s3falla") { s3FallaDatos = q("datos") === "1"; return json(res, 200, { ok: true }); }
   if (u.pathname === "/_sap") { Object.assign(sap, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, Number(v)]))); sap.cuentas = { login: 0, logout: 0, paginas: 0 }; return json(res, 200, sap); }
   if (u.pathname === "/_sap_cuentas") return json(res, 200, sap.cuentas);

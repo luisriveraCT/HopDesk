@@ -1,6 +1,8 @@
 # Actualizador local — contrato entre el equipo y la puerta de entrada
 
-Versión 1.2. Lo mantiene el INTEGRADOR. Diseño completo: `hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md`.
+Versión 1.3. Lo mantiene el INTEGRADOR. Diseño completo: `hopdesk_coord/tablas/tareas/ACTUALIZADOR_paso0.md`; FASE 2 (modo servidor): `ACTUALIZADOR_fase2_paso1.md`.
+
+**Cambios de la 1.3 (FASE 2, script 1.1.0):** `config.vps` en el plan (§6), `modo_tarea` en el reporte (§7.2) y la tarea en modo servidor (§8). Los dos campos son opcionales: un equipo 1.0.0 los ignora y sigue igual. La Lambda no cambia: reenvía `plan.objetivos` tal como están, `config` incluida.
 
 Este contrato describe cómo se hablan:
 - el script del equipo: `actualizador/equipo/actualizador.ps1`, más el `.cmd` de activación;
@@ -154,6 +156,8 @@ El ejecutor `http_odata` sigue estos pasos:
 
 El equipo **no transforma** las filas: sube `value` tal como llega. La conversión al formato de HopDesk ocurre en el servidor.
 
+**`config.vps` (1.3, opcional).** Es la casilla «El actualizador corre en un servidor del cliente (VPS)» de la conexión, en Empresas. Si **algún** objetivo del plan trae `vps = true`, el equipo corre en modo servidor (§8). Si falta, o vale `false`, el equipo corre como siempre: una computadora con VPN. La app vuelve a publicar `plan.json` cada vez que alguien guarda una conexión, pero solo para un cliente que ya tiene uno (S3 dice que existe).
+
 ## 7. Lo que se sube
 
 ### 7.1 `datos.json`
@@ -185,13 +189,16 @@ Se sube **siempre**, aunque no haya habido VPN.
 
 ```json
 { "version": 1, "cliente": "…", "id_equipo": "…", "corrida": "…", "inicio": "…", "fin": "…",
-  "duracion_seg": 12.4, "huella": { …los 7 campos… }, "version_actualizador": "1.0.0",
+  "duracion_seg": 12.4, "huella": { …los 7 campos… }, "version_actualizador": "1.1.0",
+  "modo_tarea": "usuario",
   "objetivos": [ { "id_conexion": "…", "empresa": "NG", "estado": "ok",
                    "filas": { "AR": 412, "AP": 380 }, "seg": 6.1, "error": null } ],
   "subida_datos": "ok" }
 ```
 
 `subida_datos` vale `ok`, `fallo` o `no_aplica`.
+
+`modo_tarea` (1.3) vale `usuario` o `servidor`: el modo con el que quedó registrada la tarea. En la corrida de la activación, antes de registrarla, es el modo que pide el plan. Un equipo 1.0.0 no lo manda. La tabla de equipos de Usuarios lo muestra como «Computadora (VPN)», «Servidor (VPS)» o «—».
 
 ### 7.3 Paquetes pendientes
 
@@ -208,6 +215,15 @@ Se sube **siempre**, aunque no haya habido VPN.
 - Corre `conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\HopDesk\Actualizador\actualizador.ps1"`.
 - Empieza un minuto después de instalarse y se repite cada `cada_min` minutos (por ahora 30). Si el plan trae otro valor, el script vuelve a registrar la tarea.
 - Usa `-StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -Hidden -ExecutionTimeLimit 00:15:00`.
+- **Modo servidor (1.3)**, cuando el plan lo pide (§6):
+  - la tarea corre con «ejecutar aunque el usuario no haya iniciado sesión», con la cuenta de Windows que activó (la cuenta propia de HopDesk en la VPS, sin permisos de administrador y con el derecho «Iniciar sesión como proceso por lotes»);
+  - la contraseña de esa cuenta se pide **una vez**, en la activación, con un formulario propio. Si Windows no la acepta, se pide otra vez, hasta 3 veces. Solo la guarda la tarea programada (Windows la cifra): nunca va al registro local, a `estado.json`, a `config.json`, a un reporte ni a HopDesk;
+  - corre `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "…\actualizador.ps1"`, sin `conhost` (Windows Server 2016 puede no tener `conhost --headless`);
+  - la llave del equipo y la credencial del ERP siguen con DPAPI de esa cuenta: con la contraseña guardada, Windows abre su sesión completa en cada corrida;
+  - **`cada_min`:** una tarea con contraseña guardada no se puede cambiar sin ella. Si el plan trae otro `cada_min`, la corrida lo anota en el registro local y el cambio se aplica al activar otra vez;
+  - si el plan cambia de modo después de la activación (se marca o desmarca la casilla), la corrida lo anota en el registro local y sigue con la tarea que tiene. Para cambiar de modo hay que descargar un actualizador nuevo y activarlo otra vez;
+  - la VPS necesita salida por HTTPS (443) a la puerta (`*.lambda-url.us-east-1.on.aws`) y al bucket por su dirección regional (`<bucket>.s3.us-east-1.amazonaws.com`);
+  - se necesita Windows PowerShell 5.1 o posterior. Con una versión menor, la activación avisa y no instala nada.
 - `actualizador.ps1 -Quitar` borra la tarea y toda la carpeta. No avisa al servidor: para dar de baja el equipo en HopDesk se usa «Revocar» en Usuarios.
 - `-Instalar` sigue este orden:
   1. llama a `/activar`;

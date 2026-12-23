@@ -216,33 +216,44 @@ pase_de_cookie <- function(cabecera) {
   .pase_completar(raw)
 }
 
-# cambio(tabla) -> tabla on S3's current table, conditional PUT of its own; a
-# 412 (or a 404 under If-Match) reads again, up to PASE_INTENTOS times with a
-# fresh read each time. No pause: R serves one request at a time, so a
-# sleep here would stall every user of the process, and requests of
-# the same process never collide with each other -- conflicts come only from
-# other processes (E2, 2nd review). TRUE when written (or nothing to change), FALSE on any failure.
+# cambio(tabla) -> tabla on S3's current table, conditional PUT of its own
+# (.tabla_admin_modificar below, shared with the passkeys table): a 412 (or a
+# 404 under If-Match) reads again, up to PASE_INTENTOS times with a fresh read
+# each time. No pause: R serves one request at a time, so a sleep here would
+# stall every user of the process, and requests of the same process never
+# collide with each other -- conflicts come only from other processes (E2,
+# 2nd review). TRUE when written (or nothing to change), FALSE on any failure.
 PASE_INTENTOS <- 6L
-.pase_tabla_modificar <- function(cambio) tryCatch({
-  full_key <- .s3_key(PASE_TABLA_KEY, client_id = .HD_ADMIN_CID)
+.pase_tabla_modificar <- function(cambio) .tabla_admin_modificar(PASE_TABLA_KEY, .pase_completar, cambio)
+
+# A conditional read-change-write of an hd-admin table: cambio(tabla) -> the
+# new table, or NULL to give up (nothing written, FALSE). A 412 reads again,
+# up to PASE_INTENTOS times, and cambio() runs again on the fresh read -- so a
+# rule checked inside it (a challenge not yet spent) holds across processes.
+# TRUE when written or nothing to change; FALSE on give-up or any failure.
+# `guardar(objeto, full_key, cabeceras)` writes; the tests pass their own (no S3).
+.tabla_admin_guardar <- function(objeto, full_key, cabeceras)
+  aws.s3::s3saveRDS(objeto, object = full_key, bucket = .s3_bucket(), headers = cabeceras)
+.tabla_admin_modificar <- function(key, completar, cambio, guardar = .tabla_admin_guardar) tryCatch({
+  full_key <- .s3_key(key, client_id = .HD_ADMIN_CID)
   for (i in seq_len(PASE_INTENTOS)) {
     cerrar <- s3_op_abrir()
     r <- tryCatch({
-      tabla <- .pase_completar(.s3_leer_para_escribir(PASE_TABLA_KEY, .HD_ADMIN_CID))
+      tabla <- completar(.s3_leer_para_escribir(key, .HD_ADMIN_CID))
       nueva <- cambio(tabla)
-      if (identical(nueva, tabla)) "igual" else {
+      if (is.null(nueva)) "nada" else if (identical(nueva, tabla)) "igual" else {
         cab <- s3_condicion_cabeceras(full_key)
-        w <- tryCatch(aws.s3::s3saveRDS(nueva, object = full_key, bucket = .s3_bucket(), headers = cab),
-                      error = function(e) e)
+        w <- tryCatch(guardar(nueva, full_key, cab), error = function(e) e)
         if (inherits(w, "error")) { if (isTRUE(s3_es_412(w, cab))) "conflicto" else stop(w) } else "escrita"
       }
     }, finally = cerrar())
+    if (identical(r, "nada")) return(FALSE)
     if (!identical(r, "conflicto")) return(TRUE)
-    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/%d)", PASE_TABLA_KEY, i, PASE_INTENTOS))
+    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/%d)", key, i, PASE_INTENTOS))
   }
-  message(sprintf("[PASE] %d conflicts in a row: nothing written", PASE_INTENTOS))
+  message(sprintf("[AWS1] %d conflicts in a row on %s: nothing written", PASE_INTENTOS, key))
   FALSE
-}, error = function(e) { message("[PASE] table write failed: ", conditionMessage(e)); FALSE })
+}, error = function(e) { message("[AWS1] write of ", key, " failed: ", conditionMessage(e)); FALSE })
 
 # ── The account, read again on every use ─────────────────────────────────────
 # The account's row (one, in its home folder) when it may still sign in, NULL

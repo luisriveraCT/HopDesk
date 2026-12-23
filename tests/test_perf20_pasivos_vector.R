@@ -41,7 +41,7 @@
 cat("=== test_perf20_pasivos_vector ===\n\n")
 source("tests/helpers/pasivos_arnes.R")
 suppressPackageStartupMessages(library(shiny))
-for (f in c("R/pasivos_wizard_validate.R", "R/pasivos_wizard_module.R", "R/fx_banxico.R", "R/pasivos_table_pivot.R"))
+for (f in c("R/pasivos_wizard_validate.R", "R/pasivos_wizard_module.R", "R/catalogo_mercado.R", "R/fx_banxico.R", "R/pasivos_table_pivot.R"))
   suppressMessages(source(f))
 source("tests/helpers/pasivos_sintetico.R")
 source("tests/helpers/perf20_oraculo.R")

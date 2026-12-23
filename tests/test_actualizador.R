@@ -23,11 +23,22 @@ source("R/monedas.R")
 source("R/erp_connector_registry.R")
 source("R/actualizador.R")
 
+# FASE 2: con versión por clave (el ETag), para leer()/put_si() con If-Match.
 almacen_memoria <- function() {
-  m <- new.env(parent = emptyenv())
+  m <- new.env(parent = emptyenv()); v <- new.env(parent = emptyenv())
+  hay <- function(k) exists(k, envir = m, inherits = FALSE)
+  ver <- function(k) if (exists(k, envir = v, inherits = FALSE)) get(k, envir = v) else 0L
+  poner <- function(k, t) { assign(k, t, envir = m); assign(k, ver(k) + 1L, envir = v) }
   list(m = m,
-       get = function(k) if (exists(k, envir = m, inherits = FALSE)) get(k, envir = m) else NULL,
-       put = function(k, t) { assign(k, t, envir = m); invisible(TRUE) },
+       get = function(k) if (hay(k)) get(k, envir = m) else NULL,
+       put = function(k, t) { poner(k, t); invisible(TRUE) },
+       existe = function(k) hay(k),
+       leer = function(k) if (hay(k)) list(estado = TRUE, texto = get(k, envir = m), etag = paste0("v", ver(k)))
+                          else list(estado = FALSE, texto = NULL, etag = NA_character_),
+       put_si = function(k, t, etag) {
+         if (!identical(if (hay(k)) paste0("v", ver(k)) else NA_character_, etag)) .act_conflicto(k)
+         poner(k, t); invisible(TRUE)
+       },
        listar = function(p, despues_de = NULL) {
          k <- sort(ls(m, all.names = TRUE)); k <- k[startsWith(k, p)]
          if (!is.null(despues_de)) k <- k[k > despues_de]
@@ -266,6 +277,139 @@ actualizador_promover_seguro("h2", cmap, cada_seg = 60, promover = roto)
 llamada <- FALSE
 actualizador_promover_seguro("h2", cmap, cada_seg = 60, promover = function() { llamada <<- TRUE; stop("x") })
 ok("H6 dentro del minuto no vuelve a intentar", !llamada)
+
+# ── I. FASE 2 ─────────────────────────────────────────────────────────────────
+cat("\n== I. FASE 2: VPS, plan tras guardar, revocar con If-Match, modo ==\n")
+f_vps <- Filter(function(f) identical(f$name, "vps"), erp_connector_config_fields(SAP_B1_ERP_TYPE))
+con_vps <- function(vps) tibble(id = c("c_vps", "c_vpn"), erp_type = SAP_B1_ERP_TYPE, active = TRUE, deleted = FALSE,
+  config = c(as.character(jsonlite::toJSON(list(url = "https://10.0.0.5:50000/b1s/v1", company = "NG_PROD", ssl_verify = FALSE, vps = vps), auto_unbox = TRUE)),
+             as.character(jsonlite::toJSON(list(url = "https://10.0.0.6:50000/b1s/v1", company = "NL_PROD", ssl_verify = FALSE), auto_unbox = TRUE))),
+  company_initials = c('["NG"]', '["NL"]'), secrets_encrypted = "cifrado")
+pl <- actualizador_plan_construir(con_vps(TRUE))
+ok("I1 SAP tiene la casilla vps con default FALSE; el plan lleva config.vps = TRUE solo en la conexión que lo tiene",
+   length(f_vps) == 1L && identical(f_vps[[1]]$type, "checkbox") && identical(f_vps[[1]]$default, FALSE) &&
+   isTRUE(pl$objetivos[[1]]$config$vps) && is.null(pl$objetivos[[2]]$config$vps))
+sin_vps <- local({ r <- ERP_CONNECTOR_REGISTRY
+  r[[SAP_B1_ERP_TYPE]]$config_fields <- Filter(function(f) !identical(f$name, "vps"), r[[SAP_B1_ERP_TYPE]]$config_fields); r })
+m1 <- isTRUE(actualizador_plan_construir(con_vps(TRUE), registro = sin_vps)$objetivos[[1]]$config$vps)
+cat("   mutante I1 (registro sin vps): ", if (m1) "I1 pasa\n" else "I1 FALLA\n", sep = "")
+ok("I1 mutante: sin el campo vps en el registro, config.vps no llega al plan", !m1)
+
+# I2: every checkbox that already existed starts as before (checked without a
+# value, its value with one); vps starts unchecked. The old rule is the mutant.
+regla_vieja <- function(campo, valor = NULL) if (identical(campo$type, "checkbox")) { if (is.null(valor)) TRUE else isTRUE(valor) } else valor %||% ""
+casillas <- unlist(lapply(ERP_CONNECTOR_REGISTRY, function(t) Filter(function(f) identical(f$type, "checkbox"), t$config_fields)), recursive = FALSE)
+viejas <- Filter(function(f) !identical(f$name, "vps"), casillas)
+caso_i2 <- function(regla) length(viejas) >= 1L &&
+  all(vapply(viejas, function(f) identical(regla(f, NULL), TRUE) && identical(regla(f, TRUE), TRUE) && identical(regla(f, FALSE), FALSE), logical(1))) &&
+  identical(regla(f_vps[[1]], NULL), FALSE) && identical(regla(f_vps[[1]], TRUE), TRUE)
+ok(sprintf("I2 erp_campo_valor_inicial: las %d casilla(s) de antes (%s) no cambian; vps sin valor empieza apagada",
+           length(viejas), paste(vapply(viejas, `[[`, "", "name"), collapse = ", ")), caso_i2(erp_campo_valor_inicial))
+mut_i2 <- caso_i2(regla_vieja)
+cat("   mutante I2 (la regla vieja, sin default): ", if (mut_i2) "I2 pasa\n" else "I2 FALLA\n", sep = "")
+ok("I2 mutante: la regla vieja hace fallar I2 (vps saldría marcada)", !mut_i2)
+
+emp <- paste(readLines("R/empresas_module.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+ok("I3 el formulario usa erp_campo_valor_inicial y ya no marca a ciegas una casilla sin valor",
+   grepl("checkboxInput(input_id, field$label, value = erp_campo_valor_inicial(field, value))", emp, fixed = TRUE) &&
+   !grepl("value = if (is.null(value)) TRUE", emp, fixed = TRUE))
+
+# I4: the plan after saving a connection.
+al4 <- almacen_memoria(); actualizador_publicar_plan("networks", con_vps(FALSE)[2, ], almacen = al4)
+r4 <- actualizador_plan_tras_guardar("networks", con_vps(TRUE), almacen = al4)
+ok("I4a con plan.json previo: «publicado», y el plan nuevo trae la conexión agregada",
+   identical(r4, "publicado") && length(leer(al4, "networks/actualizador/plan.json")$objetivos) == 2L)
+al4b <- almacen_memoria()
+caso_i4b <- function(f) identical(f("nuevo", con_vps(TRUE), almacen = al4b), "sin_actualizador") && !length(ls(al4b$m))
+ok("I4b sin plan.json (404): «sin_actualizador» y no escribe nada", caso_i4b(actualizador_plan_tras_guardar))
+mut_i4 <- function(cid, conexiones, almacen) { actualizador_publicar_plan(cid, conexiones, almacen = almacen); "publicado" }
+al4b <- almacen_memoria(); mb4 <- caso_i4b(mut_i4)
+cat("   mutante I4 (publica siempre): ", if (mb4) "I4b pasa\n" else "I4b FALLA\n", sep = "")
+ok("I4b mutante: publicar siempre hace fallar I4b", !mb4)
+al4c <- almacen_memoria(); al4c$existe <- function(k) NA
+mensajes <- character()
+r4c <- withCallingHandlers(actualizador_plan_tras_guardar("networks", con_vps(TRUE), almacen = al4c),
+                           message = function(m) { mensajes <<- c(mensajes, conditionMessage(m)); invokeRestart("muffleMessage") })
+ok("I4c S3 no sabe si existe (NA): «fallo», no escribe y deja la línea [ACT]",
+   identical(r4c, "fallo") && !length(ls(al4c$m)) && any(grepl("^\\[ACT\\] plan de networks no publicado", mensajes)))
+al4d <- almacen_memoria(); actualizador_publicar_plan("networks", con_vps(FALSE)[2, ], almacen = al4d)
+al4d$put <- function(k, t) stop("Forbidden (HTTP 403).")
+r4d <- suppressMessages(tryCatch(actualizador_plan_tras_guardar("networks", con_vps(TRUE), almacen = al4d), error = function(e) "ERROR"))
+ok("I4d la escritura falla: «fallo», sin error (el guardado de la conexión ya se hizo)", identical(r4d, "fallo"))
+
+pos <- function(patron) regexpr(patron, emp, fixed = TRUE)[1]
+ok("I5 Empresas vuelve a publicar el plan DESPUÉS de save_erp_connections, y avisa solo con «fallo»",
+   pos("save_erp_connections(updated, client_id = cid, base = fresh)") > 0L &&
+   pos("actualizador_plan_tras_guardar(cid, updated)") > pos("save_erp_connections(updated, client_id = cid, base = fresh)") &&
+   grepl('identical(actualizador_plan_tras_guardar(cid, updated), "fallo")', emp, fixed = TRUE))
+
+# I6: revoking from the table, and revocados.json with If-Match.
+puede <- function(u, clave) isTRUE(u$permisos[[clave]])
+dev <- list(user = "dev", permisos = list(can_download_updater = TRUE)); fin <- list(user = "fin", permisos = list())
+al6 <- almacen_memoria(); actualizador_publicar_plan("networks", con_vps(FALSE), almacen = al6)
+al6$put("networks/erp_entrante/_equipos/eq_00000000000000c1.json", .act_json(list(id_equipo = "eq_00000000000000c1", usuario = "ana",
+        huella = list(nombre_equipo = "VPS-01"))))
+logs6 <- list()
+caso_i6a <- function(f) { antes <- al6$get("networks/actualizador/revocados.json")
+  falla(f(fin, "networks", "eq_00000000000000c1", almacen = al6)) && identical(al6$get("networks/actualizador/revocados.json"), antes) }
+ok("I6a sin can_download_updater: corta y no escribe", caso_i6a(actualizador_revocar_equipo))
+mut_i6 <- function(usuario, cid, id_equipo, almacen, log = function(d, i) NULL) { actualizador_revocar(cid, id_equipo = id_equipo, almacen = almacen); TRUE }
+m6 <- caso_i6a(mut_i6)
+cat("   mutante I6 (sin preguntar el permiso): ", if (m6) "I6a pasa\n" else "I6a FALLA\n", sep = "")
+ok("I6a mutante: quitar la comprobación del permiso hace fallar I6a", !m6)
+al6$put("networks/actualizador/revocados.json", .act_json(list(equipos = I(character(0)), usuarios = I(character(0)))))
+ok("I6b un equipo que no es de este cliente: corta y no escribe",
+   falla(actualizador_revocar_equipo(dev, "networks", "eq_ffffffffffffffff", almacen = al6)) &&
+   !length(actualizador_revocados("networks", al6)$equipos))
+actualizador_revocar_equipo(dev, "networks", "eq_00000000000000c1", almacen = al6,
+                            log = function(d, i) logs6[[length(logs6) + 1L]] <<- list(d = d, i = i))
+ok("I6c uno válido queda en revocados.json, con una línea de Actividad",
+   identical(actualizador_revocados("networks", al6)$equipos, "eq_00000000000000c1") && length(logs6) == 1L &&
+   identical(logs6[[1]]$i, "eq_00000000000000c1") && grepl("VPS-01", logs6[[1]]$d, fixed = TRUE))
+# Condition 2: someone revokes in between -> read again, apply on top.
+al6d <- almacen_memoria(); al6d$put("networks/actualizador/revocados.json", .act_json(list(equipos = I("eq_a"), usuarios = I(character(0)))))
+leer_orig <- al6d$leer; primera <- TRUE
+al6d$leer <- function(k) { r <- leer_orig(k)
+  if (primera) { primera <<- FALSE   # another session writes right after this read
+    al6d$put(k, .act_json(list(equipos = I(c("eq_a", "eq_b")), usuarios = I(character(0))))) }
+  r }
+mensajes <- character()
+withCallingHandlers(actualizador_revocar("networks", id_equipo = "eq_c", almacen = al6d),
+                    message = function(m) { mensajes <<- c(mensajes, conditionMessage(m)); invokeRestart("muffleMessage") })
+ok("I6d choque (412): vuelve a leer y aplica encima: quedan eq_a, eq_b y eq_c",
+   setequal(actualizador_revocados("networks", al6d)$equipos, c("eq_a", "eq_b", "eq_c")) && any(grepl("cambió en medio", mensajes)))
+al6e <- almacen_memoria(); al6e$put("networks/actualizador/revocados.json", .act_json(list(equipos = I("eq_a"), usuarios = I(character(0)))))
+al6e$leer <- function(k) list(estado = NA, texto = NULL, etag = NA_character_)
+antes6e <- al6e$get("networks/actualizador/revocados.json")
+ok("I6e la lectura falla (NA): corta y no escribe",
+   falla(actualizador_revocar("networks", id_equipo = "eq_c", almacen = al6e)) && identical(al6e$get("networks/actualizador/revocados.json"), antes6e))
+al6f <- almacen_memoria(); leer_f <- al6f$leer
+al6f$get <- function(k) { r <- if (exists(k, envir = al6f$m, inherits = FALSE)) get(k, envir = al6f$m) else NULL
+  if (is.null(r) && grepl("revocados", k)) al6f$put(k, .act_json(list(equipos = I("eq_z"), usuarios = I(character(0)))))  # created in between
+  r }
+suppressMessages(actualizador_publicar_plan("networks", con_vps(FALSE), almacen = al6f))
+ok("I6f revocados.json creado en medio por otro: publicar el plan no lo pisa (If-None-Match)",
+   identical(actualizador_revocados("networks", al6f)$equipos, "eq_z"))
+
+# I7: the mode from the machine's LAST report.
+al7 <- almacen_memoria()
+al7$put("networks/erp_entrante/_equipos/eq_00000000000000d1.json", .act_json(list(id_equipo = "eq_00000000000000d1", usuario = "ana")))
+al7$put("networks/erp_entrante/_equipos/eq_00000000000000d2.json", .act_json(list(id_equipo = "eq_00000000000000d2", usuario = "beto")))
+al7$put("networks/erp_entrante/eq_00000000000000d1/20261223T100000Z_aaaaaa_reporte.json", .act_json(list(modo_tarea = "usuario")))
+al7$put("networks/erp_entrante/eq_00000000000000d1/20261223T110000Z_bbbbbb_reporte.json", .act_json(list(modo_tarea = "servidor")))
+al7$put("networks/erp_entrante/eq_00000000000000d2/20261223T100000Z_cccccc_reporte.json", .act_json(list(version_actualizador = "1.0.0")))
+e7 <- actualizador_equipos("networks", al7)
+ok("I7 modo = el del último reporte (servidor); NA para un equipo 1.0.0 sin modo_tarea",
+   identical(e7$modo[e7$id_equipo == "eq_00000000000000d1"], "servidor") && is.na(e7$modo[e7$id_equipo == "eq_00000000000000d2"]))
+# Mutant: the FIRST report instead of the last.
+modo_orig <- .act_modo_ultimo
+.act_modo_ultimo <- function(cid, id_equipo, almacen) {
+  ks <- almacen$listar(.act_clave(cid, paste0("erp_entrante/", id_equipo, "/"))); ks <- ks[grepl("_reporte\\.json$", ks)]
+  if (!length(ks)) return(NA_character_); .act_leer_json(almacen, ks[1])$modo_tarea %||% NA_character_ }
+m7 <- identical(actualizador_equipos("networks", al7)$modo[1], "servidor")
+.act_modo_ultimo <- modo_orig
+cat("   mutante I7 (el primer reporte): ", if (m7) "I7 pasa\n" else "I7 FALLA\n", sep = "")
+ok("I7 mutante: leer el primer reporte hace fallar I7", !m7)
 
 cat(sprintf("\n%d passed, %d failed\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

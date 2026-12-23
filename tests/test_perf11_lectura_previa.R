@@ -158,7 +158,7 @@ s3$close()
 ok("L7 la sesión que se cierra antes del 100 % no deja timer ni entorno", is.null(s3$userData$hd_s3_previa) && timers_previa() == 0L)
 
 # ── L8 · the keys ───────────────────────────────────────────────────────────
-for (f in c("R/avisos.R", "R/fx_banxico.R", "R/mercado_datos.R", "R/mercado.R"))
+for (f in c("R/avisos.R", "R/catalogo_mercado.R", "R/fx_banxico.R", "R/mercado_datos.R", "R/mercado.R"))
   if (file.exists(f)) suppressMessages(sys.source(f, envir = globalenv()))
 for (e in parse("R/global.R"))   # the SAP snapshots' keys, as s3_memoria.R takes S3_KEYS
   if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), "S3_KEYS_CRITICAL")) eval(e, globalenv())

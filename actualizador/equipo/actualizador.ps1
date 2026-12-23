@@ -12,7 +12,10 @@
 #
 # Se instala una vez con Activar-Actualizador-HopDesk.cmd, descargado desde Usuarios en HopDesk.
 # No instala programas, no necesita permisos de administrador y no descarga ni ejecuta codigo.
-# Contrato con el servidor: actualizador/CONTRATO.md (version 1).
+# Modo servidor (VPS, version 1.1.0): cuando el plan trae config.vps = true, la tarea corre aunque nadie
+# haya iniciado sesion, con la cuenta de Windows de HopDesk y su contrasena, que guarda solo Windows
+# (la tarea programada). Esa contrasena nunca va al registro, a estado.json, a config.json ni a HopDesk.
+# Contrato con el servidor: actualizador/CONTRATO.md (version 1.3).
 param(
   [switch]$Instalar,
   [switch]$Quitar,
@@ -25,7 +28,7 @@ param(
   [switch]$SoloFunciones
 )
 
-$VersionActualizador = '1.0.0'
+$VersionActualizador = '1.1.0'
 $NombreTarea = 'HopDesk Actualizador'
 
 # Carpeta de trabajo. HOPDESK_ACTUALIZADOR_DIR solo la usan las pruebas, para no tocar la real.
@@ -84,7 +87,7 @@ function Leer-Json([string]$Ruta) {
 
 # estado.json: lo que el equipo recuerda entre corridas. No lleva secretos.
 function Leer-Estado {
-  $e = @{ desfase_seg = 0; fallos_firma = 0; cada_min = 30; huella_activacion = $null; detenido = $null }
+  $e = @{ desfase_seg = 0; fallos_firma = 0; cada_min = 30; huella_activacion = $null; detenido = $null; servidor = $false; modo_tarea = $null }
   $j = Leer-Json $RutaEstado
   if ($j) { foreach ($p in $j.PSObject.Properties) { $e[$p.Name] = $p.Value } }
   return $e
@@ -310,16 +313,41 @@ function Llamar-Firmado([string]$Url, [string]$Ruta, $Rsa, $Estado, [scriptblock
   }
 }
 
-function Registrar-Tarea([int]$CadaMin) {
-  if ($env:HOPDESK_ACTUALIZADOR_SIN_TAREA -eq '1') { Escribir-Log "(pruebas) tarea no registrada; cada $CadaMin min"; return }
-  $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
-  $accion = New-ScheduledTaskAction -Execute $conhost -Argument ("--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$RutaScript`"")
+# Lo que se registra, sin registrarlo (contrato 8). Modo usuario: conhost --headless, solo mientras el
+# usuario tiene la sesion abierta (la laptop con VPN). Modo servidor: powershell.exe directo (Windows
+# Server 2016 puede no tener conhost --headless), con la cuenta actual y "aunque no haya sesion".
+function Definir-Tarea([int]$CadaMin, [bool]$Servidor) {
+  $args1 = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$RutaScript`""
+  if ($Servidor) {
+    $ejecutable = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $argumentos = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$RutaScript`""
+    $usuario = "$env:USERDOMAIN\$env:USERNAME"
+  } else {
+    $ejecutable = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $argumentos = "--headless powershell.exe $args1"
+    $usuario = $null
+  }
+  return [ordered]@{ ejecutable = $ejecutable; argumentos = $argumentos; usuario = $usuario; cada_min = $CadaMin
+    servidor = $Servidor; modo = $(if ($Servidor) { 'servidor' } else { 'usuario' }) }
+}
+
+function Registrar-Tarea([int]$CadaMin, [bool]$Servidor = $false, [string]$Contrasena = $null) {
+  $def = Definir-Tarea $CadaMin $Servidor
+  if ($env:HOPDESK_ACTUALIZADOR_SIN_TAREA -eq '1') { Escribir-Log "(pruebas) tarea no registrada; cada $CadaMin min; modo $($def.modo)"; return }
+  $accion = New-ScheduledTaskAction -Execute $def.ejecutable -Argument $def.argumentos
   $disparo = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $CadaMin)
   $ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -MultipleInstances IgnoreNew -Hidden -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
-  Register-ScheduledTask -TaskName $NombreTarea -Action $accion -Trigger $disparo -Settings $ajustes `
-    -Description 'HopDesk: trae las facturas del ERP de la empresa por la VPN y las sube a HopDesk.' -Force | Out-Null
-  Escribir-Log "tarea '$NombreTarea' registrada: cada $CadaMin min"
+  if ($Servidor) {
+    if (-not $Contrasena) { throw 'falta la contrasena de la cuenta de Windows' }
+    Register-ScheduledTask -TaskName $NombreTarea -Action $accion -Trigger $disparo -Settings $ajustes -User $def.usuario `
+      -Password $Contrasena -RunLevel Limited `
+      -Description 'HopDesk: trae las facturas del ERP de la empresa desde este servidor y las sube a HopDesk.' -Force | Out-Null
+  } else {
+    Register-ScheduledTask -TaskName $NombreTarea -Action $accion -Trigger $disparo -Settings $ajustes `
+      -Description 'HopDesk: trae las facturas del ERP de la empresa por la VPN y las sube a HopDesk.' -Force | Out-Null
+  }
+  Escribir-Log "tarea '$NombreTarea' registrada: cada $CadaMin min; modo $($def.modo)"
 }
 
 function Quitar-Tarea {
@@ -437,6 +465,46 @@ function Pedir-Credencial($Objetivo) {
   if ($res -eq 'OK' -and $tu.Text -and $tp.Text) { $out = @{ user = $tu.Text; password = $tp.Text } }
   $f.Dispose()
   return $out
+}
+
+# Modo servidor: la contrasena de la cuenta de Windows con la que corre la tarea. Solo la guarda la
+# tarea programada (Windows la cifra). Devuelve el texto o $null si la omiten.
+function Pedir-ContrasenaWindows([string]$Cuenta) {
+  $f = Nueva-Ventana 'tarea en el servidor' 262
+  $l = New-Object Windows.Forms.Label
+  $l.Text = ("Para que el actualizador corra aunque nadie haya iniciado sesion en este servidor, escribe la contrasena de la cuenta de Windows {0}.`nLa guarda solo Windows, en la tarea programada; no se envia a HopDesk." -f $Cuenta)
+  $l.SetBounds(18, 64, 404, 92)
+  $lp = New-Object Windows.Forms.Label; $lp.Text = 'Contraseña'; $lp.SetBounds(18, 166, 100, 22)
+  $tp = New-Object Windows.Forms.TextBox; $tp.UseSystemPasswordChar = $true; $tp.SetBounds(124, 163, 298, 26); $tp.AccessibleName = 'Contraseña'
+  $ok = Nuevo-Boton 'Guardar' $true 214 212; $ok.DialogResult = 'OK'
+  $no = Nuevo-Boton 'Cancelar' $false 322 212; $no.DialogResult = 'Cancel'
+  $f.AcceptButton = $ok; $f.CancelButton = $no
+  $f.Controls.AddRange(@($l, $lp, $tp, $ok, $no))
+  $f.Add_Shown({ $f.Activate(); $tp.Focus() })
+  $res = $f.ShowDialog()
+  $out = $null
+  if ($res -eq 'OK' -and $tp.Text) { $out = $tp.Text }
+  $f.Dispose()
+  return $out
+}
+
+# La ventana de arriba, o para las pruebas (SIN_TAREA y SIN_VENTANAS a la vez, nunca una sola) un texto
+# inventado de HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS. Sin ventanas y fuera de pruebas: $null.
+function Obtener-ContrasenaWindows([string]$Cuenta) {
+  $sinVentanas = $env:HOPDESK_ACTUALIZADOR_SIN_VENTANAS -eq '1'
+  if ($sinVentanas -and $env:HOPDESK_ACTUALIZADOR_SIN_TAREA -eq '1') {
+    if ($env:HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS) { return $env:HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS } else { return $null }
+  }
+  if ($sinVentanas -or -not $script:Interactivo) { return $null }
+  return (Pedir-ContrasenaWindows $Cuenta)
+}
+
+# El plan pide modo servidor si alguno de sus objetivos trae config.vps = true (contrato 6).
+function Plan-EsServidor($Objetivos) {
+  foreach ($o in @($Objetivos | Where-Object { $null -ne $_ })) {
+    if ($o.config -and ($o.config.vps -eq $true -or [string]$o.config.vps -eq 'true')) { return $true }
+  }
+  return $false
 }
 
 function Avisar([string]$Texto) {
@@ -605,9 +673,20 @@ function Correr {
   $resp = $r.json
   $corrida = [string]$resp.corrida
   $cadaMin = if ($resp.cada_min) { [int]$resp.cada_min } else { 30 }
+  $servidor = Plan-EsServidor $resp.plan.objetivos
+  $estado.servidor = $servidor
+  $modoPlan = if ($servidor) { 'servidor' } else { 'usuario' }
+  if ($estado.modo_tarea -and $estado.modo_tarea -ne $modoPlan) {
+    Escribir-Log "el plan pide modo $modoPlan y la tarea de este equipo es modo $($estado.modo_tarea); descarga un actualizador nuevo desde HopDesk y activalo otra vez"
+  }
   if ($cadaMin -ne [int]$estado.cada_min) {
-    $estado.cada_min = $cadaMin
-    if (-not $Instalar) { try { Registrar-Tarea $cadaMin } catch { Escribir-Log "no se pudo volver a registrar la tarea: $($_.Exception.Message)" } }
+    if ($estado.modo_tarea -eq 'servidor') {
+      # Una tarea con contrasena guardada no se puede cambiar sin ella (contrato 8): se aplica al activar otra vez.
+      Escribir-Log "el plan pide correr cada $cadaMin min; en modo servidor se aplica al activar otra vez (sigue cada $($estado.cada_min) min)"
+    } else {
+      $estado.cada_min = $cadaMin
+      if (-not $Instalar) { try { Registrar-Tarea $cadaMin } catch { Escribir-Log "no se pudo volver a registrar la tarea: $($_.Exception.Message)" } }
+    }
   }
   Guardar-Estado $estado
 
@@ -674,6 +753,7 @@ function Correr {
     inicio = $inicio.AddSeconds($estado.desfase_seg).ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
     fin = $fin.AddSeconds($estado.desfase_seg).ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
     duracion_seg = [Math]::Round(($fin - $inicio).TotalSeconds, 1); huella = $huella; version_actualizador = $VersionActualizador
+    modo_tarea = $(if ($estado.modo_tarea) { [string]$estado.modo_tarea } else { $modoPlan })
     objetivos = [object[]]$objetivosRep; subida_datos = $subida }
   $okRep = Subir $resp.urls.reporte $reporte
   Escribir-Log ("corrida {0}: {1} objetivo(s), datos {2}, reporte {3}" -f $corrida, $objetivosRep.Count, $subida, $(if ($okRep) { 'ok' } else { 'fallo' }))
@@ -694,6 +774,7 @@ function Validar-Activacion {
 }
 
 function Activar {
+  if ($PSVersionTable.PSVersion.Major -lt 5) { Avisar 'Este equipo necesita Windows PowerShell 5.1 para el actualizador de HopDesk. Pide a sistemas que lo instale (WMF 5.1).'; return 1 }
   $malo = Validar-Activacion
   if ($malo) { Avisar "El archivo de activación está dañado ($malo). Descarga un actualizador nuevo desde HopDesk."; return 1 }
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -734,7 +815,23 @@ function Activar {
   [void](Correr)
   $estado = Leer-Estado
   if ($estado.detenido) { Avisar "El actualizador se detuvo: $($estado.detenido)."; return 1 }
+  if ([bool]$estado.servidor) {
+    $cuenta = "$env:USERDOMAIN\$env:USERNAME"
+    $hecho = $false
+    for ($i = 1; $i -le 3 -and -not $hecho; $i++) {
+      $clave = Obtener-ContrasenaWindows $cuenta
+      if (-not $clave) { Avisar "Para el modo servidor se necesita la contraseña de la cuenta de Windows $cuenta. La tarea no quedó programada; vuelve a abrir el archivo de activación."; return 1 }
+      try { Registrar-Tarea ([int]$estado.cada_min) $true $clave; $hecho = $true }
+      catch { Avisar "Windows no aceptó la contraseña de $cuenta, o la cuenta no tiene el derecho «Iniciar sesión como proceso por lotes» ($($_.Exception.Message))." }
+      finally { $clave = $null }
+    }
+    if (-not $hecho) { return 1 }
+    $estado = Leer-Estado; $estado.modo_tarea = 'servidor'; Guardar-Estado $estado
+    Avisar "El actualizador de HopDesk quedó instalado en modo servidor. Va a traer las facturas del ERP cada $($estado.cada_min) minutos, aunque nadie haya iniciado sesión en este servidor."
+    return 0
+  }
   try { Registrar-Tarea ([int]$estado.cada_min) } catch { Avisar "No se pudo programar la tarea: $($_.Exception.Message)"; return 1 }
+  $estado = Leer-Estado; $estado.modo_tarea = 'usuario'; Guardar-Estado $estado
   Avisar "El actualizador de HopDesk quedó instalado. Va a traer las facturas del ERP cada $($estado.cada_min) minutos mientras este equipo tenga la VPN conectada."
   return 0
 }

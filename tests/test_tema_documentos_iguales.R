@@ -39,7 +39,7 @@ documentos <- function(raiz, tema = NULL) callr::r(function(raiz, ayudante, tema
   for (f in c("R/i18n.R", "R/monedas.R", "R/zona.R")) if (file.exists(f)) source(f)
   cargar("R/persistence.R", "tag_label")
   cargar("R/data_pipeline.R", c("etiquetas_por_factura", ".etiquetas_doc_unica", ".politica_doc", ".politica_doc_unica"))
-  for (f in c("R/tema_registro.R", "R/fx_banxico.R", "R/fx_tipos.R", "R/hd_registro.R", "R/hd_piezas.R",
+  for (f in c("R/tema_registro.R", "R/catalogo_mercado.R", "R/fx_banxico.R", "R/fx_tipos.R", "R/hd_registro.R", "R/hd_piezas.R",
               "R/hd_columnas.R", "R/hd_table.R", "R/cashflow_export_module.R"))
     if (file.exists(f)) suppressMessages(source(f))
   source(ayudante)

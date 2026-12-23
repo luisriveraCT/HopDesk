@@ -28,7 +28,7 @@ ok <- function(label, expr, detalle = NULL) {
   else   { .fail <<- .fail + 1L; cat(" FAIL:", label, "\n"); if (!is.null(detalle)) cat("       ", detalle, "\n") }
 }
 source("tests/helpers/s3_memoria.R")
-for (f in c("R/forecasting_schemas.R", "R/forecasting_persistence.R", "R/forecasting_metric_registry.R",
+for (f in c("R/forecasting_schemas.R", "R/forecasting_persistence.R", "R/catalogo_mercado.R", "R/forecasting_metric_registry.R",
             "R/forecasting_sources.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
 # T163: the seed asks the bus for its client's versions (sync_version()); only
