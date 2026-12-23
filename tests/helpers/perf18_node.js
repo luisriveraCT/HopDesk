@@ -302,11 +302,22 @@ function app(o) {
   const S = p.H().salida;
   r.o5_tope = !p.cubierta() && S.motivo === 'tope_carga' && S.soltada === 'tope';
 }
-// O6 -- silence not enough yet: the event's look waits (no exit before 1.5 s).
+// O6 -- PERF25: a busy/idle pair with nothing in it does NOT start the silence
+// over (the server's own timers); the first idle's look lets go at 1.5 s.
+{
+  const p = app({ oculta: true });
+  p.listo(); p.avanzar(1000);                       // 1 s of silence
+  p.jq['shiny:busy'](); p.jq['shiny:idle']();       // an empty pair: no content
+  p.avanzar(600);                                   // the first idle's look: 1.6 s since the content
+  r.o6_vacio_sale = !p.cubierta() && p.H().salida.soltada === 'directa';
+}
+// O6b -- content inside the silence starts it over: the look waits for 1.5 s more.
 {
   const p = app({ oculta: true });
   p.listo(); p.avanzar(1000);                       // 1 s of silence: not enough
-  p.jq['shiny:busy'](); p.jq['shiny:idle']();       // busy again: the silence starts over
+  p.jq['shiny:busy']();
+  p.jq['shiny:message']({ message: { values: { tabla: '<div></div>' } } });   // content: the silence starts over
+  p.jq['shiny:idle']();
   p.avanzar(600);                                   // the first idle's look: only 0.6 s of the new silence
   r.o6_espera = p.cubierta() && !p.H().salida.motivo;
   p.avanzar(1000);                                  // the second idle's look
