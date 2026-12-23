@@ -24,10 +24,15 @@
 #     active client; the emergency lock; the password change, T133);
 #   - lifetime: 12 h since its last use (sliding) and 24 h since the password
 #     was typed (absolute). PASE_DESLIZANTE_S / PASE_ABSOLUTO_S;
-#   - rotation: every use issues a new jti and marks the old one replaced. A
-#     replaced jti that comes back after PASE_GRACIA_S (two tabs opening at
-#     once get that much) is a stolen copy: every pass of that user is
-#     revoked;
+#   - rotation: a use of a pass older than PASE_ROTAR_S issues a new jti
+#     and marks the old one replaced (its sucesor). A replaced jti that
+#     comes back after PASE_GRACIA_S (two tabs opening at once get that
+#     much) is a stolen copy when its sucesor was already presented: every
+#     pass of that user is revoked. When the sucesor was never presented
+#     the rotation's answer was lost: the browser gets the sucesor again;
+#   - renewal: the signed-in page fetches ?renovar_pase=1 every hour when
+#     someone used it in that hour, then ?pase_ok=1 (marks it seen), so
+#     the 12 h count from the last activity (E2, 2026-12-22);
 #   - revocation: deleting the user's rows. "Salir" revokes them; a password
 #     change or reset (pwd_at older than password_changed_at), a deactivated
 #     account, an archived client and the emergency lock are checked on each
@@ -42,7 +47,7 @@
 #
 # Storage: hd-admin/sesion_pases.rds, one row per live or replaced jti. The
 # user is stored as an HMAC fingerprint (as login_intentos.R), never as text.
-# Writes are conditional PUTs of their own (If-Match, 3 tries), never
+# Writes are conditional PUTs of their own (If-Match, PASE_INTENTOS tries), never
 # .s3_write(): its offline queue would replay a revoked pass.
 # =============================================================================
 
@@ -53,6 +58,14 @@ PASE_DESLIZANTE_S <- 12 * 3600
 PASE_ABSOLUTO_S   <- 24 * 3600
 PASE_GRACIA_S     <- 120
 PASE_CODIGO_S     <- 60
+# A pass younger than this is not rotated on use (E2, 2026-12-22, point 3):
+# eight tabs restored at once, or an F5 storm, read the table and write
+# nothing. getOption() lets the browser tests shorten it.
+PASE_ROTAR_S      <- 600
+.pase_rotar_s <- function() as.numeric(getOption("hopdesk.pase_rotar_s", PASE_ROTAR_S))
+# The signed-in page renews its pass this often (E2, point 2): the sliding
+# 12 h then counts from the last activity, not from the last page load.
+PASE_RENOVAR_MS   <- 3600 * 1000
 
 .pase_mem <- new.env(parent = emptyenv())
 .pase_mem$codigos  <- list()   # one-time ?emitir= codes: code -> list(info, at)
@@ -157,9 +170,23 @@ pase_de_cookie <- function(cabecera) {
 }
 
 # ── The table (hd-admin/sesion_pases.rds) ────────────────────────────────────
+# sucesor: the jti that replaced this one. visto: when this jti was first
+# presented back (so its cookie reached a browser). A replaced jti that comes
+# back after the grace is a theft only when its sucesor was seen; when it was
+# not, the rotation's answer was lost and the browser gets the sucesor
+# (E2, 2026-12-22, point 4). reentregado: when this jti was handed over
+# again that way. A jti that itself came by a re-handover and comes back
+# replaced with an unseen sucesor is a theft: a second lost answer in a row
+# is rare, while a thief's script that rotates first and never calls
+# ?pase_ok= would otherwise win every time (E2, 3rd review C).
 .pase_tabla_schema <- function() data.frame(
   huella = character(), jti = character(), emitido = character(),
-  reemplazado = character(), stringsAsFactors = FALSE)
+  reemplazado = character(), sucesor = character(), visto = character(),
+  reentregado = character(), stringsAsFactors = FALSE)
+.pase_fila <- function(h, jti, emitido) data.frame(
+  huella = h, jti = jti, emitido = emitido, reemplazado = NA_character_,
+  sucesor = NA_character_, visto = NA_character_, reentregado = NA_character_,
+  stringsAsFactors = FALSE)
 
 .pase_completar <- function(raw) {
   s <- .pase_tabla_schema()
@@ -190,11 +217,15 @@ pase_de_cookie <- function(cabecera) {
 }
 
 # cambio(tabla) -> tabla on S3's current table, conditional PUT of its own; a
-# 412 (or a 404 under If-Match) reads again, up to 3 times. TRUE when written
-# (or nothing to change), FALSE on any failure.
+# 412 (or a 404 under If-Match) reads again, up to PASE_INTENTOS times with a
+# fresh read each time. No pause: R serves one request at a time, so a
+# sleep here would stall every user of the process, and requests of
+# the same process never collide with each other -- conflicts come only from
+# other processes (E2, 2nd review). TRUE when written (or nothing to change), FALSE on any failure.
+PASE_INTENTOS <- 6L
 .pase_tabla_modificar <- function(cambio) tryCatch({
   full_key <- .s3_key(PASE_TABLA_KEY, client_id = .HD_ADMIN_CID)
-  for (i in 1:3) {
+  for (i in seq_len(PASE_INTENTOS)) {
     cerrar <- s3_op_abrir()
     r <- tryCatch({
       tabla <- .pase_completar(.s3_leer_para_escribir(PASE_TABLA_KEY, .HD_ADMIN_CID))
@@ -207,9 +238,9 @@ pase_de_cookie <- function(cabecera) {
       }
     }, finally = cerrar())
     if (!identical(r, "conflicto")) return(TRUE)
-    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/3)", PASE_TABLA_KEY, i))
+    message(sprintf("[AWS1] someone wrote %s in between: read again and retry (%d/%d)", PASE_TABLA_KEY, i, PASE_INTENTOS))
   }
-  message("[PASE] 3 conflicts in a row: nothing written")
+  message(sprintf("[PASE] %d conflicts in a row: nothing written", PASE_INTENTOS))
   FALSE
 }, error = function(e) { message("[PASE] table write failed: ", conditionMessage(e)); FALSE })
 
@@ -267,9 +298,7 @@ sesion_pase_emitir <- function(codigo, request, ahora = Sys.time(), modificar = 
   campos <- list(u = tolower(trimws(e$info$user)), casa = tolower(trimws(e$info$client_id)),
                  jti = .pase_jti(), pwd_at = pwd_at, emitido = .pase_utc(ahora))
   h <- .pase_huella(campos$u, llave)
-  ok <- modificar(function(t) rbind(.pase_limpiar(t, ahora),
-                                    data.frame(huella = h, jti = campos$jti, emitido = campos$emitido,
-                                               reemplazado = NA_character_, stringsAsFactors = FALSE)))
+  ok <- modificar(function(t) rbind(.pase_limpiar(t, ahora), .pase_fila(h, campos$jti, campos$emitido)))
   if (!isTRUE(ok)) return(nada)
   restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(pwd_at), units = "secs"))
   message("[PASE] issued after a sign-in with the password")
@@ -279,8 +308,18 @@ sesion_pase_emitir <- function(codigo, request, ahora = Sys.time(), modificar = 
 }
 
 # ── Entering with the pass (ui(), page without a live token) ─────────────────
-# list(estado, campos, nuevo): estado "ok" (rotated: nuevo is the new pass's
-# fields), "robo" (a replaced jti after the grace: all revoked) or "no".
+# list(estado, campos, nuevo): estado "ok" (nuevo: the pass the browser must
+# hold from now on), "robo" (a replaced jti whose sucesor was seen, after the
+# grace: all revoked) or "no".
+#
+# Which row decides: the presented jti's, or -- when it was replaced -- its
+# sucesor's (following the chain). Within the grace (two tabs at once), or
+# when the sucesor was never presented (the rotation's answer was lost), the
+# browser simply gets the sucesor's pass again: no new row, no revocation.
+#
+# Writes (E2, point 3): a pass younger than PASE_ROTAR_S is not rotated; its
+# first use marks it `visto` (one write), later uses write nothing. Older: the
+# rotation (old row replaced -> sucesor, plus the new row).
 pase_decidir <- function(texto, ahora = Sys.time(), piezas = list()) {
   llave <- .pase_llave()
   if (is.null(llave)) return(list(estado = "no"))
@@ -290,29 +329,77 @@ pase_decidir <- function(texto, ahora = Sys.time(), piezas = list()) {
   modificar <- piezas$modificar %||% .pase_tabla_modificar
   tabla <- leer()
   if (is.null(tabla)) return(list(estado = "no"))
+  ahora <- as.POSIXct(ahora, tz = "UTC")
   h <- .pase_huella(campos$u, llave)
-  fila <- tabla[tabla$huella == h & tabla$jti == campos$jti, , drop = FALSE]
+  mias <- tabla[tabla$huella == h, , drop = FALSE]
+  fila <- mias[mias$jti == campos$jti, , drop = FALSE]
   if (nrow(fila) != 1L) return(list(estado = "no"))   # revoked, expired or never ours
-  if (!is.na(fila$reemplazado)) {
-    edad <- as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), .pase_leer_utc(fila$reemplazado), units = "secs"))
-    if (is.na(edad) || edad > PASE_GRACIA_S) {
-      modificar(function(t) t[t$huella != h, , drop = FALSE])
-      message("[PASE] a replaced pass came back: every pass of that user revoked")
-      return(list(estado = "robo"))
-    }
+  robo <- function() {
+    modificar(function(t) t[t$huella != h, , drop = FALSE])
+    message("[PASE] a replaced pass came back: every pass of that user revoked")
+    list(estado = "robo")
   }
+  for (salto in 1:5) {
+    if (is.na(fila$reemplazado)) break
+    edad <- as.numeric(difftime(ahora, .pase_leer_utc(fila$reemplazado), units = "secs"))
+    suc  <- mias[mias$jti == (fila$sucesor %||% NA_character_), , drop = FALSE]
+    if (nrow(suc) != 1L) {
+      # A replaced row with no sucesor to hand over (revoked meanwhile, or a
+      # row written before the sucesor column): within the grace just "no".
+      if (is.na(edad) || edad > PASE_GRACIA_S) return(robo())
+      return(list(estado = "no"))
+    }
+    if (is.na(edad) || edad > PASE_GRACIA_S) {
+      if (!is.na(suc$visto)) return(robo())
+      if (!is.na(fila$reentregado %||% NA_character_)) {
+        message("[PASE] a re-handed pass lost its answer again: treated as a theft")
+        return(robo())
+      }
+      message("[PASE] lost answer: the browser gets its unseen sucesor again (not a theft)")
+      marca <- .pase_utc(ahora); js <- suc$jti
+      okm <- tryCatch(modificar(function(t) {
+        t$reentregado[t$huella == h & t$jti == js & is.na(t$reentregado)] <- marca
+        t
+      }), error = function(e) FALSE)
+      if (!isTRUE(okm)) message("[PASE] could not mark the re-handover (entry goes on)")
+      suc$reentregado <- marca
+    }
+    fila <- suc
+  }
+  if (!is.na(fila$reemplazado)) return(list(estado = "no"))   # a chain longer than 5: never ours
+  presentado <- identical(fila$jti, campos$jti)
+  vigente <- campos
+  vigente$jti <- fila$jti; vigente$emitido <- fila$emitido
+  # The sucesor handed over must still be inside both lifetimes.
+  if (!presentado && is.null(pase_verificar(pase_firmar(vigente, llave), llave, ahora))) return(list(estado = "no"))
   filas <- .pase_cuenta(campos, piezas)
   if (is.null(filas)) return(list(estado = "no"))
-  nuevo <- campos
-  nuevo$jti <- .pase_jti(); nuevo$emitido <- .pase_utc(ahora)
+  edad_pase <- as.numeric(difftime(ahora, .pase_leer_utc(fila$emitido), units = "secs"))
+  ahora_txt <- .pase_utc(ahora)
+  if (!is.na(edad_pase) && edad_pase < .pase_rotar_s()) {
+    if (presentado && is.na(fila$visto)) {
+      ok <- modificar(function(t) {
+        t$visto[t$huella == h & t$jti == fila$jti & is.na(t$visto)] <- ahora_txt
+        t
+      })
+      if (!isTRUE(ok)) message("[PASE] could not mark the pass as seen (entry goes on)")
+    }
+    return(list(estado = "ok", campos = campos, nuevo = vigente, filas = filas))
+  }
+  nuevo <- vigente
+  nuevo$jti <- .pase_jti(); nuevo$emitido <- ahora_txt
+  aplicado <- FALSE
   ok <- modificar(function(t) {
     t <- .pase_limpiar(t, ahora)
-    if (!any(t$huella == h & t$jti == campos$jti)) return(t)   # revoked meanwhile: nothing new
-    t$reemplazado[t$huella == h & t$jti == campos$jti & is.na(t$reemplazado)] <- .pase_utc(ahora)
-    rbind(t, data.frame(huella = h, jti = nuevo$jti, emitido = nuevo$emitido,
-                        reemplazado = NA_character_, stringsAsFactors = FALSE))
+    k <- t$huella == h & t$jti == fila$jti & is.na(t$reemplazado)
+    aplicado <<- any(k)
+    if (!aplicado) return(t)   # revoked or rotated meanwhile: nothing new
+    t$reemplazado[k] <- ahora_txt
+    t$sucesor[k] <- nuevo$jti
+    if (presentado) t$visto[k & is.na(t$visto)] <- ahora_txt
+    rbind(t, .pase_fila(h, nuevo$jti, nuevo$emitido))
   })
-  if (!isTRUE(ok)) return(list(estado = "no"))
+  if (!isTRUE(ok) || !aplicado) return(list(estado = "no"))
   list(estado = "ok", campos = campos, nuevo = nuevo, filas = filas)
 }
 
@@ -356,7 +443,7 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
                       description = "Entró con la sesión guardada en este dispositivo",
                       client_id = info$client_id, viewer_home_client_id = info$client_id),
            error = function(e) message("[PASE] log_action failed: ", conditionMessage(e)))
-  message("[PASE] entered with the pass (rotated)")
+  message(if (identical(d$nuevo$jti, d$campos$jti)) "[PASE] entered with the pass (young: not rotated)" else "[PASE] entered with the pass (rotated)")
   .pase_respuesta(pase_destino(request$QUERY_STRING %||% "", token),
                   pase_cookie_valor(pase_firmar(d$nuevo, llave), restante, ruta))
 }
@@ -377,6 +464,68 @@ sesion_pase_borrar_respuesta <- function(request) {
   ruta <- pase_ruta(request) %||% "/"
   shiny::httpResponse(204L, content_type = "text/plain", content = "",
                       headers = list(`Set-Cookie` = pase_cookie_borrar(ruta), `Cache-Control` = "no-store"))
+}
+
+# ?pase_ok=1 (a fetch from the signed-in page, after EVERY new pass: the
+# issue, the entry by pass and each renewal). 200 "ok" only when the request
+# CARRIES a pass that verifies (signature and lifetimes) AND whose row is in
+# the table and not replaced -- i.e. this browser holds the current pass
+# (E2 point 1; a revoked pass of another user of the same browser is not
+# enough, E2 2nd review B). 204 otherwise (no key, cookies blocked, no pass,
+# table unreadable). Only on that 200 does the page take ?token= out of the
+# address bar.
+#
+# It also marks that jti `visto` (one conditional write, only while NA): the
+# sucesor is "seen" seconds after the browser got it, so "a replaced jti
+# whose sucesor was never seen" really means a lost answer, and a stolen
+# copy of the previous jti is a theft at once (E2, 2nd review A). A lost
+# answer leaves the browser with the OLD pass: its ?pase_ok=1 finds that row
+# replaced, answers 204 and marks nothing.
+sesion_pase_ok_respuesta <- function(request, ahora = Sys.time(), piezas = list()) {
+  nada <- shiny::httpResponse(204L, content_type = "text/plain", content = "",
+                              headers = list(`Cache-Control` = "no-store"))
+  llave <- .pase_llave()
+  if (is.null(llave)) return(nada)
+  campos <- pase_verificar(pase_de_cookie(request$HTTP_COOKIE %||% ""), llave, ahora)
+  if (is.null(campos)) return(nada)
+  leer      <- piezas$leer %||% .pase_tabla_leer
+  modificar <- piezas$modificar %||% .pase_tabla_modificar
+  tabla <- tryCatch(leer(), error = function(e) NULL)
+  if (is.null(tabla)) return(nada)
+  h <- .pase_huella(campos$u, llave)
+  fila <- tabla[tabla$huella == h & tabla$jti == campos$jti, , drop = FALSE]
+  if (nrow(fila) != 1L || !is.na(fila$reemplazado)) return(nada)
+  if (is.na(fila$visto)) {
+    ok <- tryCatch(modificar(function(t) {
+      t$visto[t$huella == h & t$jti == campos$jti & is.na(t$visto)] <- .pase_utc(ahora)
+      t
+    }), error = function(e) FALSE)
+    if (!isTRUE(ok)) message("[PASE] could not mark the pass as seen at ?pase_ok=")
+  }
+  shiny::httpResponse(200L, content_type = "text/plain", content = "ok",
+                      headers = list(`Cache-Control` = "no-store"))
+}
+
+# ?renovar_pase=1 (the signed-in page, every PASE_RENOVAR_MS; E2 point 2):
+# the same decision as an entry -- rotation, theft, revocation, the account
+# read again -- but no token is minted and nothing is logged. ok: 204 with
+# the pass the browser must hold; robo: 204 that clears the cookie; anything
+# else: 204 with nothing (the pass ages out as before).
+sesion_pase_renovar <- function(request, ahora = Sys.time(), piezas = list()) {
+  nada <- shiny::httpResponse(204L, content_type = "text/plain", content = "", headers = list(`Cache-Control` = "no-store"))
+  if (!sesion_pase_activo()) return(nada)
+  texto <- pase_de_cookie(request$HTTP_COOKIE %||% "")
+  ruta <- pase_ruta(request)
+  if (!nzchar(texto) || is.null(ruta)) return(nada)
+  d <- tryCatch(pase_decidir(texto, ahora, piezas), error = function(e) list(estado = "no"))
+  if (identical(d$estado, "robo"))
+    return(shiny::httpResponse(204L, content_type = "text/plain", content = "",
+                               headers = list(`Set-Cookie` = pase_cookie_borrar(ruta), `Cache-Control` = "no-store")))
+  if (!identical(d$estado, "ok")) return(nada)
+  restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(d$campos$pwd_at), units = "secs"))
+  shiny::httpResponse(204L, content_type = "text/plain", content = "",
+                      headers = list(`Set-Cookie` = pase_cookie_valor(pase_firmar(d$nuevo, .pase_llave()), restante, ruta),
+                                     `Cache-Control` = "no-store"))
 }
 
 # ── Asking for the password again (Permisos) ─────────────────────────────────

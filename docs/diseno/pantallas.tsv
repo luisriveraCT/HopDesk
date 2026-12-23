@@ -4,6 +4,8 @@ pagina.emitir	Entrega del pase de sesión	pagina		app.R	pagina:emitir				pendien
 pagina.invite	Activación de invitado	pagina		app.R	pagina:invite				pendiente	Arriba de secure_app; no pasa por el login
 pagina.login	Inicio de sesión	pagina		app.R	texto:shinymanager::secure_app(				pendiente	
 pagina.olvide	Olvidé mi contraseña	pagina		app.R	pagina:olvide				pendiente	
+pagina.pase_ok	Comprobación del pase de sesión	pagina		app.R	pagina:pase_ok				pendiente	Sin pantalla: responde 200 solo si la petición trae un pase hd_pase válido; con eso la página quita ?token= de la dirección (sesión persistente)
+pagina.renovar_pase	Renovación del pase de sesión	pagina		app.R	pagina:renovar_pase				pendiente	Sin pantalla: la sesión abierta lo pide cada hora y responde 204 con el pase renovado (sesión persistente)
 pagina.reset	Nueva contraseña (enlace del correo)	pagina		app.R	pagina:reset				pendiente	
 pagina.salir_pase	Borrado del pase de sesión	pagina		app.R	pagina:salir_pase				pendiente	Sin pantalla: responde 204 borrando la cookie hd_pase al dar Salir (sesión persistente)
 pagina.token	Entrada con la sesión guardada	pagina		app.R	pagina:token				pendiente	Sin pantalla: sin token vivo y con un pase bueno responde 302 a ?token= nuevo (sesión persistente)

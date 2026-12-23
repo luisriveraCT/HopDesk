@@ -870,6 +870,8 @@ ui <- function(request) {
   # All three do nothing while HOPDESK_PASE_KEY is not set.
   if (nzchar(query[["emitir"]] %||% "")) return(sesion_pase_emitir(query[["emitir"]], request))
   if (nzchar(query[["salir_pase"]] %||% "")) return(sesion_pase_borrar_respuesta(request))
+  if (nzchar(query[["pase_ok"]] %||% "")) return(sesion_pase_ok_respuesta(request))
+  if (nzchar(query[["renovar_pase"]] %||% "")) return(sesion_pase_renovar(request))
   if (!tok_sesion_vigente(gsub("\"", "", query[["token"]] %||% ""))) {
     entrar <- tryCatch(sesion_pase_entrar(request), error = function(e) {
       message("[PASE] entry failed: ", conditionMessage(e)); NULL })
@@ -1353,6 +1355,21 @@ server <- function(input, output, session) {
 
   # Sesión persistente: after a sign-in WITH the password (not one by pass,
   # not a reload of the same token), the page fetches its pass once.
+  # Once this browser HOLDS its pass -- ?pase_ok=1 answers 200 only when the
+  # request carried a pass that verifies (E2 point 1: a 204 from ?emitir= can
+  # carry no cookie, or the browser may block it) --, ?token= leaves the address bar (replaceState, the rest of the
+  # query stays): a copied link or the history no longer carries a live token,
+  # and a reload comes back through the pass. Without the pass (no key, or the
+  # fetch failed) the token stays, as before: a reload must not ask for the
+  # password. replaceState fires no event, so clientData$url_search -- what
+  # sesion_token() reads for T133/T148 -- keeps this session's token.
+  .js_quitar_token <- paste0(
+    "var hdQuitarToken=function(){try{var u=new URL(window.location.href);",
+    "if(!u.searchParams.has('token'))return;u.searchParams.delete('token');",
+    "var q=u.searchParams.toString();",
+    "window.history.replaceState(window.history.state,'',u.pathname+(q?'?'+q:'')+u.hash);}catch(e){}};",
+    "var hdPaseOk=function(){return fetch('./?pase_ok=1',{credentials:'same-origin',cache:'no-store'})",
+    ".then(function(r){if(r&&r.status===200)hdQuitarToken();});};")
   pase_pedido <- reactiveVal(FALSE)
   observe({
     info <- current_user_info()
@@ -1364,7 +1381,33 @@ server <- function(input, output, session) {
                                             login_at = isolate(res_auth$login_at), hd_via_pase = via), tok),
                     error = function(e) NULL)
     if (is.character(cod) && grepl("^[0-9a-f]{32}$", cod))
-      shinyjs::runjs(sprintf("fetch('./?emitir=%s',{credentials:'same-origin',cache:'no-store'});", cod))
+      shinyjs::runjs(paste0(.js_quitar_token, sprintf(
+        "fetch('./?emitir=%s',{credentials:'same-origin',cache:'no-store'}).then(hdPaseOk).catch(function(){});",
+        cod)))
+    else if (via && isTRUE(tryCatch(sesion_pase_activo(), error = function(e) FALSE)))
+      shinyjs::runjs(paste0(.js_quitar_token, "hdPaseOk().catch(function(){});"))
+  })
+  # E2 point 2: renew the pass every hour while this page is signed in AND
+  # someone used it in that hour (click, key, touch or scroll), so its 12 h
+  # count from the last activity: a forgotten tab does not keep the pass
+  # alive (E2, 2nd review B). The first run (sign-in) only starts listening:
+  # ?emitir= or the entry by pass has just issued a pass. After each renewal
+  # ?pase_ok=1 marks the new pass seen (E2, 2nd review A).
+  .js_actividad <- paste0(
+    "if(!window.hdActividadLista){window.hdActividadLista=1;window.hdUltimaActividad=Date.now();",
+    "['click','keydown','touchstart','scroll'].forEach(function(n){document.addEventListener(n,",
+    "function(){window.hdUltimaActividad=Date.now();},{passive:true,capture:true});});}")
+  pase_renovaciones <- 0L
+  observe({
+    invalidateLater(PASE_RENOVAR_MS)
+    info <- current_user_info()
+    if (is.null(info) || identical(info$user, "unknown")) return()
+    if (!isTRUE(tryCatch(sesion_pase_activo(), error = function(e) FALSE))) return()
+    pase_renovaciones <<- pase_renovaciones + 1L
+    if (pase_renovaciones == 1L) shinyjs::runjs(.js_actividad)
+    else shinyjs::runjs(paste0(.js_actividad, .js_quitar_token, sprintf(
+      "if(Date.now()-window.hdUltimaActividad<%d)fetch('./?renovar_pase=1',{credentials:'same-origin',cache:'no-store'}).then(hdPaseOk).catch(function(){});",
+      as.integer(PASE_RENOVAR_MS))))
   })
 
   logout_logged <- reactiveVal(FALSE)

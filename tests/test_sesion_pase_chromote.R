@@ -40,6 +40,9 @@ BASE  <- sprintf("http://localhost:%d/", PORT)   # localhost: Chrome keeps Secur
 # The real app, with the pass on (fake key) and its table in a file.
 codigo_app <- sprintf('
 Sys.setenv(ARR_MODO = "normal", ARR_RAIZ = "%s", HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas-e2e")
+# Every use rotates here (production: only passes older than PASE_ROTAR_S),
+# so the row counts below see each entry by pass.
+options(hopdesk.pase_rotar_s = 0)
 setwd("%s")
 app <- source("tests/helpers/arranque_app.R")$value
 # shinyAppFile() runs this file in a child of the global env, but app.R (and
@@ -77,6 +80,9 @@ galleta <- function() {
   NULL
 }
 url <- function() ev("location.href")
+# The address the page was LOADED with (before replaceState took ?token= out).
+url_cargada <- function() ev("performance.getEntriesByType('navigation')[0].name")
+filas_tabla <- function() { t <- readRDS(TABLA); c(n = nrow(t), reemplazados = sum(!is.na(t$reemplazado))) }
 
 app <- arrancar()
 if (!ok("la app real arranca en dev con el pase encendido", !is.null(app))) quit(status = 1L)
@@ -97,8 +103,18 @@ ok("1d HttpOnly, Secure, SameSite=Lax, Path=/ (local, sin cabecera de shinyapps)
 ok("1e JavaScript NO ve el pase", !grepl("hd_pase", ev("document.cookie"), fixed = TRUE))
 ok("1f la tabla tiene una fila, con huella y no con el nombre", {
   t <- readRDS(TABLA); nrow(t) == 1L && !any(grepl(tolower(U), tolower(unlist(t)), fixed = TRUE)) })
-url_vieja <- url()
-ok("1g la dirección trae el ?token= de este proceso", grepl("token=", url_vieja, fixed = TRUE))
+url_vieja <- url_cargada()
+ok("1g la página se cargó con el ?token= de este proceso", grepl("token=", url_vieja, fixed = TRUE))
+ok("1h con el pase en el navegador, ?token= sale de la barra de direcciones",
+   poll_until(function() !grepl("token=", url(), fixed = TRUE), timeout_s = 20, interval_s = 0.5))
+antes <- filas_tabla()
+invisible(b$Page$reload())
+Sys.sleep(2)
+ok("1i recargar (sin token en la dirección) entra SIN formulario, por el pase",
+   poll_until(dentro, timeout_s = 300, interval_s = 1) && !formulario())
+ok("1j tras recargar el token tampoco se queda en la dirección y el pase rotó una vez",
+   poll_until(function() !grepl("token=", url(), fixed = TRUE), timeout_s = 20, interval_s = 0.5) &&
+     identical(unname(filas_tabla()), unname(antes + c(1L, 1L))))
 
 # ── 2. the process dies (shinyapps' Idle Timeout) and the user comes back ──
 stop_bg_app(app); app <- NULL
@@ -106,11 +122,13 @@ app <- arrancar()
 if (!ok("2a el proceso arranca otra vez (todos los tokens de shinymanager se perdieron)", !is.null(app))) quit(status = 1L)
 invisible(b$Page$navigate(url_vieja, wait_ = TRUE))
 ok("2b la dirección VIEJA entra SIN formulario", poll_until(dentro, timeout_s = 300, interval_s = 1) && !formulario())
-url_nueva <- url()
-ok("2c con un token nuevo en la dirección", grepl("token=", url_nueva, fixed = TRUE) && !identical(url_nueva, url_vieja))
+url_nueva <- url_cargada()
+ok("2c entró con un token nuevo, que tampoco se queda en la dirección",
+   grepl("token=", url_nueva, fixed = TRUE) && !identical(url_nueva, url_vieja) &&
+     poll_until(function() !grepl("token=", url(), fixed = TRUE), timeout_s = 20, interval_s = 0.5))
 g2 <- galleta()
 ok("2d el pase rotó (otra cookie) y la tabla marca el viejo como reemplazado", {
-  t <- readRDS(TABLA); !is.null(g2) && !identical(g2$value, g1$value) && nrow(t) == 2L && sum(!is.na(t$reemplazado)) == 1L })
+  f <- filas_tabla(); !is.null(g2) && !identical(g2$value, g1$value) && f[["n"]] == 3L && f[["reemplazados"]] == 2L })
 ok("2e el log dice que entró con el pase", any(grepl("[PASE] entered with the pass", registro(), fixed = TRUE)))
 
 # ── 3. «Salir» ──────────────────────────────────────────────────────────────
