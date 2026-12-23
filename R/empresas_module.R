@@ -1081,6 +1081,11 @@ empresasServer <- function(id, shared) {
       }
       save_erp_connections(updated, client_id = cid, base = fresh)
       .erp_connections_local(updated)
+      # Actualizador FASE 2: an activated machine gets the change in its next
+      # run. Only for a client that already has plan.json; a failure never
+      # undoes the save above, it says so.
+      if (identical(actualizador_plan_tras_guardar(cid, updated), "fallo"))
+        showNotification(tr("niveles.actualizador.plan_no_publicado"), type = "warning", duration = 10)
       invisible(updated)
     }
 
@@ -1155,7 +1160,7 @@ empresasServer <- function(id, shared) {
       clave <- paste0("tablas.empresas.ui.erp.campo.", field$name)
       field$label <- if (!is.null(i18n_dict("es")[[clave]])) tr(clave) else field$label
       if (identical(field$type, "checkbox")) {
-        checkboxInput(input_id, field$label, value = if (is.null(value)) TRUE else isTRUE(value))
+        checkboxInput(input_id, field$label, value = erp_campo_valor_inicial(field, value))
       } else if (secret) {
         if (identical(field$type, "password")) {
           .erp_no_autofill(passwordInput(input_id, field$label, value = "",

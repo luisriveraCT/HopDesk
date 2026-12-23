@@ -18,6 +18,10 @@
 #      registro, reemplaza SOLO las empresas que trajo la corrida (y solo si
 #      su dato es más nuevo) y deja cada corrida en la bitácora (log_action).
 #
+# FASE 2 (tareas/ACTUALIZADOR_fase2_paso1.md): la casilla «VPS» de la conexión
+# (config.vps, llega al equipo dentro de cada objetivo), el plan que se vuelve
+# a publicar al guardar una conexión, y la tabla de equipos con «Revocar».
+#
 # Lo que nunca hace: mandar secretos del ERP al equipo, ni llaves de AWS.
 # Las piezas que tocan S3 reciben un `almacen` (get/put/listar), así las
 # pruebas usan uno en memoria y nunca parchan aws.s3.
@@ -48,8 +52,35 @@ actualizador_url <- function(u = Sys.getenv("HOPDESK_ACTUALIZADOR_URL")) {
 # get(clave) -> texto, o NULL SOLO cuando S3 dice que no existe (una lectura
 # fallida detiene: nunca se toma como vacío); put(clave, texto); listar(prefijo,
 # despues_de) -> claves en orden. Las claves son completas (<cliente>/…).
+# FASE 2, para lo que se relee y se escribe con condición (revocados.json):
+#   existe(clave) -> TRUE / FALSE (S3 dijo 404) / NA (no se sabe)
+#   leer(clave)   -> list(estado = TRUE|FALSE|NA, texto, etag): el ETag con un
+#                    HEAD ANTES del GET (como la AWS1: después podría ser más
+#                    nuevo que lo leído)
+#   put_si(clave, texto, etag) -> If-Match: etag, o If-None-Match: * con etag
+#                    NA; si alguien escribió en medio, un error "s3_conflicto"
+#                    y nada se escribió.
+.act_conflicto <- function(clave) stop(structure(class = c("s3_conflicto", "error", "condition"),
+  list(message = paste0("actualizador: alguien escribió ", clave, " en medio"), call = NULL, tabla = clave)))
 .act_almacen_s3 <- function(bucket = .s3_bucket()) {
   list(
+    existe = function(clave) s3_objeto_existe(clave, bucket),
+    leer = function(clave) {
+      cab <- .s3_cabeza_etag(clave, bucket)
+      if (!isTRUE(cab$estado)) return(list(estado = cab$estado, texto = NULL, etag = NA_character_))
+      r <- NULL
+      utils::capture.output(r <- httr::with_config(httr::timeout(ACTUALIZADOR_S3_SEG), aws.s3::get_object(clave, bucket = bucket)), type = "output")
+      txt <- rawToChar(r); Encoding(txt) <- "UTF-8"
+      list(estado = TRUE, texto = txt, etag = cab$etag)
+    },
+    put_si = function(clave, texto, etag) {
+      cabeceras <- c(list(`Content-Type` = "application/json"),
+                     if (is.na(etag)) list(`If-None-Match` = "*") else list(`If-Match` = etag))
+      tryCatch(utils::capture.output(aws.s3::put_object(
+          what = charToRaw(enc2utf8(texto)), object = clave, bucket = bucket, headers = cabeceras), type = "output"),
+        error = function(e) if (isTRUE(s3_es_412(e, cabeceras))) .act_conflicto(clave) else stop(e))
+      invisible(TRUE)
+    },
     get = function(clave) {
       if (identical(s3_objeto_existe(clave, bucket), FALSE)) return(NULL)
       r <- NULL
@@ -145,21 +176,74 @@ actualizador_publicar_plan <- function(cid, conexiones, almacen = .act_almacen_s
   plan <- actualizador_plan_construir(conexiones)
   plan$generado <- .act_iso(ahora)
   almacen$put(.act_clave(cid, "actualizador/plan.json"), .act_json(plan))
-  # La puerta cierra sin revocados.json: se crea vacío la primera vez.
-  if (is.null(almacen$get(.act_clave(cid, "actualizador/revocados.json"))))
-    almacen$put(.act_clave(cid, "actualizador/revocados.json"),
-                .act_json(list(equipos = I(character(0)), usuarios = I(character(0)))))
+  # La puerta cierra sin revocados.json: se crea vacío la primera vez, con
+  # If-None-Match: si alguien lo creó en medio (con una revocación), se queda.
+  clave_rev <- .act_clave(cid, "actualizador/revocados.json")
+  if (is.null(almacen$get(clave_rev)))
+    tryCatch(almacen$put_si(clave_rev, .act_json(list(equipos = I(character(0)), usuarios = I(character(0)))), NA_character_),
+             s3_conflicto = function(e) message("[ACT] revocados.json apareció en medio: se queda como está"))
   invisible(plan)
 }
 
-# Revoca un equipo o un usuario (todos sus equipos). Relee antes de escribir.
-actualizador_revocar <- function(cid, id_equipo = NULL, usuario = NULL, almacen = .act_almacen_s3()) {
+# FASE 2: guardar una conexión en Empresas vuelve a publicar el plan, SOLO si
+# el cliente ya usa el actualizador (S3 dice que plan.json existe). Con un 404
+# no publica (un cliente que nunca lo descargó no gana archivos); con NA o
+# cualquier error tampoco, y deja la línea [ACT]. Nunca corta el guardado de
+# la conexión, que ya se hizo. Devuelve "publicado", "sin_actualizador" (404)
+# o "fallo" (NA o un error: quien guardó debe saberlo).
+actualizador_plan_tras_guardar <- function(cid, conexiones, almacen = .act_almacen_s3()) {
+  tryCatch({
+    existe <- almacen$existe(.act_clave(cid, "actualizador/plan.json"))
+    if (identical(existe, FALSE)) return("sin_actualizador")
+    if (!isTRUE(existe)) {
+      message("[ACT] plan de ", cid, " no publicado tras guardar: S3 no dijo si plan.json existe")
+      return("fallo")
+    }
+    actualizador_publicar_plan(cid, conexiones, almacen = almacen)
+    "publicado"
+  }, error = function(e) {
+    message("[ACT] plan de ", cid, " no publicado tras guardar: ", conditionMessage(e))
+    "fallo"
+  })
+}
+
+# Revoca un equipo o un usuario (todos sus equipos). Lectura estricta y
+# escritura con If-Match (FASE 2): si alguien escribió en medio, vuelve a leer
+# y aplica el cambio encima, hasta `intentos` veces; una lectura que falla no
+# escribe nada.
+actualizador_revocar <- function(cid, id_equipo = NULL, usuario = NULL, almacen = .act_almacen_s3(), intentos = 3L) {
   clave <- .act_clave(cid, "actualizador/revocados.json")
-  r <- .act_leer_json(almacen, clave) %||% list()
-  eq <- unique(c(as.character(unlist(r$equipos)), id_equipo))
-  us <- unique(c(as.character(unlist(r$usuarios)), usuario))
-  almacen$put(clave, .act_json(list(equipos = I(eq), usuarios = I(us))))
-  invisible(list(equipos = eq, usuarios = us))
+  for (i in seq_len(intentos)) {
+    v <- almacen$leer(clave)
+    if (is.na(v$estado)) stop("actualizador: no se pudo leer revocados.json; no se revocó nada", call. = FALSE)
+    r <- if (isTRUE(v$estado)) jsonlite::fromJSON(sub("^\ufeff", "", v$texto), simplifyVector = FALSE) else list()
+    eq <- unique(c(as.character(unlist(r$equipos)), id_equipo))
+    us <- unique(c(as.character(unlist(r$usuarios)), usuario))
+    hecho <- tryCatch({
+      almacen$put_si(clave, .act_json(list(equipos = I(eq), usuarios = I(us))), if (isTRUE(v$estado)) v$etag else NA_character_)
+      TRUE
+    }, s3_conflicto = function(e) {
+      message(sprintf("[ACT] revocados.json de %s cambió en medio: se lee otra vez (%d/%d)", cid, i, intentos))
+      FALSE
+    })
+    if (hecho) return(invisible(list(equipos = eq, usuarios = us)))
+  }
+  stop("actualizador: revocados.json cambió ", intentos, " veces seguidas; no se revocó", call. = FALSE)
+}
+
+# La acción «Revocar» de la tabla de equipos (Usuarios). El permiso se pregunta
+# aquí, en el servidor; el equipo debe ser de este cliente. Si algo falta, no
+# escribe nada. log(desc, id) deja la línea en Actividad.
+actualizador_revocar_equipo <- function(usuario, cid, id_equipo, almacen = .act_almacen_s3(), log = function(desc, id) NULL) {
+  if (!isTRUE(puede(usuario, "can_download_updater")))
+    stop("actualizador: sin permiso para revocar equipos", call. = FALSE)
+  eqs <- actualizador_equipos(cid, almacen)
+  if (!is.character(id_equipo) || length(id_equipo) != 1L || !id_equipo %in% eqs$id_equipo)
+    stop("actualizador: ese equipo no es de este cliente", call. = FALSE)
+  actualizador_revocar(cid, id_equipo = id_equipo, almacen = almacen)
+  fila <- eqs[eqs$id_equipo == id_equipo, , drop = FALSE]
+  log(sprintf("%s (%s, %s)", id_equipo, fila$nombre_equipo[1] %||% "?", fila$usuario[1] %||% "?"), id_equipo)
+  invisible(TRUE)
 }
 
 actualizador_revocados <- function(cid, almacen = .act_almacen_s3()) {
@@ -167,7 +251,9 @@ actualizador_revocados <- function(cid, almacen = .act_almacen_s3()) {
   list(equipos = as.character(unlist(r$equipos)), usuarios = as.character(unlist(r$usuarios)))
 }
 
-# Los equipos activados del cliente, uno por fila.
+# Los equipos activados del cliente, uno por fila. `modo` (FASE 2): el
+# modo_tarea del último reporte del equipo ("usuario" | "servidor"); NA si
+# no hay reporte o el equipo es de la versión 1.0.0, que no lo manda.
 actualizador_equipos <- function(cid, almacen = .act_almacen_s3()) {
   claves <- almacen$listar(.act_clave(cid, "erp_entrante/_equipos/"))
   rev <- actualizador_revocados(cid, almacen)
@@ -178,14 +264,27 @@ actualizador_equipos <- function(cid, almacen = .act_almacen_s3()) {
                nombre_equipo = e$huella$nombre_equipo %||% NA_character_,
                usuario_windows = e$huella$usuario_windows %||% NA_character_,
                alta = e$alta %||% NA_character_,
+               modo = .act_modo_ultimo(cid, e$id_equipo, almacen),
                revocado = e$id_equipo %in% rev$equipos || (e$usuario %||% "") %in% rev$usuarios,
                stringsAsFactors = FALSE)
   })
   filas <- Filter(Negate(is.null), filas)
   if (!length(filas)) return(data.frame(id_equipo = character(), usuario = character(),
                                         nombre_equipo = character(), usuario_windows = character(),
-                                        alta = character(), revocado = logical()))
+                                        alta = character(), modo = character(), revocado = logical()))
   do.call(rbind, filas)
+}
+
+# modo_tarea del reporte más reciente del equipo (las claves llevan la corrida,
+# que empieza con la hora: el orden de las claves es el de las corridas).
+.act_modo_ultimo <- function(cid, id_equipo, almacen) {
+  if (!grepl("^[A-Za-z0-9_-]{1,80}$", id_equipo %||% "")) return(NA_character_)
+  ks <- tryCatch(almacen$listar(.act_clave(cid, paste0("erp_entrante/", id_equipo, "/"))), error = function(e) character())
+  ks <- ks[grepl("_reporte\\.json$", ks)]
+  if (!length(ks)) return(NA_character_)
+  r <- tryCatch(.act_leer_json(almacen, ks[length(ks)]), error = function(e) NULL)
+  m <- if (is.list(r)) r$modo_tarea else NULL
+  if (is.character(m) && length(m) == 1L && m %in% c("usuario", "servidor")) m else NA_character_
 }
 
 # ── 3. el .cmd ───────────────────────────────────────────────────────────────
@@ -408,6 +507,21 @@ actualizador_cmd_desde_archivos <- function(url, cid, usuario, codigo, dir = ACT
                             paste0(leer(file.path(dir, ACTUALIZADOR_PS1)), "\r\n"))
 }
 
+# Las filas de la tabla de equipos (Usuarios). Un equipo revocado ya no lleva
+# el botón «Revocar» (.acciones vacía); el servidor lo vuelve a revisar.
+actualizador_equipos_filas <- function(eqs) {
+  modo <- ifelse(is.na(eqs$modo), "\u2014", ifelse(eqs$modo == "servidor",
+                 tr("niveles.actualizador.equipos.modo_servidor"), tr("niveles.actualizador.equipos.modo_usuario")))
+  data.frame(id = eqs$id_equipo,
+             equipo = ifelse(is.na(eqs$nombre_equipo), eqs$id_equipo, eqs$nombre_equipo),
+             usuario = eqs$usuario, usuario_windows = eqs$usuario_windows,
+             alta = as.Date(substr(eqs$alta, 1, 10)),
+             modo = modo,
+             estado = ifelse(eqs$revocado, tr("niveles.actualizador.equipos.revocado"), tr("niveles.actualizador.equipos.activo")),
+             .acciones = ifelse(eqs$revocado, "", "revocar"),
+             stringsAsFactors = FALSE, check.names = FALSE)
+}
+
 actualizador_ui <- function(id) shiny::uiOutput(shiny::NS(id, "tarjeta"))
 
 actualizador_server <- function(id, shared, client_id) {
@@ -431,10 +545,50 @@ actualizador_server <- function(id, shared, client_id) {
             shiny::downloadButton(ns("descargar"), tr("niveles.actualizador.descargar"),
                                   class = "btn btn-primary btn-sm", icon = hd_icono("download")),
             shiny::tags$small(class = "text-muted d-block mt-2", tr("niveles.actualizador.vence")))
-          else shiny::tags$small(class = "text-muted", tr("niveles.actualizador.no_configurado"))
+          else shiny::tags$small(class = "text-muted", tr("niveles.actualizador.no_configurado")),
+          # FASE 2: los equipos activados del cliente, con «Revocar».
+          shiny::tags$div(class = "fw-semibold small mt-3 mb-1", tr("niveles.actualizador.equipos.titulo")),
+          hd_table_ui(ns("equipos"), alto = "auto")
         )
       )
     })
+
+    # ── FASE 2: la tabla de equipos ──────────────────────────────────────────
+    refresco <- shiny::reactiveVal(0L)
+    equipos_datos <- shiny::reactive({
+      if (!permitido()) return(NULL)
+      refresco()
+      cid <- tolower(client_id() %||% "")
+      eqs <- tryCatch(actualizador_equipos(cid), error = function(e) {
+        message("[ACT] equipos de ", cid, " no leídos: ", conditionMessage(e)); NULL })
+      if (is.null(eqs)) return(NULL)
+      actualizador_equipos_filas(eqs)
+    })
+    t_equipos <- hd_table_server("equipos", tabla = "equipos_actualizador", datos = equipos_datos,
+      columnas = list(col_texto("equipo", "niveles.actualizador.equipos.equipo"),
+                      col_texto("usuario", "niveles.actualizador.equipos.usuario"),
+                      col_texto("usuario_windows", "niveles.actualizador.equipos.usuario_windows"),
+                      col_fecha("alta", "niveles.actualizador.equipos.alta"),
+                      col_texto("modo", "niveles.actualizador.equipos.modo"),
+                      col_texto("estado", "niveles.actualizador.equipos.estado")),
+      acciones_fila = "revocar",
+      vacio = "niveles.actualizador.equipos.vacio")
+    shiny::observeEvent(t_equipos$accion(), {
+      a <- t_equipos$accion()
+      if (is.null(a) || !identical(a$accion, "revocar") || !length(a$ids)) return()
+      u <- usuario()
+      cid <- tolower(client_id() %||% "")
+      hecho <- tryCatch({
+        actualizador_revocar_equipo(u, cid, a$ids[1], log = function(desc, id) tryCatch(log_action(
+          user = u$user, module = "actualizador", action = "revocar", description = desc, target_id = id,
+          client_id = cid, viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) cid)),
+          error = function(e) message("[ACT] revocación no registrada: ", conditionMessage(e))))
+        TRUE
+      }, error = function(e) { message("[ACT] no se revocó ", a$ids[1], ": ", conditionMessage(e)); FALSE })
+      shiny::showNotification(tr(if (hecho) "niveles.actualizador.equipos.revocado_ok" else "niveles.actualizador.equipos.revocado_error"),
+                              type = if (hecho) "message" else "error", duration = 8)
+      refresco(refresco() + 1L)
+    }, ignoreInit = TRUE)
 
     output$descargar <- shiny::downloadHandler(
       filename = function() "Activar-Actualizador-HopDesk.cmd",
