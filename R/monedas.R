@@ -188,13 +188,17 @@ moneda_palabra_banco <- function(x) {
 # The one reading of a currency written as text, for every screen and file
 # that brings one (a bank account, the providers' Excel and catalog, a
 # bank's report): a bank word (moneda_palabra_banco) is its code; else a
-# code of the catalog, legacy codes included ("usd", " EUR ", "MXP" -> MXN);
+# code of the catalog, in any case ("usd", " EUR "), or the old peso MXP;
 # else `otra`, recycled to x's length (NA by default: never guessed).
+# MXV is not read as a peso here: in a SAP document its local amounts are
+# pesos (MONEDAS_ALIAS_LEGADO), but written on an account, an Excel or a
+# bank's report it is the UDI, worth several pesos.
 moneda_de_texto <- function(x, otra = NA_character_) {
   x <- as.character(x)
   otra <- rep_len(as.character(otra), length(x))
   palabra <- moneda_palabra_banco(x)
   cod <- moneda_normalizar(x)
+  cod[toupper(trimws(x)) %in% "MXV"] <- NA_character_
   out <- ifelse(moneda_valida(cod), cod, otra)
   out[!is.na(palabra)] <- palabra[!is.na(palabra)]
   as.character(out)
