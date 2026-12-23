@@ -862,7 +862,7 @@ hd_accion_celda_meta <- function(accion_celda, tabla, piezas) {
 # confirmation, not two).
 # An output the table doesn't use: the same value every time, without a
 # reactive. Setting up a table at the session's start cost ~8 ms, mostly the
-# reactive() of outputs whose piece is off (VEL, hd_table_server paso 0);
+# reactive() of outputs whose piece is off;
 # dozens of tables are set up in each opening. A function called in a
 # reactive context gives its value like a reactive that never changes.
 .hd_fijo <- function(v) { force(v); function() v }

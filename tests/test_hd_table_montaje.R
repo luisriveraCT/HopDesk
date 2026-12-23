@@ -1,5 +1,5 @@
 # hd_table engine: a table creates only the reactive objects its pieces use
-# (VEL, hd_table_server paso 1). Setting up a table cost ~8 ms at each
+# Setting up a table cost ~8 ms at each
 # session's start, mostly reactive() for outputs whose piece was off.
 # - With the piece off, each output is a plain function that gives exactly
 #   what the old reactive gave (the module's interface doesn't change).
