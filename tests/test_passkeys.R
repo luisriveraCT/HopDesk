@@ -395,5 +395,38 @@ ok("14b log_action: tampoco", !any(vapply(sensibles, function(s) grepl(s, log_tx
 ok("14c los mensajes dicen [PASSKEY] y el motivo, sin usuario", all(grepl("^\\[(PASSKEY|PASE|AWS1)\\]", MENSAJES)) &&
    !any(grepl("\\b(ana|beto)\\b", MENSAJES)))
 
+cat("-- 17. Permisos y Usuarios (R/tiers_module.R; revisión del INTEGRADOR) --\n")
+source("R/i18n.R"); source("R/tier_registry.R"); source("R/permisos.R")
+local({
+  ex <- parse("R/tiers_module.R", keep.source = FALSE)
+  es <- vapply(ex, function(e) is.call(e) && identical(e[[1]], as.name("<-")) &&
+                 is.call(e[[3]]) && identical(e[[3]][[1]], as.name("function")), logical(1))
+  for (e in ex[es]) eval(e, globalenv())
+})
+if (!exists(".tier_color")) .tier_color <- function(t) nivel_color(t)
+fila_ed <- data.frame(username = "ana", tier = niveles_cliente()[1], permisos = "{}", allowed_clients = NA_character_,
+                      stringsAsFactors = FALSE)
+editor <- function(...) as.character(.tiers_perm_editor_ui(shiny::NS("t"), fila_ed, viewer_tier = nivel_tope(), registry = NULL, ...))
+ok("17a editor con 2 huellas y permiso de guardar: la cuenta y «Quitar huellas»",
+   grepl('id="t-quitar_huellas"', editor(huellas = 2L), fixed = TRUE) && grepl(tr("niveles.usuarios.editor.huellas", n = "2"), editor(huellas = 2L), fixed = TRUE))
+ok("17b apagado o tabla ilegible (NA): nada", !grepl("quitar_huellas", editor(huellas = NA_integer_), fixed = TRUE))
+ok("17c sin huellas (0): nada", !grepl("quitar_huellas", editor(huellas = 0L), fixed = TRUE))
+ok("17d quien no puede guardar: nada", !grepl("quitar_huellas", editor(huellas = 2L, puede_guardar = FALSE), fixed = TRUE))
+TIERS <- paste(readLines("R/tiers_module.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+cuerpo <- function(evento) { i <- regexpr(paste0("observeEvent(input$", evento, ","), TIERS, fixed = TRUE)[1]
+  if (i < 0) "" else substr(TIERS, i, i + 1500L) }
+q <- cuerpo("quitar_huellas"); f <- cuerpo("cfg_reauth_firma"); h <- cuerpo("btn_cfg_reauth_huella")
+ok("17e Quitar huellas: edicion_negada() antes de passkey_quitar(), y quita la cuenta editada (no un input)",
+   regexpr('edicion_negada("quitar_huellas"', q, fixed = TRUE) > 0 &&
+     regexpr('edicion_negada("quitar_huellas"', q, fixed = TRUE) < regexpr("passkey_quitar(objetivo, NULL)", q, fixed = TRUE) &&
+     grepl('objetivo <- usuarios[["username"]][idx]', q, fixed = TRUE))
+ok("17f Permisos con huella: puede_editar() antes de passkey_confirmar(), con el usuario de la sesión",
+   regexpr("isTRUE(puede_editar())", f, fixed = TRUE) > 0 &&
+     regexpr("isTRUE(puede_editar())", f, fixed = TRUE) < regexpr("passkey_confirmar(cfg_usuario(), r)", f, fixed = TRUE) &&
+     grepl("tier_config_locked(FALSE)", f, fixed = TRUE) && grepl("isTRUE(puede_editar())", h, fixed = TRUE) &&
+     grepl('passkey_opciones_firma("permisos", cfg_usuario()', h, fixed = TRUE))
+ok("17g la clave de la bitácora de edicion_negada existe", nzchar(tr("niveles.log.accion.quitar_huellas")) &&
+   !identical(tr("niveles.log.accion.quitar_huellas"), "niveles.log.accion.quitar_huellas"))
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
