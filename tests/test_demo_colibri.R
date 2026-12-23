@@ -43,6 +43,8 @@ for (l in c("AR", "AP")) {
 }
 ok(mean(x$facturas$AP$`Fecha de vencimiento` < HOY) < 0.6 && mean(x$facturas$AP$`Fecha de vencimiento` >= HOY) > 0.3,
    "B5: overdue and upcoming both present (a live calendar)")
+ok(all(x$proveedores$moneda %in% c("MXN", "USD")) && all(x$bancos$ctas_cuentas$Moneda %in% c("MXN", "USD")),
+   "B6: supplier and bank-account currencies are catalog ISO codes, never the old words (Pesos/Dólares)")
 
 # ── C ─────────────────────────────────────────────────────────────────────────
 emp <- x$empresas
