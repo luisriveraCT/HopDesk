@@ -1,0 +1,340 @@
+# =============================================================================
+# tests/test_passkeys.R
+# Passkeys (R/passkeys.R): the signed challenge, the checks of a registration
+# and of a signature, the one-use rule across processes, the credential of
+# the userHandle's own row, the account read again, the counter, and nothing
+# sensitive in the output. Pure: a simulated authenticator in R (openssl EC
+# P-256 and RSA 2048 keys; authenticatorData built byte by byte), fake tables
+# in memory instead of S3, fake account readers, a fake shinymanager registry
+# and a FAKE pass key (never a real secret).
+# Run from project root:  Rscript tests/test_passkeys.R
+# =============================================================================
+cat("=== test_passkeys ===\n\n")
+suppressPackageStartupMessages({ library(shiny) })
+`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
+.pass <- 0L; .fail <- 0L
+ok <- function(label, expr) {
+  result <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })
+  if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
+  else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
+  invisible(isTRUE(result))
+}
+
+# Every message R/passkeys.R and R/sesion_pase.R write (stderr), kept for the
+# leak sweep at the end (condition 3).
+MENSAJES <- character()
+.atrapar <- function(expr) withCallingHandlers(expr, message = function(m) {
+  MENSAJES <<- c(MENSAJES, conditionMessage(m)); invokeRestart("muffleMessage") })
+
+# The pieces the two files lean on, as the app has them (or fakes).
+.HD_ADMIN_CID <- "hd-admin"
+sesion_vieja <- function(login_at, changed_at) {
+  leer <- function(x) { x <- as.character(x %||% NA_character_)[1]
+    if (is.na(x) || !nzchar(x)) return(as.POSIXct(NA)); as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC") }
+  l <- leer(login_at); c <- leer(changed_at); !is.na(l) && !is.na(c) && c > l
+}
+LOG <- list()
+log_action <- function(...) { LOG[[length(LOG) + 1L]] <<- list(...); invisible(TRUE) }
+source("R/sesion_pase.R")
+source("R/passkeys.R")
+
+Sys.setenv(HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas",
+           HOPDESK_PASSKEY_RP = "localhost", HOPDESK_PASSKEY_ORIGEN = "http://localhost:7796")
+CFG <- .pk_cfg()
+T0 <- as.POSIXct("2026-12-23 18:00:00", tz = "UTC")
+
+# ── Fake passkeys table, with a conditional write like S3's ──
+# mod_f() reads, runs cambio(), and writes only if nobody wrote in between
+# (MEM$ver); otherwise it reads again (the 412 path), like
+# .tabla_admin_modificar(). MEM$antes: a function run ONCE between cambio()
+# and the write -- another process's request landing right there.
+MEM <- new.env()
+reiniciar <- function() { MEM$t <- .pk_completar(NULL); MEM$ver <- 0L; MEM$antes <- NULL
+  MEM$falla_leer <- FALSE; MEM$falla_escribir <- FALSE; MEM$escrituras <- 0L }
+leer_f <- function() if (MEM$falla_leer) NULL else .pk_completar(MEM$t)
+mod_f <- function(cambio) {
+  if (MEM$falla_escribir) return(FALSE)
+  for (i in 1:6) {
+    base <- .pk_completar(MEM$t); ver <- MEM$ver
+    nueva <- cambio(base)
+    if (is.null(nueva)) return(FALSE)
+    if (!is.null(MEM$antes)) { f <- MEM$antes; MEM$antes <- NULL; f() }
+    if (MEM$ver != ver) next
+    if (!identical(nueva, base)) { MEM$t <- nueva; MEM$ver <- MEM$ver + 1L; MEM$escrituras <- MEM$escrituras + 1L }
+    return(TRUE)
+  }
+  FALSE
+}
+# ── Fake pass table ──
+PASE <- new.env(); PASE$t <- .pase_tabla_schema(); PASE$falla <- FALSE
+mod_pase_f <- function(cambio) { if (PASE$falla) return(FALSE); PASE$t <- cambio(.pase_completar(PASE$t)); TRUE }
+
+# ── Fake accounts ──
+fila_de <- function(u, ...) {
+  f <- data.frame(user = u, password = "HASH-NO-DEBE-SALIR", is_hashed_password = TRUE, admin = FALSE,
+                  name = u, tier = "finance", client_id = "networks", allowed_clients = "[]",
+                  password_changed_at = NA_character_, stringsAsFactors = FALSE)
+  m <- list(...); for (k in names(m)) f[[k]] <- m[[k]]; f
+}
+CUENTA <- new.env()
+cuenta_normal <- function() { CUENTA$filas <- list(ana = fila_de("ana"), beto = fila_de("beto"))
+  CUENTA$estado <- "ok"; CUENTA$lock <- data.frame(username = character()) }
+entrada_f <- function(u) if (identical(CUENTA$estado, "ok") && !is.null(CUENTA$filas[[u]]))
+  list(estado = "ok", filas = CUENTA$filas[[u]]) else list(estado = CUENTA$estado %||% "no")
+PZ <- list(leer = leer_f, modificar = mod_f, modificar_pase = mod_pase_f,
+           entrada = entrada_f, lock = function() CUENTA$lock, log = log_action)
+
+Registro <- function() { e <- new.env(); e$tokens <- list()
+  e$generate <- function(user) paste0("tok-prueba-", length(e$tokens) + 1L)
+  e$add <- function(token, info) { e$tokens[[token]] <- info; invisible(e) }; e }
+
+# ── The simulated authenticator ──
+u32 <- function(n) as.raw(c(n %/% 16777216, (n %/% 65536) %% 256, (n %/% 256) %% 256, n %% 256))
+auth_data <- function(rp = "localhost", up = TRUE, uv = TRUE, contador = 0, cred_id = NULL) {
+  fl <- (if (up) 1L else 0L) + (if (uv) 4L else 0L) + (if (!is.null(cred_id)) 64L else 0L)
+  ad <- c(.pk_sha256(charToRaw(rp)), as.raw(fl), u32(contador))
+  if (!is.null(cred_id)) ad <- c(ad, as.raw(rep(0, 16)), as.raw(c(length(cred_id) %/% 256, length(cred_id) %% 256)), cred_id)
+  ad
+}
+client_data <- function(tipo, challenge, origen = "http://localhost:7796", extra = list())
+  charToRaw(as.character(jsonlite::toJSON(c(list(type = tipo, challenge = challenge, origin = origen, crossOrigin = FALSE), extra), auto_unbox = TRUE)))
+# A credential: the device's key pair, its id and its user.
+credencial <- function(usuario, tipo = "ec") {
+  k <- if (tipo == "ec") openssl::ec_keygen("P-256") else openssl::rsa_keygen(2048)
+  list(k = k, usuario = usuario, id = openssl::rand_bytes(16), alg = if (tipo == "ec") -7L else -257L,
+       spki = openssl::write_der(k$pubkey), contador = 0)
+}
+# The registration answer, as www/passkeys.js would send it (a list of b64u).
+crear <- function(cr, opts, rp = "localhost", origen = "http://localhost:7796", tipo = "webauthn.create",
+                  up = TRUE, uv = TRUE, id_en_ad = cr$id, alg = cr$alg, spki = cr$spki) {
+  list(id = .pk_b64u(cr$id), cdj = .pk_b64u(client_data(tipo, opts$challenge, origen)),
+       ad = .pk_b64u(auth_data(rp, up, uv, cr$contador, id_en_ad)),
+       spki = .pk_b64u(spki), alg = alg, dispositivo = "Laptop de prueba")
+}
+# The signing answer; `alterar` breaks one piece AFTER signing.
+firmar <- function(cr, opts, rp = "localhost", origen = "http://localhost:7796", tipo = "webauthn.get",
+                   up = TRUE, uv = TRUE, contador = NULL, uh = cr$usuario, llave = cr$k, alterar = "") {
+  n <- contador %||% cr$contador
+  ad <- auth_data(rp, up, uv, n)
+  cd <- client_data(tipo, opts$challenge, origen)
+  firma <- openssl::signature_create(c(ad, .pk_sha256(cd)), openssl::sha256, key = llave)
+  if (alterar == "firma") firma[length(firma)] <- as.raw(bitwXor(as.integer(firma[length(firma)]), 1L))
+  if (alterar == "ad") ad[37] <- as.raw(bitwXor(as.integer(ad[37]), 1L))
+  if (alterar == "cd") cd <- client_data(tipo, opts$challenge, origen, list(otro = "x"))
+  list(id = .pk_b64u(cr$id), cdj = .pk_b64u(cd), ad = .pk_b64u(ad), firma = .pk_b64u(firma),
+       uh = .pk_b64u(charToRaw(uh)))
+}
+como_query <- function(resp) paste0("passkey=", .pk_b64u(charToRaw(as.character(jsonlite::toJSON(resp, auto_unbox = TRUE)))))
+peticion <- function(resp) list(QUERY_STRING = como_query(resp), HTTP_COOKIE = "")
+# Register `cr` for its user (the whole path, at `ahora`).
+registrar <- function(cr, ahora = T0) {
+  op <- passkey_opciones_registro(cr$usuario, CFG, .pk_completar(MEM$t), ahora)
+  .atrapar(passkey_registrar(cr$usuario, crear(cr, op), CFG, ahora, mod_f))
+}
+entrar <- function(resp, ahora = T0 + 60, reg = Registro()) {
+  r <- .atrapar(passkey_entrar(peticion(resp), ahora, PZ, reg, CFG))
+  list(r = r, reg = reg, dentro = identical(r$status, 302L) && grepl("token=", r$headers$Location))
+}
+op_entrar <- function(ahora = T0 + 60) passkey_opciones_firma("entrar", NULL, CFG, NULL, ahora)
+motivo <- function(resp, proposito = "entrar", usuario = NULL, ahora = T0 + 60)
+  passkey_verificar_firma(.pk_respuesta(resp), .pk_completar(MEM$t), CFG, proposito, usuario, ahora)$motivo %||% "ok"
+
+reiniciar(); cuenta_normal()
+ANA <- credencial("ana"); BETO <- credencial("beto"); ANA_RSA <- credencial("ana", "rsa")
+
+cat("-- 1. registro bueno --\n")
+ok("1a registro ES256: guardado", registrar(ANA))
+ok("1b la fila: su RP, su huella, el id, alg -7, contador 0, sin nombre en texto", {
+  f <- MEM$t$llaves; nrow(f) == 1L && f$rp == "localhost" && f$huella == .pk_huella("ana", CFG$llave) &&
+    f$id_credencial == .pk_b64u(ANA$id) && f$alg == -7L && f$contador == 0 && !any(grepl("ana", unlist(f), fixed = TRUE)) })
+ok("1c registro RS256: guardado", registrar(ANA_RSA))
+ok("1d el reto del registro queda gastado", nrow(MEM$t$usados) == 2L)
+ok("1e la misma credencial dos veces: no", {
+  op <- passkey_opciones_registro("ana", CFG, .pk_completar(MEM$t), T0)
+  !.atrapar(passkey_registrar("ana", crear(ANA, op), CFG, T0, mod_f)) })
+ok("1f opciones: excludeCredentials lleva las 2 de ana; residentKey y UV requeridos", {
+  op <- passkey_opciones_registro("ana", CFG, .pk_completar(MEM$t), T0)
+  length(op$excludeCredentials) == 2L && op$authenticatorSelection$residentKey == "required" &&
+    op$authenticatorSelection$userVerification == "required" && op$rp$id == "localhost" })
+ok("1g registrar a beto", registrar(BETO))
+
+cat("-- 2. entrada buena --\n")
+e <- entrar(firmar(ANA, op_entrar()))
+ok("2a 302 a ?token=", e$dentro)
+ok("2b con un pase nuevo en la cookie (HttpOnly) y su fila en la tabla del pase", {
+  ck <- e$r$headers$`Set-Cookie`; grepl("^hd_pase=", ck) && grepl("HttpOnly", ck) && nrow(PASE$t) == 1L &&
+    PASE$t$huella == .pase_huella("ana", CFG$llave) })
+ok("2c el pase verifica: usuario ana, casa networks, pwd_at = ahora", {
+  txt <- sub(";.*$", "", sub("^hd_pase=", "", e$r$headers$`Set-Cookie`))
+  p <- pase_verificar(txt, CFG$llave, T0 + 61); identical(p$u, "ana") && identical(p$casa, "networks") && p$pwd_at == .pk_utc(T0 + 60) })
+ok("2d el token: hd_via_pase, login_at = ahora, sin contraseña", {
+  i <- e$reg$tokens[[1]]; isTRUE(i$hd_via_pase) && i$login_at == .pk_utc(T0 + 60) && is.null(i[["password"]]) && i$user == "ana" })
+ok("2e log_action entrar_con_huella", identical(LOG[[length(LOG)]]$action, "entrar_con_huella"))
+ok("2f ultimo_uso anotado", !is.na(MEM$t$llaves$ultimo_uso[MEM$t$llaves$id_credencial == .pk_b64u(ANA$id)]))
+ok("2g entrada con RS256", entrar(firmar(ANA_RSA, op_entrar()))$dentro)
+
+cat("-- 3. retos --\n")
+ok("3a reto vencido (121 s): no", motivo(firmar(ANA, op_entrar(T0)), ahora = T0 + 121) == "reto")
+ok("3b reto de 119 s: vale", motivo(firmar(ANA, op_entrar(T0)), ahora = T0 + 119) == "ok")
+ok("3c reto de entrar usado para permisos: no", motivo(firmar(ANA, op_entrar()), "permisos", "ana") == "reto")
+ok("3d reto de permisos usado para entrar: no", {
+  op <- passkey_opciones_firma("permisos", "ana", CFG, .pk_completar(MEM$t), T0 + 60); motivo(firmar(ANA, op)) == "reto" })
+ok("3e reto de permisos de beto usado por ana: no", {
+  op <- passkey_opciones_firma("permisos", "beto", CFG, .pk_completar(MEM$t), T0 + 60); motivo(firmar(ANA, op), "permisos", "ana") == "reto" })
+ok("3f reto con el HMAC alterado: no", {
+  op <- op_entrar(); t <- .pk_texto(.pk_unb64u(op$challenge)); t <- paste0(substr(t, 1, nchar(t) - 1), if (endsWith(t, "a")) "b" else "a")
+  op$challenge <- .pk_b64u(charToRaw(t)); motivo(firmar(ANA, op)) == "reto" })
+ok("3g reto de otra llave del pase: no", {
+  otra <- CFG; otra$llave <- "otra-llave-falsa"; op <- passkey_opciones_firma("entrar", NULL, otra, NULL, T0 + 60)
+  motivo(firmar(ANA, op)) == "reto" })
+r1 <- firmar(ANA, op_entrar())
+ok("3h la misma respuesta dos veces: la primera entra", entrar(r1)$dentro)
+ok("3i ... la segunda no (reto gastado)", !entrar(r1)$dentro && motivo(r1) == "reto_usado")
+
+cat("-- 3b. un solo uso entre procesos (condición 1) --\n")
+r2 <- firmar(ANA, op_entrar()); reg_a <- Registro(); reg_b <- Registro(); dentro_b <- NULL
+MEM$antes <- function() { dentro_b <<- entrar(r2, reg = reg_b)$dentro }
+dentro_a <- entrar(r2, reg = reg_a)$dentro
+ok("3j dos entradas simultáneas con la misma respuesta: solo una pasa", isTRUE(dentro_b) && !isTRUE(dentro_a))
+ok("3k ... y solo se acuñó un token", length(reg_a$tokens) + length(reg_b$tokens) == 1L)
+ok("3l escritura que falla: no entra y no se acuña token", {
+  MEM$falla_escribir <- TRUE; reg <- Registro(); x <- entrar(firmar(ANA, op_entrar()), reg = reg)
+  MEM$falla_escribir <- FALSE; !x$dentro && length(reg$tokens) == 0L })
+ok("3m tabla ilegible: no", { MEM$falla_leer <- TRUE; x <- entrar(firmar(ANA, op_entrar())); MEM$falla_leer <- FALSE; !x$dentro })
+ok("3n el pase no se pudo escribir: no entra", { PASE$falla <- TRUE; x <- entrar(firmar(ANA, op_entrar())); PASE$falla <- FALSE; !x$dentro })
+
+cat("-- 4. clientDataJSON --\n")
+ok("4a type create en una firma: no", motivo(firmar(ANA, op_entrar(), tipo = "webauthn.create")) == "client_data")
+ok("4b origin ajeno: no", motivo(firmar(ANA, op_entrar(), origen = "https://evil.example")) == "client_data")
+ok("4c challenge distinto (otro reto bueno pero no el firmado): no", {
+  r <- firmar(ANA, op_entrar()); r$cdj <- .pk_b64u(client_data("webauthn.get", op_entrar()$challenge)); motivo(r) == "firma" })
+ok("4d JSON roto: no", { r <- firmar(ANA, op_entrar()); r$cdj <- .pk_b64u(charToRaw("{no es json")); motivo(r) == "client_data" })
+ok("4e crossOrigin TRUE: no", { r <- firmar(ANA, op_entrar())
+  r$cdj <- .pk_b64u(charToRaw(sub('"crossOrigin":false', '"crossOrigin":true', .pk_texto(.pk_unb64u(r$cdj)), fixed = TRUE)))
+  motivo(r) == "client_data" })
+
+cat("-- 5. authenticatorData --\n")
+ok("5a rpIdHash de otro RP: no", motivo(firmar(ANA, op_entrar(), rp = "evil.example")) == "rp")
+ok("5b UP apagada: no", motivo(firmar(ANA, op_entrar(), up = FALSE)) == "banderas")
+ok("5c UV apagada: no", motivo(firmar(ANA, op_entrar(), uv = FALSE)) == "banderas")
+ok("5d authData truncado: no", { r <- firmar(ANA, op_entrar()); r$ad <- .pk_b64u(.pk_unb64u(r$ad)[1:30]); motivo(r) == "auth_data" })
+ok("5e registro con otro RP: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("ana", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op, rp = "evil.example")), "ana", CFG, T0)$motivo == "rp" })
+ok("5f registro con UV apagada: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("ana", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op, uv = FALSE)), "ana", CFG, T0)$motivo == "banderas" })
+ok("5g registro con el credId del authData distinto del id: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("ana", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op, id_en_ad = openssl::rand_bytes(16))), "ana", CFG, T0)$motivo == "credencial" })
+ok("5h registro con origin ajeno: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("ana", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op, origen = "https://evil.example")), "ana", CFG, T0)$motivo == "client_data" })
+ok("5i registro con un reto de beto para ana: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("beto", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op)), "ana", CFG, T0)$motivo == "reto" })
+ok("5j registro con alg -7 y una llave RSA: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("ana", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op, spki = ANA_RSA$spki)), "ana", CFG, T0)$motivo == "llave" })
+ok("5k registro con alg desconocido: no", {
+  cr <- credencial("ana"); op <- passkey_opciones_registro("ana", CFG, NULL, T0)
+  passkey_verificar_registro(.pk_respuesta(crear(cr, op, alg = -8L)), "ana", CFG, T0)$motivo == "alg" })
+
+cat("-- 6. firma --\n")
+ok("6a firma alterada: no", motivo(firmar(ANA, op_entrar(), alterar = "firma")) == "firma")
+ok("6b authData alterado después de firmar: no", motivo(firmar(ANA, op_entrar(), alterar = "ad")) == "firma")
+ok("6c clientData alterado después de firmar: no", motivo(firmar(ANA, op_entrar(), alterar = "cd")) == "firma")
+ok("6d firmada con otra llave: no", motivo(firmar(ANA, op_entrar(), llave = openssl::ec_keygen("P-256"))) == "firma")
+ok("6e una firma alterada no entra por passkey_entrar", !entrar(firmar(ANA, op_entrar(), alterar = "firma"))$dentro)
+
+cat("-- 7. contador --\n")
+C7 <- credencial("ana"); registrar(C7)
+ok("7a contador 0 siempre (sincronizada): entra dos veces", entrar(firmar(C7, op_entrar()))$dentro && entrar(firmar(C7, op_entrar()))$dentro)
+C8 <- credencial("ana"); C8$contador <- 5; registrar(C8)
+ok("7b contador que sube (6): entra", entrar(firmar(C8, op_entrar(), contador = 6))$dentro)
+ok("7c contador igual (6): no", motivo(firmar(C8, op_entrar(), contador = 6)) == "contador")
+ok("7d contador que baja (3): no", motivo(firmar(C8, op_entrar(), contador = 3)) == "contador")
+ok("7e contador 0 después de 6 (no sincronizada): no", motivo(firmar(C8, op_entrar(), contador = 0)) == "contador")
+
+cat("-- 8. credencial y persona (condición 2) --\n")
+ok("8a credencial desconocida: no", motivo(firmar(credencial("ana"), op_entrar())) == "credencial")
+ok("8b la credencial válida de beto con userHandle de ana: no", motivo(firmar(BETO, op_entrar(), uh = "ana")) == "otra_persona")
+ok("8c ... y no entra como ana", { reg <- Registro(); !entrar(firmar(BETO, op_entrar(), uh = "ana"), reg = reg)$dentro && !length(reg$tokens) })
+ok("8d permisos de ana firmados con la credencial de beto (userHandle beto): no", {
+  op <- passkey_opciones_firma("permisos", "ana", CFG, .pk_completar(MEM$t), T0 + 60)
+  motivo(firmar(BETO, op), "permisos", "ana") == "otra_persona" })
+ok("8e userHandle vacío: no", motivo(firmar(ANA, op_entrar(), uh = "")) == "user_handle")
+ok("8f fila con otro RP: no", {
+  C9 <- credencial("ana"); registrar(C9); MEM$t$llaves$rp[MEM$t$llaves$id_credencial == .pk_b64u(C9$id)] <- "viejo.example"
+  motivo(firmar(C9, op_entrar())) == "rp_fila" })
+ok("8g la siguiente escritura borra las filas del RP viejo (mudanza)", {
+  registrar(credencial("beto")); !any(MEM$t$llaves$rp == "viejo.example") })
+
+cat("-- 9. la cuenta, leída en cada uso --\n")
+ok("9a cuenta inactiva: no", { CUENTA$filas$ana <- NULL; x <- entrar(firmar(ANA, op_entrar())); cuenta_normal(); !x$dentro })
+ok("9b cliente archivado (auth_entrada no ok): no", { CUENTA$estado <- "cliente_archivado"; x <- entrar(firmar(ANA, op_entrar())); cuenta_normal(); !x$dentro })
+ok("9c candado de emergencia: no", { CUENTA$lock <- data.frame(username = "Ana"); x <- entrar(firmar(ANA, op_entrar())); cuenta_normal(); !x$dentro })
+ok("9d candado ilegible: no", { CUENTA$lock <- NULL; x <- entrar(firmar(ANA, op_entrar())); cuenta_normal(); !x$dentro })
+ok("9e contraseña cambiada DESPUÉS del alta: no", {
+  CUENTA$filas$ana <- fila_de("ana", password_changed_at = .pk_utc(T0 + 30)); x <- entrar(firmar(ANA, op_entrar())); cuenta_normal(); !x$dentro })
+ok("9f contraseña cambiada ANTES del alta: entra", {
+  CUENTA$filas$ana <- fila_de("ana", password_changed_at = .pk_utc(T0 - 30)); x <- entrar(firmar(ANA, op_entrar())); cuenta_normal(); x$dentro })
+ok("9g una cuenta negada no gasta el reto (puede reintentar)", {
+  r <- firmar(ANA, op_entrar()); CUENTA$lock <- data.frame(username = "ana"); entrar(r); cuenta_normal(); entrar(r)$dentro })
+
+cat("-- 10. apagado --\n")
+con_env <- function(vars, expr) { viejo <- Sys.getenv(names(vars), unset = NA); do.call(Sys.setenv, as.list(vars))
+  on.exit(for (k in names(viejo)) if (is.na(viejo[[k]])) Sys.unsetenv(k) else do.call(Sys.setenv, stats::setNames(list(viejo[[k]]), k))); expr }
+ok("10a sin la llave del pase: apagado", con_env(c(HOPDESK_PASE_KEY = ""), !passkeys_activo() && is.null(.pk_cfg())))
+ok("10b sin HOPDESK_PASSKEY_RP: apagado", con_env(c(HOPDESK_PASSKEY_RP = ""), !passkeys_activo()))
+ok("10c con una IP como RP: apagado", con_env(c(HOPDESK_PASSKEY_RP = "127.0.0.1"), !passkeys_activo()))
+ok("10d apagado: ?passkey_reto= responde 204", passkey_reto_respuesta(list(), cfg = NULL)$status == 204L)
+ok("10e apagado: ?passkey= no entra", !identical(.atrapar(passkey_entrar(peticion(firmar(ANA, op_entrar())), T0 + 60, PZ, Registro(), NULL))$status, 200L) &&
+   !grepl("token", .atrapar(passkey_entrar(peticion(firmar(ANA, op_entrar())), T0 + 60, PZ, Registro(), NULL))$headers$Location))
+ok("10f prendido: ?passkey_reto= da 200 con un challenge y el rpId", {
+  r <- passkey_reto_respuesta(list(), CFG, T0); j <- jsonlite::fromJSON(r$content); r$status == 200L && j$rpId == "localhost" && nzchar(j$challenge) })
+
+cat("-- 11. tamaño y basura --\n")
+ok("11a ?passkey= de más de 4 KB: no", is.null(.pk_respuesta(strrep("A", PASSKEY_MAX_CHARS + 1L))))
+ok("11b ?passkey= que no es base64url: no", is.null(.pk_respuesta("no es base64!")) && !entrar(list())$dentro)
+ok("11c ?passkey= sin firma: no", { r <- firmar(ANA, op_entrar()); r$firma <- NULL; motivo(r) == "respuesta" })
+
+cat("-- 12. registro desde la app --\n")
+ok("12a un usuario de más de 64 bytes: no se ofrece", is.null(passkey_opciones_registro(strrep("x", 65), CFG)))
+ok("12b apagado: no hay opciones", is.null(passkey_opciones_registro("ana", NULL)) && is.null(passkey_opciones_firma("entrar", NULL, NULL)))
+ok("12c permisos sin usuario: no hay opciones", is.null(passkey_opciones_firma("permisos", NULL, CFG)))
+ok("12d permisos lista solo las credenciales de ana en este RP", {
+  op <- passkey_opciones_firma("permisos", "ana", CFG, .pk_completar(MEM$t), T0 + 60)
+  ids <- vapply(op$allowCredentials, `[[`, "", "id")
+  length(ids) >= 2L && all(ids %in% MEM$t$llaves$id_credencial[MEM$t$llaves$huella == .pk_huella("ana", CFG$llave)]) })
+ok("12e Permisos con la huella de ana: TRUE, y gasta el reto", {
+  op <- passkey_opciones_firma("permisos", "ana", CFG, .pk_completar(MEM$t), T0 + 60); r <- firmar(ANA, op)
+  a <- .atrapar(passkey_confirmar("ana", r, CFG, T0 + 60, PZ)); b <- .atrapar(passkey_confirmar("ana", r, CFG, T0 + 60, PZ)); a && !b })
+ok("12f Permisos de ana con un reto de entrar: FALSE", !.atrapar(passkey_confirmar("ana", firmar(ANA, op_entrar()), CFG, T0 + 60, PZ)))
+
+cat("-- 13. listar y quitar --\n")
+ok("13a ana ve solo las suyas", { l <- passkey_listar("ana", .pk_completar(MEM$t), CFG)
+  nrow(l) >= 2L && all(l$id_credencial %in% MEM$t$llaves$id_credencial[MEM$t$llaves$huella == .pk_huella("ana", CFG$llave)]) })
+ok("13b ana quita una de beto por su id: no la toca", {
+  antes <- sum(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave))
+  .atrapar(passkey_quitar("ana", .pk_b64u(BETO$id), CFG, mod_f, T0 + 60))
+  sum(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave)) == antes })
+ok("13c ana quita su ES256: ya no entra con ella", {
+  .atrapar(passkey_quitar("ana", .pk_b64u(ANA$id), CFG, mod_f, T0 + 60)); motivo(firmar(ANA, op_entrar())) == "credencial" })
+ok("13d quitar todas las de beto (Usuarios): beto ya no entra", {
+  .atrapar(passkey_quitar("beto", NULL, CFG, mod_f, T0 + 60)); !any(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave)) &&
+    !entrar(firmar(BETO, op_entrar()))$dentro })
+ok("13e quitar con la escritura fallida: FALSE", { MEM$falla_escribir <- TRUE; x <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f)); MEM$falla_escribir <- FALSE; !x })
+
+cat("-- 14. nada sensible en las salidas (condición 3) --\n")
+sensibles <- c(CFG$llave, r1$firma, r1$cdj, r1$ad, .pk_b64u(ANA$spki), como_query(r1), "tok-prueba-", "HASH-NO-DEBE-SALIR",
+               .pk_huella("ana", CFG$llave))
+log_txt <- paste(capture.output(str(LOG)), collapse = "\n")
+ok("14a stderr: ningún mensaje lleva la llave, una respuesta, una llave pública, un token o una huella",
+   length(MENSAJES) > 10L && !any(vapply(sensibles, function(s) any(grepl(s, MENSAJES, fixed = TRUE)), logical(1))))
+ok("14b log_action: tampoco", !any(vapply(sensibles, function(s) grepl(s, log_txt, fixed = TRUE), logical(1))))
+ok("14c los mensajes dicen [PASSKEY] y el motivo, sin usuario", all(grepl("^\\[(PASSKEY|PASE|AWS1)\\]", MENSAJES)) &&
+   !any(grepl("\\b(ana|beto)\\b", MENSAJES)))
+
+cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
+if (.fail > 0L) quit(status = 1L)
