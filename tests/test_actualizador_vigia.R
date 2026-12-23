@@ -77,10 +77,15 @@ ok("V2 VPS con su último ok hace 2 h 05 min: un aviso al cliente (permiso can_d
      NROW(a_c) == 1L && identical(a_c$permiso, "can_download_updater") && identical(a_c$enlace, "TIERS") &&
      NROW(a_s) == 1L && setequal(jsonlite::fromJSON(a_s$niveles), niveles_staff()) &&
      identical(a_c$clave, a_s$clave) && grepl(iso(hrs(-2 - 5 / 60)), a_c$clave, fixed = TRUE))
-ok("V2b el texto nombra el equipo y la hora de México, sin el id ni el usuario de Windows",
-   grepl("VPS-NRS", a_c$titulo, fixed = TRUE) && grepl("2026-12-23 03:55", a_c$cuerpo, fixed = TRUE) &&
+ok("V2b el texto nombra el equipo y cuánto hace (sin hora formateada), sin el id ni el usuario de Windows",
+   grepl("VPS-NRS", a_c$titulo, fixed = TRUE) && grepl("desde hace 2 h.", a_c$cuerpo, fixed = TRUE) &&
+     !grepl("[0-9]{1,2}:[0-9]{2}", a_c$cuerpo) &&
      grepl("no ha corrido", a_c$cuerpo, fixed = TRUE) && !grepl("svc-hopdesk|eq_", paste(a_c$titulo, a_c$cuerpo)) &&
      grepl("alfa", a_s$titulo, fixed = TRUE))
+ok("V2c «hace N h» en horas enteras; menos de 1 h dice «hace menos de 1 h»",
+   identical(.act_vigia_hace(T0 - 30 * 60, T0), "hace menos de 1 h") &&
+     identical(.act_vigia_hace(T0 - 26.9 * 3600, T0), "hace 26 h") &&
+     identical(.act_vigia_hace(as.POSIXct(NA, tz = "UTC"), T0), "hace menos de 1 h"))
 
 l <- correr(T0 + 15 * 60)
 ok("V3 la vuelta siguiente, todavía callado: ningún aviso nuevo, contador en 1 y nada marcado como nuevo",
@@ -270,6 +275,7 @@ ok("H1 VPS negada por huella: un aviso al Dev (can_download_updater) y uno al st
      !NROW(de_vigia("alfa")) && cuenta(l, "callados") == 0L)
 ok("H1b el texto: qué cambió, el nombre nuevo y solo 8 caracteres de la huella, sin sus campos ni el hash completo",
    grepl("la identidad de Windows de la máquina", h_c$cuerpo, fixed = TRUE) && grepl("VPS-NUEVA", h_c$cuerpo, fixed = TRUE) &&
+     grepl("al equipo VPS-NRS hace 1 h porque", h_c$cuerpo, fixed = TRUE) && !grepl("[0-9]{1,2}:[0-9]{2}", h_c$cuerpo) &&
      grepl("VPS-NRS", h_c$titulo, fixed = TRUE) && grepl("huella [0-9a-f]{8}…", h_c$cuerpo) &&
      !grepl("[0-9a-f]{9,}", h_c$cuerpo) &&
      !any(vapply(SECRETOS_HUELLA, function(s) grepl(s, paste(h_c$titulo, h_c$cuerpo, h_s$titulo, h_s$cuerpo), fixed = TRUE), logical(1))))

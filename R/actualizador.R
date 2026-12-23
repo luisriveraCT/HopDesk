@@ -588,12 +588,18 @@ actualizador_vigia_clave <- function(fila) paste("actualizador_sin_datos", fila$
 
 # Los dos avisos de un equipo callado: el del cliente (solo quien puede
 # descargar el actualizador) y el del staff en hd-admin. El texto, del
-# diccionario; la hora, de México (el job no tiene navegador).
+# diccionario. Sin hora formateada: el job no tiene navegador que ponga la
+# zona, así que el texto dice cuánto hace (en horas enteras, contadas a la
+# hora del aviso, que la pantalla ya muestra con la zona del navegador).
+.act_vigia_hace <- function(t, ahora, idioma = "es") {
+  h <- floor(as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), t, units = "hours")))
+  if (!length(h) || is.na(h) || h < 1) tr("niveles.actualizador.vigia.hace_menos", idioma = idioma)
+  else tr("niveles.actualizador.vigia.hace", idioma = idioma, horas = h)
+}
 actualizador_vigia_avisos <- function(cid, fila, ahora, idioma = "es") {
-  hora <- function(t) tr("niveles.actualizador.vigia.hora", idioma = idioma,
-                         hora = format(t, "%Y-%m-%d %H:%M", tz = ZONA_OMISION))
-  desde <- if (!is.na(fila$ultimo_ok)) hora(fila$ultimo_ok)
-           else tr("niveles.actualizador.vigia.desde_alta", idioma = idioma, hora = hora(fila$alta))
+  desde <- if (!is.na(fila$ultimo_ok))
+             tr("niveles.actualizador.vigia.desde_ok", idioma = idioma, hace = .act_vigia_hace(fila$ultimo_ok, ahora, idioma))
+           else tr("niveles.actualizador.vigia.desde_alta", idioma = idioma, hace = .act_vigia_hace(fila$alta, ahora, idioma))
   equipo <- if (!is.na(fila$nombre) && nzchar(fila$nombre)) fila$nombre else fila$id_equipo
   corre <- !is.na(fila$ultimo_reporte) &&
     as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), fila$ultimo_reporte, units = "secs")) <= ACTUALIZADOR_VIGIA_HORAS * 3600
@@ -646,14 +652,13 @@ actualizador_vigia_huellas <- function(negados) {
 }
 actualizador_vigia_huella_clave <- function(id_equipo, clave_negado)
   paste("actualizador_huella", id_equipo, sub("\\.json$", "", basename(clave_negado)), sep = "|")
-actualizador_vigia_huella_avisos <- function(cid, id_equipo, x, idioma = "es") {
+actualizador_vigia_huella_avisos <- function(cid, id_equipo, x, ahora, idioma = "es") {
   n <- x$n
   equipo <- as.character(n$huella_registrada$nombre_equipo %||% id_equipo)[1]
   if (is.na(equipo) || !nzchar(equipo)) equipo <- id_equipo
   nuevo <- as.character(n$huella$nombre_equipo %||% "?")[1]
-  hora <- tr("niveles.actualizador.vigia.hora", idioma = idioma,
-             hora = format(.act_vigia_hora(n$fecha), "%Y-%m-%d %H:%M", tz = ZONA_OMISION))
-  cuerpo <- tr("niveles.actualizador.vigia.huella.cuerpo", idioma = idioma, equipo = equipo, hora = hora,
+  cuerpo <- tr("niveles.actualizador.vigia.huella.cuerpo", idioma = idioma, equipo = equipo,
+               hace = .act_vigia_hace(.act_vigia_hora(n$fecha), ahora, idioma),
                cambios = .act_vigia_huella_cambios(n$huella, n$huella_registrada, idioma),
                nuevo = nuevo, h8 = .act_vigia_h8(n$huella))
   comun <- list(tipo = "automatico", severidad = "atencion", cuerpo = cuerpo,
