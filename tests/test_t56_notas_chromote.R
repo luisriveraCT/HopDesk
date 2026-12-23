@@ -157,9 +157,12 @@ calendario <- function(quien) {
 revisar <- function(quien, tab) {
   Sys.sleep(6); ev(JS_AL_INICIO); invisible(ev(JS_AL_FINAL)); Sys.sleep(1.5)
   m <- jsonlite::fromJSON(ev(JS_BAJO))
-  # The floating button: hidden only on the Calendar (its header has one), shown everywhere else.
-  ok(sprintf("%s · %s: the floating button is %s", quien, tab, if (tab == "CAL") "hidden (the header has it)" else "there"),
-     if (tab == "CAL") isTRUE(m$oculto) else !isTRUE(m$oculto) && !isTRUE(m$sin_boton))
+  # The floating button: hidden on the Calendar (its header has one) and on the
+  # Report (TANDA113: test_notas_boton, the RPT rule in the CSS); shown everywhere else.
+  oculta <- tab %in% c("CAL", "RPT")
+  ok(sprintf("%s · %s: the floating button is %s", quien, tab,
+             if (tab == "CAL") "hidden (the header has it)" else if (tab == "RPT") "hidden (TANDA113)" else "there"),
+     if (oculta) isTRUE(m$oculto) else !isTRUE(m$oculto) && !isTRUE(m$sin_boton))
   foto(sprintf("t56_%s_%s_final", quien, gsub("[^A-Za-z0-9_]", "_", tab)))
   bajo <- if (length(m$bajo)) paste(sprintf("%s ×%s", names(m$bajo), unlist(m$bajo)), collapse = "; ") else ""
   ok(sprintf("%s · %s: scrolled to the end, nothing under the button%s", quien, tab,
@@ -221,7 +224,7 @@ tryCatch(for (quien in c("staff", "cliente")) {
   }
   if ("CAL" %in% tabs) {   # (staff at home has no Calendar: T117)
     calendario(quien)
-    otra <- setdiff(tabs, "CAL")[1]
+    otra <- setdiff(tabs, c("CAL", "RPT"))[1]   # a tab that shows the button
     ok(sprintf("%s · back on %s: the floating button is there again", quien, otra), abrir(otra) && espera(FLOTA))
   }
   # Log out, so the next user's session starts at the login screen.
