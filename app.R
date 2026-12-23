@@ -178,10 +178,10 @@ ui <- bslib::page_navbar(
     # hd_boton(), hd_boton_listo() and HD_BOTONES_SIN_ESPERA in R/ui_components.R).
     tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "hd_botones.css?v=1"),
               tags$script(src = "hd_botones.js?v=1")),
+    tags$head(tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Passkeys: hdPasskeyCrear / hdPasskeyFirmar; the ☰ line shows only where the browser can.
     tags$head(tags$script(src = "passkeys.js?v=1"),
               tags$style(HTML(".hd-passkey-boton{display:none!important}html.hd-passkey-si .hd-passkey-boton{display:block!important}"))),
-    tags$head(tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
     tags$link(rel = "stylesheet", type = "text/css", href = "panorama.css?v=13"),   # Urgente en cobre; Ver más (2026-12-22); Publicar con imágenes y tablas (2026-12-22); Publicar: tipos 5 o 3+2, vista previa fija; emblema Rosa: big figures lining + tabular; TEMA 6-5: colours by variable; 6-10: gold as text = acento-texto; T158: the Clima's why tooltip; TEMA7: sombra-flotante
