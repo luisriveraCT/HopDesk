@@ -103,6 +103,32 @@ t15_no_aceptadas <- function(lineas, aceptadas = ACEPTADAS_T15) {
   llaves <- sub("^.*\\[ARRANQUE\\] escritura omitida \\S+ ", "", grep("\\[ARRANQUE\\] escritura omitida", lineas, value = TRUE))
   llaves[!vapply(llaves, function(k) any(vapply(names(aceptadas), grepl, logical(1), x = k, perl = TRUE)), logical(1))]
 }
+# T197 (2026-12-23): ARR_MODO = normal, a client that never opened the shared
+# Agenda (dev's Colibrí demo, 2026-12-21: 37/1). Its first opening migrates the
+# Agenda and writes both files (app.R, CM34a: only when S3 says neither
+# exists); the T15 voids them, so that first time repeats on every run. Accepted
+# ONLY when S3 answers 404 for the key in a dev bucket: an existing file (a write
+# over a real Agenda), no answer (NA: fail closed) or any other bucket keeps it
+# "no aceptada". The T15 voids every write, so dev after the session is dev
+# before it: the HEAD is asked once the session ends.
+ACEPTADAS_T15_PRIMERA <- c(
+  "^[^/]+/(pagar_hoy_sync|agenda_sync_config)\\.rds$" =
+    "primera vez de la Agenda compartida de un cliente (app.R, migración de CM34a): solo si el archivo no existía en dev (HEAD 404)")
+# The keys of `llaves` that ACEPTADAS_T15_PRIMERA names and that S3 says do not
+# exist (FALSE, never NA) in `bucket`, a dev bucket; else none, and `existe`
+# is not asked.
+t15_primera_vez <- function(llaves, bucket = Sys.getenv("S3_BUCKET"),
+                            existe = function(k) s3_objeto_existe(k, bucket)) {
+  if (!length(llaves) || !grepl("-dev$", bucket)) return(character())
+  llaves <- unique(llaves)
+  cand <- llaves[vapply(llaves, function(k) any(vapply(names(ACEPTADAS_T15_PRIMERA), grepl, logical(1), x = k, perl = TRUE)),
+                        logical(1))]
+  cand[vapply(cand, function(k) identical(existe(k), FALSE), logical(1))]
+}
+# The app's one HEAD with three answers (TRUE / FALSE on a 404 / NA), taken by
+# name from this checkout's R/persistence.R (it calls nothing of that file).
+for (e in parse("R/persistence.R", keep.source = FALSE, encoding = "UTF-8"))
+  if (is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "s3_objeto_existe")) eval(e)
 source("tests/helpers/live_app_harness.R")
 repo <- normalizePath(".", winslash = "/")
 raiz <- Sys.getenv("ARR_RAIZ", repo)
@@ -113,6 +139,8 @@ on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, ad
 ok("T160 every accepted write (ACEPTADAS_T15) has its reason", length(ACEPTADAS_T15) > 0L && all(nzchar(trimws(ACEPTADAS_T15))))
 ok("PERF11 every write accepted only in vacio (ACEPTADAS_T15_VACIO) has its reason",
    length(ACEPTADAS_T15_VACIO) > 0L && all(nzchar(trimws(ACEPTADAS_T15_VACIO))))
+ok("T197 every write accepted on its first time (ACEPTADAS_T15_PRIMERA) has its reason, and the HEAD is loaded",
+   length(ACEPTADAS_T15_PRIMERA) > 0L && all(nzchar(trimws(ACEPTADAS_T15_PRIMERA))) && is.function(get0("s3_objeto_existe")))
 registro <- function() c(readLines(app$proc$get_output_file(), warn = FALSE),
                          readLines(app$proc$get_error_file(), warn = FALSE))
 errores <- function(desde = 0L) {
@@ -477,8 +505,14 @@ for (modo in modos) for (quien in quienes) {
   escrituras <- grep("\\[ARRANQUE\\] escritura omitida", registro(), value = TRUE)
   cat(sprintf("   (%d escritura(s) que la app intentó y la prueba no dejó llegar a S3)\n", length(escrituras)))
   fuera <- t15_no_aceptadas(escrituras)
-  if (identical(modo, "vacio"))   # the empty tenant's own first-run writes (ACEPTADAS_T15_VACIO)
+  if (identical(modo, "vacio")) {   # the empty tenant's own first-run writes (ACEPTADAS_T15_VACIO)
     fuera <- intersect(fuera, t15_no_aceptadas(escrituras, aceptadas = ACEPTADAS_T15_VACIO))
+  } else {                          # a client's first opening of the Agenda (T197): HEAD 404 only
+    primera <- t15_primera_vez(fuera)
+    if (length(primera)) cat(sprintf("   primera vez aceptada (no existía en %s): %s\n", Sys.getenv("S3_BUCKET"),
+                                     paste(sort(primera), collapse = ", ")))
+    fuera <- fuera[!fuera %in% primera]
+  }
   ok(sprintf("%s every write the app tried is an accepted one (ACEPTADAS_T15)%s", et,
              if (length(fuera)) paste0(" -- no aceptadas: ", paste(unique(fuera), collapse = ", ")) else ""), !length(fuera))
   # ARR_REGISTRO=<folder> keeps the app's R output per mode, to see where the time goes.
