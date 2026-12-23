@@ -111,6 +111,12 @@ dc_cliente_aprobado <- function() {
 }
 
 # ── en seco (DEMO_SECO=1): only strict reads, then what each mode would do ──
+# Rows of what a key holds: a table, a snapshot (list with $data), or else its length.
+.dc_cuenta_filas <- function(v) {
+  if (is.data.frame(v)) return(nrow(v))
+  if (is.list(v) && is.data.frame(v$data)) return(nrow(v$data))
+  length(v)
+}
 .dc_filas <- function(key, schema_fn) {
   v <- leer_tabla_para_escribir(key, CID, schema_fn)
   if (is.data.frame(v)) nrow(v) else 0L
@@ -142,14 +148,22 @@ dc_seco <- function() {
     }
   }
   if (MODO %in% c("reiniciar", "refrescar")) {
-    n <- 0L
-    for (k in unique(DC_LLAVES_DATOS)) {
+    # One line per key that is there, with its rows: what the demo's users
+    # did is lost with it (fila 425). Strict: a key not checked or not read stops.
+    llaves <- dc_llaves_de(MODO)
+    n <- 0L; total <- 0L
+    for (k in llaves) {
       existe <- NA
       invisible(utils::capture.output(existe <- s3_objeto_existe(paste0(CID, "/", k), B)))
       if (is.na(existe)) stop("no se pudo comprobar una llave del demo; me detengo")
-      n <- n + existe
+      if (!existe) next
+      v <- NULL
+      invisible(utils::capture.output(v <- .s3_leer_para_escribir(k, CID)))
+      f <- .dc_cuenta_filas(v)
+      n <- n + 1L; total <- total + f
+      cat(sprintf("  borraría %-30s %6d filas\n", k, f))
     }
-    cat("  reiniciar: borraría", n, "de", length(unique(DC_LLAVES_DATOS)), "llaves de la lista blanca\n")
+    cat("  reiniciar: borraría", n, "de", length(llaves), "llaves de la lista blanca,", total, "filas en total\n")
   }
   if (MODO %in% c("datos", "refrescar")) {
     x <- dc_cliente(HOY, SEMILLA)
@@ -281,17 +295,34 @@ DC_LLAVES_DATOS <- c("sap_snapshot_AR.rds", "sap_snapshot_AP.rds", "sap_snapshot
   S3_KEYS$pagos_generados, S3_KEYS$respuestas_banco, S3_KEYS$revisiones,
   "requisiciones.rds", "requisiciones_carpetas.rds", "requisiciones_comentarios.rds",
   "requisiciones_leidos.rds", "requisiciones_evidencia.rds")
+# The demo's weekly-email history (scripts/avisos_job.R; fila 425,
+# tareas/DEMO_colibri_refresco_paso0.md): after a refresh the % vencido jumps,
+# and the next Monday email would compare against the old dates (a false
+# umbral aviso or logro). Only refrescar deletes these, never reiniciar
+# alone. Not here: avisos/avisos.rds (what people published) and
+# avisos/correos_enviados.rds (never resend). Kept apart so F2 still guards
+# DC_LLAVES_DATOS (no "/" there).
+DC_LLAVES_AVISOS <- c("avisos/metricas.rds", "avisos/semana.rds", "avisos/semana_historial.rds",
+                      "avisos/semana_partidas.rds")
+# What a mode deletes.
+dc_llaves_de <- function(modo) unique(if (modo == "refrescar") c(DC_LLAVES_DATOS, DC_LLAVES_AVISOS) else DC_LLAVES_DATOS)
 
-dc_reiniciar <- function() {
+dc_reiniciar <- function(llaves = DC_LLAVES_DATOS) {
   if (!CID %in% DC_DEMOS) stop("cliente fuera de la lista blanca")
-  borradas <- 0L
-  for (k in unique(DC_LLAVES_DATOS)) {
+  # Strict, and all before any delete: a key that cannot be checked is not
+  # "not there" (it could be the users' moves with the old dates). One NA
+  # stops the run with nothing deleted.
+  objetos <- character()
+  for (k in unique(llaves)) {
     obj <- paste0(CID, "/", k)
     if (!startsWith(obj, paste0(CID, "/")) || grepl("\\.\\.|^/", k)) stop("llave fuera del prefijo del demo")
-    existe <- FALSE
-    invisible(utils::capture.output(existe <- isTRUE(tryCatch(suppressMessages(
-      aws.s3::object_exists(object = obj, bucket = B)), error = function(e) FALSE))))
-    if (!existe) next
+    existe <- NA
+    invisible(utils::capture.output(existe <- s3_objeto_existe(obj, B)))
+    if (is.na(existe)) stop("no se pudo comprobar una llave del demo; me detengo sin borrar nada")
+    if (existe) objetos <- c(objetos, obj)
+  }
+  borradas <- 0L
+  for (obj in objetos) {
     ok <- FALSE
     invisible(utils::capture.output(ok <- isTRUE(tryCatch(suppressMessages(
       aws.s3::delete_object(object = obj, bucket = B)), error = function(e) FALSE))))
@@ -310,7 +341,7 @@ if (SECO) {
 } else {
   if (MODO == "identidad") dc_identidad()
   if (MODO == "empresas") { dc_cliente_aprobado(); dc_grupo_empresas() }
-  if (MODO %in% c("reiniciar", "refrescar")) dc_reiniciar()
+  if (MODO %in% c("reiniciar", "refrescar")) dc_reiniciar(dc_llaves_de(MODO))
   if (MODO %in% c("datos", "refrescar")) dc_datos()
   invisible(.audit_flush_ahora())   # log_action() only queues; a script exits before the later() flush
 }
