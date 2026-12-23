@@ -1,0 +1,178 @@
+clave	motivo
+avisos.correo.fecha_corta	formato
+avisos.correo.fecha_dia	formato
+avisos.correo.marca	nombre propio
+avisos.correo.pts	igual en inglés
+comun.adjuntos.cfdi_resumen	sigla
+comun.adjuntos.tipo_doc.cfdi	sigla
+comun.app.intercompany	igual en inglés
+comun.app.pestana.forecasting	igual en inglés
+comun.app.pestana.interco	igual en inglés
+comun.app.snapshot	igual en inglés
+comun.banco_en_uso.no	igual en inglés
+comun.calendario.total	igual en inglés
+comun.mercado.atribucion.nyfed	nombre propio
+comun.mercado.inhabil.juarez	nombre propio
+comun.mercado.inhabil.us_colon	nombre propio
+comun.mercado.inhabil.us_juneteenth	nombre propio
+comun.mercado.inhabil.us_memorial	nombre propio
+comun.mercado.inhabil.us_trabajo	nombre propio
+comun.mercado.tasa.estr	nombre propio
+comun.mercado.tasa.sofr	nombre propio
+comun.sap.fecha_semana	formato
+comun.staff.etiqueta	nombre propio
+comun.staff.hopdesk	nombre propio
+cuentas.carga.lema	nombre propio
+niveles.accesos.aviso.error	igual en inglés
+niveles.contactos.cargo_ej	igual en inglés
+niveles.contactos.correo	igual en inglés
+niveles.contactos.nombre_ej	nombre propio
+niveles.correo.lema	nombre propio
+niveles.correo.staff_alta.campo.id	sigla
+niveles.invitaciones.nombre_ej	nombre propio
+niveles.nombre.admin	igual en inglés
+niveles.nombre.dev	igual en inglés
+niveles.nombre.hopdesk	nombre propio
+niveles.nombre.principal	igual en inglés
+niveles.tablas.accesos.horas	igual en inglés
+niveles.tablas.accesos.min	igual en inglés
+niveles.tablas.clientes.id	sigla
+niveles.tablas.usuarios.codigo	formato
+niveles.usuarios.nivel	igual en inglés
+panorama.ajustes.titulo	nombre propio
+panorama.cinta.banxico	nombre propio
+panorama.cinta.fix	sigla
+panorama.destacados.autor	formato
+panorama.historial.sistema	nombre propio
+panorama.kicker	nombre propio
+panorama.mercado.fuente.banxico	nombre propio
+panorama.mercado.fuente.fred	nombre propio
+panorama.pestana	nombre propio
+permisos.grupo.panorama	nombre propio
+permisos.grupo_corto.panorama	nombre propio
+requisiciones.carpeta.color	igual en inglés
+requisiciones.carpeta.general	igual en inglés
+requisiciones.col.folio	dudoso: «Folio» es mexicano; ¿«No.» o «Number»?
+requisiciones.ppl.banbajio_clasificacion	nombre propio
+tablas.actividad.detalle.campo.total	igual en inglés
+tablas.actividad.detalle.col.clabe	sigla
+tablas.actividad.detalle.no	igual en inglés
+tablas.actividad.modulos.erp	sigla
+tablas.ajustes.bp.catalogo_nota	nombre propio
+tablas.ajustes.candidatos.cat_rfc	sigla
+tablas.ajustes.candidatos.ic	sigla
+tablas.ajustes.candidatos.ic_si	sigla
+tablas.ajustes.candidatos.rfc	sigla
+tablas.ajustes.cuentas.alias	igual en inglés
+tablas.ajustes.cuentas.banco.nombre_ejemplo	nombre propio
+tablas.ajustes.cuentas.nota_despues	nombre propio
+tablas.ajustes.cuentas.ppl	sigla
+tablas.ajustes.cuentas.razon_social_ejemplo	nombre propio
+tablas.ajustes.hub.admin	igual en inglés
+tablas.ajustes.hub.business_partners	igual en inglés
+tablas.ajustes.hub.intercompany	igual en inglés
+tablas.ajustes.socios.no	igual en inglés
+tablas.archivos_pago.btr.ayuda	nombre propio: reporte «Transferencias por archivo» de BajíoNet
+tablas.archivos_pago.btr.camino_a	nombre propio
+tablas.archivos_pago.btr.col_alias	igual en inglés
+tablas.archivos_pago.btr.estado.agregado	nombre propio
+tablas.archivos_pago.btr.estado.editado	nombre propio
+tablas.archivos_pago.btr.log	nombre propio
+tablas.archivos_pago.btr.no_legible	nombre propio: reporte «Transferencias por archivo» de BajíoNet
+tablas.archivos_pago.btr.nota	nombre propio
+tablas.archivos_pago.btr.subir	nombre propio
+tablas.archivos_pago.btr.titulo	nombre propio
+tablas.archivos_pago.recibo.col.clabe	sigla
+tablas.archivos_pago.recibo.total	igual en inglés
+tablas.archivos_pago.total	igual en inglés
+tablas.bancos.alias	igual en inglés
+tablas.bancos.clabe	sigla
+tablas.bancos.exportar_banbajio	nombre propio
+tablas.bancos.manual	igual en inglés
+tablas.bancos.ui.sin_cuentas_banbajio	nombre propio
+tablas.bancos.ui.subir_txt	nombre propio
+tablas.bancos.ui.tipo.manual_in	igual en inglés
+tablas.bancos.ui.tipo.pos	sigla
+tablas.casillas.celda	formato
+tablas.casillas.no	igual en inglés
+tablas.densidad.normal	igual en inglés
+tablas.dia.movida_manual	igual en inglés
+tablas.dia.origen_sap	sigla
+tablas.dia.origen_sap_editada	sigla
+tablas.dia.politica_parte	formato
+tablas.dinero.miles	formato
+tablas.dinero.millones	formato
+tablas.empresas.codigo	formato
+tablas.empresas.ej.razon_social	nombre propio
+tablas.empresas.ui.erp.error	igual en inglés
+tablas.escalera.col.semana	formato
+tablas.escalera.col.total	igual en inglés
+tablas.escalera.modal_titulo	formato
+tablas.escalera.pie.corte_libro	formato
+tablas.etiquetas.a	formato
+tablas.etiquetas.b	formato
+tablas.etiquetas.c	formato
+tablas.facturas.manual	igual en inglés
+tablas.filtros.boton	formato
+tablas.flujo.agrupacion.auto	igual en inglés
+tablas.flujo.base	igual en inglés
+tablas.flujo.dia.6	formato
+tablas.flujo.fx.base	igual en inglés
+tablas.flujo.fx.origen.banxico	nombre propio
+tablas.flujo.fx.origen.banxico_fix	nombre propio
+tablas.flujo.moneda_modo.fused	igual en inglés
+tablas.flujo.reporte.pct	formato
+tablas.flujo.reporte.total	igual en inglés
+tablas.flujo.total	igual en inglés
+tablas.interco.titulo	igual en inglés
+tablas.interco.total	igual en inglés
+tablas.mapa.total	igual en inglés
+tablas.notas.insignia.personal	igual en inglés
+tablas.pagos.zip	sigla
+tablas.pasivos.amort.periodo	formato
+tablas.pasivos.amort.total	igual en inglés
+tablas.pasivos.aviso.error	igual en inglés
+tablas.pasivos.cat.regular	igual en inglés
+tablas.pasivos.convencion.corto.30_360	formato
+tablas.pasivos.convencion.corto.act_360	igual en inglés
+tablas.pasivos.convencion.corto.act_365	igual en inglés
+tablas.pasivos.convencion.corto.act_act	igual en inglés
+tablas.pasivos.deuda.col.ear	sigla
+tablas.pasivos.pasos.auto	igual en inglés
+tablas.pasivos.pasos.error	igual en inglés
+tablas.pasivos.pasos.origen.manual	igual en inglés
+tablas.pasivos.pasos.ref.fuente_banxico	nombre propio
+tablas.pasivos.pasos.rev.principal	igual en inglés
+tablas.pasivos.pasos.tabla_csv	dato: nombres de columna que lee el CSV de amortización
+tablas.pasivos.tipo.manual	igual en inglés
+tablas.periodo.mes	formato
+tablas.ppl.banco_fuera_catalogo	nombre propio
+tablas.ppl.motivo_banco	nombre propio
+tablas.ppl.por_probar	nombre propio
+tablas.pronosticos.aviso.error	igual en inglés
+tablas.pronosticos.consultas.error	igual en inglés
+tablas.pronosticos.consultas.estado_ok	sigla
+tablas.pronosticos.consultas.ms	sigla
+tablas.pronosticos.consultas.origen_manual_ui	igual en inglés
+tablas.pronosticos.metodos.id	sigla
+tablas.pronosticos.pestana.series	igual en inglés
+tablas.pronosticos.series.error	igual en inglés
+tablas.pronosticos.subs.global	igual en inglés
+tablas.pronosticos.subs.id	sigla
+tablas.proveedores.alias	igual en inglés
+tablas.proveedores.form.cuenta.banco_fuera	nombre propio
+tablas.proveedores.form.cuenta.bb_corta	nombre propio
+tablas.proveedores.form.cuenta.bb_largo	nombre propio
+tablas.proveedores.form.cuenta.bb_ok	nombre propio
+tablas.proveedores.form.medio.bco	nombre propio
+tablas.proveedores.form.rfc	sigla
+tablas.proveedores.form.tipo.bb	nombre propio
+tablas.proveedores.importar.aviso_numero	nombre propio
+tablas.proveedores.importar.cambio	formato
+tablas.proveedores.importar.motivo_banco_bb	dato: «Cuenta BB» es el valor que trae el archivo de proveedores
+tablas.proveedores.importar.nota_cero_bb	nombre propio
+tablas.proveedores.pago.banco_fuera	nombre propio
+tablas.proveedores.ui.formato.a_texto	nombre propio
+tablas.reporte.doc.tipo.pos	sigla
+tablas.reporte.ui.total	igual en inglés
+tablas.sumador.visible	igual en inglés
