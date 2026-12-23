@@ -6,6 +6,8 @@ pagina.login	Inicio de sesión	pagina		app.R	texto:shinymanager::secure_app(				
 pagina.olvide	Olvidé mi contraseña	pagina		app.R	pagina:olvide				pendiente	
 pagina.pase_ok	Comprobación del pase de sesión	pagina		app.R	pagina:pase_ok				pendiente	Sin pantalla: responde 200 solo si la petición trae un pase hd_pase válido; con eso la página quita ?token= de la dirección (sesión persistente)
 pagina.renovar_pase	Renovación del pase de sesión	pagina		app.R	pagina:renovar_pase				pendiente	Sin pantalla: la sesión abierta lo pide cada hora y responde 204 con el pase renovado (sesión persistente)
+pagina.passkey_reto	Reto para entrar con huella o Face ID	pagina		app.R	pagina:passkey_reto				pendiente	Sin pantalla: el botón de la página de entrada lo pide; responde 200 con las opciones de WebAuthn (204 con la función apagada)
+pagina.passkey	Entrada con huella o Face ID	pagina		app.R	pagina:passkey				pendiente	Sin pantalla: recibe la firma del dispositivo y responde 302 a la app con un pase nuevo, o a ?passkey_no=1 (R/passkeys.R)
 pagina.reset	Nueva contraseña (enlace del correo)	pagina		app.R	pagina:reset				pendiente	
 pagina.salir_pase	Borrado del pase de sesión	pagina		app.R	pagina:salir_pase				pendiente	Sin pantalla: responde 204 borrando la cookie hd_pase al dar Salir (sesión persistente)
 pagina.token	Entrada con la sesión guardada	pagina		app.R	pagina:token				pendiente	Sin pantalla: sin token vivo y con un pase bueno responde 302 a ?token= nuevo (sesión persistente)
@@ -181,4 +183,6 @@ correo.viernes	Correo del viernes (lo que pasó)	correo		R/avisos_correos.R	corr
 boton.mi_correo	cuentas.mi_correo.registrar	boton		R/mi_correo.R	texto:ns("abrir_boton")				pendiente	Correo del usuario (4): en la barra del usuario (y en la hoja ⋯ del teléfono); Panorama lo abre con el destino MI_CUENTA
 mi_correo.paso1	cuentas.mi_correo.titulo	modal	boton.mi_correo	R/mi_correo.R	modal:paso1				pendiente	Escribir el correo y mandar el código
 mi_correo.paso2	cuentas.mi_correo.titulo	modal	boton.mi_correo	R/mi_correo.R	modal:paso2				pendiente	Confirmar el código; al guardar entrega los correos pendientes
+boton.passkeys	cuentas.passkey.boton	boton		R/passkeys_modulo.R	texto:ns("abrir_boton")				pendiente	Passkeys: en la barra del usuario, debajo de «Mi correo»; solo con la función prendida y si el navegador puede
+passkeys.ventana	cuentas.passkey.titulo	modal	boton.passkeys	R/passkeys_modulo.R	modal:passkeys_server@input$abrir				pendiente	Los dispositivos registrados (con Quitar) y registrar este dispositivo con la contraseña
 tiers.usuarios.actualizador	Descargar el actualizador local	descarga	tiers.usuarios	R/actualizador.R	descarga:descargar	dev	can_download_updater		pendiente	El .cmd de activación del actualizador local por VPN (actualizador/)

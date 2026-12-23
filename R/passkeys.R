@@ -307,7 +307,7 @@ passkey_verificar_registro <- function(resp, usuario, cfg, ahora = Sys.time()) {
   ahora_txt <- .pk_utc(ahora)
   fila <- data.frame(huella = h, id_credencial = resp$id_txt, llave_spki = .pk_b64u(resp$spki),
                      alg = resp$alg, rp = cfg$rp, contador = a$contador,
-                     dispositivo = if (nzchar(resp$dispositivo %||% "")) resp$dispositivo else "Este dispositivo",
+                     dispositivo = resp$dispositivo %||% "",   # "" = the screen says «Este dispositivo»
                      alta = ahora_txt, ultimo_uso = NA_character_, stringsAsFactors = FALSE)
   list(ok = TRUE, fila = fila, reto = reto)
 }
@@ -462,7 +462,7 @@ passkey_entrar <- function(request, ahora = Sys.time(), piezas = list(), registr
   registro$add(token, info)
   log_f <- piezas$log %||% log_action
   tryCatch(log_f(user = info$user, module = "acceso", action = "entrar_con_huella",
-                 description = "Entró con huella o Face ID",
+                 description = tr("cuentas.passkey.log.entrar"),
                  client_id = info$client_id, viewer_home_client_id = info$client_id),
            error = function(e) message("[PASSKEY] log_action failed"))
   message("[PASSKEY] entered with a passkey")

@@ -1879,6 +1879,16 @@ HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
   razon = "Mi correo (panel ☰): solo abre su diálogo; repetirlo da lo mismo y el giro escondería el correo",
   stringsAsFactors = FALSE))
 
+# Passkeys: «Huella o Face ID» (R/passkeys_modulo.R) and the sign-in page's button.
+HD_BOTONES_SIN_ESPERA <- rbind(HD_BOTONES_SIN_ESPERA, data.frame(
+  id = c("hd-passkey-entrar", "abrir_boton", "quitar"),
+  archivo = c("app.R", "R/passkeys_modulo.R", "R/passkeys_modulo.R"),
+  pantalla = c(NA_character_, NA_character_, "passkeys.ventana"),
+  razon = c("Entrar con huella (página de entrada): www/passkeys.js lo desactiva mientras el dispositivo pide la huella y luego navega; el giro taparía la ventana del dispositivo",
+            "Huella o Face ID (panel ☰): solo abre su diálogo; repetirlo da lo mismo y el giro escondería el texto",
+            "Quitar un dispositivo (ventana de huellas): la lista se vuelve a dibujar en cuanto el servidor responde, y el botón desaparece con ella"),
+  stringsAsFactors = FALSE))
+
 # Publicar con imágenes y tablas (2026-12-22): what opens a publication's
 # detail or its documents, and the chip that takes an attachment off before
 # publishing. The two «abrir» are the Destacado's image and its «Ver adjuntos».

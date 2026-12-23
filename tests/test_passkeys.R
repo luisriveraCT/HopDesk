@@ -33,6 +33,7 @@ sesion_vieja <- function(login_at, changed_at) {
     if (is.na(x) || !nzchar(x)) return(as.POSIXct(NA)); as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC") }
   l <- leer(login_at); c <- leer(changed_at); !is.na(l) && !is.na(c) && c > l
 }
+tr <- function(clave, ...) clave   # the dictionary is not loaded here: the key stands for its text
 LOG <- list()
 log_action <- function(...) { LOG[[length(LOG) + 1L]] <<- list(...); invisible(TRUE) }
 source("R/sesion_pase.R")
@@ -283,7 +284,7 @@ ok("9g una cuenta negada no gasta el reto (puede reintentar)", {
   r <- firmar(ANA, op_entrar()); CUENTA$lock <- data.frame(username = "ana"); entrar(r); cuenta_normal(); entrar(r)$dentro })
 
 cat("-- 10. apagado --\n")
-con_env <- function(vars, expr) { viejo <- Sys.getenv(names(vars), unset = NA); do.call(Sys.setenv, as.list(vars))
+con_env <- function(vars, expr) { viejo <- stats::setNames(Sys.getenv(names(vars), unset = NA), names(vars)); do.call(Sys.setenv, as.list(vars))
   on.exit(for (k in names(viejo)) if (is.na(viejo[[k]])) Sys.unsetenv(k) else do.call(Sys.setenv, stats::setNames(list(viejo[[k]]), k))); expr }
 ok("10a sin la llave del pase: apagado", con_env(c(HOPDESK_PASE_KEY = ""), !passkeys_activo() && is.null(.pk_cfg())))
 ok("10b sin HOPDESK_PASSKEY_RP: apagado", con_env(c(HOPDESK_PASSKEY_RP = ""), !passkeys_activo()))
@@ -325,6 +326,64 @@ ok("13d quitar todas las de beto (Usuarios): beto ya no entra", {
   .atrapar(passkey_quitar("beto", NULL, CFG, mod_f, T0 + 60)); !any(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave)) &&
     !entrar(firmar(BETO, op_entrar()))$dentro })
 ok("13e quitar con la escritura fallida: FALSE", { MEM$falla_escribir <- TRUE; x <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f)); MEM$falla_escribir <- FALSE; !x })
+
+cat("-- 15. el módulo de ☰ (R/passkeys_modulo.R) --\n")
+source("R/passkeys_modulo.R")
+.pk_tabla_leer <- leer_f; .pk_tabla_modificar <- mod_f       # the module's defaults: the fake table
+REAUT <- new.env(); REAUT$n <- 0L
+sesion_reautenticar <- function(u, p) { REAUT$n <- REAUT$n + 1L; identical(p, "buena") }
+RELOJ <- new.env(); RELOJ$t <- T0
+ARGS <- function(visitando = FALSE) list(usuario = shiny::reactive(list(user = "ana", client_id = "networks")),
+                                         visitando = function() visitando, ahora = function() RELOJ$t)
+aviso_de <- function(output) paste(as.character(output$aviso$html %||% ""), collapse = "")
+n_ana <- function() sum(MEM$t$llaves$huella == .pk_huella("ana", CFG$llave))
+op_reg <- function() passkey_opciones_registro("ana", CFG, NULL, RELOJ$t)
+.atrapar(shiny::testServer(passkeys_server, args = ARGS(), {
+  session$setInputs(abrir = 1)
+  session$setInputs(pwd = "mala", registrar = 1)
+  ok("15a contraseña equivocada: aviso y nada más", grepl("cuentas.passkey.contrasena_mal", aviso_de(output), fixed = TRUE))
+  antes <- n_ana(); C15 <- credencial("ana")
+  session$setInputs(creada = crear(C15, op_reg()))
+  ok("15b una respuesta sin la contraseña antes: no se guarda", n_ana() == antes &&
+     grepl("cuentas.passkey.no_registrada", aviso_de(output), fixed = TRUE))
+  session$setInputs(pwd = "buena", registrar = 2)
+  session$setInputs(creada = crear(C15, op_reg()))
+  ok("15c con la contraseña y dentro de la ventana: se guarda y se anota registrar_huella",
+     n_ana() == antes + 1L && identical(LOG[[length(LOG)]]$action, "registrar_huella") &&
+       grepl("cuentas.passkey.registrada", aviso_de(output), fixed = TRUE))
+  session$setInputs(pwd = "buena", registrar = 3); RELOJ$t <- RELOJ$t + PASSKEY_AUTORIZA_S + 1
+  session$setInputs(creada = crear(credencial("ana"), op_reg()))
+  ok("15d la respuesta llega 181 s después de la contraseña: no se guarda", n_ana() == antes + 1L)
+  RELOJ$t <- T0
+  session$setInputs(pwd = "buena", registrar = 4)
+  session$setInputs(creada = list(error = "InvalidStateError"))
+  ok("15e el dispositivo ya estaba registrado: su aviso", grepl("cuentas.passkey.ya_registrado", aviso_de(output), fixed = TRUE))
+  session$setInputs(quitar = "no es un id!")
+  ok("15f quitar con un id que no es base64url: se ignora", n_ana() == antes + 1L)
+  session$setInputs(quitar = .pk_b64u(C15$id))
+  ok("15g quitar uno propio: se quita y se anota quitar_huella", n_ana() == antes &&
+     identical(LOG[[length(LOG)]]$action, "quitar_huella"))
+}))
+n0 <- REAUT$n
+.atrapar(shiny::testServer(passkeys_server, args = ARGS(TRUE), {
+  session$setInputs(abrir = 1, pwd = "buena", registrar = 1)
+  session$setInputs(creada = crear(credencial("ana"), op_reg()))
+}))
+ok("15h visitando un cliente: no pide la contraseña ni guarda nada", REAUT$n == n0)
+
+cat("-- 16. app.R y www/passkeys.js --\n")
+APP <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+JS  <- paste(readLines("www/passkeys.js", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+pos <- function(x) regexpr(x, APP, fixed = TRUE)[1]
+ok("16a ui(): ?passkey_reto= y ?passkey= antes de la entrada por pase y de secured_ui",
+   pos('query[["passkey_reto"]]') > 0 && pos('query[["passkey"]]') > 0 &&
+     pos('query[["passkey"]]') < pos("tok_sesion_vigente(gsub(") && pos('query[["passkey_reto"]]') < pos("tok_sesion_vigente(gsub("))
+ok("16b el botón de entrada solo se dibuja con passkeys_activo()",
+   grepl('if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) tagList(\n      tags$button(id = "hd-passkey-entrar"', APP, fixed = TRUE))
+ok("16c passkeys.js se carga en la página de entrada y en la app", lengths(regmatches(APP, gregexpr('passkeys.js?v=', APP, fixed = TRUE))) == 2L)
+ok("16d passkeys.js no escribe en la consola", !grepl("console\\.", JS))
+ok("16e passkeys.js registra hdPasskeyCrear y hdPasskeyFirmar", grepl("'hdPasskeyCrear'", JS, fixed = TRUE) && grepl("'hdPasskeyFirmar'", JS, fixed = TRUE))
+ok("16f el botón de ☰ no se ofrece al visitar un cliente", grepl('if (!in_jump) passkeys_boton(NS("pk"))', APP, fixed = TRUE))
 
 cat("-- 14. nada sensible en las salidas (condición 3) --\n")
 sensibles <- c(CFG$llave, r1$firma, r1$cdj, r1$ad, .pk_b64u(ANA$spki), como_query(r1), "tok-prueba-", "HASH-NO-DEBE-SALIR",
