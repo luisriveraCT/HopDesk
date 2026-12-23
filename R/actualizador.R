@@ -21,6 +21,8 @@
 # FASE 2 (tareas/ACTUALIZADOR_fase2_paso1.md): la casilla «VPS» de la conexión
 # (config.vps, llega al equipo dentro de cada objetivo), el plan que se vuelve
 # a publicar al guardar una conexión, y la tabla de equipos con «Revocar».
+# El vigía (4b, tareas/ACTUALIZADOR_fase2_aviso2h_paso0.md): las reglas puras
+# del aviso por un equipo VPS sin datos; lo corre scripts/actualizador_vigia_job.R.
 #
 # Lo que nunca hace: mandar secretos del ERP al equipo, ni llaves de AWS.
 # Las piezas que tocan S3 reciben un `almacen` (get/put/listar), así las
@@ -487,6 +489,117 @@ actualizador_promover_seguro <- function(cid, cmap, cada_seg = 60, promover = NU
       message(sprintf("[ACT] promoción falló para %s (%d seguidos): %s", cid, n, conditionMessage(e)))
     NULL
   }))
+}
+
+# ── 4b. El vigía: equipos VPS sin datos (tareas/ACTUALIZADOR_fase2_aviso2h_paso0.md) ─
+# Lo corre scripts/actualizador_vigia_job.R, un paso de notificaciones.yml
+# (AWS lo dispara cada 15 minutos), fuera de toda sesión. El último dato de un
+# equipo es el `fin` de su reporte más nuevo con al menos un objetivo en «ok»:
+# la promoción no sirve (solo avanza con la app abierta) ni la llave de
+# _datos.json (un pendiente reenviado llega con la corrida nueva y datos
+# viejos, CONTRATO §7.3). Solo se vigilan los equipos en modo servidor: una
+# computadora con VPN se apaga de noche por diseño.
+# El estado vive en <cliente>/avisos/ porque el rol del job solo escribe ahí.
+ACTUALIZADOR_VIGIA_HORAS     <- 2
+ACTUALIZADOR_VIGIA_ARRANQUE_H <- 26   # primera vez: solo los reportes de estas horas
+ACTUALIZADOR_VIGIA_KEY       <- "avisos/actualizador_vigia.rds"
+ACTUALIZADOR_VIGIA_ESTADOS   <- c("sin_acceso", "error_login", "sin_credencial", "error")
+
+.schema_actualizador_vigia <- function() tibble::tibble(
+  id_equipo      = character(),
+  modo           = character(),   # el último modo_tarea visto: servidor | usuario | NA
+  nombre         = character(),   # nombre_equipo del último reporte
+  alta           = as.POSIXct(character(), tz = "UTC"),
+  ultima_clave   = character(),   # la última llave vista: el marker de la siguiente vuelta
+  ultimo_ok      = as.POSIXct(character(), tz = "UTC"),   # NA = nunca
+  ultimo_reporte = as.POSIXct(character(), tz = "UTC"),
+  ultimo_estado  = character(),   # ok o el estado del último reporte sin ok
+  clave_aviso    = character(),   # NA = sin aviso vivo en este episodio
+  aviso_cliente  = character(),
+  aviso_staff    = character())
+
+.act_vigia_hora <- function(x) {
+  if (is.null(x) || !length(x) || is.na(x[1]) || !nzchar(as.character(x[1]))) return(as.POSIXct(NA, tz = "UTC"))
+  as.POSIXct(as.character(x[1]), format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+}
+.act_vigia_iso <- function(t) if (is.na(t)) "nunca" else .act_iso(t)
+
+# La fila de un equipo que el vigía ve por primera vez: empieza a leer los
+# reportes de las últimas ACTUALIZADOR_VIGIA_ARRANQUE_H horas, no todo su
+# historial (las llaves empiezan con la hora UTC de la corrida).
+actualizador_vigia_fila_nueva <- function(cid, id_equipo, equipo, ahora) {
+  desde <- format(as.POSIXct(ahora, tz = "UTC") - ACTUALIZADOR_VIGIA_ARRANQUE_H * 3600, "%Y%m%dT%H%M%SZ", tz = "UTC")
+  tibble::tibble(id_equipo = id_equipo, modo = NA_character_, nombre = NA_character_,
+                 alta = .act_vigia_hora(equipo$alta), ultima_clave = .act_clave(cid, paste0("erp_entrante/", id_equipo, "/", desde)),
+                 ultimo_ok = as.POSIXct(NA, tz = "UTC"), ultimo_reporte = as.POSIXct(NA, tz = "UTC"),
+                 ultimo_estado = NA_character_, clave_aviso = NA_character_,
+                 aviso_cliente = NA_character_, aviso_staff = NA_character_)
+}
+
+# Pasa los reportes nuevos (lista de list(clave, r), en orden de llave) por la
+# fila del equipo. Pura.
+actualizador_vigia_avanzar <- function(fila, reportes) {
+  for (x in reportes) {
+    r <- x$r
+    if (!is.list(r)) next
+    m <- r$modo_tarea
+    if (is.character(m) && length(m) == 1L && m %in% c("servidor", "usuario")) fila$modo <- m
+    nom <- r$huella$nombre_equipo
+    if (is.character(nom) && length(nom) == 1L && nzchar(nom)) fila$nombre <- nom
+    fin <- .act_vigia_hora(r$fin %||% r$inicio)
+    estados <- vapply(r$objetivos %||% list(), function(o) as.character(o$estado %||% NA_character_)[1], character(1))
+    if (any(estados %in% "ok")) {
+      if (!is.na(fin) && (is.na(fila$ultimo_ok) || fin > fila$ultimo_ok)) fila$ultimo_ok <- fin
+      fila$ultimo_estado <- "ok"
+    } else {
+      e <- estados[estados %in% ACTUALIZADOR_VIGIA_ESTADOS]
+      fila$ultimo_estado <- if (length(e)) e[1] else "error"
+    }
+    if (!is.na(fin) && (is.na(fila$ultimo_reporte) || fin > fila$ultimo_reporte)) fila$ultimo_reporte <- fin
+  }
+  fila
+}
+
+# "avisar", "retirar" o "nada" para la fila de un equipo. Callado: un equipo
+# en modo servidor, no revocado, cuyo último ok (o su alta, si nunca trajo
+# datos) tiene MÁS de `umbral_h` horas. Un aviso vivo de este episodio
+# (clave_aviso) no se repite; se retira cuando el equipo vuelve a traer datos,
+# deja de vigilarse (revocado, modo usuario) o no tiene con qué medirse.
+actualizador_vigia_decidir <- function(fila, revocado, ahora, umbral_h = ACTUALIZADOR_VIGIA_HORAS) {
+  vivo <- !is.na(fila$clave_aviso)
+  vigilado <- identical(fila$modo, "servidor") && !isTRUE(revocado)
+  ref <- if (!is.na(fila$ultimo_ok)) fila$ultimo_ok else fila$alta
+  callado <- vigilado && !is.na(ref) &&
+    as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), ref, units = "secs")) > umbral_h * 3600
+  if (callado && !vivo) "avisar" else if (!callado && vivo) "retirar" else "nada"
+}
+
+actualizador_vigia_clave <- function(fila) paste("actualizador_sin_datos", fila$id_equipo, .act_vigia_iso(fila$ultimo_ok), sep = "|")
+
+# Los dos avisos de un equipo callado: el del cliente (solo quien puede
+# descargar el actualizador) y el del staff en hd-admin. El texto, del
+# diccionario; la hora, de México (el job no tiene navegador).
+actualizador_vigia_avisos <- function(cid, fila, ahora, idioma = "es") {
+  hora <- function(t) tr("niveles.actualizador.vigia.hora", idioma = idioma,
+                         hora = format(t, "%Y-%m-%d %H:%M", tz = ZONA_OMISION))
+  desde <- if (!is.na(fila$ultimo_ok)) hora(fila$ultimo_ok)
+           else tr("niveles.actualizador.vigia.desde_alta", idioma = idioma, hora = hora(fila$alta))
+  equipo <- if (!is.na(fila$nombre) && nzchar(fila$nombre)) fila$nombre else fila$id_equipo
+  corre <- !is.na(fila$ultimo_reporte) &&
+    as.numeric(difftime(as.POSIXct(ahora, tz = "UTC"), fila$ultimo_reporte, units = "secs")) <= ACTUALIZADOR_VIGIA_HORAS * 3600
+  estado <- if (fila$ultimo_estado %in% ACTUALIZADOR_VIGIA_ESTADOS) fila$ultimo_estado else "error"
+  cuerpo <- if (corre)
+    tr("niveles.actualizador.vigia.cuerpo_sin_datos", idioma = idioma, equipo = equipo, desde = desde,
+       estado = tr(paste0("niveles.actualizador.vigia.estado.", estado), idioma = idioma))
+  else tr("niveles.actualizador.vigia.cuerpo_sin_corrida", idioma = idioma, equipo = equipo, desde = desde)
+  clave <- actualizador_vigia_clave(fila)
+  comun <- list(tipo = "automatico", severidad = "atencion", cuerpo = cuerpo, clave = clave,
+                repetir = FALSE)
+  list(
+    cliente = c(comun, list(titulo = tr("niveles.actualizador.vigia.titulo", idioma = idioma, equipo = equipo),
+                            permiso = "can_download_updater", enlace = "TIERS")),
+    staff = c(comun, list(titulo = tr("niveles.actualizador.vigia.titulo_staff", idioma = idioma, equipo = equipo, cliente = cid),
+                          niveles = niveles_staff())))
 }
 
 # ── 5. Usuarios: la tarjeta «Actualizador local» ─────────────────────────────
