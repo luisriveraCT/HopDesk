@@ -193,7 +193,7 @@ vigia_cliente <- function(cid, ahora, prueba, almacen) {
         vigia_contar("huella_cambiada")
         if (prueba) vigia_contar("prueba_no_escrito")
         else {
-          a <- actualizador_vigia_huella_avisos(cid, id, h)
+          a <- actualizador_vigia_huella_avisos(cid, id, h, ahora)
           idc <- tryCatch(avisos_agregar(cid, a$cliente, por = "sistema"), error = function(e) NULL)
           ids_ <- tryCatch(avisos_agregar(.VIGIA_HD_ADMIN, a$staff, por = "sistema"), error = function(e) NULL)
           if (!is.null(idc) && !is.null(ids_)) {
