@@ -16,6 +16,11 @@
 #      Agenda: pagar_hoy_sync, agenda_sync_config) ONLY in vacio
 #      (ACEPTADAS_T15_VACIO): the normal mode's list still names them, and
 #      the vacio list names nothing else (mutant: a write nobody foresaw)
+#   5. T197: in normal, the same two keys are accepted ONLY on a client's
+#      first time -- S3 answers 404 in a dev bucket (t15_primera_vez, HEAD
+#      injected, no network): an existing file, no answer (NA), another key
+#      or a prod bucket stay "no aceptada"; a mutant that does not ask the
+#      HEAD must make cases b and c fail
 # The harness's reader is taken alone (the file starts the whole app); the
 # "real" aws.s3 functions are stand-ins: nothing reaches S3.
 # Run from project root:  Rscript tests/test_perf11_arnes_vacio.R
@@ -91,7 +96,8 @@ T15 <- "tests/test_arranque_app_chromote.R"
 t <- new.env()
 for (e in parse(T15, keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && identical(as.character(e[[1]]), "<-") &&
-      as.character(e[[2]]) %in% c("ACEPTADAS_T15", "ACEPTADAS_T15_VACIO", "t15_no_aceptadas")) eval(e, envir = t)
+      as.character(e[[2]]) %in% c("ACEPTADAS_T15", "ACEPTADAS_T15_VACIO", "t15_no_aceptadas",
+                                 "ACEPTADAS_T15_PRIMERA", "t15_primera_vez")) eval(e, envir = t)
 linea <- function(k) sprintf("[ARRANQUE] escritura omitida s3saveRDS %s", k)
 agenda <- c("networks/pagar_hoy_sync.rds", "networks/agenda_sync_config.rds")
 ok("4 vacío: la primera vez de la Agenda está aceptada, con su motivo",
@@ -105,8 +111,52 @@ ok("4 mutante: la lista de vacío no acepta otra escritura (bancos_movimientos, 
              c("networks/bancos_movimientos.rds", "networks/pagar_hoy.rds")))
 txt15 <- paste(readLines(T15, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 ok("4 la T15 usa la lista de vacío solo con modo == \"vacio\"",
-   grepl('if (identical(modo, "vacio"))   # the empty tenant', txt15, fixed = TRUE) &&
+   grepl('if (identical(modo, "vacio")) {   # the empty tenant', txt15, fixed = TRUE) &&
    grepl("aceptadas = ACEPTADAS_T15_VACIO", txt15, fixed = TRUE))
+
+# ── 5 · T197: normal mode, a client's first opening of the Agenda ───────────
+DEVB <- "antiguedad-rds-dev"; PRODB <- "antiguedad-rds"
+cab <- function(resp) function(k) resp[[k]]   # the injected HEAD: TRUE / FALSE / NA per key
+colibri <- c("colibri/pagar_hoy_sync.rds", "colibri/agenda_sync_config.rds")
+# What is still "no aceptada" in normal mode, given the HEAD and the bucket:
+# the T15's own two steps (t15_no_aceptadas, then t15_primera_vez).
+fuera_normal <- function(llaves, resp, bucket = DEVB, primera = t$t15_primera_vez) {
+  f <- t$t15_no_aceptadas(linea(llaves))
+  f[!f %in% primera(f, bucket, existe = cab(resp))]
+}
+casos <- list(
+  a = function(pr) identical(fuera_normal(colibri, list("colibri/pagar_hoy_sync.rds" = FALSE,
+                                                         "colibri/agenda_sync_config.rds" = FALSE), primera = pr), character(0)),
+  b = function(pr) identical(unname(fuera_normal("networks/pagar_hoy_sync.rds",
+                                                 list("networks/pagar_hoy_sync.rds" = TRUE), primera = pr)),
+                             "networks/pagar_hoy_sync.rds"),
+  c = function(pr) identical(unname(fuera_normal("colibri/agenda_sync_config.rds",
+                                                 list("colibri/agenda_sync_config.rds" = NA), primera = pr)),
+                             "colibri/agenda_sync_config.rds"),
+  d = function(pr) identical(unname(fuera_normal(c("colibri/bancos_movimientos.rds", "colibri/pagar_hoy.rds"),
+                                                 list("colibri/bancos_movimientos.rds" = FALSE, "colibri/pagar_hoy.rds" = FALSE),
+                                                 primera = pr)),
+                             c("colibri/bancos_movimientos.rds", "colibri/pagar_hoy.rds")))
+ok("5a primera vez (HEAD 404 en dev): las dos llaves de la Agenda quedan aceptadas", casos$a(t$t15_primera_vez))
+ok("5b el archivo existe (HEAD 200): sigue no aceptada -- se escribiría sobre una Agenda real", casos$b(t$t15_primera_vez))
+ok("5c el HEAD no responde (NA): sigue no aceptada (falla cerrada)", casos$c(t$t15_primera_vez))
+ok("5d otra llave del cliente, aunque no exista: sigue no aceptada", casos$d(t$t15_primera_vez))
+preguntas <- 0L
+ok("5e bucket de prod: sigue no aceptada y el HEAD no se pregunta",
+   identical(t$t15_primera_vez("colibri/agenda_sync_config.rds", PRODB,
+                               existe = function(k) { preguntas <<- preguntas + 1L; FALSE }), character(0)) &&
+   identical(preguntas, 0L))
+ok("5f la lista de siempre (ACEPTADAS_T15) sigue sin aceptarlas por sí sola",
+   identical(unname(t$t15_no_aceptadas(linea(colibri))), colibri))
+ok("5 la T15 usa t15_primera_vez solo fuera de vacío, y dice cada llave aceptada",
+   grepl("primera <- t15_primera_vez(fuera)", txt15, fixed = TRUE) &&
+   grepl("primera vez aceptada (no existía en %s)", txt15, fixed = TRUE))
+# The mutant: accepts without asking the HEAD (as if every key were a 404).
+mutante <- function(llaves, bucket, existe) t$t15_primera_vez(llaves, bucket, existe = function(k) FALSE)
+mb <- casos$b(mutante); mc <- casos$c(mutante)
+cat(sprintf("   mutante (no mira el HEAD): caso b %s, caso c %s\n",
+            if (mb) "pasa" else "FALLA", if (mc) "pasa" else "FALLA"))
+ok("5 mutante: una regla que no mira el HEAD hace fallar b y c", !mb && !mc)
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
