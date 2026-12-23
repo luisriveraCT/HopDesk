@@ -591,6 +591,7 @@ R/ppl_generator.R	cuenta_origen debe tener al menos 11 dígitos	problems de vali
 R/ppl_generator.R	áéíóúñü	tabla de chartr para limpiar acentos en el archivo del banco
 R/ppl_generator.R	aeionu u	tabla de chartr para limpiar acentos en el archivo del banco
 R/ppl_generator.R	Latin-ASCII	transliterador de stringi, no se muestra
+R/monedas.R	Latin-ASCII	transliterador de stringi, no se muestra
 R/monedas.R	m n	palabra de moneda que se reconoce en datos del banco (moneda_palabra_banco)
 R/monedas.R	moneda nacional	palabra de moneda que se reconoce en datos del banco (moneda_palabra_banco)
 R/monedas.R	dolar americano	palabra de moneda que se reconoce en datos del banco (moneda_palabra_banco)

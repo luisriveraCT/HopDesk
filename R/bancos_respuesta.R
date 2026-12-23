@@ -204,7 +204,7 @@ btr_beneficiarios <- function(json_str) {
 .btr_cuenta <- function(x) { x <- gsub("[^0-9]", "", as.character(x)); x[is.na(x)] <- ""; sub("^0+", "", x) }
 .btr_mismo_importe <- function(a, b) !is.na(a) & !is.na(b) & abs(as.numeric(a) - as.numeric(b)) < 0.005
 
-# The report's Divisa ("MN", "USD", "Dólares"...) as an ISO code, through
+# The report's Divisa ("MN", "USD", "Dólares"...) as a catalog code, through
 # moneda_de_texto() (R/monedas.R); anything else NA (never guessed).
 btr_moneda <- function(divisa) moneda_de_texto(divisa)
 
