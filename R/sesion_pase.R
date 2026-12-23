@@ -174,14 +174,19 @@ pase_de_cookie <- function(cabecera) {
 # presented back (so its cookie reached a browser). A replaced jti that comes
 # back after the grace is a theft only when its sucesor was seen; when it was
 # not, the rotation's answer was lost and the browser gets the sucesor
-# (E2, 2026-12-22, point 4).
+# (E2, 2026-12-22, point 4). reentregado: when this jti was handed over
+# again that way. A jti that itself came by a re-handover and comes back
+# replaced with an unseen sucesor is a theft: a second lost answer in a row
+# is rare, while a thief's script that rotates first and never calls
+# ?pase_ok= would otherwise win every time (E2, 3rd review C).
 .pase_tabla_schema <- function() data.frame(
   huella = character(), jti = character(), emitido = character(),
   reemplazado = character(), sucesor = character(), visto = character(),
-  stringsAsFactors = FALSE)
+  reentregado = character(), stringsAsFactors = FALSE)
 .pase_fila <- function(h, jti, emitido) data.frame(
   huella = h, jti = jti, emitido = emitido, reemplazado = NA_character_,
-  sucesor = NA_character_, visto = NA_character_, stringsAsFactors = FALSE)
+  sucesor = NA_character_, visto = NA_character_, reentregado = NA_character_,
+  stringsAsFactors = FALSE)
 
 .pase_completar <- function(raw) {
   s <- .pase_tabla_schema()
@@ -346,7 +351,18 @@ pase_decidir <- function(texto, ahora = Sys.time(), piezas = list()) {
     }
     if (is.na(edad) || edad > PASE_GRACIA_S) {
       if (!is.na(suc$visto)) return(robo())
+      if (!is.na(fila$reentregado %||% NA_character_)) {
+        message("[PASE] a re-handed pass lost its answer again: treated as a theft")
+        return(robo())
+      }
       message("[PASE] lost answer: the browser gets its unseen sucesor again (not a theft)")
+      marca <- .pase_utc(ahora); js <- suc$jti
+      okm <- tryCatch(modificar(function(t) {
+        t$reentregado[t$huella == h & t$jti == js & is.na(t$reentregado)] <- marca
+        t
+      }), error = function(e) FALSE)
+      if (!isTRUE(okm)) message("[PASE] could not mark the re-handover (entry goes on)")
+      suc$reentregado <- marca
     }
     fila <- suc
   }

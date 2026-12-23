@@ -123,6 +123,7 @@ ok("3d3 el sucesor entregado es un pase válido", !is.null(pase_verificar(pase_f
 ok("3d4 presentar el sucesor (joven) lo marca visto, sin rotar", {
   r <- pase_decidir(pase_firmar(d$nuevo, LL), T0 + 900, PZ)
   identical(r$estado, "ok") && identical(r$nuevo$jti, d$nuevo$jti) && !is.na(MEM$t$visto[MEM$t$jti == d$nuevo$jti]) && nrow(MEM$t) == 2L })
+ok("3d5 E2-C: la reentrega queda marcada en la fila del sucesor", !is.na(MEM$t$reentregado[MEM$t$jti == d$nuevo$jti]))
 ok("3e el viejo DESPUÉS de la gracia con el sucesor ya visto: robo, y se borran TODOS los pases del usuario", {
   r <- pase_decidir(p$texto, T0 + 600 + PASE_GRACIA_S + 400, PZ)
   identical(r$estado, "robo") && !any(MEM$t$huella == .pase_huella("ana", LL)) })
@@ -143,6 +144,36 @@ ok("3i jti que no está en la tabla (revocado o vencido): no", identical(pase_de
 reiniciar(); p <- emitir_pase(); Sys.setenv(HOPDESK_PASE_KEY = "")
 ok("3j sin HOPDESK_PASE_KEY: no, y no lee nada", { MEM$falla_leer <- TRUE; identical(pase_decidir(p$texto, T0 + 60, PZ)$estado, "no") })
 Sys.setenv(HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas")
+
+cat("-- 3c. E2-C: el script ladrón que rota primero y nunca llama ?pase_ok= --\n")
+ok("3o el escenario de E2: el ladrón rota J1->J2, la víctima (J2 aún joven) lo recibe por reentrega, el ladrón rota J2->J3; la víctima con J2 = robo", {
+  reiniciar(); cuenta_normal(); j1 <- emitir_pase()
+  l1 <- pase_decidir(j1$texto, T0 + 700, PZ)                                  # thief: J1 -> J2 (unseen)
+  v1 <- pase_decidir(j1$texto, T0 + 1000, PZ)                                 # victim: re-handed J2 (young: not rotated)
+  j2 <- pase_firmar(v1$nuevo, LL)
+  invisible(sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", j2)), T0 + 1001, PZ))   # victim's pase_ok: J2 seen
+  l2 <- pase_decidir(pase_firmar(l1$nuevo, LL), T0 + 1400, PZ)                # thief: J2 -> J3 (unseen)
+  v2 <- pase_decidir(j2, T0 + 4600, PZ)                                       # victim with J2, an hour later
+  identical(v1$estado, "ok") && identical(v1$nuevo$jti, l1$nuevo$jti) && identical(l2$estado, "ok") &&
+    !identical(l2$nuevo$jti, l1$nuevo$jti) && identical(v2$estado, "robo") && !nrow(MEM$t) })
+ok("3o2 si el sucesor reentregado ya tiene 10 min, la víctima lo recibe ROTADO y el ladrón cae en robo al presentar J2", {
+  reiniciar(); cuenta_normal(); j1 <- emitir_pase()
+  l1 <- pase_decidir(j1$texto, T0 + 700, PZ)
+  v1 <- pase_decidir(j1$texto, T0 + 3600, PZ)
+  invisible(sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", pase_firmar(v1$nuevo, LL))), T0 + 3601, PZ))
+  identical(v1$estado, "ok") && !identical(v1$nuevo$jti, l1$nuevo$jti) &&
+    identical(pase_decidir(pase_firmar(l1$nuevo, LL), T0 + 4300, PZ)$estado, "robo") })
+ok("3p el móvil real: UNA respuesta perdida, reentrega, y después todo normal (sin robo)", {
+  reiniciar(); cuenta_normal(); j1 <- emitir_pase()
+  d1 <- pase_decidir(j1$texto, T0 + 700, PZ)                                  # rotation whose 302 is lost
+  v1 <- pase_decidir(j1$texto, T0 + 3600, PZ)                                 # re-handed J2
+  j2 <- pase_firmar(v1$nuevo, LL)
+  invisible(sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", j2)), T0 + 3601, PZ))
+  v2 <- pase_decidir(j2, T0 + 7200, PZ)                                       # next renewal: normal rotation
+  j3 <- pase_firmar(v2$nuevo, LL)
+  invisible(sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", j3)), T0 + 7201, PZ))
+  v3 <- pase_decidir(j3, T0 + 10800, PZ)
+  identical(v1$estado, "ok") && identical(v2$estado, "ok") && !identical(v2$nuevo$jti, v1$nuevo$jti) && identical(v3$estado, "ok") })
 
 cat("-- 3b. E2-3: un pase joven no rota (F5 y pestañas restauradas no escriben) --\n")
 reiniciar(); cuenta_normal(); p <- emitir_pase(); MEM$escrituras <- 0L
