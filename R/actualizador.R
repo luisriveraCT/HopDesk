@@ -524,8 +524,10 @@ actualizador_equipos_filas <- function(eqs) {
 
 actualizador_ui <- function(id) shiny::uiOutput(shiny::NS(id, "tarjeta"))
 
-actualizador_server <- function(id, shared, client_id) {
+# almacen: NULL = S3 (la app); una prueba pasa uno en memoria (nunca parcha aws.s3).
+actualizador_server <- function(id, shared, client_id, almacen = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
+    alm <- function() almacen %||% .act_almacen_s3()
     ns <- session$ns
     usuario <- shiny::reactive(tryCatch(shared$usuario(), error = function(e) NULL))
     permitido <- shiny::reactive(isTRUE(puede(usuario(), "can_download_updater")))
@@ -559,7 +561,7 @@ actualizador_server <- function(id, shared, client_id) {
       if (!permitido()) return(NULL)
       refresco()
       cid <- tolower(client_id() %||% "")
-      eqs <- tryCatch(actualizador_equipos(cid), error = function(e) {
+      eqs <- tryCatch(actualizador_equipos(cid, alm()), error = function(e) {
         message("[ACT] equipos de ", cid, " no leídos: ", conditionMessage(e)); NULL })
       if (is.null(eqs)) return(NULL)
       actualizador_equipos_filas(eqs)
@@ -579,7 +581,7 @@ actualizador_server <- function(id, shared, client_id) {
       u <- usuario()
       cid <- tolower(client_id() %||% "")
       hecho <- tryCatch({
-        actualizador_revocar_equipo(u, cid, a$ids[1], log = function(desc, id) tryCatch(log_action(
+        actualizador_revocar_equipo(u, cid, a$ids[1], almacen = alm(), log = function(desc, id) tryCatch(log_action(
           user = u$user, module = "actualizador", action = "revocar", description = desc, target_id = id,
           client_id = cid, viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) cid)),
           error = function(e) message("[ACT] revocación no registrada: ", conditionMessage(e))))
