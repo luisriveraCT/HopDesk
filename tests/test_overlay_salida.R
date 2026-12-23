@@ -154,6 +154,65 @@ if (!nzchar(node)) {
   ok(sprintf("1m  production's 16:39 sign-in: it goes at %.2f s from Phase 1, never before the tab is drawn (28 s)",
              r$prod$t / 1000), identical(r$prod$v, "quitar") && r$prod$t == 29500)
 
+  # ── 1b. PERF25: the silence counts from the last message WITH content ──────
+  # The lab's warm opening (reportes/PERF25_espera_final_paso0.md, corrida 4,
+  # apertura 2), in ms from the click: the 100 % at 9500, the last content at
+  # 10030, a burst of empty busy/idle pairs 9750-10050, a server timer's lone
+  # empty pair 10910-11170. Old rule: it went 1.5 s after 11170.
+  r <- correr_node(c(
+    "var w = pagina({ app: false, ahora: 0 }).win, H = w.hldSalida, r = {};",
+    "var base = { pct100At: 10000, temaAt: 8000, busy: false, pestanaLista: true, menuListo: true };",
+    "function con(extra) { var o = {}; for (var k in base) o[k] = base[k]; for (var k2 in extra) o[k2] = extra[k2]; return o; }",
+    # an empty pair after the content does not restart the silence
+    "r.rafaga = H.decidir(con({ contenidoAt: 10000, idleAt: 12000 }), 11600);",
+    # content restarts it
+    "r.cont_corto = H.decidir(con({ contenidoAt: 12000, idleAt: 12000 }), 13499);",
+    "r.cont_ok = H.decidir(con({ contenidoAt: 12000, idleAt: 12000 }), 13500);",
+    # busy open: never, however long since the content
+    "r.busy = H.decidir(con({ contenidoAt: 5000, idleAt: 5000, busy: true }), 20000);",
+    "r.busy_tope = H.decidir(con({ contenidoAt: 5000, idleAt: 5000, busy: true }), 40000);",
+    # the content before the 100 %: from the 100 %
+    "r.antes_100 = H.decidir(con({ contenidoAt: 5000, idleAt: 5000 }), 11499);",
+    "r.antes_100_ok = H.decidir(con({ contenidoAt: 5000, idleAt: 5000 }), 11500);",
+    # the other guards hold with contenidoAt
+    "r.sin_tema = H.decidir(con({ contenidoAt: 10000, idleAt: 10000, temaAt: 0 }), 20000);",
+    "r.sin_pestana = H.decidir(con({ contenidoAt: 10000, idleAt: 10000, pestanaLista: false }), 20000);",
+    "r.sin_menu = H.decidir(con({ contenidoAt: 10000, idleAt: 10000, menuListo: false }), 20000);",
+    # the lab's opening, step by step (250 ms, as the watcher)
+    "function correr(usar) { var s = con({ pct100At: 9500, contenidoAt: usar ? 0 : undefined, idleAt: 0, busy: false }), ev = [];",
+    "  for (var t = 9750; t <= 10050; t += 10) ev.push([t, (t % 20 === 0) ? 'busy' : 'idle']);",
+    "  ev.push([10030, 'cont']); ev.push([10910, 'busy']); ev.push([11170, 'idle']);",
+    "  ev.sort(function (a, b) { return a[0] - b[0]; }); var i = 0;",
+    "  for (var t2 = 9500; t2 <= 20000; t2 += 10) {",
+    "    while (i < ev.length && ev[i][0] <= t2) { var e = ev[i++];",
+    "      if (e[1] === 'busy') s.busy = true; else if (e[1] === 'idle') { s.busy = false; s.idleAt = e[0]; } else if (usar) s.contenidoAt = e[0]; }",
+    "    if (t2 % 250 === 0 && H.decidir(s, t2) !== 'esperar') return t2; }",
+    "  return null; }",
+    "r.lab_nuevo = correr(true); r.lab_viejo = correr(false);",
+    # what is content
+    "var m = { busy_b: { busy: 'busy' }, busy_i: { busy: 'idle' }, vacio: { values: {}, errors: {}, inputMessages: [] },",
+    "  valores: { values: { a: 1 }, errors: {}, inputMessages: [] }, custom: { custom: { hdTema: {} } },",
+    "  input: { values: {}, errors: {}, inputMessages: [{ id: 'x', message: {} }] }, errores: { errors: { o: 'e' } },",
+    "  recalc: { recalculating: { name: 'o', status: 'recalculating' } }, progreso: { progress: { type: 'binding' } },",
+    "  config: { config: { workerId: '' } }, nulo: null, texto: 'x' };",
+    "r.es = {}; Object.keys(m).forEach(function (k) { r.es[k] = H.esContenido(m[k]); });",
+    "console.log(JSON.stringify(r));"))
+  ok("1u  PERF25: empty busy/idle pairs after the last content do not restart the silence", identical(r$rafaga, "quitar"))
+  ok("1v  PERF25: a message with content restarts it (1499 ms waits, 1500 ms goes)",
+     identical(r$cont_corto, "esperar") && identical(r$cont_ok, "quitar"))
+  ok("1w  PERF25: with a flush open (busy) it never goes, however long since the content; only the cap",
+     identical(r$busy, "esperar") && identical(r$busy_tope, "tope"))
+  ok("1x  PERF25: content before the 100 %: the silence counts from the 100 %",
+     identical(r$antes_100, "esperar") && identical(r$antes_100_ok, "quitar"))
+  ok("1y  PERF25: the theme, the drawn tab and the menu still hold it",
+     identical(r$sin_tema, "esperar") && identical(r$sin_pestana, "esperar") && identical(r$sin_menu, "esperar"))
+  ok(sprintf("1z  PERF25: the lab's opening goes at %s ms (content 10030 + 1500, after the timer's pair closes), not at %s (old rule)",
+             format(r$lab_nuevo), format(r$lab_viejo)),
+     identical(as.integer(r$lab_nuevo), 11750L) && identical(as.integer(r$lab_viejo), 12750L))
+  ok("1z2 PERF25: content = anything but the busy bracket and the empty values message",
+     identical(unlist(r$es[c("busy_b", "busy_i", "vacio", "nulo", "texto")]), c(busy_b = FALSE, busy_i = FALSE, vacio = FALSE, nulo = FALSE, texto = FALSE)) &&
+       all(unlist(r$es[c("valores", "custom", "input", "errores", "recalc", "progreso", "config")])))
+
   # ── 2. The mark and the first-frame cover ──────────────────────────────────
   r <- correr_node(c(
     "var A = 1000000, r = {};",

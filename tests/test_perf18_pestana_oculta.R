@@ -70,7 +70,9 @@ if (!nzchar(node)) {
      isTRUE(r$o3_al_ocultar) && isTRUE(r$o3_cuadros_despues))
   ok("O4  shown again: one look at once, without waiting for the watcher", isTRUE(r$o4_antes) && isTRUE(r$o4_mirada))
   ok("O5  no 100 % ever: the 120 s cap, soltada=tope (motivo tope_carga)", isTRUE(r$o5_tope))
-  ok("O6  busy again inside the silence: the first look waits, the next one lets it go",
+  ok("O6  PERF25: an empty busy/idle pair inside the silence does not start it over: the first look lets go",
+     isTRUE(r$o6_vacio_sale))
+  ok("O6b content inside the silence starts it over: the first look waits, the next one lets it go",
      isTRUE(r$o6_espera) && isTRUE(r$o6_sale))
 }
 

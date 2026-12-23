@@ -20,7 +20,14 @@
        - the 100 % came (Phase 2 finished);
        - the client's theme came (the server's hdTema message);
        - the open tab has content and nothing in it is recalculating;
-       - Shiny has been idle for SILENCIO ms (no shiny:busy since);
+       - Shiny is not busy, and SILENCIO ms have passed since the last
+         message WITH CONTENT (PERF25: esContenido() below). Empty flushes --
+         a busy/idle pair, an empty values message -- do not restart it: a
+         burst of them at the end of the opening and a server timer's lone
+         pair (requisitions' version, the heartbeat, the bus) kept the app,
+         already built, covered 2.7 s [2.0-3.3] instead of 1.5 (24 warm
+         openings in the lab, reportes/PERF25_espera_final_paso0.md). Busy
+         still holds it: it never goes while a flush is open;
        - the ☰ menu has at least one entry showing (T88-1c): until the
          server's tier rules arrive, a client's menu can have none, and a
          click there finds nothing (seen by ISO, T98: ~10 s on a first
@@ -45,7 +52,8 @@
     REINTENTO: 15000,       /* VEL-CONEXION: a look at the server every 15 s while not connected */
     REINTENTOS_MAX: 3,      /* ... and at most 3 reloads in a row from it (no reload loop) */
     /* s: {cargaAt, conectadoAt, sinConexionAt, pct100At, temaAt, busy, idleAt,
-       pestanaLista, menuListo}; times in ms.
+       contenidoAt, pestanaLista, menuListo}; times in ms. Without contenidoAt
+       (a state from before PERF25) the silence counts from idleAt.
        'esperar' | 'quitar' | 'tope' | 'sin_conexion' */
     decidir: function(s, ahora) {
       if (!s) return 'esperar';
@@ -56,8 +64,27 @@
       if (!s.pct100At) return 'esperar';
       if (ahora - s.pct100At >= this.TOPE) return 'tope';
       if (!s.temaAt || s.busy || !s.pestanaLista || !s.menuListo) return 'esperar';
-      if (ahora - Math.max(s.idleAt || 0, s.pct100At) < this.SILENCIO) return 'esperar';
+      var calma = (typeof s.contenidoAt === 'number') ? s.contenidoAt : (s.idleAt || 0);   /* PERF25 */
+      if (ahora - Math.max(calma, s.pct100At) < this.SILENCIO) return 'esperar';
       return 'quitar';
+    },
+    /* PERF25: whether a message from the server carries something. Not
+       content: Shiny's busy bracket ({busy: 'busy'|'idle'}) and an empty
+       values message ({values: {}, errors: {}, inputMessages: []}) -- the
+       same rule as tests/test_t148_enlace_revocado_chromote.R's
+       es_periodico(). Everything else is content (values, custom, errors,
+       inputMessages, progress, recalculating, config, ...). */
+    esContenido: function(m) {
+      if (!m || typeof m !== 'object') return false;
+      var vacio = function(x) { return x == null || (typeof x === 'object' && Object.keys(x).length === 0); };
+      var hay = false;
+      for (var k in m) {
+        if (!Object.prototype.hasOwnProperty.call(m, k)) continue;
+        if (k === 'busy') continue;
+        if ((k === 'values' || k === 'errors' || k === 'inputMessages') && vacio(m[k])) continue;
+        hay = true;
+      }
+      return hay;
     },
     /* T88-1c: whether the menu has an entry showing. links: the navbar's
        a[data-value]; estilo(el) -> its computed style. An entry is hidden
@@ -210,7 +237,7 @@
       };
     }
     var H = window._hld;
-    if (!H.salida) H.salida = { cargaAt: _cargaAt, pct100At: 0, temaAt: 0, busy: false, idleAt: 0, pestanaLista: false };
+    if (!H.salida) H.salida = { cargaAt: _cargaAt, pct100At: 0, temaAt: 0, busy: false, idleAt: 0, contenidoAt: 0, pestanaLista: false };
 
     /* 1a -- What section 0 needs: the theme message and Shiny's busy/idle.
        A listener on shiny:message, not a second hdTema handler (that would
@@ -218,6 +245,7 @@
     $(document).on('shiny:connected', function() { _alConectar(); });
     $(document).on('shiny:message', function(e) {
       if (!H.salida.conectadoAt) _alConectar();   /* a message came: the socket is up */
+      if (window.hldSalida.esContenido(e.message)) H.salida.contenidoAt = Date.now();   /* PERF25 */
       var c = e.message && e.message.custom;
       if (c && c.hdTema) { H.salida.temaAt = Date.now(); _revisarLuego(50); }   /* PERF18: the theme may be the last thing missing */
     });
