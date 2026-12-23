@@ -239,6 +239,18 @@ MERCADO_DIAS_ATRAS    <- 14L    # each request asks for the last 14 days
 
 MERCADO_HIJO_TOPE_SEG <- 180   # a child still running after this is killed
 
+# The child inherits the app's environment and nothing else. An R process
+# reads the .Renviron of the folder it starts in (the app's, by callr's
+# default) and that file would override what it inherited -- a local
+# .Renviron with another BANXICO_TOKEN than the one this process uses (the
+# app run locally over .Renviron.local, a test's fake server). R_ENVIRON_USER
+# pointing to an empty file makes R read that one instead.
+.mercado_renviron_vacio <- function() {
+  f <- file.path(tempdir(), "hd_mercado_hijo.Renviron")
+  if (!file.exists(f)) file.create(f)
+  normalizePath(f, winslash = "/")
+}
+
 # What a finished child left: its result, or NULL when it failed -- an error
 # (get_result() stops), a non-zero exit, or an error line in its stderr
 # (whose text is never copied to the log: only that it failed).
@@ -271,7 +283,8 @@ mercado_datos_refrescar <- function(ahora = Sys.time(), forzar = FALSE, en_fondo
                     error = function(e) { .mercado_log_falla("proceso"); "falla" }))
   tryCatch({
     job <- callr::r_bg(.mercado_hijo, args = list(archivos = archivos, hoy = format(hoy), obtenido = obtenido),
-                       supervise = TRUE)       # the environment (and the tokens in it) is inherited
+                       supervise = TRUE,       # the environment (and the tokens in it) is inherited --
+                       env = c(callr::rcmd_safe_env(), R_ENVIRON_USER = .mercado_renviron_vacio()))
     .MERCADO_DATOS$job <- job
     inicio <- Sys.time()
     revisar <- function() {

@@ -19,7 +19,8 @@
 #   9  the T74 lessons: the child's errors reach the app's log (never its
 #      text, a URL or the token); absolute paths, any working directory;
 #      a hung child killed; the token by environment, never in its command
-#      line (7.2, 7.5); the child never touches S3
+#      line (7.2, 7.5); the child never touches S3; a .Renviron in the folder
+#      it starts in never overrides what it inherited (9.7)
 #
 # Run from project root:  Rscript tests/test_t116_f3_cuadros.R
 # =============================================================================
@@ -272,6 +273,20 @@ esperar_hijo()
 ok("9.2 lanzado desde otro directorio (como Rtmp*): carga por rutas absolutas y llena las cachés",
    identical(r, "lanzado") && nrow(mercado_cache(HOY + 7200)$bce) == 18L)
 ok("9.3 el hijo recibe rutas absolutas, ninguna relativa", all(grepl("^([A-Za-z]:)?/", .mercado_archivos_hijo())))
+# 9.7 the child keeps what it inherited even when the folder it starts in has
+# a .Renviron (a local copy of the app has one): its token is the app's.
+dir_env <- file.path(tempdir(), "t116_renviron"); dir.create(dir_env, showWarnings = FALSE)
+writeLines("BANXICO_TOKEN=otro_token_del_archivo", file.path(dir_env, ".Renviron"))
+srv$log_borrar(); s3_memoria_reset(); lineas_log <- character(); .MERCADO_DATOS$intento <- NULL
+antes <- setwd(dir_env)
+r <- mercado_datos_refrescar(HOY)
+setwd(antes)
+esperar_hijo()
+lg <- srv$log()
+ok("9.7 lanzado desde una carpeta con .Renviron: Banxico recibe el token heredado, no el del archivo",
+   identical(r, "lanzado") && any(lg$consulta == "token=ok") && !any(lg$consulta == "token=no") &&
+     !any(grepl("^mercado: refresco falló", lineas_log)), paste(lineas_log, collapse = " | "))
+unlink(dir_env, recursive = TRUE)
 # 9.4 a hung child is killed past its limit.
 srv$config(modifyList(CONF, list(banxico = list(modo = "lento", segundos = 20))))
 s3_memoria_reset(); lineas_log <- character(); .MERCADO_DATOS$intento <- NULL
