@@ -35,9 +35,11 @@ suppressPackageStartupMessages(library(shiny))
 for (f in c("R/i18n.R", "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R",
             "R/ui_components.R", "R/erp_connector_registry.R", "R/actualizador.R")) suppressMessages(source(f))
 assign(".i18n_dir", file.path(getwd(), "www", "i18n"), envir = globalenv())
-puede <- function(u, clave) identical(clave, "can_download_updater") && isTRUE(u$dev)
-LOGS <- character()
-log_action <- function(user, module, action, description, target_id = NULL, ...) LOGS <<- c(LOGS, paste(action, target_id))
+# The app code runs in its own environment; R/actualizador.R looks these up in the global one.
+assign("puede", function(u, clave) identical(clave, "can_download_updater") && isTRUE(u$dev), envir = globalenv())
+assign("LOGS", character(), envir = globalenv())
+assign("log_action", function(user, module, action, description, target_id = NULL, ...)
+  assign("LOGS", c(get("LOGS", envir = globalenv()), paste(action, target_id)), envir = globalenv()), envir = globalenv())
 m <- new.env(parent = emptyenv())
 hay <- function(k) exists(k, envir = m, inherits = FALSE)
 al <- list(get = function(k) if (hay(k)) get(k, envir = m) else NULL,
@@ -57,7 +59,7 @@ server <- function(input, output, session) {
   actualizador_server("act", shared = list(usuario = reactive(u), home_client_id = function() "networks"),
                       client_id = reactive("networks"), almacen = al)
   output$eco_txt <- renderText({ invalidateLater(500)
-    jsonlite::toJSON(list(rev = I(actualizador_revocados("networks", al)$equipos), logs = I(LOGS)), auto_unbox = TRUE) })
+    jsonlite::toJSON(list(rev = I(actualizador_revocados("networks", al)$equipos), logs = I(get("LOGS", envir = globalenv()))), auto_unbox = TRUE) })
 }
 shinyApp(ui, server)
 ', deparse(repo), if (dev) "TRUE" else "FALSE")
