@@ -403,7 +403,7 @@ passkey_reto_respuesta <- function(request, cfg = .pk_cfg(), ahora = Sys.time())
 # verify (signature, credential of the userHandle's own row), the account,
 # SPEND the challenge (conditional write), then the pass's row, then the
 # token. `piezas`: leer, modificar (passkeys table), modificar_pase,
-# entrada, lock, log (tests); `registro`: shinymanager's .tok.
+# entrada, lock (tests); `registro`: shinymanager's .tok.
 passkey_entrar <- function(request, ahora = Sys.time(), piezas = list(), registro = NULL, cfg = .pk_cfg()) {
   no <- function(m) { message("[PASSKEY] entry refused: ", m)
     shiny::httpResponse(302L, content_type = "text/plain", content = "",
@@ -435,8 +435,7 @@ passkey_entrar <- function(request, ahora = Sys.time(), piezas = list(), registr
   info$hd_via_pase <- TRUE   # the pass is already issued: no ?emitir=
   token <- registro$generate(info$user)
   registro$add(token, info)
-  log_f <- piezas$log %||% log_action
-  tryCatch(log_f(user = info$user, module = "acceso", action = "entrar_con_huella",
+  tryCatch(log_action(user = info$user, module = "acceso", action = "entrar_con_huella",
                  description = tr("cuentas.passkey.log.entrar"),
                  client_id = info$client_id, viewer_home_client_id = info$client_id),
            error = function(e) message("[PASSKEY] log_action failed"))

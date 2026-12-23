@@ -83,7 +83,7 @@ cuenta_normal <- function() { CUENTA$filas <- list(ana = fila_de("ana"), beto = 
 entrada_f <- function(u) if (identical(CUENTA$estado, "ok") && !is.null(CUENTA$filas[[u]]))
   list(estado = "ok", filas = CUENTA$filas[[u]]) else list(estado = CUENTA$estado %||% "no")
 PZ <- list(leer = leer_f, modificar = mod_f, modificar_pase = mod_pase_f,
-           entrada = entrada_f, lock = function() CUENTA$lock, log = log_action)
+           entrada = entrada_f, lock = function() CUENTA$lock)
 
 Registro <- function() { e <- new.env(); e$tokens <- list()
   e$generate <- function(user) paste0("tok-prueba-", length(e$tokens) + 1L)
