@@ -157,7 +157,7 @@ protegido("save_erp_connections con base (relee y rebasa)", k,
 # client at sign-in) and Banxico's FIX almost always find nothing to write: a
 # plain read first, and the operation (HEAD + re-read + write) only if
 # something is missing.
-for (f in c("R/forecasting_metric_registry.R", "R/forecasting_sources.R")) suppressMessages(sys.source(f, envir = globalenv()))
+for (f in c("R/catalogo_mercado.R", "R/forecasting_metric_registry.R", "R/forecasting_sources.R")) suppressMessages(sys.source(f, envir = globalenv()))
 olvidar <- function() if (exists(".fcs_sembrado_olvidar", mode = "function")) .fcs_sembrado_olvidar()
 s3_memoria_reset(); olvidar(); .GlobalEnv$.sync_versiones <- list()
 silencio(forecasting_seed_if_empty(client_id = CID))

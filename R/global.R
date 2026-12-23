@@ -481,6 +481,8 @@ source("R/persistence.R")
 source("R/pagos_generados_persistence.R")
 source("R/email_service.R")
 source("R/policy_engine.R")
+source("R/catalogo_mercado.R")   # Forecasting F1: the one list of market series (before mercado.R, fx_banxico.R and the seed)
+source("R/mercado_series.R")     # Forecasting F1: the shared store of market series (no reader yet)
 source("R/mercado.R")   # T116 F2: countries + the staff's official calendar
 source("R/tier_registry.R")
 source("R/permisos.R")

@@ -22,7 +22,7 @@ ok <- function(label, expr) {
   else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
 source("tests/helpers/s3_memoria.R")
-suppressMessages(source("R/fx_banxico.R"))
+suppressMessages({ source("R/catalogo_mercado.R"); source("R/fx_banxico.R") })
 KEY <- paste0(.HD_ADMIN_CID, "/", FX_FIX_LLAVE)
 cdmx <- function(s) as.POSIXct(s, tz = FX_FIX_TZ)
 

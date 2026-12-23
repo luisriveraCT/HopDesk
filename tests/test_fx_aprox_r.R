@@ -28,7 +28,7 @@ ok <- function(label, expr) {
 }
 suppressPackageStartupMessages({ library(dplyr); library(tibble) })
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L || (length(x) == 1L && is.na(x))) y else x
-suppressMessages({ source("R/i18n.R"); source("R/fx_banxico.R"); source("R/pasivos_schemas.R") })
+suppressMessages({ source("R/i18n.R"); source("R/catalogo_mercado.R"); source("R/fx_banxico.R"); source("R/pasivos_schemas.R") })
 tomar <- function(f, nombres) for (e in parse(f, keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% nombres) eval(e, globalenv())
 tomar("R/pasivos_engine.R", c("pasivos_pago_amount", "pasivos_pago_currency"))

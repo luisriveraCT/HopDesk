@@ -49,32 +49,34 @@
   )
 }
 
-# One row per metric. fetch_params carries the keys of EVERY source the
-# metric may use (primary and fallbacks): each adapter reads its own
-# (banxico/fred: serie; ecb: flujo, llave, divide; nyfed: tipo, tasa).
+# One row per metric. Its 8th element names its series in the market catalog
+# (R/catalogo_mercado.R; `divide` = the ECB series it is divided by, a cross):
+# .seed_forecasting_metrics() turns it into fetch_params, the keys of EVERY
+# source the metric may use (primary and fallbacks): each adapter reads its
+# own (banxico/fred: serie; ecb: flujo, llave, divide; nyfed: tipo, tasa).
 # T116 F3: the six that Yahoo gave now come from Banxico SIE (pesos per unit,
 # the same series as fx_divisas()) or the ECB (dollars per euro / pound);
 # fed_funds, estr and cetes28 are new. Confirmed by the Coordinador's
 # read-only script, 2026-11-27.
 .FCS_METRICAS_SEMILLA <- list(
-  #        id           label          category         unit                     legal  primary    fallbacks  fetch_params                                                    method
-  list("usd_mxn",   "USD/MXN FIX", "fx",            "currency_per_currency", TRUE,  "banxico", list(),    list(serie = "SF43718"),                                         "yesterday_spot"),
-  list("tiie28",    "TIIE 28d",    "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    list(serie = "SF43783"),                                         "yesterday_spot"),
-  list("tiie91",    "TIIE 91d",    "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    list(serie = "SF43878"),                                         "yesterday_spot"),
-  list("tiie182",   "TIIE 182d",   "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    list(serie = "SF111916"),                                        "yesterday_spot"),
-  list("inpc",      "INPC",        "inflation",     "index",                 TRUE,  "banxico", list(),    list(serie = "SP1"),                                             "spot"),
-  list("udis",      "UDIS",        "inflation",     "currency_per_currency", TRUE,  "banxico", list(),    list(serie = "SP68257"),                                         "spot"),
-  list("sofr",      "SOFR",        "interest_rate", "percent_annual",        FALSE, "fred",    list("nyfed"), list(serie = "SOFR", tipo = "secured", tasa = "sofr"),       "yesterday_spot"),
-  list("prime",     "PRIME",       "interest_rate", "percent_annual",        FALSE, "fred",    list(),    list(serie = "DPRIME"),                                          "yesterday_spot"),
-  list("eur_usd",   "EUR/USD",     "fx",            "currency_per_currency", FALSE, "ecb",     list(),    list(flujo = "EXR", llave = "D.USD.EUR.SP00.A"),                 "yesterday_spot"),
-  list("eur_mxn",   "EUR/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    list(serie = "SF46410"),                                         "yesterday_spot"),
-  list("gbp_usd",   "GBP/USD",     "fx",            "currency_per_currency", FALSE, "ecb",     list(),    list(flujo = "EXR", llave = "D.USD.EUR.SP00.A", divide = "D.GBP.EUR.SP00.A"), "yesterday_spot"),
-  list("gbp_mxn",   "GBP/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    list(serie = "SF46407"),                                         "yesterday_spot"),
-  list("jpy_mxn",   "JPY/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    list(serie = "SF46406"),                                         "yesterday_spot"),
-  list("cad_mxn",   "CAD/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    list(serie = "SF60632"),                                         "yesterday_spot"),
-  list("fed_funds", "EFFR",        "interest_rate", "percent_annual",        FALSE, "nyfed",   list("fred"), list(serie = "EFFR", tipo = "unsecured", tasa = "effr"),      "yesterday_spot"),
-  list("estr",      "€STR",        "interest_rate", "percent_annual",        FALSE, "ecb",     list(),    list(flujo = "EST", llave = "B.EU000A2X2A25.WT"),                "yesterday_spot"),
-  list("cetes28",   "CETES 28d",   "interest_rate", "percent_annual",        FALSE, "banxico", list(),    list(serie = "SF43936"),                                         "spot")
+  #        id           label          category         unit                     legal  primary    fallbacks  series (R/catalogo_mercado.R)        method
+  list("usd_mxn",   "USD/MXN FIX", "fx",            "currency_per_currency", TRUE,  "banxico", list(),    "usd_mxn",                        "yesterday_spot"),
+  list("tiie28",    "TIIE 28d",    "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    "tiie28",                         "yesterday_spot"),
+  list("tiie91",    "TIIE 91d",    "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    "tiie91",                         "yesterday_spot"),
+  list("tiie182",   "TIIE 182d",   "interest_rate", "percent_annual",        TRUE,  "banxico", list(),    "tiie182",                        "yesterday_spot"),
+  list("inpc",      "INPC",        "inflation",     "index",                 TRUE,  "banxico", list(),    "inpc",                           "spot"),
+  list("udis",      "UDIS",        "inflation",     "currency_per_currency", TRUE,  "banxico", list(),    "udis",                           "spot"),
+  list("sofr",      "SOFR",        "interest_rate", "percent_annual",        FALSE, "fred",    list("nyfed"), "sofr",                           "yesterday_spot"),
+  list("prime",     "PRIME",       "interest_rate", "percent_annual",        FALSE, "fred",    list(),    "prime",                          "yesterday_spot"),
+  list("eur_usd",   "EUR/USD",     "fx",            "currency_per_currency", FALSE, "ecb",     list(),    "bce_usd",                        "yesterday_spot"),
+  list("eur_mxn",   "EUR/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    "eur_mxn",                        "yesterday_spot"),
+  list("gbp_usd",   "GBP/USD",     "fx",            "currency_per_currency", FALSE, "ecb",     list(),    c("bce_usd", divide = "bce_gbp"), "yesterday_spot"),
+  list("gbp_mxn",   "GBP/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    "gbp_mxn",                        "yesterday_spot"),
+  list("jpy_mxn",   "JPY/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    "jpy_mxn",                        "yesterday_spot"),
+  list("cad_mxn",   "CAD/MXN",     "fx",            "currency_per_currency", FALSE, "banxico", list(),    "cad_mxn",                        "yesterday_spot"),
+  list("fed_funds", "EFFR",        "interest_rate", "percent_annual",        FALSE, "nyfed",   list("fred"), "fed_funds",                      "yesterday_spot"),
+  list("estr",      "€STR",        "interest_rate", "percent_annual",        FALSE, "ecb",     list(),    "estr",                           "yesterday_spot"),
+  list("cetes28",   "CETES 28d",   "interest_rate", "percent_annual",        FALSE, "banxico", list(),    "cetes28",                        "spot")
 )
 
 .seed_forecasting_metrics <- function() {
@@ -89,7 +91,7 @@
     is_legal_metric     = unlist(col(5)),
     primary_source_id   = unlist(col(6)),
     fallback_source_ids = col(7),
-    fetch_params        = col(8),
+    fetch_params        = lapply(col(8), mercado_fetch_params),
     default_method_id   = unlist(col(9)),
     active              = rep(TRUE, n),
     created_at          = rep(now, n),
