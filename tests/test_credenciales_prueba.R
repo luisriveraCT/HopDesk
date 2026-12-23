@@ -14,7 +14,8 @@ ok <- function(label, r) {
 }
 source("tests/helpers/credenciales_prueba.R")
 VARS <- c("HOPDESK_TEST_USER", "HOPDESK_TEST_PASS", "HOPDESK_TEST_CLIENTE_USER", "HOPDESK_TEST_CLIENTE_PASS")
-antes <- Sys.getenv(c(VARS, "HOPDESK_PRUEBAS_RENVIRON", "OTRA_LLAVE_T436"), unset = NA)
+antes <- Sys.getenv(c(VARS, "HOPDESK_PRUEBAS_RENVIRON", "OTRA_LLAVE_T436", "S3_BUCKET", "CLIENT_ID"), unset = NA)
+Sys.setenv(S3_BUCKET = "bucket-de-prueba", CLIENT_ID = "cliente-de-prueba")   # dev's environment, for 1-5
 limpiar <- function() Sys.unsetenv(c(VARS, "OTRA_LLAVE_T436"))
 arch <- tempfile(fileext = ".Renviron")
 writeLines(c("HOPDESK_TEST_USER=staff_x", "HOPDESK_TEST_PASS=\"p s\"", "HOPDESK_TEST_CLIENTE_USER='cli_x'",
@@ -33,6 +34,12 @@ ok("4 sin archivo no truena y no inventa nada", is.null(credenciales_prueba(leer
 salida <- capture.output({ limpiar(); Sys.setenv(HOPDESK_PRUEBAS_RENVIRON = arch); credenciales_prueba(leer_local = FALSE) })
 ok("5 no imprime nada (nunca valores)", !length(salida))
 
+# 6. Without dev's environment the app would not start: the users stay unset
+#    (the test skips at once), with a message that names no value.
+limpiar(); Sys.unsetenv(c("S3_BUCKET", "CLIENT_ID"))
+vacia <- file.path(tempdir(), "t436_sin_renviron"); dir.create(vacia, showWarnings = FALSE)
+aviso <- withr::with_dir(vacia, tryCatch({ credenciales_prueba(leer_local = FALSE); "" }, message = function(m) conditionMessage(m)))
+ok("6 sin entorno de dev no se toman los usuarios, y se avisa", !any(nzchar(Sys.getenv(VARS))) && grepl("sin entorno de dev", aviso))
 limpiar(); unlink(arch)
 for (n in names(antes)) if (is.na(antes[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, stats::setNames(list(antes[[n]]), n))
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
