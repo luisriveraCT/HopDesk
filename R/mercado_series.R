@@ -76,7 +76,7 @@ mercado_serie_agregar <- function(id, filas, evento_texto = NULL) {
   if (!nrow(nuevas)) return(invisible(0L))
   agregadas <- 0L
   ev <- if (exists("evento_sistema", mode = "function"))
-    evento_sistema("mercado", "datos_mercado", evento_texto %||% paste("Serie de mercado", id))
+    evento_sistema("mercado", "datos_mercado", evento_texto %||% tr("tablas.mercado.serie.evento", id = id))
   modificar_hd_admin(llave, .schema_mercado_serie, evento = ev, revisar = TRUE, function(df) {
     limpia <- .mercado_serie_limpiar(df)
     faltan <- nuevas[!nuevas$fecha %in% limpia$fecha, , drop = FALSE]

@@ -35,7 +35,7 @@ for (e in parse("R/global.R", keep.source = FALSE))
   if (is.call(e) && identical(as.character(e[[1]]), "<-") && is.name(e[[2]]) &&
       as.character(e[[2]]) %in% c("S3_KEYS", "S3_KEYS_CRITICAL"))
     eval(e, globalenv())
-for (f in c("R/catalogo_mercado.R", "R/persistence.R", "R/zona.R", "R/policy_engine.R", "R/fx_banxico.R",
+for (f in c("R/catalogo_mercado.R", "R/i18n.R", "R/persistence.R", "R/zona.R", "R/policy_engine.R", "R/fx_banxico.R",
             "R/mercado.R", "R/forecasting_source_banxico.R", "R/forecasting_source_ecb.R",
             "R/forecasting_source_nyfed.R", "R/mercado_datos.R", "R/mercado_series.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
@@ -120,7 +120,7 @@ for (id in unique(C$id)) {
   ya <- mercado_serie(id)                                  # strict: a failed read stops before writing
   limpio <- if (is.null(todo)) ya[0, ] else .mercado_serie_limpiar(todo)
   nuevas <- limpio[!limpio$fecha %in% ya$fecha, , drop = FALSE]
-  agregadas <- if (escribir && nrow(nuevas)) mercado_serie_agregar(id, nuevas, "Carga inicial de la serie de mercado") else 0L
+  agregadas <- if (escribir && nrow(nuevas)) mercado_serie_agregar(id, nuevas, tr("tablas.mercado.serie.carga_inicial", id = id)) else 0L
   total <- if (escribir) nrow(mercado_serie(id, ahora = Sys.time() + 3600)) else nrow(ya) + nrow(nuevas)
   rango <- if (nrow(limpio)) paste(format(min(limpio$fecha)), format(max(limpio$fecha)), sep = " a ") else "-"
   cat(sprintf("%-12s %8d %9d %9d %9d %s\n", id, NROW(de_cache[[id]]), NROW(historia[[id]]), nrow(nuevas), total, rango))
