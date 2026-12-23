@@ -65,9 +65,10 @@ ok("ningún input ni secreto pegado en una línea de comando (llegan por env)", 
 ok("los secretos solo en el env del paso del job", {
   con <- Filter(function(s) any(grepl("secrets\\.", unlist(s$env %||% list()))) || any(grepl("secrets\\.", unlist(s$with %||% list()))), pasos)
   length(con) == 1L && identical(con[[1]]$run, "Rscript --vanilla scripts/notificaciones_job.R") })
-ok("corre scripts/notificaciones_job.R y, al final, la revisión diaria del índice (T176)",
-   identical(runs[1], "Rscript --vanilla scripts/notificaciones_job.R") && length(runs) == 2L &&
-     endsWith(trimws(runs[2]), "\nRscript --vanilla scripts/conciliacion_indice_job.R"))
+ok("corre scripts/notificaciones_job.R, el vigía del actualizador y, al final, la revisión diaria del índice (T176)",
+   identical(runs[1], "Rscript --vanilla scripts/notificaciones_job.R") && length(runs) == 3L &&
+     identical(runs[2], "Rscript --vanilla scripts/actualizador_vigia_job.R") &&
+     endsWith(trimws(runs[3]), "\nRscript --vanilla scripts/conciliacion_indice_job.R"))
 ok("el bucket es el de producción y llega por env", identical(env_job$S3_BUCKET, "antiguedad-rds-prod"))
 ok("los paquetes son los del workflow semanal (el job carga los mismos archivos)", {
   av <- yaml::read_yaml(".github/workflows/avisos.yml")

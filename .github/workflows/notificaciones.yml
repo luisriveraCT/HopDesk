@@ -97,6 +97,22 @@ jobs:
           RESEND_FROM_NAME: ${{ secrets.RESEND_FROM_NAME }}
         run: Rscript --vanilla scripts/notificaciones_job.R
 
+      # The local updater's watch (tareas/ACTUALIZADOR_fase2_aviso2h_paso0.md):
+      # a VPS machine with no ERP data for more than 2 hours leaves ONE aviso
+      # to its client's Dev and one to the staff, and it is retired when the
+      # data comes back. Reads the bucket, writes only */avisos/*; prueba as
+      # the job above. It cannot fail the notifications.
+      # tests/test_actualizador_vigia.R guards this step.
+      - name: Updater watch
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          NOTIF_PRUEBA: ${{ github.event_name == 'schedule' && 'false' || inputs.prueba }}
+          S3_BUCKET: antiguedad-rds-prod
+          AWS_REGION: us-east-1
+          AWS_DEFAULT_REGION: us-east-1
+        run: Rscript --vanilla scripts/actualizador_vigia_job.R
+
       # T176: the daily check of the user-name index (T166b) rides here, so AWS
       # starts it. Only from 06:00 to 06:59 in Mexico City; its aviso has one
       # clave per day, so the runs of that hour leave one. It cannot fail the

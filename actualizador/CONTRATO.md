@@ -198,6 +198,8 @@ Se sube **siempre**, aunque no haya habido VPN.
 
 `subida_datos` vale `ok`, `fallo` o `no_aplica`.
 
+El vigía del servidor (`scripts/actualizador_vigia_job.R`, cada 15 minutos) lee del reporte `modo_tarea`, el `estado` de cada objetivo, `fin` y `huella.nombre_equipo`: un equipo en modo `servidor` que lleva más de 2 h sin un objetivo en `ok` deja un aviso al Dev del cliente y al staff. Un cambio de formato del reporte debe conservar esos campos. El mismo vigía lee `<cliente>/erp_entrante/_negados/`: cada negación por `huella_cambiada` de un equipo no revocado, en cualquier modo, deja un aviso al Dev y al staff con los campos del núcleo que cambiaron y solo los primeros 8 caracteres de la huella nueva (es el «HopDesk avisa al Dev» de §5.3). Una negación por `revocado` no avisa.
+
 `modo_tarea` (1.3) vale `usuario` o `servidor`: el modo con el que quedó registrada la tarea. En la corrida de la activación, antes de registrarla, es el modo que pide el plan. Un equipo 1.0.0 no lo manda. La tabla de equipos de Usuarios lo muestra como «Computadora (VPN)», «Servidor (VPS)» o «—».
 
 ### 7.3 Paquetes pendientes
