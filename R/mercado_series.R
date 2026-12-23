@@ -19,7 +19,7 @@
 #
 # Phase 1 has no reader yet: the screens keep reading the caches of
 # R/mercado_datos.R and R/fx_banxico.R. The history is loaded once by
-# scripts/mercado_carga_inicial.R.
+# scripts/mercado_carga_inicial.R, with mercado_historia().
 # =============================================================================
 
 MERCADO_SERIES_PREFIJO  <- "mercado/series/"
@@ -147,4 +147,66 @@ mercado_valor_par <- function(a, b, fecha, regla = "spot", base = b, ahora = Sys
                 bce = serie_de(ids_de("bce", c(a, b))))
   p <- .mercado_serie_par(a, b, cache, base = base)
   .mercado_valor_de(p$serie, fecha, regla, .mercado_calendario_fuente(p$fuente), MERCADO_MAX_DIAS, p$fuente, p$cruzado)
+}
+
+# ── The history of a series, from its sources ───────────────────────────────
+# mercado_historia(id, desde, hasta): the figures of one series from its
+# catalog sources in priority order -- the first one that answers with rows
+# wins (FRED included: its series are public domain, citation requested).
+# Never writes. list(status, filas, fallas):
+#   status  "ok" | "no_data" (every source answered, none had rows) |
+#           "falla" (some source failed and none had rows) |
+#           "limite" (Banxico refused: HTTP 400, the token's limit -- the
+#           caller stops asking)
+#   filas   data.frame(fecha, valor, fuente) or NULL
+#   fallas  "<fuente>:<status>" of the sources tried before (or instead of)
+#           the one that answered
+# The ECB answers a decade too slowly for its adapter's 20 s: one request per
+# calendar year, `pausa` seconds apart.
+.mercado_ecb_por_anio <- function(p, desde, hasta, pausa = 1) {
+  anios <- seq(as.integer(format(desde, "%Y")), as.integer(format(hasta, "%Y")))
+  partes <- list()
+  for (a in anios) {
+    ini <- max(desde, as.Date(sprintf("%d-01-01", a))); fin <- min(hasta, as.Date(sprintf("%d-12-31", a)))
+    r <- .fcs_ecb_serie(p$flujo, p$llave, ini, fin)
+    if (pausa > 0) Sys.sleep(pausa)
+    if (identical(r$status, "no_data")) next
+    if (!identical(r$status, "ok")) return(list(status = r$status, rows = NULL, error_msg = r$error_msg))
+    partes[[length(partes) + 1L]] <- data.frame(fecha = r$datos$fecha, value = r$datos$valor)
+  }
+  if (!length(partes)) return(list(status = "no_data", rows = NULL, error_msg = NULL))
+  list(status = "ok", rows = do.call(rbind, partes), error_msg = NULL)
+}
+
+.mercado_historia_de <- function(id, fuente, codigo, desde, hasta, pausa) {
+  p <- .mercado_params_de(fuente, codigo)
+  m <- list(metric_id = id, fetch_params = list(p))
+  tryCatch(switch(fuente,
+                  banxico = fcs_fetch_banxico(m, desde, hasta),
+                  fred    = fcs_fetch_fred(m, desde, hasta),
+                  nyfed   = fcs_fetch_nyfed(m, desde, hasta),
+                  ecb     = .mercado_ecb_por_anio(p, desde, hasta, pausa)),
+           error = function(e) list(status = "error", rows = NULL, error_msg = conditionMessage(e)))
+}
+
+mercado_historia <- function(id, desde = NULL, hasta = hoy_en(), pausa = 1) {
+  f <- mercado_filas(id)
+  desde <- as.Date(desde %||% f$desde[1]); hasta <- as.Date(hasta)
+  fallas <- character(); todas_sin_datos <- TRUE
+  for (j in seq_len(nrow(f))) {
+    r <- .mercado_historia_de(id, f$fuente[j], f$codigo[j], desde, hasta, pausa)
+    st <- r$status %||% "error"
+    if (identical(st, "ok") && !is.null(r$rows) && nrow(r$rows)) {
+      x <- data.frame(fecha = as.Date(r$rows$fecha), valor = suppressWarnings(as.numeric(r$rows$value)),
+                      fuente = f$fuente[j], stringsAsFactors = FALSE)
+      x <- x[!is.na(x$fecha) & is.finite(x$valor) & x$fecha >= desde & x$fecha <= hasta, , drop = FALSE]
+      if (nrow(x)) return(list(status = "ok", filas = x[order(x$fecha), , drop = FALSE], fallas = fallas))
+      st <- "no_data"
+    }
+    fallas <- c(fallas, paste0(f$fuente[j], ":", st))
+    if (identical(f$fuente[j], "banxico") && identical(r$error_msg, "HTTP 400"))
+      return(list(status = "limite", filas = NULL, fallas = fallas))
+    if (!identical(st, "no_data")) todas_sin_datos <- FALSE
+  }
+  list(status = if (todas_sin_datos) "no_data" else "falla", filas = NULL, fallas = fallas)
 }

@@ -14,6 +14,13 @@
 #   5  mercado_valor_par(): USD/MXN is the FIX, EUR/MXN with base MXN is
 #      Banxico's, EUR/USD and GBP/USD come from the ECB (crossed)
 #   6  nothing visible: no screen reads the store in phase 1
+#   7  mercado_historia(), with every source simulated: PRIME and SOFR come
+#      from FRED (its primary row) from the catalog's `desde`; a failed FRED
+#      falls back to the New York Fed for SOFR and leaves PRIME without
+#      history (never an empty «ok»); fed_funds asks the New York Fed first;
+#      the ECB one year at a time; Banxico's HTTP 400 is «limite»; a source
+#      that throws is a failure, not a crash; rows outside the range or not
+#      finite are dropped. Never writes.
 #
 # Run from project root:  Rscript tests/test_mercado_series.R
 # =============================================================================
@@ -147,6 +154,66 @@ for (f in setdiff(list.files("R", pattern = "\\.R$", full.names = TRUE, recursiv
 ok("6.1 ningun archivo de R/ lee ni escribe el almacen todavia", !length(usan), paste(usan, collapse = ", "))
 ok("6.2 app.R tampoco", !any(vapply(lectores, function(l) any(grepl(l, sub("#.*$", "", readLines("app.R", warn = FALSE)), fixed = TRUE)),
                                     logical(1))))
+
+cat("== 7. mercado_historia() ==\n")
+llamadas <- list()
+anotar <- function(fuente, m, desde, hasta) llamadas[[length(llamadas) + 1L]] <<- list(fuente = fuente, p = m$fetch_params[[1]],
+                                                                                     desde = as.Date(desde), hasta = as.Date(hasta))
+filas_src <- function(fechas, valores) data.frame(fecha = D(fechas), value = valores)
+FRED_RESP <- list(status = "ok", rows = filas_src(c("2026-12-10", "2026-12-11", "2026-12-14"), c(7.25, 7.25, NA)))
+NYFED_RESP <- list(status = "ok", rows = filas_src(c("2026-12-10", "2026-12-11"), c(3.91, 3.92)))
+fcs_fetch_fred    <- function(m, desde, hasta) { anotar("fred", m, desde, hasta); FRED_RESP }
+fcs_fetch_nyfed   <- function(m, desde, hasta) { anotar("nyfed", m, desde, hasta); NYFED_RESP }
+fcs_fetch_banxico <- function(m, desde, hasta) { anotar("banxico", m, desde, hasta); BANXICO_RESP }
+.fcs_ecb_serie    <- function(flujo, llave, desde, hasta) {
+  anotar("ecb", list(fetch_params = list(list(flujo = flujo, llave = llave))), desde, hasta)
+  list(status = "ok", datos = data.frame(fecha = as.Date(desde), valor = 1.05))
+}
+s3_memoria_reset(); olvidar(); llamadas <- list()
+antes <- .mem_escrituras
+h <- q(mercado_historia("prime", hasta = "2026-12-23", pausa = 0))
+ok("7.1 prime: FRED DPRIME desde el `desde` del catalogo, fuente fred, sin el NA",
+   identical(h$status, "ok") && length(llamadas) == 1L && identical(llamadas[[1]]$fuente, "fred") &&
+     identical(llamadas[[1]]$p$serie, "DPRIME") && llamadas[[1]]$desde == mercado_filas("prime")$desde[1] &&
+     identical(h$filas$fecha, D("2026-12-10", "2026-12-11")) && all(h$filas$fuente == "fred") && !length(h$fallas))
+llamadas <- list()
+h <- q(mercado_historia("sofr", hasta = "2026-12-23", pausa = 0))
+ok("7.2 sofr: FRED (su fila primaria) y nadie mas", identical(h$status, "ok") && length(llamadas) == 1L &&
+     identical(llamadas[[1]]$p$serie, "SOFR") && all(h$filas$fuente == "fred"))
+FRED_RESP <- list(status = "http_error", rows = NULL, error_msg = "HTTP 500"); llamadas <- list()
+h <- q(mercado_historia("sofr", hasta = "2026-12-23", pausa = 0))
+ok("7.3 FRED cae: sofr toma la Fed de NY y anota la falla",
+   identical(h$status, "ok") && identical(vapply(llamadas, `[[`, "", "fuente"), c("fred", "nyfed")) &&
+     all(h$filas$fuente == "nyfed") && identical(h$fallas, "fred:http_error"))
+h <- q(mercado_historia("prime", hasta = "2026-12-23", pausa = 0))
+ok("7.4 FRED cae: prime se queda sin historia (falla, nunca un ok vacio)",
+   identical(h$status, "falla") && is.null(h$filas) && identical(h$fallas, "fred:http_error"))
+FRED_RESP <- list(status = "no_data", rows = NULL)
+h <- q(mercado_historia("prime", hasta = "2026-12-23", pausa = 0))
+ok("7.5 sin filas en ninguna fuente: no_data", identical(h$status, "no_data") && is.null(h$filas))
+fcs_fetch_fred <- function(m, desde, hasta) stop("se cayo la conexion")
+h <- q(mercado_historia("prime", hasta = "2026-12-23", pausa = 0))
+ok("7.6 un adaptador que truena es una falla, no un error", identical(h$status, "falla") && identical(h$fallas, "fred:error"))
+fcs_fetch_fred <- function(m, desde, hasta) { anotar("fred", m, desde, hasta); FRED_RESP }
+llamadas <- list()
+h <- q(mercado_historia("fed_funds", hasta = "2026-12-23", pausa = 0))
+ok("7.7 fed_funds: la Fed de NY primero", identical(h$status, "ok") && identical(llamadas[[1]]$fuente, "nyfed") &&
+     identical(llamadas[[1]]$p, list(tipo = "unsecured", tasa = "effr")) && length(llamadas) == 1L)
+llamadas <- list()
+h <- q(mercado_historia("estr", desde = "2024-06-01", hasta = "2026-02-10", pausa = 0))
+ok("7.8 BCE: una consulta por anio, del 2024-06-01 al 2026-02-10",
+   identical(h$status, "ok") && length(llamadas) == 3L &&
+     identical(do.call(c, lapply(llamadas, `[[`, "desde")), D("2024-06-01", "2025-01-01", "2026-01-01")) &&
+     identical(do.call(c, lapply(llamadas, `[[`, "hasta")), D("2024-12-31", "2025-12-31", "2026-02-10")) &&
+     nrow(h$filas) == 3L && all(h$filas$fuente == "ecb"))
+BANXICO_RESP <- list(status = "http_error", rows = NULL, error_msg = "HTTP 400")
+h <- q(mercado_historia("tiie28", hasta = "2026-12-23", pausa = 0))
+ok("7.9 Banxico con HTTP 400 es «limite»", identical(h$status, "limite") && is.null(h$filas))
+BANXICO_RESP <- list(status = "ok", rows = filas_src(c("2014-12-31", "2026-12-01", "2026-12-24"), c(1, 7.1, 7.2)))
+h <- q(mercado_historia("tiie28", desde = "2015-01-01", hasta = "2026-12-23", pausa = 0))
+ok("7.10 fuera del rango no entra", identical(h$filas$fecha, D("2026-12-01")) && all(h$filas$fuente == "banxico"))
+ok("7.11 nada de esto escribe", .mem_escrituras == antes)
+ok("7.12 una serie fuera del catalogo se detiene", inherits(tryCatch(mercado_historia("no_existe"), error = function(e) e), "error"))
 
 s3_memoria_restaurar()
 cat(sprintf("\n=== %d PASS, %d FAIL ===\n", .pass, .fail))
