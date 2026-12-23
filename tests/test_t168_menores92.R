@@ -116,7 +116,7 @@ ok("A.5 intento_tope() (T167) no cambió: escribir, repetido, tope, omitir; vist
 
 # ── B. aprox / importe_aprox read with [[ ]] ────────────────────────────────
 for (f in c("R/i18n.R", "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R",
-            "R/vencidos_module.R", "R/dia_module.R", "R/fx_banxico.R", "R/pasivos_schemas.R",
+            "R/vencidos_module.R", "R/dia_module.R", "R/catalogo_mercado.R", "R/fx_banxico.R", "R/pasivos_schemas.R",
             "R/zona.R")) suppressMessages(source(f))
 SAP_B1_ERP_TYPE <- "sap_b1_service_layer"
 tomar("R/global.R", "is_erp_sourced")

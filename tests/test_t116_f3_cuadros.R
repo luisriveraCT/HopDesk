@@ -33,7 +33,7 @@ ok <- function(label, expr, detalle = NULL) {
 suppressPackageStartupMessages({ library(shiny); library(httr); library(jsonlite) })
 source("tests/helpers/s3_memoria.R")
 source("tests/helpers/mercado_falso.R")
-for (f in c("R/i18n.R", "R/monedas.R", "R/zona.R", "R/policy_engine.R", "R/mercado.R", "R/fx_banxico.R",
+for (f in c("R/i18n.R", "R/monedas.R", "R/zona.R", "R/policy_engine.R", "R/mercado.R", "R/catalogo_mercado.R", "R/fx_banxico.R",
             "R/forecasting_schemas.R", "R/forecasting_persistence.R", "R/forecasting_metric_registry.R",
             "R/forecasting_sources.R", "R/forecasting_source_banxico.R", "R/forecasting_source_fred.R",
             "R/forecasting_source_ecb.R", "R/forecasting_source_nyfed.R", "R/mercado_datos.R"))

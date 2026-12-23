@@ -37,7 +37,7 @@ suppressMessages({
   source("R/pasivos_persistence.R")
   source("R/bancos_persistence.R")
   source("R/cashflow_export_module.R")
-  source("R/fx_banxico.R")
+  source("R/catalogo_mercado.R"); source("R/fx_banxico.R")
   source("R/fx_tipos.R")
 })
 source("R/panorama_datos.R")

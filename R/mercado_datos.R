@@ -97,7 +97,8 @@ MERCADO_DIAS_ATRAS    <- 14L    # each request asks for the last 14 days
 .mercado_bajar_bce <- function(hoy, obtenido) {
   fallas <- character()
   partes <- lapply(.mercado_bce_monedas(), function(m) {
-    r <- tryCatch(.fcs_ecb_serie("EXR", sprintf("D.%s.%s.SP00.A", m, MERCADO_BCE_EN), hoy - MERCADO_DIAS_ATRAS, hoy),
+    r <- tryCatch({ k <- mercado_bce_llave(m)   # R/catalogo_mercado.R; a currency it lacks fails like a source
+                    .fcs_ecb_serie(k$flujo, k$llave, hoy - MERCADO_DIAS_ATRAS, hoy) },
                   error = function(e) NULL)
     if (is.null(r) || !identical(r$status, "ok")) { fallas <<- c(fallas, paste0("bce:", m)); return(NULL) }
     data.frame(fecha = r$datos$fecha, moneda = m, valor = r$datos$valor, obtenido_en = obtenido, stringsAsFactors = FALSE)
@@ -161,7 +162,7 @@ MERCADO_DIAS_ATRAS    <- 14L    # each request asks for the last 14 days
 # working directory is R's temp folder).
 .mercado_archivos_hijo <- function(app_dir = get0("HD_APP_DIR", envir = globalenv(),
                                                   ifnotfound = normalizePath(getwd(), winslash = "/")))
-  file.path(app_dir, c("R/forecasting_metric_registry.R", "R/forecasting_source_banxico.R",
+  file.path(app_dir, c("R/catalogo_mercado.R", "R/forecasting_metric_registry.R", "R/forecasting_source_banxico.R",
                        "R/forecasting_source_fred.R", "R/forecasting_source_ecb.R",
                        "R/forecasting_source_nyfed.R", "R/fx_banxico.R", "R/mercado.R", "R/mercado_datos.R"))
 

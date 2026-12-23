@@ -20,7 +20,7 @@
 cat("=== test_t72c_sistema ===\n\n")
 suppressPackageStartupMessages({ library(dplyr); library(tibble) })
 source("tests/helpers/s3_memoria.R")
-for (f in c("R/forecasting_schemas.R", "R/forecasting_persistence.R", "R/forecasting_metric_registry.R", "R/fx_banxico.R"))
+for (f in c("R/forecasting_schemas.R", "R/forecasting_persistence.R", "R/catalogo_mercado.R", "R/forecasting_metric_registry.R", "R/fx_banxico.R"))
   suppressMessages(source(f))
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {

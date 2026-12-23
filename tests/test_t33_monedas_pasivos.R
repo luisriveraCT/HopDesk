@@ -213,7 +213,7 @@ test_that("the conflicts table: a provision with no currency shows the base", {
 
 # ── 6. The FIX: Banxico's pair, in R/fx_banxico.R ────────────────────────────
 F_FXB <- Sys.getenv("FXB_R", "R/fx_banxico.R")
-suppressMessages(source(F_FXB))
+suppressMessages({ source("R/catalogo_mercado.R"); source(F_FXB) })
 test_that("fx_fix_aplica(): only an amount quoted in dollars and paid in pesos", {
   expect_true(fx_fix_aplica("USD", "MXN"))
   expect_true(fx_fix_aplica(" usd ", "mxn"))

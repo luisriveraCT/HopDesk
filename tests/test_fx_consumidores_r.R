@@ -26,7 +26,7 @@ env <- new.env()
 for (e in parse(F, keep.source = FALSE, encoding = "UTF-8"))
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       as.character(e[[2]]) %in% c(".fx_tasas_completas")) eval(e, env)
-suppressMessages({ source("R/monedas.R"); source("R/fx_banxico.R"); source("R/fx_tipos.R") })
+suppressMessages({ source("R/monedas.R"); source("R/catalogo_mercado.R"); source("R/fx_banxico.R"); source("R/fx_tipos.R") })
 avisos <- character()
 env$showNotification <- function(ui, ...) { avisos <<- c(avisos, as.character(ui)); invisible() }
 env$tr <- function(...) tr(..., idioma = "es")

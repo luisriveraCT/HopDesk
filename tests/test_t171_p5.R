@@ -39,7 +39,7 @@ suppressMessages({
   source("R/i18n.R"); source("R/sync_bus.R")
   source("R/forecasting_schemas.R"); source("R/forecasting_persistence.R")
 })
-for (f in c("R/forecasting_metric_registry.R", "R/forecasting_sources.R")) suppressMessages(sys.source(f, envir = globalenv()))
+for (f in c("R/catalogo_mercado.R", "R/forecasting_metric_registry.R", "R/forecasting_sources.R")) suppressMessages(sys.source(f, envir = globalenv()))
 
 CID <- "networks"
 full <- function(k, cid = CID) .s3_key(k, client_id = cid)
