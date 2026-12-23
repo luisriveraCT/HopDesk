@@ -165,7 +165,7 @@ dc_proveedores <- function(cp, hoy) {
     clabe = p$clabe, medio_pago = ifelse(p$banco == "030", "BCO", ifelse(p$usd, "SPD", "SPI")),
     rfc = p$rfc, tipo = NA_character_, banco_destino = NA_character_, activo = TRUE,
     no_cuenta = NA_character_, banco = paste0(p$banco, "-", .DC_BANCOS[p$banco]), tipo_cuenta = "40",
-    correo = NA_character_, moneda = ifelse(p$usd, "Dólares", "Pesos"), tipo_relacion = "Proveedor",
+    correo = NA_character_, moneda = ifelse(p$usd, "USD", "MXN"), tipo_relacion = "Proveedor",
     empresas = "", status = "completo", fuente = "manual", upload_batch = "dc-demo",
     activo_hasta = "indefinido", created_at = ts, updated_at = ts, stringsAsFactors = FALSE)
 }
