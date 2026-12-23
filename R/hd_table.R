@@ -860,6 +860,13 @@ hd_accion_celda_meta <- function(accion_celda, tabla, piezas) {
 # modal -- one that says more than the bar can (Bancos' Historial: deleting
 # a confirmation also deletes its linked movement; Luis, 2026-11-04: one
 # confirmation, not two).
+# An output the table doesn't use: the same value every time, without a
+# reactive. Setting up a table at the session's start cost ~8 ms, mostly the
+# reactive() of outputs whose piece is off (VEL, hd_table_server paso 0);
+# dozens of tables are set up in each opening. A function called in a
+# reactive context gives its value like a reactive that never changes.
+.hd_fijo <- function(v) { force(v); function() v }
+
 hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = "id",
                             fichas = NULL, acciones_fila = NULL, acciones_barra = NULL,
                             filtros = NULL, periodo = NULL, aviso = NULL, encabezado = NULL,
@@ -956,7 +963,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
     # sent twice. Without the option (tests, fixtures): as before.
     esperar <- isTRUE(getOption("hdt.esperar_vista"))
     enviado <- new.env(parent = emptyenv())
-    shiny::observe({
+    shiny::observe(label = "hdt_datos", {
       input$hdt_pedir
       # T69: a session whose tier may not receive this table never gets its
       # data, hidden tab or not (app.R sets the gate from the tier; none =
@@ -1044,7 +1051,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
     # A line above the table in the warning tone ("Se pegaron 340 filas; se
     # guardaron 200"), written by the server with tr(); NULL hides it.
     if (!is.null(aviso)) {
-      shiny::observe({
+      shiny::observe(label = "hdt_aviso", {
         input$hdt_pedir
         # The module's notice may fail too: never the session (see above).
         fallo <- FALSE
@@ -1065,9 +1072,11 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
     # only then does the browser start the download, so the file can never
     # come out with another filter or order than the screen.
     # acciones_ocultas: what this user doesn't get; sent when it changes.
-    ocultas <- shiny::reactiveVal(character(0))
+    # Only the objects the table's pieces use are created (see .hd_fijo);
+    # the labels spare shiny's deparse of each expression.
+    ocultas <- if (!is.null(acciones_ocultas)) shiny::reactiveVal(character(0), label = "hdt_ocultas") else .hd_fijo(character(0))
     if (!is.null(acciones_ocultas)) {
-      shiny::observe({
+      shiny::observe(label = "hdt_ocultas", {
         input$hdt_pedir   # sent again when the engine arrives late (a modal, a renderUI)
         a <- tryCatch(as.character(unlist(acciones_ocultas())), error = function(e) {
           if (inherits(e, "shiny.silent.error")) stop(e)
@@ -1083,13 +1092,12 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
     # exportado: each download that was written, for the module's audit
     # (Bancos, T12a): list(formato, ids, nonce). Set once the file is
     # written, so a download that failed never counts.
-    exportado <- shiny::reactiveVal(NULL)
+    exportado <- if ("excel" %in% piezas_tabla) shiny::reactiveVal(NULL, label = "hdt_exportado") else .hd_fijo(NULL)
 
     # edicion_celda: every amount typed, checked against the data as it is
     # now (hd_ediciones). A failure here is the table's, never the session's.
     # opcion_fila: each row's choice (hd_opciones), the same way.
-    opciones <- shiny::reactive({
-      if (!"opcion_fila" %in% piezas_tabla) return(hd_opciones(NULL, NULL, NULL, id_col))
+    opciones <- if (!"opcion_fila" %in% piezas_tabla) .hd_fijo(hd_opciones(NULL, NULL, NULL, id_col)) else shiny::reactive(label = "hdt_opciones", {
       o <- input$opciones
       tryCatch({
         df <- datos()
@@ -1101,8 +1109,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
       })
     })
 
-    ediciones <- shiny::reactive({
-      if (!"edicion_celda" %in% piezas_tabla) return(hd_ediciones(NULL, NULL, NULL, id_col))
+    ediciones <- if (!"edicion_celda" %in% piezas_tabla) .hd_fijo(hd_ediciones(NULL, NULL, NULL, id_col)) else shiny::reactive(label = "hdt_ediciones", {
       e <- input$ediciones
       tryCatch({
         df <- datos()
@@ -1123,8 +1130,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
     })
 
     # casillas_columna (T68): every ticked cell, checked like the choices.
-    casillas <- shiny::reactive({
-      if (!"casillas_columna" %in% piezas_tabla) return(hd_casillas(NULL, NULL, NULL, id_col))
+    casillas <- if (!"casillas_columna" %in% piezas_tabla) .hd_fijo(hd_casillas(NULL, NULL, NULL, id_col)) else shiny::reactive(label = "hdt_casillas", {
       o <- input$casillas
       tryCatch(hd_casillas(o, datos(), columnas_r(), id_col), error = function(err) {
         if (inherits(err, "shiny.silent.error")) stop(err)
@@ -1164,18 +1170,24 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
     }
 
     list(
-      seleccion = shiny::reactive(as.character(unlist(input$sel)) %||% character(0)),
+      # Created the first time a module reads it: most tables never do.
+      seleccion = local({
+        r <- NULL
+        function() {
+          if (is.null(r)) r <<- shiny::reactive(as.character(unlist(input$sel)) %||% character(0), label = "hdt_sel")
+          r()
+        }
+      }),
       # visibles = TRUE: the ids a search, a filter or a chip leaves showing,
       # or NULL while nothing narrows the table (every row shows). The Agenda:
       # with nothing marked, Confirmar takes what the search left (Luis).
-      visibles  = shiny::reactive({
+      visibles  = if (!isTRUE(visibles)) .hd_fijo(NULL) else shiny::reactive(label = "hdt_vis", {
         v <- input$vis
-        if (!isTRUE(visibles) || is.null(v) || !isTRUE(v$filtrada)) return(NULL)
+        if (is.null(v) || !isTRUE(v$filtrada)) return(NULL)
         as.character(unlist(v$ids)) %||% character(0)
       }),
       # The month the browser shows; until it reports one, the initial month.
-      periodo   = shiny::reactive({
-        if (is.null(periodo)) return(NULL)
+      periodo   = if (is.null(periodo)) .hd_fijo(NULL) else shiny::reactive(label = "hdt_periodo", {
         m <- input$periodo
         if (is.character(m) && length(m) == 1L && grepl("^[0-9]{4}-[0-9]{2}$", m)) m else periodo$inicial
       }),
@@ -1188,7 +1200,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
         if (is.na(m)) stop("hd_table: ir_mes() takes a date or \"AAAA-MM\".", call. = FALSE)
         session$sendCustomMessage("hdt-mes", list(id = ns("hdt"), mes = m))
       },
-      exportado = shiny::reactive(exportado()),
+      exportado = if ("excel" %in% piezas_tabla) shiny::reactive(exportado(), label = "hdt_exp") else .hd_fijo(NULL),
       # edicion_celda (T14): data.frame(id, valor, valido) -- every amount
       # typed in the editable column (marked rows or not; the module takes
       # those it needs), a row not touched isn't there: its value is the
@@ -1215,7 +1227,7 @@ hd_table_server <- function(id, tabla, datos, columnas, piezas = NULL, id_col = 
         session$sendCustomMessage("hdt-opciones", list(id = ns("hdt"), opcion = opcion,
                                                        ids = if (!is.null(ids)) I(as.character(ids))))
       },
-      accion    = shiny::reactive({
+      accion    = shiny::reactive(label = "hdt_accion", {
         a <- input$accion
         if (is.null(a)) return(NULL)
         # A hidden action (acciones_ocultas) never reaches the module.
