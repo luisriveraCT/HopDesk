@@ -31,7 +31,7 @@
 # CAL_CASOS=<a,b> corre solo esos casos.
 # =============================================================================
 cat("=== test_calendario_operaciones_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source(file.path(Sys.getenv("ARR_RAIZ", "."), "tests/helpers/credenciales_prueba.R")); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 Sys.unsetenv("HOPDESK_PRODUCTION")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 .pass <- 0L; .fail <- 0L

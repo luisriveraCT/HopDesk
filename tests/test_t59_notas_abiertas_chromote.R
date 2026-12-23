@@ -21,7 +21,7 @@ ok("static: one rule marks both buttons open while #notes_panel holds the panel"
      grepl("body:has(#notes_panel .notes-panel-wrapper) .cal-notes-btn {", ui, fixed = TRUE))
 ok("static: no class-based .notes-open rule is left in ui_components.R", !grepl(".notes-bar-btn.notes-open", ui, fixed = TRUE))
 
-renv <- Sys.getenv("T59_RENVIRON", ".Renviron.local"); if (file.exists(renv)) readRenviron(renv)
+renv <- Sys.getenv("T59_RENVIRON", ".Renviron.local"); if (file.exists(renv)) readRenviron(renv); source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()
 if (!nzchar(Sys.getenv("HOPDESK_TEST_USER"))) {
   cat("SKIP (browser part): no test credentials in .Renviron.local\n")
   cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail)); quit(status = as.integer(.fail > 0L))

@@ -15,7 +15,7 @@
 # Run from project root:  Rscript --vanilla tests/test_pan_recordar_chromote.R
 # =============================================================================
 cat("=== test_pan_recordar_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {

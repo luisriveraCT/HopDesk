@@ -38,6 +38,7 @@ leer_cred <- function(archivo, nombre) {
   l <- grep(paste0("^", nombre, "="), readLines(archivo, warn = FALSE), value = TRUE)
   if (!length(l)) "" else sub('^"(.*)"$', "\\1", sub(paste0("^", nombre, "="), "", l[1]))
 }
+source(file.path(raiz, "tests/helpers/credenciales_prueba.R")); credenciales_prueba(leer_local = FALSE)   # PENDIENTES 436
 cred_archivo <- Sys.getenv("ARR_CREDENCIALES", ".Renviron.local")
 # T173: the environment first (the barrido runs from a worktree with no
 # .Renviron.local, so reading only the file always skipped this test there).

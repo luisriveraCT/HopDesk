@@ -33,7 +33,7 @@
 # ARR_MODOS / ARR_USUARIOS narrow it ("normal" or "vacio"; "prueba" or "cliente").
 # =============================================================================
 cat("=== test_arranque_app_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 # The app's R output per mode is always kept (T150): without the server's

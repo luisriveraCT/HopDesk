@@ -12,7 +12,7 @@
 # Run from project root:  Rscript --vanilla tests/test_pan_vinculos_chromote.R
 # =============================================================================
 cat("=== test_pan_vinculos_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 u <- c(user = Sys.getenv("HOPDESK_TEST_CLIENTE_USER"), pass = Sys.getenv("HOPDESK_TEST_CLIENTE_PASS"))
 if (!all(nzchar(u))) {

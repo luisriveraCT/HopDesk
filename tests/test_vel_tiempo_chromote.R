@@ -19,6 +19,7 @@
 cat("=== test_vel_tiempo_chromote ===\n\n")
 for (f in c(".Renviron.local", strsplit(Sys.getenv("VT_RENVIRON"), ";", fixed = TRUE)[[1]]))
   if (nzchar(f) && file.exists(f)) readRenviron(f)
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba(leer_local = FALSE)   # PENDIENTES 436
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 if (identical(Sys.getenv("HOPDESK_PRODUCTION"), "1")) stop("HOPDESK_PRODUCTION=1: this test only runs on dev")
 u <- c(user = Sys.getenv("HOPDESK_TEST_CLIENTE_USER"), pass = Sys.getenv("HOPDESK_TEST_CLIENTE_PASS"))
