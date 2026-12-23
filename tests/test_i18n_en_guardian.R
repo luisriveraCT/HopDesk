@@ -21,7 +21,7 @@ ok <- function(label, r) {
   r <- tryCatch(r, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })
   if (isTRUE(r)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L } else { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
-DUDOSOS_MAX <- 1L   # baja con cada dudoso que se decide; nunca sube
+DUDOSOS_MAX <- 0L   # baja con cada dudoso que se decide; nunca sube
 
 leer_dic <- function(f) jsonlite::fromJSON(f, simplifyVector = FALSE)
 PALABRAS_ES <- paste0("\\b(de|del|la|las|los|el|que|una|uno|para|con|por|sin|cuenta|cuentas|empresa|empresas|",
