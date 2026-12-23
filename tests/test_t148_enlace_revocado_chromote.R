@@ -73,19 +73,64 @@ pestana <- function() {
 frames <- function(b) unlist(ev(b, "window.__frames || []"))
 # The page is settled once the server has said "idle" and nothing new has
 # come for `quieto_s` (the login gate alone runs the whole server: minutes).
+# A frame's shape: its top-level keys, and for values/custom/inputMessages
+# the names inside ("values:navbar_user_badge"). Used to tell the periodic
+# frames from the ones that carry something.
+forma_de <- function(f) {
+  j <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) NULL)
+  if (!is.list(j)) return("[no JSON]")
+  partes <- unlist(lapply(names(j), function(k) {
+    v <- j[[k]]
+    if (k %in% c("values", "custom", "errors") && is.list(v)) {
+      if (!length(v)) return(paste0(k, ":{}"))
+      return(paste0(k, ":", names(v)))
+    }
+    if (k == "inputMessages" && is.list(v)) {
+      if (!length(v)) return("inputMessages:[]")
+      return(paste0("inputMessages:", vapply(v, function(m) m$id %||% "?", "")))
+    }
+    if (k == "busy") return(paste0("busy:", v))
+    k
+  }))
+  paste(sort(partes), collapse = " ")
+}
+# The periodic frames (measured 2026-12-23, T148_FORMAS=1): a pair
+# {"busy":"busy"} / {"busy":"idle"}, Shiny's bracket around a server flush
+# that sends nothing. server() runs whole even on the sign-in page, so its
+# own timers (observers with invalidateLater: the requisitions version every
+# 5 s, the sync bus) keep producing that pair on a page that sits still --
+# on the dead link's sign-in page about one pair every 10-30 s. That is why
+# the quiet below (20-30 s with no new frame) was never reached and each
+# asentada() ran to its 300 s: the test took 630 s and the runner's 600 s cut
+# it as "hung". They are told apart by their TYPE, never by time; an empty
+# values message (the same kind of empty flush) counts as one too. Any frame
+# with content -- values, custom messages, recalculating, errors -- still
+# restarts the quiet.
+es_periodico <- function(f) {
+  fo <- forma_de(f)
+  fo %in% c("busy:busy", "busy:idle", "errors:{} inputMessages:[] values:{}")
+}
 asentada <- function(b, max_s = 300, quieto_s = 25) {
   t0 <- Sys.time(); n <- -1L; t_ult <- Sys.time()
   repeat {
-    fr <- tryCatch(frames(b), error = function(e) character(0)); k <- length(fr)
+    fr <- tryCatch(frames(b), error = function(e) character(0))
+    k <- sum(!vapply(fr, es_periodico, logical(1)))
     if (k != n) { n <- k; t_ult <- Sys.time() }
     idle <- any(grepl('"busy":"idle"', fr, fixed = TRUE))
     if ((idle && as.numeric(Sys.time() - t_ult, units = "secs") >= quieto_s) ||
         as.numeric(Sys.time() - t0, units = "secs") >= max_s) break
     Sys.sleep(1)
   }
+  per <- fr[vapply(fr, es_periodico, logical(1))]
+  cat(sprintf("    asentada: %.0f s; %d mensajes, %d periódicos (%s); idle: %s\n",
+              as.numeric(Sys.time() - t0, units = "secs"), length(fr), length(per),
+              paste(names(table(vapply(per, forma_de, ""))), collapse = ", "), idle))
+  if (nzchar(Sys.getenv("T148_FORMAS"))) {
+    tb <- sort(table(vapply(fr, forma_de, "")), decreasing = TRUE)
+    for (i in seq_along(tb)) cat(sprintf("      %3d × %s\n", tb[[i]], substr(names(tb)[i], 1, 160)))
+  }
   idle
 }
-# The ids the server sent (outputs, inputs it updated, custom messages).
 ids_de <- function(fr) unique(unlist(lapply(fr, function(f) {
   j <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) NULL)
   if (is.null(j)) return(NULL)
