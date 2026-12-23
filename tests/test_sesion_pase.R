@@ -219,18 +219,37 @@ ok("5a3 pase_destino sin query: solo token y language", identical(pase_destino("
 ok("5a4 un valor con & o = no rompe el query (se codifica)", identical(pase_destino("?ir=a%26b%3Dc", "t"), './?ir=a%26b%3Dc&token="t"&language="es"'))
 cat("-- 5b. E2-1: ?pase_ok=1 dice si el navegador GUARDÓ el pase --\n")
 reiniciar(); cuenta_normal(); p <- emitir_pase()
+OKR <- function(cookie, t, pz = PZ) sesion_pase_ok_respuesta(list(HTTP_COOKIE = cookie), t, pz)
 ok("5m con un pase válido en la cookie: 200 \"ok\", no-store",
-   { r <- sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("x=1; hd_pase=", p$texto)), T0 + 5)
+   { r <- OKR(paste0("x=1; hd_pase=", p$texto), T0 + 5)
      identical(r$status, 200L) && identical(r$content, "ok") && identical(r$headers$`Cache-Control`, "no-store") })
-ok("5n sin cookie (navegador que la bloquea): 204", identical(sesion_pase_ok_respuesta(list(HTTP_COOKIE = "x=1"), T0)$status, 204L))
-ok("5o pase alterado o vencido: 204", identical(sesion_pase_ok_respuesta(list(HTTP_COOKIE = "hd_pase=zzz.yyy"), T0)$status, 204L) &&
-   identical(sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", p$texto)), T0 + PASE_ABSOLUTO_S + 5)$status, 204L))
+ok("5m2 E2-A: ?pase_ok= marca visto el jti de la galleta (una escritura, solo si estaba en NA)",
+   { MEM$escrituras <- 0L; OKR(paste0("hd_pase=", p$texto), T0 + 6); OKR(paste0("hd_pase=", p$texto), T0 + 7)
+     !is.na(MEM$t$visto[MEM$t$jti == p$campos$jti]) && MEM$escrituras == 0L })   # 5m already marked it
+ok("5n sin cookie (navegador que la bloquea): 204", identical(OKR("x=1", T0)$status, 204L))
+ok("5o pase alterado o vencido: 204", identical(OKR("hd_pase=zzz.yyy", T0)$status, 204L) &&
+   identical(OKR(paste0("hd_pase=", p$texto), T0 + PASE_ABSOLUTO_S + 5)$status, 204L))
 Sys.setenv(HOPDESK_PASE_KEY = "")
-ok("5p sin HOPDESK_PASE_KEY: 204", identical(sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", p$texto)), T0)$status, 204L))
+ok("5p sin HOPDESK_PASE_KEY: 204", identical(OKR(paste0("hd_pase=", p$texto), T0)$status, 204L))
 Sys.setenv(HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas")
-ok("5q ?pase_ok= no lee ni escribe la tabla", { MEM$escrituras <- 0L; MEM$falla_leer <- TRUE
-  r <- sesion_pase_ok_respuesta(list(HTTP_COOKIE = paste0("hd_pase=", p$texto)), T0 + 5); MEM$falla_leer <- FALSE
-  identical(r$status, 200L) && MEM$escrituras == 0L })
+ok("5q tabla ilegible: 204 (el token se queda)", { MEM$falla_leer <- TRUE
+  r <- OKR(paste0("hd_pase=", p$texto), T0 + 5); MEM$falla_leer <- FALSE; identical(r$status, 204L) })
+ok("5q2 E2-B: pase firmado pero revocado (otro usuario del mismo navegador): 204", {
+  reiniciar(); pr <- emitir_pase(u = "otra"); MEM$t <- MEM$t[0, ]
+  identical(OKR(paste0("hd_pase=", pr$texto), T0 + 5)$status, 204L) })
+ok("5q3 respuesta perdida: el navegador conserva el pase VIEJO (reemplazado): 204 y no marca nada", {
+  reiniciar(); cuenta_normal(); p1 <- emitir_pase(); d1 <- pase_decidir(p1$texto, T0 + 700, PZ)
+  r <- OKR(paste0("hd_pase=", p1$texto), T0 + 701)
+  identical(r$status, 204L) && is.na(MEM$t$visto[MEM$t$jti == d1$nuevo$jti]) })
+ok("5q4 ...y luego ese viejo, ya pasada la gracia, recibe su sucesor (no es robo)",
+   identical(pase_decidir(p1$texto, T0 + 700 + PASE_GRACIA_S + 30, PZ)$estado, "ok"))
+ok("5q5 E2-A, el escenario: renovación rota J1->J2 y ?pase_ok= marca J2; la copia robada de J1 a la media hora = robo", {
+  reiniciar(); cuenta_normal(); j1 <- emitir_pase()
+  ren <- sesion_pase_renovar(list(HTTP_COOKIE = paste0("hd_pase=", j1$texto)), T0 + 3600, PZ)
+  j2 <- sub("^hd_pase=([^;]+);.*$", "\\1", ren$headers$`Set-Cookie`)
+  ok2 <- OKR(paste0("hd_pase=", j2), T0 + 3601)
+  ladron <- pase_decidir(j1$texto, T0 + 5400, PZ)
+  identical(ok2$status, 200L) && identical(ladron$estado, "robo") && !nrow(MEM$t) })
 
 cat("-- 5c. E2-2: ?renovar_pase=1 cada hora desde la sesión activa --\n")
 reiniciar(); cuenta_normal(); p <- emitir_pase(); LOG <- list()
@@ -307,8 +326,12 @@ ok("8h en ui(): ?pase_ok= y ?renovar_pase= antes del pase y de secured_ui",
    pos("sesion_pase_renovar(request)") < pos("sesion_pase_entrar(request)"))
 ok("8i el token sale de la barra SOLO con el 200 de ?pase_ok=", grepl("r.status===200)hdQuitarToken()", src, fixed = TRUE) &&
    !grepl("status===204)hdQuitarToken", src, fixed = TRUE) && !grepl('"hdQuitarToken();"', src, fixed = TRUE))
-ok("8j la sesión activa renueva el pase cada hora", grepl("invalidateLater(PASE_RENOVAR_MS)", src, fixed = TRUE) &&
-   grepl("./?renovar_pase=1", src, fixed = TRUE))
+ok("8j la sesión activa renueva el pase cada hora, solo con actividad, y luego llama ?pase_ok=",
+   grepl("invalidateLater(PASE_RENOVAR_MS)", src, fixed = TRUE) &&
+   grepl("hdUltimaActividad<%d)fetch('./?renovar_pase=1'", src, fixed = TRUE) &&
+   grepl("renovar_pase=1',{credentials:'same-origin',cache:'no-store'}).then(hdPaseOk)", src, fixed = TRUE))
+ok("8k sin Sys.sleep en los reintentos de la tabla (bloquearía a todo el proceso)",
+   !grepl("Sys.sleep", paste(readLines("R/sesion_pase.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
 ok("8e la emisión va después de la puerta (nunca en la página de entrada)",
    regexpr("if (.es_puerta) {", src, fixed = TRUE)[1] < regexpr("sesion_pase_codigo(", src, fixed = TRUE)[1])
 

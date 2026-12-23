@@ -30,7 +30,8 @@
 #     much) is a stolen copy when its sucesor was already presented: every
 #     pass of that user is revoked. When the sucesor was never presented
 #     the rotation's answer was lost: the browser gets the sucesor again;
-#   - renewal: the signed-in page fetches ?renovar_pase=1 every hour, so
+#   - renewal: the signed-in page fetches ?renovar_pase=1 every hour when
+#     someone used it in that hour, then ?pase_ok=1 (marks it seen), so
 #     the 12 h count from the last activity (E2, 2026-12-22);
 #   - revocation: deleting the user's rows. "Salir" revokes them; a password
 #     change or reset (pwd_at older than password_changed_at), a deactivated
@@ -212,13 +213,14 @@ pase_de_cookie <- function(cabecera) {
 
 # cambio(tabla) -> tabla on S3's current table, conditional PUT of its own; a
 # 412 (or a 404 under If-Match) reads again, up to PASE_INTENTOS times with a
-# random pause in between (tabs restored at once do not collide in step).
-# TRUE when written (or nothing to change), FALSE on any failure.
+# fresh read each time. No pause: R serves one request at a time, so a
+# sleep here would stall every user of the process, and requests of
+# the same process never collide with each other -- conflicts come only from
+# other processes (E2, 2nd review). TRUE when written (or nothing to change), FALSE on any failure.
 PASE_INTENTOS <- 6L
 .pase_tabla_modificar <- function(cambio) tryCatch({
   full_key <- .s3_key(PASE_TABLA_KEY, client_id = .HD_ADMIN_CID)
   for (i in seq_len(PASE_INTENTOS)) {
-    if (i > 1L) Sys.sleep(stats::runif(1, 0.05, 0.4))
     cerrar <- s3_op_abrir()
     r <- tryCatch({
       tabla <- .pase_completar(.s3_leer_para_escribir(PASE_TABLA_KEY, .HD_ADMIN_CID))
@@ -448,19 +450,44 @@ sesion_pase_borrar_respuesta <- function(request) {
                       headers = list(`Set-Cookie` = pase_cookie_borrar(ruta), `Cache-Control` = "no-store"))
 }
 
-# ?pase_ok=1 (a fetch from the signed-in page, E2 point 1): 200 "ok" only
-# when the request CARRIES a pass that verifies (signature and lifetimes) --
-# i.e. the browser kept the cookie. 204 otherwise (no key, cookies blocked,
-# no pass). Only on that 200 does the page take ?token= out of the address
-# bar. Reads nothing from S3.
-sesion_pase_ok_respuesta <- function(request, ahora = Sys.time()) {
+# ?pase_ok=1 (a fetch from the signed-in page, after EVERY new pass: the
+# issue, the entry by pass and each renewal). 200 "ok" only when the request
+# CARRIES a pass that verifies (signature and lifetimes) AND whose row is in
+# the table and not replaced -- i.e. this browser holds the current pass
+# (E2 point 1; a revoked pass of another user of the same browser is not
+# enough, E2 2nd review B). 204 otherwise (no key, cookies blocked, no pass,
+# table unreadable). Only on that 200 does the page take ?token= out of the
+# address bar.
+#
+# It also marks that jti `visto` (one conditional write, only while NA): the
+# sucesor is "seen" seconds after the browser got it, so "a replaced jti
+# whose sucesor was never seen" really means a lost answer, and a stolen
+# copy of the previous jti is a theft at once (E2, 2nd review A). A lost
+# answer leaves the browser with the OLD pass: its ?pase_ok=1 finds that row
+# replaced, answers 204 and marks nothing.
+sesion_pase_ok_respuesta <- function(request, ahora = Sys.time(), piezas = list()) {
+  nada <- shiny::httpResponse(204L, content_type = "text/plain", content = "",
+                              headers = list(`Cache-Control` = "no-store"))
   llave <- .pase_llave()
-  tiene <- !is.null(llave) &&
-    !is.null(pase_verificar(pase_de_cookie(request$HTTP_COOKIE %||% ""), llave, ahora))
-  if (tiene) shiny::httpResponse(200L, content_type = "text/plain", content = "ok",
-                                 headers = list(`Cache-Control` = "no-store"))
-  else shiny::httpResponse(204L, content_type = "text/plain", content = "",
-                           headers = list(`Cache-Control` = "no-store"))
+  if (is.null(llave)) return(nada)
+  campos <- pase_verificar(pase_de_cookie(request$HTTP_COOKIE %||% ""), llave, ahora)
+  if (is.null(campos)) return(nada)
+  leer      <- piezas$leer %||% .pase_tabla_leer
+  modificar <- piezas$modificar %||% .pase_tabla_modificar
+  tabla <- tryCatch(leer(), error = function(e) NULL)
+  if (is.null(tabla)) return(nada)
+  h <- .pase_huella(campos$u, llave)
+  fila <- tabla[tabla$huella == h & tabla$jti == campos$jti, , drop = FALSE]
+  if (nrow(fila) != 1L || !is.na(fila$reemplazado)) return(nada)
+  if (is.na(fila$visto)) {
+    ok <- tryCatch(modificar(function(t) {
+      t$visto[t$huella == h & t$jti == campos$jti & is.na(t$visto)] <- .pase_utc(ahora)
+      t
+    }), error = function(e) FALSE)
+    if (!isTRUE(ok)) message("[PASE] could not mark the pass as seen at ?pase_ok=")
+  }
+  shiny::httpResponse(200L, content_type = "text/plain", content = "ok",
+                      headers = list(`Cache-Control` = "no-store"))
 }
 
 # ?renovar_pase=1 (the signed-in page, every PASE_RENOVAR_MS; E2 point 2):

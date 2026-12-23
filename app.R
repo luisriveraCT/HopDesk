@@ -1387,9 +1387,16 @@ server <- function(input, output, session) {
     else if (via && isTRUE(tryCatch(sesion_pase_activo(), error = function(e) FALSE)))
       shinyjs::runjs(paste0(.js_quitar_token, "hdPaseOk().catch(function(){});"))
   })
-  # E2 point 2: renew the pass every hour while this page is signed in, so
-  # its 12 h count from the last activity. The first run (sign-in) does
-  # nothing: ?emitir= or the entry by pass has just issued one.
+  # E2 point 2: renew the pass every hour while this page is signed in AND
+  # someone used it in that hour (click, key, touch or scroll), so its 12 h
+  # count from the last activity: a forgotten tab does not keep the pass
+  # alive (E2, 2nd review B). The first run (sign-in) only starts listening:
+  # ?emitir= or the entry by pass has just issued a pass. After each renewal
+  # ?pase_ok=1 marks the new pass seen (E2, 2nd review A).
+  .js_actividad <- paste0(
+    "if(!window.hdActividadLista){window.hdActividadLista=1;window.hdUltimaActividad=Date.now();",
+    "['click','keydown','touchstart','scroll'].forEach(function(n){document.addEventListener(n,",
+    "function(){window.hdUltimaActividad=Date.now();},{passive:true,capture:true});});}")
   pase_renovaciones <- 0L
   observe({
     invalidateLater(PASE_RENOVAR_MS)
@@ -1397,8 +1404,10 @@ server <- function(input, output, session) {
     if (is.null(info) || identical(info$user, "unknown")) return()
     if (!isTRUE(tryCatch(sesion_pase_activo(), error = function(e) FALSE))) return()
     pase_renovaciones <<- pase_renovaciones + 1L
-    if (pase_renovaciones > 1L)
-      shinyjs::runjs("fetch('./?renovar_pase=1',{credentials:'same-origin',cache:'no-store'}).catch(function(){});")
+    if (pase_renovaciones == 1L) shinyjs::runjs(.js_actividad)
+    else shinyjs::runjs(paste0(.js_actividad, .js_quitar_token, sprintf(
+      "if(Date.now()-window.hdUltimaActividad<%d)fetch('./?renovar_pase=1',{credentials:'same-origin',cache:'no-store'}).then(hdPaseOk).catch(function(){});",
+      as.integer(PASE_RENOVAR_MS))))
   })
 
   logout_logged <- reactiveVal(FALSE)
