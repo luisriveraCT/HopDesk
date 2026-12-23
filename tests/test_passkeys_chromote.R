@@ -1,0 +1,203 @@
+# =============================================================================
+# tests/test_passkeys_chromote.R
+# Passkeys, end to end, in the REAL app (dev, arranque_app.R: reads from dev,
+# S3 writes skipped) at 1293x632, with Chrome's virtual authenticator (CDP
+# WebAuthn: ctap2, internal, resident keys, user verification) standing in for
+# the fingerprint or Face ID:
+#   1. sign in with the password; the ☰ line «Huella o Face ID» is there;
+#      register this device (the password first); the table gets one row
+#      without the user's name;
+#   2. «Salir»; the sign-in page shows «Entrar con huella o Face ID»; one
+#      click signs in WITHOUT typing, with a new pass cookie;
+#   3. Permisos: «Usar huella» unlocks the tier settings (when the test
+#      account may edit them; otherwise NOT COVERED);
+#   4. the device refuses the fingerprint (user verification off): nothing
+#      happens, still the sign-in form;
+#   5. «Quitar» in the ☰ window; then the device still offers its passkey but
+#      the server refuses it: ?passkey_no=1 and the error line.
+# Both tables (sesion_pases.rds, passkeys.rds) live in temp files shared with
+# the app process. HOPDESK_PASE_KEY is a fake key; the RP is localhost (an IP
+# is never a valid RP ID). Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS and a
+# Chrome turn. Run from project root:  Rscript tests/test_passkeys_chromote.R
+# =============================================================================
+cat("=== test_passkeys_chromote ===\n\n")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()
+`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
+U <- Sys.getenv("HOPDESK_TEST_USER"); P <- Sys.getenv("HOPDESK_TEST_PASS")
+if (!nzchar(U) || !nzchar(P)) {
+  cat("SKIP: faltan HOPDESK_TEST_USER / HOPDESK_TEST_PASS. Esta prueba NO pasó: no se corrió.\n")
+  quit(status = 2L)
+}
+.pass <- 0L; .fail <- 0L
+ok <- function(label, expr) {
+  result <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })
+  if (isTRUE(result)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
+  else                { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
+  invisible(isTRUE(result))
+}
+source("tests/helpers/live_app_harness.R")
+repo   <- normalizePath(".", winslash = "/")
+T_PASE <- normalizePath(file.path(tempdir(), "pk_sesion_pases.rds"), winslash = "/", mustWork = FALSE)
+T_PK   <- normalizePath(file.path(tempdir(), "pk_passkeys.rds"), winslash = "/", mustWork = FALSE)
+unlink(c(T_PASE, T_PK))
+PORT <- 39081L
+BASE <- sprintf("http://localhost:%d/", PORT)
+CAPT <- Sys.getenv("PK_CAPTURAS", "")   # a folder: captures at 1293 (optional, local)
+
+codigo_app <- sprintf('
+Sys.setenv(ARR_MODO = "normal", ARR_RAIZ = "%s", HOPDESK_PASE_KEY = "llave-falsa-solo-para-pruebas-e2e",
+           HOPDESK_PASSKEY_RP = "localhost", HOPDESK_PASSKEY_ORIGEN = "http://localhost:%d")
+setwd("%s")
+app <- source("tests/helpers/arranque_app.R")$value
+assign("T_PASE_E2E", "%s", envir = globalenv()); assign("T_PK_E2E", "%s", envir = globalenv())
+assign(".pase_tabla_leer", function() if (file.exists(T_PASE_E2E)) .pase_completar(readRDS(T_PASE_E2E)) else .pase_tabla_schema(), envir = globalenv())
+assign(".pase_tabla_modificar", function(cambio) { t <- .pase_tabla_leer(); n <- cambio(t)
+  if (is.null(n)) return(FALSE); if (!identical(n, t)) saveRDS(n, T_PASE_E2E); TRUE }, envir = globalenv())
+assign(".pk_tabla_leer", function() .pk_completar(if (file.exists(T_PK_E2E)) readRDS(T_PK_E2E) else NULL), envir = globalenv())
+assign(".pk_tabla_modificar", function(cambio) { t <- .pk_tabla_leer(); n <- cambio(t)
+  if (is.null(n)) return(FALSE); if (!identical(n, t)) saveRDS(n, T_PK_E2E); TRUE }, envir = globalenv())
+app', repo, PORT, repo, T_PASE, T_PK)
+
+app <- NULL; b <- NULL
+on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
+registro <- function() c(readLines(app$proc$get_output_file(), warn = FALSE), readLines(app$proc$get_error_file(), warn = FALSE))
+ev <- function(js) {
+  r <- b$Runtime$evaluate(js, returnByValue = TRUE, awaitPromise = TRUE)
+  if (!is.null(r$exceptionDetails)) stop("JS: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
+  r$result$value
+}
+tecla_enter <- function() {
+  b$Input$dispatchKeyEvent(type = "keyDown", key = "Enter", code = "Enter", text = "\r", windowsVirtualKeyCode = 13L, nativeVirtualKeyCode = 13L)
+  b$Input$dispatchKeyEvent(type = "keyUp", key = "Enter", code = "Enter", windowsVirtualKeyCode = 13L, nativeVirtualKeyCode = 13L)
+}
+escribir <- function(id, texto) {
+  ev(sprintf("(function(){ var e = document.getElementById('%s'); e.focus(); e.value = ''; return true; })()", id))
+  b$Input$insertText(text = texto)
+}
+visible <- function(id) isTRUE(tryCatch(ev(sprintf(
+  "(function(){ var e = document.getElementById('%s'); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; })()", id)),
+  error = function(e) FALSE))
+formulario <- function() visible("auth-user_id")
+dentro <- function() isTRUE(tryCatch(ev(
+  "(function(){ var f = document.getElementById('auth-user_id');
+     return (!f || f.offsetParent === null) && !!document.querySelector('.nav-link[data-value]'); })()"), error = function(e) FALSE))
+galleta <- function() { for (c in b$Network$getCookies(urls = list(BASE))$cookies) if (identical(c$name, "hd_pase")) return(c); NULL }
+filas_pk <- function() if (file.exists(T_PK)) nrow(readRDS(T_PK)$llaves) else 0L
+filas_pase <- function() if (file.exists(T_PASE)) nrow(readRDS(T_PASE)) else 0L
+modal_texto <- function() tryCatch(ev("(function(){ var m = document.querySelector('.modal.show'); return m ? m.innerText : ''; })()"), error = function(e) "")
+foto <- function(nombre) if (nzchar(CAPT)) {
+  dir.create(CAPT, showWarnings = FALSE, recursive = TRUE)
+  writeBin(jsonlite::base64_dec(b$Page$captureScreenshot(format = "png")$data), file.path(CAPT, nombre))
+}
+salir <- function() {
+  ev("(function(){ var e = document.getElementById('btn_logout'); if (e) e.click(); return !!e; })()")
+  poll_until(formulario, timeout_s = 60, interval_s = 0.5)
+}
+abrir_huellas <- function() {
+  # After an entry the ☰ bar is drawn by a renderUI: wait for the line first.
+  poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('pk-abrir_boton')"), error = function(e) FALSE)),
+             timeout_s = 60, interval_s = 0.5)
+  ev("(function(){ var e = document.getElementById('pk-abrir_boton'); if (e) e.click(); return !!e; })()")
+  poll_until(function() grepl("Dispositivos|dispositivos", modal_texto()), timeout_s = 30, interval_s = 0.5)
+}
+
+app <- tryCatch(start_bg_app(codigo_app, PORT, timeout_s = 300), error = function(e) { message(conditionMessage(e)); NULL })
+if (!ok("la app real arranca en dev con el pase y las passkeys encendidas", !is.null(app))) quit(status = 1L)
+b <- new_chromote_session()
+invisible(b$Network$enable())
+invisible(b$Emulation$setDeviceMetricsOverride(width = 1293L, height = 632L, deviceScaleFactor = 1, mobile = FALSE))
+invisible(b$WebAuthn$enable())
+AUT <- b$WebAuthn$addVirtualAuthenticator(options = list(protocol = "ctap2", transport = "internal",
+  hasResidentKey = TRUE, hasUserVerification = TRUE, isUserVerified = TRUE, automaticPresenceSimulation = TRUE))$authenticatorId
+credenciales_dispositivo <- function() length(b$WebAuthn$getCredentials(authenticatorId = AUT)$credentials)
+
+# ── 1. password, then register this device ───────────────────────────────────
+invisible(b$Page$navigate(BASE, wait_ = TRUE))
+ok("1a el formulario de entrada", poll_until(formulario, timeout_s = 120))
+ok("1b el botón «Entrar con huella o Face ID» se ve (el navegador puede)", poll_until(function() visible("hd-passkey-entrar"), timeout_s = 10, interval_s = 0.5))
+foto("1_entrada.png")
+Sys.sleep(1.5)
+escribir("auth-user_id", U); escribir("auth-user_pwd", P); tecla_enter()
+ok("1c la contraseña entra", poll_until(dentro, timeout_s = 300, interval_s = 1))
+ok("1d la línea «Huella o Face ID» del ☰ existe y la página la marca como posible",
+   poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('pk-abrir_boton') && document.documentElement.classList.contains('hd-passkey-si')"),
+                                          error = function(e) FALSE)), timeout_s = 60, interval_s = 1))
+ok("1e la ventana abre: todavía sin dispositivos", abrir_huellas() && grepl("Todavía no hay", modal_texto()))
+escribir("pk-dispositivo", "Chrome de prueba")
+ok("1f una contraseña equivocada no registra", {
+  escribir("pk-pwd", "no-es-la-contrasena"); Sys.sleep(1); ev("document.getElementById('pk-registrar').click(); true")
+  poll_until(function() grepl("no es correcta", modal_texto()), timeout_s = 30, interval_s = 0.5) && filas_pk() == 0L && credenciales_dispositivo() == 0L })
+escribir("pk-pwd", P); Sys.sleep(1)   # Shiny sends a text input after 250 ms: click only once it has
+ev("document.getElementById('pk-registrar').click(); true")
+ok("1g con la contraseña: el dispositivo crea la llave y el servidor la guarda",
+   poll_until(function() grepl("Listo", modal_texto()), timeout_s = 60, interval_s = 0.5) && filas_pk() == 1L && credenciales_dispositivo() == 1L)
+if (nzchar(Sys.getenv("PK_DEPURAR"))) {
+  cat("     ventana: ", gsub("\\s+", " ", modal_texto()), "\n")
+  cat("     log: ", grep("PASSKEY|Error|Warning", registro(), value = TRUE), sep = "\n     ")
+  if (identical(Sys.getenv("PK_DEPURAR"), "1")) quit(status = 3L)
+}
+ok("1h la tabla: una fila, RP localhost, sin el usuario en texto", {
+  t <- readRDS(T_PK)$llaves; nrow(t) == 1L && t$rp == "localhost" && t$dispositivo == "Chrome de prueba" &&
+    !any(grepl(tolower(U), tolower(unlist(t)), fixed = TRUE)) })
+ok("1i la lista muestra el dispositivo", poll_until(function() grepl("Chrome de prueba", modal_texto()), timeout_s = 20, interval_s = 0.5))
+foto("1_ventana_huellas.png")
+ev("(function(){ var m = document.querySelector('.modal.show [data-bs-dismiss=\"modal\"], .modal.show [data-dismiss=\"modal\"]'); if (m) m.click(); return true; })()")
+
+# ── 2. «Salir», then in with the fingerprint ─────────────────────────────────
+ok("2a Salir lleva al formulario y borra el pase", salir() && poll_until(function() is.null(galleta()), timeout_s = 20, interval_s = 0.5))
+pases_antes <- filas_pase()
+ok("2b el botón de huella está en el formulario", poll_until(function() visible("hd-passkey-entrar"), timeout_s = 20, interval_s = 0.5))
+ev("document.getElementById('hd-passkey-entrar').click(); true")
+ok("2c un clic entra SIN teclear la contraseña", poll_until(dentro, timeout_s = 300, interval_s = 1) && !formulario())
+ok("2d con un pase nuevo (cookie HttpOnly y su fila)", { g <- galleta(); !is.null(g) && isTRUE(g$httpOnly) && filas_pase() == pases_antes + 1L })
+ok("2e el log dice que entró con passkey, y la fila tiene su último uso",
+   any(grepl("[PASSKEY] entered with a passkey", registro(), fixed = TRUE)) && !is.na(readRDS(T_PK)$llaves$ultimo_uso[1]))
+ok("2f el reto quedó gastado en la tabla", nrow(readRDS(T_PK)$usados) >= 2L)
+
+# ── 3. Permisos with the fingerprint ─────────────────────────────────────────
+ev("Shiny.setInputValue('trs-btn_toggle_lock', Date.now(), {priority: 'event'}); true")
+hay_modal <- poll_until(function() visible("trs-cfg_reauth_pwd"), timeout_s = 20, interval_s = 0.5)
+if (!hay_modal) {
+  cat("      | NOT COVERED: Permisos con huella: la cuenta de prueba no puede editar la configuración de niveles\n")
+} else {
+  ok("3a la ventana de Permisos ofrece «Usar huella o Face ID»", poll_until(function() visible("trs-btn_cfg_reauth_huella"), timeout_s = 10, interval_s = 0.5))
+  usados <- nrow(readRDS(T_PK)$usados)
+  ev("document.getElementById('trs-btn_cfg_reauth_huella').click(); true")
+  ok("3b la huella desbloquea: la ventana se cierra y el reto se gasta",
+     poll_until(function() !visible("trs-cfg_reauth_pwd"), timeout_s = 60, interval_s = 0.5) && nrow(readRDS(T_PK)$usados) == usados + 1L)
+  ev("Shiny.setInputValue('trs-btn_toggle_lock', Date.now(), {priority: 'event'}); true")   # lock again (never asks)
+}
+
+# ── 4. the device refuses (user verification off) ───────────────────────────
+ok("4a Salir otra vez", salir())
+invisible(b$WebAuthn$setUserVerified(authenticatorId = AUT, isUserVerified = FALSE))
+pases_antes <- filas_pase()
+ev("document.getElementById('hd-passkey-entrar').click(); true")
+Sys.sleep(6)
+ok("4b sin la huella del dispositivo no entra: sigue el formulario y no hay pase nuevo", formulario() && !dentro() && filas_pase() == pases_antes)
+invisible(b$WebAuthn$setUserVerified(authenticatorId = AUT, isUserVerified = TRUE))
+
+# ── 5. «Quitar», then the server refuses the device's passkey ───────────────
+ev("document.getElementById('hd-passkey-entrar').click(); true")
+ok("5a entra otra vez con la huella", poll_until(dentro, timeout_s = 300, interval_s = 1))
+ok("5b la ventana muestra el dispositivo", abrir_huellas() && grepl("Chrome de prueba", modal_texto()))
+ev("(function(){ var b = Array.prototype.find.call(document.querySelectorAll('.modal.show button'), function(x){ return /Quitar/.test(x.innerText); }); if (b) b.click(); return !!b; })()")
+ok("5c Quitar: la tabla queda sin passkeys", poll_until(function() filas_pk() == 0L, timeout_s = 30, interval_s = 0.5))
+ev("(function(){ var m = document.querySelector('.modal.show [data-bs-dismiss=\"modal\"], .modal.show [data-dismiss=\"modal\"]'); if (m) m.click(); return true; })()")
+ok("5d Salir", salir())
+ev("document.getElementById('hd-passkey-entrar').click(); true")
+ok("5e el dispositivo aún la ofrece, pero el servidor la niega: ?passkey_no=1 y el aviso",
+   poll_until(function() grepl("passkey_no=1", ev("location.href"), fixed = TRUE), timeout_s = 60, interval_s = 0.5) &&
+     poll_until(function() visible("hd-passkey-error"), timeout_s = 20, interval_s = 0.5) && formulario() && !dentro())
+foto("5_entrada_negada.png")
+
+l <- registro()
+e <- l[grepl("Warning: Error in|Execution halted", l)]
+ok("sin errores de R en el log de la app", !length(e))
+if (length(e)) cat("     ", head(e, 5), sep = "\n     ")
+ok("el log no trae respuestas, retos ni llaves (solo [PASSKEY] y su motivo)",
+   !any(grepl("passkey=", l, fixed = TRUE)) && !any(grepl("llave-falsa", l, fixed = TRUE)) &&
+     !any(grepl("\\[PASSKEY\\].*[A-Za-z0-9_-]{40,}", l)))
+unlink(c(T_PASE, T_PK))
+cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
+if (.fail > 0L) quit(status = 1L)

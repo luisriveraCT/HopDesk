@@ -54,6 +54,7 @@ tarjeta <- function(info, salto) {
     .menu_tema_usuario <- function(in_jump) NULL   # TEMA 6-7: tested in test_t67_tema_app
     mi_correo_estado <- function() list(correo = NA_character_)   # Correo del usuario (4): tested in test_mi_correo
     mi_correo_boton <- function(ns, correo) NULL
+    passkeys_boton <- function(ns) NULL   # Passkeys: tested in test_passkeys
     eval(render[[1]])
   }, { html <<- as.character(output$navbar_user_badge$html) })
   html

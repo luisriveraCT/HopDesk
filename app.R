@@ -69,6 +69,8 @@ source("R/auth_reset.R")
 # T162: the failed sign-in limit (auth_check_credentials() calls it).
 source("R/login_intentos.R")
 source("R/sesion_pase.R")      # sesión persistente: the signed pass in an HttpOnly cookie
+source("R/passkeys.R")         # passkeys (huella o Face ID): WebAuthn on top of the pass; off without HOPDESK_PASSKEY_RP
+source("R/passkeys_modulo.R")  # passkeys: «Huella o Face ID» in the ☰ panel (register, list, remove)
 source("R/actualizador.R")     # Luis 2026-12-22: local updater for a client whose ERP is behind a VPN
 source("R/tiers_module.R")
 source("R/empresas_module.R")
@@ -176,6 +178,9 @@ ui <- bslib::page_navbar(
     # hd_boton(), hd_boton_listo() and HD_BOTONES_SIN_ESPERA in R/ui_components.R).
     tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "hd_botones.css?v=1"),
               tags$script(src = "hd_botones.js?v=1")),
+    # Passkeys: hdPasskeyCrear / hdPasskeyFirmar; the ☰ line shows only where the browser can.
+    tags$head(tags$script(src = "passkeys.js?v=1"),
+              tags$style(HTML(".hd-passkey-boton{display:none!important}html.hd-passkey-si .hd-passkey-boton{display:block!important}"))),
     tags$head(tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
@@ -690,6 +695,17 @@ secured_ui <- shinymanager::secure_app(
     .hopdesk_brandmark(tr("cuentas.entrar.subtitulo"))
   ),
   tags_bottom = tagList(
+    # Passkeys (R/passkeys.R, www/passkeys.js): drawn only when the feature is
+    # on, shown only where the browser can do passkeys. ?passkey_no=1 shows
+    # the error line.
+    if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) tagList(
+      tags$button(id = "hd-passkey-entrar", type = "button", class = "btn", `data-hd-espera` = "no",
+        style = paste0("display:none; width:100%; margin-top:10px; background:transparent; ",
+                       "border:1px solid var(--hd-acceso-oro); color:var(--hd-acceso-oro); font-weight:600;"),
+        icon("fingerprint"), " ", tr("cuentas.passkey.entrar")),
+      tags$p(id = "hd-passkey-error", style = "display:none; text-align:center; font-size:0.8rem; color:var(--hd-acceso-oro); padding-top:6px;",
+             tr("cuentas.passkey.entrar_error")),
+      tags$script(src = "passkeys.js?v=1")),
     # T31: "forgot password" opens its own page above secure_app (?olvide=1).
     tags$p(style = "text-align:center; font-size:0.8rem; padding-top:6px;",
            tags$a(href = "?olvide=1", style = "color:var(--hd-acceso-oro);", tr("cuentas.olvide.enlace"))),
@@ -872,6 +888,14 @@ ui <- function(request) {
   if (nzchar(query[["salir_pase"]] %||% "")) return(sesion_pase_borrar_respuesta(request))
   if (nzchar(query[["pase_ok"]] %||% "")) return(sesion_pase_ok_respuesta(request))
   if (nzchar(query[["renovar_pase"]] %||% "")) return(sesion_pase_renovar(request))
+  # Passkeys (R/passkeys.R): the sign-in page's button fetches
+  # ?passkey_reto=entrar (the get() options; 204 when off) and then goes to
+  # ?passkey=<answer>: 302 to ?token=... with a new pass, or to ?passkey_no=1.
+  if (nzchar(query[["passkey_reto"]] %||% "")) return(passkey_reto_respuesta(request))
+  if (nzchar(query[["passkey"]] %||% "")) return(tryCatch(passkey_entrar(request), error = function(e) {
+    message("[PASSKEY] entry failed")
+    shiny::httpResponse(302L, content_type = "text/plain", content = "",
+                        headers = list(Location = "./?passkey_no=1", `Cache-Control` = "no-store")) }))
   if (!tok_sesion_vigente(gsub("\"", "", query[["token"]] %||% ""))) {
     entrar <- tryCatch(sesion_pase_entrar(request), error = function(e) {
       message("[PASE] entry failed: ", conditionMessage(e)); NULL })
@@ -1986,6 +2010,10 @@ server <- function(input, output, session) {
     visitando = function() !is.null(tryCatch(jump_client_id(), error = function(e) NULL)),
     senal = function() tryCatch(shared$usuarios_db(), error = function(e) 0),
     tema = function() tryCatch(correo_tema(current_user_info()$client_id), error = function(e) NULL))
+  # Passkeys: «Huella o Face ID» (R/passkeys_modulo.R), opened from the ☰
+  # panel. Never while visiting a client.
+  passkeys_server("pk", usuario = current_user_info,
+    visitando = function() !is.null(tryCatch(jump_client_id(), error = function(e) NULL)))
 
   shared <- list(
     req_version         = req_version,
@@ -2512,7 +2540,9 @@ server <- function(input, output, session) {
       ver_como_ui,
       .menu_tema_usuario(in_jump),   # TEMA 6-7: its own line
       # Correo del usuario (4): their address, or «Registra tu correo»; opens «Mi correo».
-      if (!in_jump) mi_correo_boton(NS("mic"), tryCatch(mi_correo_estado()$correo, error = function(e) NA_character_))
+      if (!in_jump) mi_correo_boton(NS("mic"), tryCatch(mi_correo_estado()$correo, error = function(e) NA_character_)),
+      # Passkeys: «Huella o Face ID» (R/passkeys_modulo.R); NULL while the feature is off.
+      if (!in_jump) passkeys_boton(NS("pk"))
     )
   })
 

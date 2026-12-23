@@ -310,7 +310,7 @@ tiers_ir_a <- function(url_search) {
 
 .tiers_perm_editor_ui <- function(ns, row, viewer_tier = "", registry = NULL,
                                   viewer_is_staff = FALSE, config = NULL, puede_guardar = TRUE,
-                                  puede_dar = function(t) TRUE) {
+                                  puede_dar = function(t) TRUE, huellas = NA_integer_) {
   tier <- row$tier %||% ""
 
   current_perms <- permisos_resueltos(tier, row$permisos %||% "{}", config)
@@ -468,6 +468,15 @@ tiers_ir_a <- function(url_search) {
       div(class = "mb-2",
           passwordInput(ns("edit_password2"), tr("niveles.usuarios.confirmar_contrasena"),
                         value = "", width = "100%")),
+      # Passkeys (R/passkeys.R): how many devices sign in with this account's
+      # fingerprint or Face ID, and «Quitar huellas» (all of them). NA: the
+      # feature is off or the table could not be read -- nothing is shown.
+      if (isTRUE(puede_guardar) && !is.na(huellas) && huellas > 0L)
+        div(class = "mb-3 d-flex align-items-center gap-2 small",
+            tags$span(class = "flex-grow-1", icon("fingerprint"), " ",
+                      tr("niveles.usuarios.editor.huellas", n = as.character(huellas))),
+            actionButton(ns("quitar_huellas"), tr("niveles.usuarios.editor.quitar_huellas"),
+                         class = "btn btn-sm btn-outline-danger")),
       div(class = "mb-3",
           checkboxInput(ns("edit_activo"), tr("niveles.usuarios.editor.activo"), value = isTRUE(row$activo))),
       tags$hr(class = "my-2"),
@@ -1468,6 +1477,12 @@ tiersServer <- function(id, shared) {
         title = tr("niveles.config.reauth.titulo"),
         tags$p(tr("niveles.config.reauth.texto")),
         passwordInput(ns("cfg_reauth_pwd"), tr("niveles.config.reauth.campo"), width = "100%"),
+        # Passkeys: the device's fingerprint or Face ID instead of the password,
+        # when this account has one (shown only where the browser can).
+        if (isTRUE(cfg_huella_disponible()))
+          tags$div(class = "mt-2", actionButton(ns("btn_cfg_reauth_huella"),
+            tagList(icon("fingerprint"), " ", tr("niveles.config.reauth.huella")),
+            class = "btn btn-outline-secondary btn-sm hd-passkey-boton")),
         uiOutput(ns("cfg_reauth_error")),
         footer = tagList(modalButton(tr("niveles.config.reauth.cancelar")),
                          actionButton(ns("btn_cfg_reauth_ok"), tr("niveles.config.reauth.confirmar"),
@@ -1475,8 +1490,45 @@ tiersServer <- function(id, shared) {
         easyClose = TRUE))
     })
     output$cfg_reauth_error <- renderUI({
-      if (isTRUE(cfg_reauth_error()))
+      e <- cfg_reauth_error()
+      if (identical(e, "huella"))
+        tags$div(class = "text-danger small mt-2", tr("niveles.config.reauth.huella_mal"))
+      else if (isTRUE(e))
         tags$div(class = "text-danger small mt-2", tr("niveles.config.reauth.incorrecta"))
+    })
+    # Passkeys (R/passkeys.R): unlocking with the device instead of the
+    # password. The challenge is bound to this user and to "permisos"; the
+    # credential must be this user's own; spent once (passkey_confirmar()).
+    cfg_usuario <- function() tryCatch(shared$current_user(), error = function(e) NULL) %||% ""
+    cfg_huella_disponible <- function() {
+      if (!isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) return(FALSE)
+      t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
+      !is.null(t) && nrow(passkey_listar(cfg_usuario(), t)) > 0L
+    }
+    observeEvent(input$btn_cfg_reauth_huella, {
+      if (!isTRUE(puede_editar())) return()
+      t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
+      op <- if (is.null(t)) NULL else passkey_opciones_firma("permisos", cfg_usuario(), tabla = t)
+      if (is.null(op)) { cfg_reauth_error("huella"); return() }
+      session$sendCustomMessage("hdPasskeyFirmar", list(opciones = op, input = ns("cfg_reauth_firma")))
+    })
+    observeEvent(input$cfg_reauth_firma, {
+      if (!isTRUE(puede_editar())) return()
+      r <- input$cfg_reauth_firma
+      if (!is.null(r$error)) {
+        if (!identical(r$error, "NotAllowedError")) cfg_reauth_error("huella")
+        return()
+      }
+      if (isTRUE(tryCatch(passkey_confirmar(cfg_usuario(), r), error = function(e) FALSE))) {
+        cfg_reauth_error(FALSE)
+        removeModal()
+        tier_config_locked(FALSE)
+        tryCatch(log_action(user = cfg_usuario(), module = "seguridad", action = "permisos_con_huella",
+                            description = tr("cuentas.passkey.log.permisos"),
+                            client_id = tryCatch(current_client_id(), error = function(e) NULL),
+                            viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL)),
+                 error = function(e) message("[PASSKEY] log_action failed"))
+      } else cfg_reauth_error("huella")
     })
     observeEvent(input$btn_cfg_reauth_ok, {
       if (!isTRUE(puede_editar())) return()
@@ -1996,8 +2048,39 @@ tiersServer <- function(id, shared) {
                             viewer_is_staff = isTRUE(tryCatch(shared$current_user_info()$is_staff,
                                                               error = function(e) FALSE)),
                             puede_guardar = isTRUE(puede_editar()),
-                            puede_dar = puede_dar_nivel)
+                            puede_dar = puede_dar_nivel,
+                            huellas = huellas_de(usuarios[["username"]][idx]))
     })
+
+    # Passkeys: the devices registered for `usuario` (NA when off or unreadable).
+    huellas_version <- reactiveVal(0L)
+    huellas_de <- function(usuario) {
+      huellas_version()
+      if (!isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) return(NA_integer_)
+      t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
+      if (is.null(t)) return(NA_integer_)
+      nrow(passkey_listar(usuario, t))
+    }
+    # «Quitar huellas»: every passkey of the edited account goes. Only who may
+    # edit accounts (edicion_negada: can_edit_accounts, the attempt limit).
+    observeEvent(input$quitar_huellas, {
+      req(!is.null(selected_user()))
+      if (edicion_negada("quitar_huellas", selected_user())) return()
+      usuarios <- usuarios_rv()
+      idx <- .fila_usuario(usuarios, selected_user())
+      if (is.null(idx)) return()
+      objetivo <- usuarios[["username"]][idx]
+      if (isTRUE(tryCatch(passkey_quitar(objetivo, NULL), error = function(e) FALSE))) {
+        showNotification(tr("cuentas.passkey.usuarios_quitadas", usuario = objetivo), type = "message", duration = 4)
+        cid <- tryCatch(current_client_id(), error = function(e) NULL)
+        tryCatch(log_action(user = shared$current_user(), module = "usuarios", action = "quitar_huellas",
+                            description = tr("cuentas.passkey.log.quitar_usuario", usuario = objetivo),
+                            target_id = objetivo, client_id = cid,
+                            viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) NULL)),
+                 error = function(e) message("[PASSKEY] log_action failed"))
+      } else showNotification(tr("cuentas.passkey.usuarios_no"), type = "error")
+      huellas_version(huellas_version() + 1L)
+    }, ignoreInit = TRUE)
 
     observeEvent(input$edit_tier, {
       req(!is.null(selected_user()))

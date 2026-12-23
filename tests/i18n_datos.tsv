@@ -821,3 +821,4 @@ app.R	Phase 2 batch	etiqueta del lote S3 en el log, no se muestra
 app.R	Parte	nombre de columna de los datos, no se muestra
 R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	expresión CSS del color de la moneda, no se muestra
 R/monedas.R	Moneda	nombre de columna de los datos SAP, no se muestra
+R/ui_components.R	Quitar un dispositivo (ventana de huellas): la lista se vuelve a dibujar en cuanto el servidor responde, y el botón desaparece con ella	razón de HD_BOTONES_SIN_ESPERA para quien lee el código (T107), no se muestra
