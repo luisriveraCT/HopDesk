@@ -120,6 +120,12 @@ q(mercado_serie_agregar("tiie28", filas(c("2026-12-23", "2026-12-24"), c(7.5, 7.
 olvidar()
 v <- mercado_valor("tiie28", "2026-12-28", "dia_anterior", ahora = T0)
 ok("4.6 dia_anterior salta el 25 de diciembre (feriado MX): el 24", identical(v$valor, 7.6) && identical(v$fecha, D("2026-12-24")))
+# PRIME: FRED posts it in batches, up to 27 US business days late (max_dias 27).
+# From Fri 2026-11-13: Thanksgiving (11-26) does not count -> 27 on Wed 12-23, 28 on Thu 12-24.
+q(mercado_serie_agregar("prime", filas("2026-11-13", 7.0, fuente = "fred")))
+olvidar()
+ok("4.7 prime con 27 dias habiles de EE.UU. todavia vale", identical(mercado_valor("prime", "2026-12-23", "spot", ahora = T0)$valor, 7.0))
+ok("4.8 prime con 28 ya es demasiado viejo: NULL", is.null(mercado_valor("prime", "2026-12-24", "spot", ahora = T0)))
 ok("4.7 regla desconocida: se detiene", inherits(tryCatch(mercado_valor("tiie28", "2026-12-14", "promedio"), error = function(e) e), "error"))
 q(mercado_serie_agregar("cetes28", filas("2026-12-03", 6.9)))
 ok("4.8 cetes28 (semanal, 7 dias): 6 dias habiles despues sigue valiendo",

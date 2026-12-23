@@ -28,7 +28,9 @@ MERCADO_TASAS_LLAVE  <- "mercado/tasas.rds"
 MERCADO_REINTENTO_SEG <- 3600   # one request per source an hour per process, at most
 MERCADO_MEMO_SEG      <- 600    # the caches, kept 10 minutes in memory
 MERCADO_MAX_DIAS      <- 3L     # business days a daily figure may be old and still shown
-MERCADO_MAX_DIAS_TASA <- c(cetes28 = 7L)   # weekly auction
+MERCADO_MAX_DIAS_TASA <- c(cetes28 = 7L,   # weekly auction
+                           prime   = 27L)  # FRED posts DPRIME in batches: up to 27 business days late
+                                           # (scripts/mercado_retraso.R, ALFRED, 2024-12 to 2026-12)
 MERCADO_DIAS_ATRAS    <- 14L    # each request asks for the last 14 days
 
 .schema_mercado_bce <- function() data.frame(fecha = as.Date(character()), moneda = character(), valor = numeric(),
