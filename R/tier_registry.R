@@ -291,7 +291,7 @@ HD_PESTANA_ARCHIVOS <- list(
 HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores_module.R",
                              "audit_log_viewer_module.R", "settings_cuentas.R", "settings_bp.R",
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
-                             "settings_mercado.R")
+                             "settings_mercado.R", "actualizador.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.
@@ -324,7 +324,10 @@ HD_ARCHIVOS_PERMISO <- list(
   "audit_log_viewer_module.R" = "can_view_tiers",
   # T116 F2: the staff's market calendar capture (built in every session by
   # settings_observers(); a client never receives its table, not even empty).
-  "settings_mercado.R"        = "can_capture_market_calendar")
+  "settings_mercado.R"        = "can_capture_market_calendar",
+  # Actualizador FASE 2: the computers table of the local updater's card (in
+  # Usuarios); only a session that may download the updater receives it.
+  "actualizador.R"            = "can_download_updater")
 
 # nivel_tabla_permitida() for one session: `usuario` as usuario_sesion()
 # builds it (app.R) -- tier = the EFFECTIVE tier and permisos resolved for it.

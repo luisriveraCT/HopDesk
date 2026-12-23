@@ -54,12 +54,22 @@ ok("1.2 Finanzas tampoco",
 ok("1.3 Dev las recibe", all(vapply(PANTALLA, function(t) nivel_tabla_permitida_usuario(sesion(DEV), t), logical(1))))
 
 cat("== 2. Admin con el permiso dado a mano ==\n")
+# Each table with ITS gate's permission (Usuarios' tables: can_view_tiers;
+# the updater's computers: can_download_updater).
 ok("2.1 las recibe", all(vapply(PANTALLA, function(t)
-  nivel_tabla_permitida_usuario(sesion(ADMIN, '{"can_view_tiers": true}'), t), logical(1))))
+  nivel_tabla_permitida_usuario(sesion(ADMIN, sprintf('{"%s": true}', puerta_de(hd_registro[[t]]))), t), logical(1))))
+ok("2.2 los equipos del actualizador siguen a can_download_updater, no a can_view_tiers",
+   "equipos_actualizador" %in% PANTALLA &&
+   !nivel_tabla_permitida_usuario(sesion(ADMIN, '{"can_view_tiers": true}'), "equipos_actualizador") &&
+   nivel_tabla_permitida_usuario(sesion(ADMIN, '{"can_download_updater": true}'), "equipos_actualizador"))
 
 cat("== 3. Staff, en casa y en \"ver como\" ==\n")
-ok("3.1 staff en casa las recibe", all(vapply(PANTALLA, function(t)
+DE_USUARIOS <- Filter(function(t) identical(puerta_de(hd_registro[[t]]), "can_view_tiers"), PANTALLA)
+ok("3.1 staff en casa las recibe", all(vapply(DE_USUARIOS, function(t)
   nivel_tabla_permitida_usuario(sesion(STAFF, is_staff = TRUE), t), logical(1))))
+ok("3.1b staff en casa: los equipos del actualizador, solo con su permiso",
+   identical(nivel_tabla_permitida_usuario(sesion(STAFF, is_staff = TRUE), "equipos_actualizador"),
+             isTRUE(puede(sesion(STAFF, is_staff = TRUE), "can_download_updater"))))
 ok("3.2 Principal en casa las recibe", nivel_tabla_permitida_usuario(sesion(nivel_tope(), is_staff = TRUE), "actividad"))
 # In a jump usuario_sesion() resolves the viewed tier, without overrides.
 ok("3.3 staff viendo como Admin: no", !nivel_tabla_permitida_usuario(sesion(ADMIN, is_staff = TRUE), "actividad"))

@@ -821,3 +821,5 @@ app.R	Phase 2 batch	etiqueta del lote S3 en el log, no se muestra
 app.R	Parte	nombre de columna de los datos, no se muestra
 R/monedas.R	color-mix(in srgb, %s %d%%, transparent)	expresión CSS del color de la moneda, no se muestra
 R/monedas.R	Moneda	nombre de columna de los datos SAP, no se muestra
+R/erp_connector_registry.R	El actualizador corre en un servidor del cliente (VPS)	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
+R/hd_registro.R	Equipos del actualizador	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
