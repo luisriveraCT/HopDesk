@@ -2846,6 +2846,7 @@
   "cuentas.entrar.bloqueada": "Esta cuenta ha sido bloqueada. Contacta a tu administrador.",
   "cuentas.entrar.sin_verificar": "No pudimos verificar tu cuenta. Intenta de nuevo en un minuto.",
   "cuentas.entrar.repetido": "Tu usuario necesita una revisión antes de entrar. Ya avisamos a soporte de HopDesk.",
+  "cuentas.entrar.sesion_cerrada_contrasena": "Tu contraseña cambió, así que cerramos esta sesión. Vuelve a entrar con la contraseña nueva.",
   "cuentas.aviso_repetido.titulo": "Usuario repetido: {usuario}",
   "cuentas.aviso_repetido.cuerpo": "El usuario «{usuario}» existe en más de una carpeta ({carpetas}). Nadie puede entrar con él hasta que se decida cuál cuenta se queda. Alguien escribió la contraseña correcta de una de ellas.",
   "cuentas.aviso_indice.titulo": "Revisión del índice de usuarios ({fecha})",
