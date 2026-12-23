@@ -139,6 +139,11 @@ hd_registro <- list(
     agregar = character(), quitar = character(),
     orden = list(campo = "expira", dir = "asc"),   # ORDENES_omision.md (2026-12-21)
     notas = character()),
+  # Actualizador FASE 2 (2026-12-23): los equipos activados del cliente, con
+  # «Revocar», en la tarjeta «Actualizador local» de Usuarios.
+  equipos_actualizador = list(nombre = "Equipos del actualizador", clase = "D", archivo = "actualizador.R",
+    agregar = character(), quitar = character(),
+    notas = character()),
   solicitudes = list(nombre = "Solicitudes pendientes", clase = "D", archivo = "tiers_module.R",
     agregar = character(), quitar = character(),
     orden = list(campo = "fecha", dir = "desc"),   # ORDENES_omision.md (2026-12-21)

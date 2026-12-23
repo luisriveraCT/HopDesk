@@ -8,8 +8,11 @@
 # ERP_CONNECTOR_REGISTRY structure per erp_type:
 #   label          — display name shown in the "add connection" type picker
 #   config_fields  — list of list(name=, label=, type=("text"|"checkbox"),
-#                    required=) for the NON-secret fields (rendered into
-#                    the erp_connections.rds `config` column)
+#                    required=, default=) for the NON-secret fields (rendered
+#                    into the erp_connections.rds `config` column). `default`
+#                    (optional) is the form's value when the row has none: a
+#                    checkbox without it starts checked, a text empty
+#                    (erp_campo_valor_inicial())
 #   secret_fields  — list of list(name=, label=, type=("text"|"password"))
 #                    for the fields that go into `secrets_encrypted`
 #   test_fn        — name (character) of the function that performs a live
@@ -53,7 +56,13 @@ ERP_CONNECTOR_REGISTRY <- setNames(list(
     config_fields = list(
       list(name = "url",        label = "Service Layer URL",     type = "text",     required = TRUE),
       list(name = "company",    label = "Company (CompanyDB)",   type = "text",     required = TRUE),
-      list(name = "ssl_verify", label = "Verificar certificado SSL", type = "checkbox", required = FALSE)
+      list(name = "ssl_verify", label = "Verificar certificado SSL", type = "checkbox", required = FALSE),
+      # Actualizador FASE 2: the local updater runs on a client's server (VPS),
+      # always on, instead of a laptop on a VPN. Reaches the machine as
+      # config.vps in each plan objective (actualizador/CONTRATO.md §6). Rows
+      # saved before it have none: VPN, and the form starts unchecked.
+      list(name = "vps",        label = "El actualizador corre en un servidor del cliente (VPS)", type = "checkbox",
+           required = FALSE, default = FALSE)
     ),
     secret_fields = list(
       list(name = "user",     label = "Usuario",    type = "text"),
@@ -110,6 +119,16 @@ erp_connector_secret_fields <- function(erp_type) ERP_CONNECTOR_REGISTRY[[erp_ty
 erp_connector_test_fn_name <- function(erp_type) ERP_CONNECTOR_REGISTRY[[erp_type]]$test_fn
 
 erp_connector_homologate_fn_name <- function(erp_type) ERP_CONNECTOR_REGISTRY[[erp_type]]$homologate_fn
+
+# The value a config field's input starts with: the stored one when the row
+# has it; else the field's `default`; else checked for a checkbox (what every
+# checkbox did before `default` existed) and empty for a text. The one rule of
+# the ERP form (R/empresas_module.R, .erp_render_field).
+erp_campo_valor_inicial <- function(campo, valor = NULL) {
+  if (!is.null(valor)) return(if (identical(campo$type, "checkbox")) isTRUE(valor) else valor)
+  if (!is.null(campo$default)) return(campo$default)
+  if (identical(campo$type, "checkbox")) TRUE else ""
+}
 
 #' Server-side access gate for add/edit/test/delete ERP-connection actions
 #' (Stage 3 spec §5 "Access"). Reuses tier_rank()/is_staff_tier() from
