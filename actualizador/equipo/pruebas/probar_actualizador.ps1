@@ -89,7 +89,7 @@ try {
   Ok '2f las filas van crudas, con sus valores (DocNum 1000..1044, DocTotal 1000 y 1037.25)' ($o.libros.AR[0].DocNum -eq 1000 -and $o.libros.AR[44].DocNum -eq 1044 -and $o.libros.AR[0].DocTotal -eq 1000 -and $o.libros.AR[1].DocTotal -eq 1037.25)
   Ok '2g datos.json trae version, cliente, id_equipo, corrida y generado' ($D.version -eq 1 -and $D.cliente -eq 'prueba' -and $D.id_equipo -eq $eq -and $D.corrida -and $D.generado -match 'Z$')
   $ro = $R.objetivos[0]
-  Ok '2h reporte.json: ok, filas AR 45 y AP 0, error null, subida ok, huella de 7 campos' ($ro.estado -eq 'ok' -and $ro.filas.AR -eq 45 -and $ro.filas.AP -eq 0 -and $null -eq $ro.error -and $R.subida_datos -eq 'ok' -and @($R.huella.PSObject.Properties).Count -eq 7 -and $R.version_actualizador -eq '1.0.0')
+  Ok '2h reporte.json: ok, filas AR 45 y AP 0, error null, subida ok, huella de 7 campos' ($ro.estado -eq 'ok' -and $ro.filas.AR -eq 45 -and $ro.filas.AP -eq 0 -and $null -eq $ro.error -and $R.subida_datos -eq 'ok' -and @($R.huella.PSObject.Properties).Count -eq 7 -and $R.version_actualizador -eq '1.1.0' -and $R.modo_tarea -eq 'usuario')
   $cu = Get-J '/_sap_cuentas'
   Ok '2i un login y un logout en SAP' ($cu.login -eq 1 -and $cu.logout -eq 1) "login=$($cu.login) logout=$($cu.logout)"
 
@@ -209,6 +209,73 @@ try {
   Ok '8b el .cmd se relanza oculto, copia el .ps1 (con BOM, sin BOM doble) y activa' ($cfgCmd.IdEquipo -match '^eq_' -and [IO.File]::ReadAllBytes((Join-Path $d5 'actualizador.ps1'))[0..3] -join ',' -eq '239,187,191,35')
   Ok '8c el .ps1 copiado es identico al original' (([IO.File]::ReadAllText((Join-Path $d5 'actualizador.ps1'))).TrimEnd() -eq ([IO.File]::ReadAllText($script)).TrimEnd())
   Remove-Item $rutaCmd -ErrorAction SilentlyContinue
+
+  Write-Host '== 9. Modo servidor (VPS) =='
+  $CLAVE_W = 'clave-windows-inventada-9f3k'   # texto inventado; nunca una contrasena real
+  # Cuantas lineas, en todos los archivos de una carpeta y en un texto de consola, traen $Texto.
+  function Contar-Texto([string]$Carpeta, [string]$Consola, [string]$Texto) {
+    $n = @(Get-ChildItem $Carpeta -Recurse -File | ForEach-Object { [IO.File]::ReadAllLines($_.FullName) } | Where-Object { $_.Contains($Texto) }).Count
+    return $n + @(($Consola -split "`n") | Where-Object { $_.Contains($Texto) }).Count
+  }
+  $env:HOPDESK_ACTUALIZADOR_DIR = $d1
+  . $script -SoloFunciones
+  $tu = Definir-Tarea 30 $false
+  Ok '9a (S1) modo usuario: conhost --headless y sin cuenta, como antes' ($tu.ejecutable -like '*\conhost.exe' -and $tu.argumentos -like '--headless powershell.exe *' -and $null -eq $tu.usuario -and $tu.modo -eq 'usuario')
+  $s2 = { param($t) $t.ejecutable -like '*\WindowsPowerShell\v1.0\powershell.exe' -and $t.argumentos -match '-WindowStyle Hidden' -and $t.argumentos -notmatch 'headless' -and $t.usuario -eq "$env:USERDOMAIN\$env:USERNAME" -and $t.modo -eq 'servidor' }
+  Ok '9b (S2) modo servidor: powershell.exe directo y oculto, sin conhost, con la cuenta actual' (& $s2 (Definir-Tarea 30 $true))
+  $m2 = & $s2 (Definir-Tarea 30 $false)   # mutante: Definir-Tarea que ignora -Servidor
+  Write-Host "   mutante S2 (ignora -Servidor): $(if ($m2) { 'S2 pasa' } else { 'S2 FALLA' })"
+  Ok '9b mutante: ignorar -Servidor hace fallar S2' (-not $m2)
+
+  $env:HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS = $CLAVE_W
+  $env:HOPDESK_ACTUALIZADOR_SIN_TAREA = $null
+  $sinTarea = Obtener-ContrasenaWindows 'X\y'
+  function Mut-Contrasena { if ($env:HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS) { return $env:HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS } return $null }
+  $m6 = $null -eq (Mut-Contrasena)
+  $env:HOPDESK_ACTUALIZADOR_SIN_TAREA = '1'
+  $conTarea = Obtener-ContrasenaWindows 'X\y'
+  Ok '9c (S6) la clave de prueba solo vale con SIN_TAREA y SIN_VENTANAS a la vez' ($null -eq $sinTarea -and $conTarea -eq $CLAVE_W)
+  Write-Host "   mutante S6 (usarla siempre): $(if ($m6) { 'S6 pasa' } else { 'S6 FALLA' })"
+  Ok '9c mutante: usar siempre la variable de prueba hace fallar S6' (-not $m6)
+
+  [void](Post-J '/_plan?vps=1')
+  $d6 = Nuevo-Dir 'servidor'; $carpetas += $d6
+  [void](Post-J '/_codigo?c=codigo-de-prueba-servidor-000000001')
+  $env:HOPDESK_ACTUALIZADOR_DIR = $d6
+  . $script -SoloFunciones
+  Guardar-Credencial 'c_prueba' 'manager' 'clave-sap-buena'
+  $salida = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Instalar -PuertaUrl $PUERTA -Cliente prueba -Usuario ana.perez -Codigo 'codigo-de-prueba-servidor-000000001' 2>&1 | Out-String)
+  $rc = $LASTEXITCODE
+  $e6 = Get-Content (Join-Path $d6 'estado.json') -Raw | ConvertFrom-Json
+  $eq6 = (Get-Content (Join-Path $d6 'config.json') -Raw | ConvertFrom-Json).IdEquipo
+  $R6 = Leer-Subido (Ultimo (Subidos "prueba/erp_entrante/$eq6/*_reporte.json"))
+  $log6 = Get-Content (Join-Path $d6 'actualizador.log') -Raw
+  Ok '9d (S3) plan con vps: activa en modo servidor (estado y reporte lo dicen, y el registro tambien)' ($rc -eq 0 -and $e6.servidor -eq $true -and $e6.modo_tarea -eq 'servidor' -and $R6.modo_tarea -eq 'servidor' -and $log6 -match 'modo servidor') "rc=$rc"
+  $n4 = Contar-Texto $d6 $salida $CLAVE_W
+  Write-Host "   S4: la contrasena de Windows de prueba aparece en $n4 lineas (archivos de la carpeta y consola)"
+  Ok '9e (S4) la contrasena de Windows no esta en ningun archivo ni en la consola: 0 lineas' ($n4 -eq 0)
+  $d6m = Nuevo-Dir 'servidor_mutante'; $carpetas += $d6m
+  Copy-Item (Join-Path $d6 '*') $d6m -Recurse
+  [IO.File]::AppendAllText((Join-Path $d6m 'actualizador.log'), "registrada con clave $CLAVE_W`r`n")
+  $m4 = Contar-Texto $d6m $salida $CLAVE_W
+  Write-Host "   mutante S4 (una linea de registro con la contrasena): $m4 linea(s) -> $(if ($m4 -eq 0) { 'S4 pasa' } else { 'S4 FALLA' })"
+  Ok '9e mutante: una linea de registro con la contrasena la detecta S4' ($m4 -ge 1)
+
+  $d7 = Nuevo-Dir 'usuario_cada'; $carpetas += $d7
+  [void](Post-J '/_plan?vps=0')
+  [void](Post-J '/_codigo?c=codigo-de-prueba-usuario-0000000001')
+  $rc7 = Correr-Act $d7 @('-Instalar', '-PuertaUrl', $PUERTA, '-Cliente', 'prueba', '-Usuario', 'ana.perez', '-Codigo', 'codigo-de-prueba-usuario-0000000001')
+  $cuenta = { param($d) @([IO.File]::ReadAllLines((Join-Path $d 'actualizador.log')) | Where-Object { $_ -match '\(pruebas\) tarea no registrada' }).Count }
+  [void](Post-J '/_plan?vps=1&cada=15')
+  $a6 = & $cuenta $d6; [void](Correr-Act $d6 @()); $b6 = & $cuenta $d6
+  [void](Post-J '/_plan?vps=0&cada=15')
+  $a7 = & $cuenta $d7; [void](Correr-Act $d7 @()); $b7 = & $cuenta $d7
+  $log6 = Get-Content (Join-Path $d6 'actualizador.log') -Raw
+  Ok '9f (S5) modo servidor y otro cada_min: no vuelve a registrar la tarea y lo anota' ($b6 -eq $a6 -and $log6 -match 'en modo servidor se aplica al activar otra vez') "antes=$a6 despues=$b6"
+  Write-Host "   contraste S5 (modo usuario, el que si vuelve a registrar): $a7 -> $b7"
+  Ok '9f contraste: en modo usuario el mismo cambio si vuelve a registrar (lo que S5 detectaria en modo servidor)' ($rc7 -eq 0 -and $b7 -eq ($a7 + 1))
+  [void](Post-J '/_plan?vps=0&cada=30')
+  $env:HOPDESK_ACTUALIZADOR_PRUEBA_CLAVE_WINDOWS = $null
 
   Write-Host '== 7. Quitar =='
   $rc = Correr-Act $d2 @('-Quitar')
