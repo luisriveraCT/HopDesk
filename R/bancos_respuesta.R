@@ -204,14 +204,9 @@ btr_beneficiarios <- function(json_str) {
 .btr_cuenta <- function(x) { x <- gsub("[^0-9]", "", as.character(x)); x[is.na(x)] <- ""; sub("^0+", "", x) }
 .btr_mismo_importe <- function(a, b) !is.na(a) & !is.na(b) & abs(as.numeric(a) - as.numeric(b)) < 0.005
 
-# The report's Divisa ("MN", "USD", "Dólares"...) as an ISO code, through the
-# one list of a Mexican bank's currency words (ppl_moneda_palabra); a code of
-# the catalog stays as is; anything else NA (never guessed).
-btr_moneda <- function(divisa) {
-  d <- toupper(trimws(as.character(divisa)))
-  m <- ppl_moneda_palabra(d)
-  ifelse(is.na(m) & vapply(d, function(x) isTRUE(moneda_valida(x)), logical(1)), d, m)
-}
+# The report's Divisa ("MN", "USD", "Dólares"...) as an ISO code, through
+# moneda_de_texto() (R/monedas.R); anything else NA (never guessed).
+btr_moneda <- function(divisa) moneda_de_texto(divisa)
 
 # Which generated file (pagos_generados, tipo "pago_ppl") is this batch?
 #   1  by name: the report's file name is the one HopDesk gave it;

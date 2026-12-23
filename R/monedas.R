@@ -169,6 +169,37 @@ moneda_normalizar <- function(x) {
   x
 }
 
+# ── A currency written as text (one rule) ────────────────────────────────────
+# How a Mexican bank writes a currency in words: its sheets and exports say
+# "Pesos", "M.N.", "Moneda nacional", "Dólares", "DLLS"... A peso is MXN and a
+# dólar is USD, whatever the client's base. The one list of those words (T36:
+# bank accounts and the providers' Excel had one each, and they differed).
+# "MXN" / "USD" for what it recognizes, NA for anything else.
+moneda_palabra_banco <- function(x) {
+  t <- tolower(stringi::stri_trans_general(as.character(x), "Latin-ASCII"))
+  t <- trimws(gsub("[^a-z0-9]+", " ", t))
+  dplyr::case_when(
+    grepl("peso", t) | t %in% c("mxn", "mn", "m n", "moneda nacional")               ~ "MXN",
+    grepl("d.lar", t) | t %in% c("usd", "us", "dll", "dlls", "dolar americano")      ~ "USD",
+    TRUE                                                                              ~ NA_character_
+  )
+}
+
+# The one reading of a currency written as text, for every screen and file
+# that brings one (a bank account, the providers' Excel and catalog, a
+# bank's report): a bank word (moneda_palabra_banco) is its code; else a
+# code of the catalog, legacy codes included ("usd", " EUR ", "MXP" -> MXN);
+# else `otra`, recycled to x's length (NA by default: never guessed).
+moneda_de_texto <- function(x, otra = NA_character_) {
+  x <- as.character(x)
+  otra <- rep_len(as.character(otra), length(x))
+  palabra <- moneda_palabra_banco(x)
+  cod <- moneda_normalizar(x)
+  out <- ifelse(moneda_valida(cod), cod, otra)
+  out[!is.na(palabra)] <- palabra[!is.na(palabra)]
+  as.character(out)
+}
+
 # ── The one rounding rule of the app (T134) ──────────────────────────────────
 # Halves away from zero, at any number of decimals: 2.5 -> 3, -2.5 -> -3,
 # 2.675 -> 2.68 -- what Excel shows, where every report is exported, and the

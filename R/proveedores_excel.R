@@ -366,11 +366,11 @@ prov_banco_clave <- function(texto, catalogo = character(0)) {
 }
 
 # ── Currency, payment type, status ───────────────────────────────────────────
+# The Excel's Moneda through moneda_de_texto() (R/monedas.R); what it does
+# not read stays as written, so the row is flagged for review.
 prov_moneda <- function(x) {
   out <- prov_limpiar_texto(x)
-  palabra <- ppl_moneda_palabra(out)          # the bank words, one list (R/ppl_generator.R)
-  out[!is.na(palabra)] <- palabra[!is.na(palabra)]
-  out
+  moneda_de_texto(out, out)
 }
 
 # The account type in words: BanBajío's codes and its export's words are the
