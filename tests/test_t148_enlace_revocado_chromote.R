@@ -29,7 +29,7 @@
 # ARR_RAIZ=<checkout> runs it against that checkout's app.R (e2c0fc25 must fail).
 # =============================================================================
 cat("=== test_t148_enlace_revocado_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 u <- c(user = Sys.getenv("HOPDESK_TEST_CLIENTE_USER"), pass = Sys.getenv("HOPDESK_TEST_CLIENTE_PASS"))
 if (!all(nzchar(u))) {

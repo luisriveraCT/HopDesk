@@ -15,7 +15,7 @@
 # Run from project root:  Rscript tests/test_t612_calendario_hoy_chromote.R
 # =============================================================================
 cat("=== test_t612_calendario_hoy_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 if (nzchar(Sys.getenv("HOPDESK_PRODUCTION"))) stop("HOPDESK_PRODUCTION is set: this test runs on dev only")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 usuarios <- list(

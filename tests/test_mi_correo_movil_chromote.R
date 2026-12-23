@@ -13,6 +13,7 @@
 # =============================================================================
 cat("=== test_mi_correo_movil_chromote ===\n\n")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba(leer_local = FALSE)   # PENDIENTES 436
 u <- c(user = Sys.getenv("HOPDESK_TEST_CLIENTE_USER"), pass = Sys.getenv("HOPDESK_TEST_CLIENTE_PASS"))
 if (!all(nzchar(u))) {
   cat("SKIP: faltan HOPDESK_TEST_CLIENTE_USER / HOPDESK_TEST_CLIENTE_PASS.\n     Esta prueba NO paso: no se corrio.\n")

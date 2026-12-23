@@ -19,7 +19,7 @@ ok <- function(label, cond) {
   if (isTRUE(cond)) { cat(" PASS:", label, "\n"); .pass <<- .pass + 1L }
   else              { cat(" FAIL:", label, "\n"); .fail <<- .fail + 1L }
 }
-renv <- Sys.getenv("T56_RENVIRON", ".Renviron.local"); if (file.exists(renv)) readRenviron(renv)
+renv <- Sys.getenv("T56_RENVIRON", ".Renviron.local"); if (file.exists(renv)) readRenviron(renv); source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()
 if (!nzchar(Sys.getenv("HOPDESK_TEST_USER")) || !nzchar(Sys.getenv("HOPDESK_TEST_CLIENTE_USER"))) {
   cat("SKIP: no test credentials in .Renviron.local\n"); quit(status = 0L)
 }

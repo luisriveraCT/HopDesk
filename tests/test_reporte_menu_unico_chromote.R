@@ -20,7 +20,7 @@
 #   "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" --vanilla tests/test_reporte_menu_unico_chromote.R
 # =============================================================================
 cat("=== test_reporte_menu_unico_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
   r <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })

@@ -38,7 +38,7 @@
 # year. tests/test_tema_navidad.R covers the season; R/tema_registro.R tema_hoy().
 Sys.setenv(HD_TEMA_HOY = "2026-07-01")
 cat("=== test_tema_marca_paleta_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 # TEMA_MEDIR_COMO=prueba signs in the staff test user instead (TEMA 6-6: the

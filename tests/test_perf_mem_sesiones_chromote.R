@@ -36,7 +36,7 @@
 # ARR_RAIZ=<checkout> runs that checkout's app.R. Takes ~9 minutes.
 # =============================================================================
 cat("=== test_perf_mem_sesiones_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 cred <- c(Sys.getenv("HOPDESK_TEST_CLIENTE_USER"), Sys.getenv("HOPDESK_TEST_CLIENTE_PASS"))
 if (!all(nzchar(cred))) {

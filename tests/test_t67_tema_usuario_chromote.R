@@ -21,7 +21,7 @@
 # =============================================================================
 cat("=== test_t67_tema_usuario_chromote ===\n\n")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source(file.path(Sys.getenv("T67T_RAIZ", "."), "tests/helpers/credenciales_prueba.R")); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 
 usuarios <- list(
   prueba  = c(user = Sys.getenv("HOPDESK_TEST_USER"),         pass = Sys.getenv("HOPDESK_TEST_PASS")),

@@ -23,6 +23,7 @@
 # =============================================================================
 for (f in c(".Renviron.local", strsplit(Sys.getenv("VT_RENVIRON"), ";", fixed = TRUE)[[1]]))
   if (nzchar(f) && file.exists(f)) readRenviron(f)
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba(leer_local = FALSE)   # PENDIENTES 436
 
 cat("=== test_vel_conexion_chromote ===\n\n")
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x

@@ -20,7 +20,7 @@
 # T67_USUARIOS narrows it ("prueba", "cliente").
 # =============================================================================
 cat("=== test_t67_overscroll_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 
 usuarios <- list(

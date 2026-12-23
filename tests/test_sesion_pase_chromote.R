@@ -16,7 +16,7 @@
 # Run from project root:  Rscript tests/test_sesion_pase_chromote.R
 # =============================================================================
 cat("=== test_sesion_pase_chromote ===\n\n")
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")
+source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()   # .Renviron.local + usuarios de prueba (PENDIENTES 436)
 `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L) y else x
 U <- Sys.getenv("HOPDESK_TEST_USER"); P <- Sys.getenv("HOPDESK_TEST_PASS")
 if (!nzchar(U) || !nzchar(P)) {
