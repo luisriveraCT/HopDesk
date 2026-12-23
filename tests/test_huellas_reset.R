@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_iso_huellas_reset.R
+# tests/test_huellas_reset.R
 # The e-mail fingerprint in password_resets.rds (correo_hash) only serves
 # .reset_limite()'s last hour. reset_solicitar() clears it on every row more
 # than an hour old (or without creado), so the plain sha256 rows written
@@ -11,9 +11,9 @@
 #   E  the row exactly at now - 3600 s keeps it, one second older does not;
 #      the "limitada" path (early return) clears too
 # S3 is tests/helpers/s3_memoria.R (no network).
-# Run from project root:  Rscript tests/test_iso_huellas_reset.R
+# Run from project root:  Rscript tests/test_huellas_reset.R
 # =============================================================================
-cat("=== test_iso_huellas_reset ===\n\n")
+cat("=== test_huellas_reset ===\n\n")
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {
   result <- tryCatch(expr, error = function(e) { message("  ERROR: ", conditionMessage(e)); FALSE })

@@ -251,6 +251,41 @@
       try { win.Shiny.addCustomMessageHandler('hd_login_aviso', avisar); } catch (e) {}
     }
 
+    /* Why the last session of this tab was closed. The server cannot say it
+       on this page: shinymanager's logout clears the URL and reloads
+       (clearQueryString, session$reload), so app.R's T133 check leaves the
+       reason in this tab's sessionStorage (hd_login_motivo) right before
+       the logout. Read once and removed here; a notice above the sign-in
+       form, until the person signs in. An unknown value is only removed. */
+    var MOTIVO = { contrasena: 'cuentas.entrar.sesion_cerrada_contrasena' };
+    function motivoGuardado() {
+      var m = null;
+      try {
+        var s = win.sessionStorage;
+        if (s) { m = s.getItem('hd_login_motivo'); s.removeItem('hd_login_motivo'); }
+      } catch (e) { m = null; }
+      return m && MOTIVO[m] ? m : null;
+    }
+    function mostrarMotivo(m) {
+      var hasta = Date.now() + 5000;
+      var probar = function () {
+        var campo = doc.querySelector ? doc.querySelector('[id$="user_id"]') : null;
+        var grupo = campo && campo.parentNode;
+        if (grupo && grupo.parentNode) {
+          var div = doc.createElement('div');
+          div.className = 'alert alert-warning hd-login-motivo';
+          if (div.setAttribute) div.setAttribute('role', 'status');
+          div.textContent = hdT(MOTIVO[m]);
+          grupo.parentNode.insertBefore(div, grupo);
+          return;
+        }
+        if (Date.now() < hasta) temporizador.setTimeout(probar, 50);
+      };
+      probar();
+    }
+    var motivo = motivoGuardado();
+    if (motivo) mostrarMotivo(motivo);
+
     win.addEventListener('keydown', tecla, true);
     win.addEventListener('keypress', tecla, true);
     win.addEventListener('click', clic, true);

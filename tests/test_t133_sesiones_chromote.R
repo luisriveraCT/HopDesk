@@ -141,7 +141,14 @@ ui <- shinymanager::secure_app(
     actionButton("btn_senal", "Solo la senal"),
     textOutput("who")
   ),
-  enable_admin = FALSE
+  enable_admin = FALSE,
+  # The real www/login_guardia.js (start_bg_app serves www/) with the text of
+  # its "why was I signed out" notice: the closed tab must say why.
+  tags_top = tags$div(
+    tags$script(HTML(paste0("window.HD_I18N = ", jsonlite::toJSON(list(
+      cuentas.entrar.sesion_cerrada_contrasena = jsonlite::fromJSON(file.path(REPO, "www", "i18n", "es.json"))[["cuentas.entrar.sesion_cerrada_contrasena"]]),
+      auto_unbox = TRUE), ";"))),
+    tags$script(src = "login_guardia.js"))
 )
 
 server <- function(input, output, session) {
@@ -200,6 +207,9 @@ if (!is.null(app)) {
   en_login <- function(s) grepl("Please authenticate", body_text(s) %||% "")
   dentro   <- function(s, u) grepl(paste0("Dentro: ", u, " desde "), body_text(s) %||% "")
   abrir <- function(nombre) { s <- new_chromote_session(); ses[[nombre]] <<- s; s }
+  # The notice login_guardia.js puts above the form, by its class.
+  avisos_motivo <- function(s) tryCatch(s$Runtime$evaluate(
+    "document.querySelectorAll(\".hd-login-motivo\").length")$result$value, error = function(e) NA)
   conectado <- function(s) isTRUE(tryCatch(s$Runtime$evaluate(
     "!!(window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected() && document.querySelector('#auth-go_auth'))"
   )$result$value, error = function(e) FALSE))
@@ -256,6 +266,13 @@ if (!is.null(app)) {
   ok("the admin's tab A stays in", sigue_dentro(sA, "admin1"))
   ok("the admin's other tab A2 stays in", sigue_dentro(sA2, "admin1", 1))
   ok("V1's old token is gone from its url", !grepl("token=", current_url(sV1)))
+  ok("notice: V1's login says why (one notice from login_guardia.js)",
+     poll_until(function() identical(avisos_motivo(sV1), 1L), timeout_s = 10))
+  ok("notice: V2's login says why too", poll_until(function() identical(avisos_motivo(sV2), 1L), timeout_s = 10))
+  ok("notice: a reload of V2's login no longer shows it (read once)", {
+    sV2$Page$reload(wait_ = TRUE)
+    poll_until(function() en_login(sV2), timeout_s = 20) && { Sys.sleep(1.5); identical(avisos_motivo(sV2), 0L) }
+  })
 
   sV3 <- abrir("V3")
   ok("the copied link (old token) in a new tab asks for the login", {
@@ -303,6 +320,7 @@ if (!is.null(app)) {
   click_selector(sA, "#btn_propia")
   ok("admin1's other tab A2 falls back to the login form",
      poll_until(function() en_login(sA2), timeout_s = 20))
+  ok("notice: A2's login says why (one notice)", poll_until(function() identical(avisos_motivo(sA2), 1L), timeout_s = 10))
   ok("tab A, the one that changed it, stays in", sigue_dentro(sA, "admin1"))
   ok("a refresh of tab A (same token) stays in: the renewed login_at is in the token", {
     sA$Page$reload(wait_ = TRUE)
