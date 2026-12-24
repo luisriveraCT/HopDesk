@@ -2052,15 +2052,11 @@ tiersServer <- function(id, shared) {
                             huellas = huellas_de(usuarios[["username"]][idx]))
     })
 
-    # Passkeys: the devices registered for `usuario` (NA when off or unreadable).
+    # Passkeys: the devices registered for `usuario` (NA when off or unreadable),
+    # read once per account, minute or «Quitar huellas» (.pk_conteo_memo).
     huellas_version <- reactiveVal(0L)
-    huellas_de <- function(usuario) {
-      huellas_version()
-      if (!isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) return(NA_integer_)
-      t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
-      if (is.null(t)) return(NA_integer_)
-      nrow(passkey_listar(usuario, t))
-    }
+    huellas_conteo <- .pk_conteo_memo()
+    huellas_de <- function(usuario) huellas_conteo(usuario, huellas_version())
     # «Quitar huellas»: every passkey of the edited account goes. Only who may
     # edit accounts (edicion_negada: can_edit_accounts, the attempt limit).
     observeEvent(input$quitar_huellas, {

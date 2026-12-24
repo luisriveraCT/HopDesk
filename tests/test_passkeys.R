@@ -132,7 +132,9 @@ registrar <- function(cr, ahora = T0) {
   op <- passkey_opciones_registro(cr$usuario, CFG, .pk_completar(MEM$t), ahora)
   .atrapar(passkey_registrar(cr$usuario, crear(cr, op), CFG, ahora, mod_f))
 }
+# Each call starts with the attempt limit clean (section 19 tests the limit).
 entrar <- function(resp, ahora = T0 + 60, reg = Registro()) {
+  .pk_intentos_reiniciar()
   r <- .atrapar(passkey_entrar(peticion(resp), ahora, PZ, reg, CFG))
   list(r = r, reg = reg, dentro = identical(r$status, 302L) && grepl("token=", r$headers$Location))
 }
@@ -471,6 +473,93 @@ st_reiniciar(base18)
 ok("18h sin el otro proceso, el mismo gasto pasa una vez y la segunda no",
    isTRUE(.atrapar(.pk_gastar(v18, CFG, T0 + 60, mod_real))) && identical(.atrapar(.pk_gastar(v18, CFG, T0 + 60, mod_real)), FALSE))
 ok("18i el pase usa la misma escritura (.pase_tabla_modificar)", grepl(".tabla_admin_modificar(PASE_TABLA_KEY", paste(deparse(.pase_tabla_modificar), collapse = ""), fixed = TRUE))
+
+cat("-- 19. tope de intentos de ?passkey= sin sesión --\n")
+reiniciar(); cuenta_normal(); .pk_intentos_reiniciar()
+TB <- T0 + 86400
+A19 <- credencial("ana"); registrar(A19, TB)
+LEIDAS <- 0L
+PZ19 <- PZ; PZ19$leer <- function() { LEIDAS <<- LEIDAS + 1L; leer_f() }
+IP_X <- "203.0.113.7"; IP_Y <- "198.51.100.9"
+de <- function(resp, ip, ahora) {
+  r <- .atrapar(passkey_entrar(list(QUERY_STRING = como_query(resp), HTTP_COOKIE = "", HTTP_X_FORWARDED_FOR = ip,
+                                    REMOTE_ADDR = "10.0.0.1"), ahora, PZ19, Registro(), CFG))
+  identical(r$status, 302L) && grepl("token=", r$headers$Location)
+}
+mala <- function(ahora) firmar(A19, op_entrar(ahora), alterar = "firma")
+buena <- function(ahora) firmar(A19, op_entrar(ahora))
+ok("19a basura sin un reto nuestro vigente: no lee la tabla ni cuenta", {
+  LEIDAS <- 0L
+  r <- mala(TB); r$cdj <- .pk_b64u(client_data("webauthn.get", .pk_b64u(charToRaw("x.y"))))
+  for (i in 1:8) de(r, IP_X, TB)
+  vieja <- mala(TB - 600)
+  for (i in 1:8) de(vieja, IP_X, TB)
+  LEIDAS == 0L && !length(.pk_intentos$filas) && .pk_intentos$en_minuto == 0L })
+ok("19b 5 firmas malas de un origen: las 5 leen la tabla y cuentan", {
+  LEIDAS <- 0L; for (i in 1:5) de(mala(TB), IP_X, TB)
+  LEIDAS == 5L && .pk_espera(.pk_origen(list(HTTP_X_FORWARDED_FOR = IP_X, REMOTE_ADDR = "10.0.0.1")), TB) == 30 })
+ok("19c en la espera: ni una firma buena entra, sin leer la tabla y sin alargar la espera", {
+  LEIDAS <- 0L; o <- .pk_origen(list(HTTP_X_FORWARDED_FOR = IP_X, REMOTE_ADDR = "10.0.0.1"))
+  !de(buena(TB + 10), IP_X, TB + 10) && !de(mala(TB + 20), IP_X, TB + 20) && LEIDAS == 0L &&
+    .pk_espera(o, TB + 20) == 10 && any(grepl("entry refused: espera", MENSAJES, fixed = TRUE)) })
+ok("19d otro origen no espera", de(buena(TB + 10), IP_Y, TB + 10))
+ok("19e al terminar la espera, una falla sube la escalera a 2 min", {
+  de(mala(TB + 31), IP_X, TB + 31)
+  o <- .pk_origen(list(HTTP_X_FORWARDED_FOR = IP_X, REMOTE_ADDR = "10.0.0.1"))
+  .pk_espera(o, TB + 31) == 120 && !de(buena(TB + 100), IP_X, TB + 100) })
+ok("19f ... luego 10 min y 30 min, y se queda en 30 min", {
+  o <- .pk_origen(list(HTTP_X_FORWARDED_FOR = IP_X, REMOTE_ADDR = "10.0.0.1"))
+  de(mala(TB + 200), IP_X, TB + 200); e1 <- .pk_espera(o, TB + 200)
+  de(mala(TB + 900), IP_X, TB + 900); e2 <- .pk_espera(o, TB + 900)
+  de(mala(TB + 2800), IP_X, TB + 2800); e3 <- .pk_espera(o, TB + 2800)
+  e1 == 600 && e2 == 1800 && e3 == 1800 })
+ok("19g una firma buena después de la espera entra y limpia el origen", {
+  t <- TB + 2800 + 1801; o <- .pk_origen(list(HTTP_X_FORWARDED_FOR = IP_X, REMOTE_ADDR = "10.0.0.1"))
+  de(buena(t), IP_X, t) && is.null(.pk_intentos$filas[[o]]) })
+ok("19h la tabla ilegible no cuenta como falla", {
+  .pk_intentos_reiniciar(); MEM$falla_leer <- TRUE
+  for (i in 1:8) de(buena(TB), IP_X, TB)
+  MEM$falla_leer <- FALSE
+  !length(.pk_intentos$filas) && de(buena(TB), IP_X, TB) })
+ok("19i el tope del proceso: 30 fallas en un minuto, de 30 orígenes, y el siguiente espera aunque sea nuevo", {
+  .pk_intentos_reiniciar()
+  for (i in 1:30) de(mala(TB), paste0("192.0.2.", i), TB)
+  LEIDAS <- 0L
+  dentro <- de(buena(TB + 30), "192.0.2.200", TB + 30)
+  !dentro && LEIDAS == 0L && de(buena(TB + 61), "192.0.2.200", TB + 61) })
+ok("19j un origen se olvida a las 24 h y hay a lo más PASSKEY_MAX_ORIGENES", {
+  .pk_intentos_reiniciar()
+  .pk_fallo("viejo", TB); .pk_fallo("nuevo", TB + 86401)
+  olvido <- is.null(.pk_intentos$filas[["viejo"]]) && !is.null(.pk_intentos$filas[["nuevo"]])
+  tope <- PASSKEY_MAX_ORIGENES; PASSKEY_MAX_ORIGENES <<- 3L; .pk_intentos_reiniciar()
+  for (i in 1:5) .pk_fallo(paste0("o", i), TB + i * 100)
+  quedan <- names(.pk_intentos$filas); PASSKEY_MAX_ORIGENES <<- tope
+  olvido && identical(sort(quedan), c("o3", "o4", "o5")) })
+ok("19k la memoria y los mensajes no llevan la dirección", {
+  .pk_intentos_reiniciar(); for (i in 1:6) de(mala(TB), IP_X, TB)
+  txt <- paste(c(capture.output(str(as.list(.pk_intentos))), MENSAJES), collapse = "\n")
+  !grepl(IP_X, txt, fixed = TRUE) && !grepl("10.0.0.1", txt, fixed = TRUE) && !grepl(IP_Y, txt, fixed = TRUE) })
+ok("19l entrar sin cabeceras de dirección también tiene su origen", nchar(.pk_origen(list())) == 16L)
+.pk_intentos_reiniciar()
+
+cat("-- 20. el conteo de huellas del editor de Usuarios (nota del INTEGRADOR) --\n")
+LEC20 <- 0L; ACT20 <- TRUE; RELOJ20 <- TB; FALLA20 <- FALSE
+conteo <- .pk_conteo_memo(leer = function() { LEC20 <<- LEC20 + 1L; if (FALLA20) NULL else leer_f() },
+                          activo = function() ACT20, reloj = function() RELOJ20)
+ok("20a la misma cuenta, la misma versión, dentro del minuto: una sola lectura", {
+  a <- conteo("ana", 0L); b <- conteo("Ana ", 0L); c <- conteo("ana", 0L)
+  a == 1L && b == 1L && c == 1L && LEC20 == 1L })
+ok("20b otra cuenta: lee otra vez", { conteo("beto", 0L) == 0L && LEC20 == 2L })
+ok("20c otra versión (Quitar huellas): lee otra vez", { conteo("beto", 0L); n <- LEC20; conteo("beto", 1L); LEC20 == n + 1L })
+ok("20d pasado el minuto: lee otra vez", { n <- LEC20; RELOJ20 <- TB + 61; conteo("beto", 1L); LEC20 == n + 1L })
+ok("20e una lectura fallida da NA y no se guarda", {
+  FALLA20 <- TRUE; RELOJ20 <- TB + 200; x <- conteo("ana", 1L); FALLA20 <- FALSE; n <- LEC20
+  y <- conteo("ana", 1L); is.na(x) && y == 1L && LEC20 == n + 1L })
+ok("20f apagado: NA sin leer", { ACT20 <- FALSE; n <- LEC20; x <- conteo("ana", 1L); ACT20 <- TRUE; is.na(x) && LEC20 == n })
+ok("20g el editor de Usuarios cuenta con .pk_conteo_memo() y la versión, sin leer passkeys.rds él mismo",
+   grepl("huellas_conteo <- .pk_conteo_memo()", TIERS, fixed = TRUE) &&
+     grepl("huellas_de <- function(usuario) huellas_conteo(usuario, huellas_version())", TIERS, fixed = TRUE) &&
+     length(gregexpr("huellas_de <- ", TIERS, fixed = TRUE)[[1]]) == 1L)
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

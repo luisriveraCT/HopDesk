@@ -51,6 +51,13 @@ PASSKEY_MAX_CHARS   <- 4096L   # a ?passkey= longer than this is refused unread
 PASSKEY_USUARIO_MAX <- 64L     # WebAuthn's user.id limit, in bytes
 PASSKEY_ALGS        <- c(-7L, -257L)
 PASSKEY_PROPOSITOS  <- c("entrar", "registro", "permisos")
+# The attempt limit for ?passkey= (see «The attempt limit» below).
+PASSKEY_FALLOS_N      <- 5L
+PASSKEY_ESPERAS_S     <- c(30, 120, 600, 1800)
+PASSKEY_FALLOS_MINUTO <- 30L
+PASSKEY_OLVIDO_S      <- 24 * 3600
+PASSKEY_MAX_ORIGENES  <- 5000L
+PASSKEY_CONTEO_S      <- 60   # the Usuarios editor's count of passkeys
 
 # ── Configuration ────────────────────────────────────────────────────────────
 .pk_rp <- function() {
@@ -398,9 +405,84 @@ passkey_reto_respuesta <- function(request, cfg = .pk_cfg(), ahora = Sys.time())
   .pk_json(passkey_opciones_firma("entrar", NULL, cfg, NULL, ahora))
 }
 
+# ── The attempt limit for ?passkey= (no session yet) ─────────────────────────
+# An answer that passes the checks needing no table (.pk_previa: its shape,
+# its clientDataJSON, a challenge of ours still fresh) reads passkeys.rds from
+# S3. A challenge costs nothing (?passkey_reto=entrar), so the answers that
+# fail after that read are limited here, in this process's memory (a counter
+# kept in S3 would cost the very read it saves):
+#   - per origin, a short fingerprint of X-Forwarded-For and REMOTE_ADDR
+#     (never the address itself): PASSKEY_FALLOS_N failures in a row, then a
+#     wait; each failure after a wait ends climbs PASSKEY_ESPERAS_S, like the
+#     password (R/login_intentos.R). A good signature clears the origin;
+#   - for the whole process, at most PASSKEY_FALLOS_MINUTO failures a minute
+#     (an origin can be made up); past that, every ?passkey= waits for the
+#     minute to end. Signing in with the password never goes through here;
+#   - during a wait the answer is refused unread and unchecked, is not
+#     counted and does not make the wait longer. An unreadable table is not a
+#     failure. An origin is forgotten PASSKEY_OLVIDO_S after its last failure;
+#     at most PASSKEY_MAX_ORIGENES are kept (the oldest go).
+.pk_intentos <- new.env(parent = emptyenv())
+.pk_intentos_reiniciar <- function() {
+  .pk_intentos$filas <- list(); .pk_intentos$minuto <- NA_real_; .pk_intentos$en_minuto <- 0L
+  invisible(NULL)
+}
+.pk_intentos_reiniciar()
+
+.pk_origen <- function(request) {
+  x <- paste(as.character(request$HTTP_X_FORWARDED_FOR %||% "")[1], as.character(request$REMOTE_ADDR %||% "")[1], sep = "|")
+  substr(as.character(openssl::sha256(enc2utf8(x))), 1L, 16L)
+}
+
+# Seconds `origen` must still wait at `ahora`; 0: it may try.
+.pk_espera <- function(origen, ahora) {
+  t <- as.numeric(ahora)
+  m <- .pk_intentos$minuto
+  if (!is.na(m) && t - m < 60 && .pk_intentos$en_minuto >= PASSKEY_FALLOS_MINUTO) return(60 - (t - m))
+  f <- .pk_intentos$filas[[origen]]
+  if (is.null(f) || is.na(f$hasta) || f$hasta <= t) return(0)
+  f$hasta - t
+}
+
+.pk_fallo <- function(origen, ahora) {
+  t <- as.numeric(ahora)
+  if (is.na(.pk_intentos$minuto) || t - .pk_intentos$minuto >= 60) { .pk_intentos$minuto <- t; .pk_intentos$en_minuto <- 0L }
+  .pk_intentos$en_minuto <- .pk_intentos$en_minuto + 1L
+  filas <- .pk_intentos$filas
+  if (length(filas)) filas <- filas[vapply(filas, function(f) t - f$ultimo <= PASSKEY_OLVIDO_S, logical(1))]
+  f <- filas[[origen]] %||% list(fallos = 0L, nivel = 0L, hasta = NA_real_, ultimo = t)
+  f$fallos <- f$fallos + 1L
+  f$ultimo <- t
+  if (f$nivel > 0L || f$fallos >= PASSKEY_FALLOS_N) {
+    f$nivel <- min(f$nivel + 1L, length(PASSKEY_ESPERAS_S))
+    f$hasta <- t + PASSKEY_ESPERAS_S[f$nivel]
+  }
+  filas[[origen]] <- f
+  sobran <- length(filas) - PASSKEY_MAX_ORIGENES
+  if (sobran > 0L) filas <- filas[-order(vapply(filas, function(f) f$ultimo, numeric(1)))[seq_len(sobran)]]
+  .pk_intentos$filas <- filas
+  invisible(NULL)
+}
+
+.pk_acierto <- function(origen) {
+  .pk_intentos$filas[[origen]] <- NULL
+  invisible(NULL)
+}
+
+# The checks of a signing answer that need no table, in the order
+# passkey_verificar_firma() makes them: NULL when they pass, else the reason.
+.pk_previa <- function(resp, cfg, proposito, ahora) {
+  if (is.null(resp) || is.null(resp$firma) || is.null(resp$uh)) return("respuesta")
+  cd <- .pk_client_data(resp$cdj, "webauthn.get", cfg)
+  if (is.null(cd)) return("client_data")
+  if (is.null(.pk_reto_verificar(.pk_texto(.pk_unb64u(cd$challenge)), cfg, proposito, "-", ahora))) return("reto")
+  NULL
+}
+
 # ?passkey=<answer>: 302 to ?token=... with a NEW pass (the passkey counts as
 # typing the password: login_at = now), or 302 to ./?passkey_no=1. Order:
-# verify (signature, credential of the userHandle's own row), the account,
+# the checks needing no table, the attempt limit, read the table, verify
+# (signature, credential of the userHandle's own row), the account,
 # SPEND the challenge (conditional write), then the pass's row, then the
 # token. `piezas`: leer, modificar (passkeys table), modificar_pase,
 # entrada, lock (tests); `registro`: shinymanager's .tok.
@@ -413,11 +495,17 @@ passkey_entrar <- function(request, ahora = Sys.time(), piezas = list(), registr
   if (is.null(ruta)) return(no("ruta"))
   q <- tryCatch(shiny::parseQueryString(request$QUERY_STRING %||% ""), error = function(e) list())
   resp <- .pk_respuesta(q[["passkey"]] %||% "")
+  previa <- .pk_previa(resp, cfg, "entrar", ahora)
+  if (!is.null(previa)) return(no(previa))
+  origen <- .pk_origen(request)
+  if (.pk_espera(origen, ahora) > 0) return(no("espera"))
   leer <- piezas$leer %||% .pk_tabla_leer
   modificar <- piezas$modificar %||% .pk_tabla_modificar
   tabla <- tryCatch(leer(), error = function(e) NULL)
+  if (!is.list(tabla)) return(no("tabla"))
   v <- passkey_verificar_firma(resp, tabla, cfg, "entrar", NULL, ahora)
-  if (!isTRUE(v$ok)) return(no(v$motivo))
+  if (!isTRUE(v$ok)) { .pk_fallo(origen, ahora); return(no(v$motivo)) }
+  .pk_acierto(origen)
   filas <- .pk_cuenta(v$usuario, v$fila$alta, piezas)
   if (is.null(filas)) return(no("cuenta"))
   if (!isTRUE(.pk_gastar(v, cfg, ahora, modificar))) return(no("reto"))
@@ -449,6 +537,27 @@ passkey_listar <- function(usuario, tabla, cfg = .pk_cfg()) {
   if (is.null(cfg) || !is.list(tabla)) return(.pk_llaves_schema()[, c("id_credencial", "dispositivo", "alta", "ultimo_uso")])
   h <- .pk_huella(tolower(trimws(usuario)), cfg$llave)
   tabla$llaves[tabla$llaves$huella == h & tabla$llaves$rp == cfg$rp, c("id_credencial", "dispositivo", "alta", "ultimo_uso"), drop = FALSE]
+}
+
+# How many passkeys `usuario` has, for the Usuarios editor: one function per
+# session. The editor is drawn again often (the list refreshing, the tier
+# settings) and each drawing read passkeys.rds; the count of the account
+# last asked is kept PASSKEY_CONTEO_S, or until `version` changes (Quitar
+# huellas). NA when off or unreadable, and a failed read is not kept.
+.pk_conteo_memo <- function(leer = function() .pk_tabla_leer(), activo = function() passkeys_activo(),
+                            reloj = Sys.time) {
+  m <- new.env(parent = emptyenv())
+  function(usuario, version = 0L) {
+    if (!isTRUE(tryCatch(activo(), error = function(e) FALSE))) return(NA_integer_)
+    clave <- paste(version, tolower(trimws(as.character(usuario %||% "")[1])), sep = "|")
+    ahora <- as.numeric(reloj())
+    if (identical(m$clave, clave) && ahora - m$hora < PASSKEY_CONTEO_S) return(m$n)
+    t <- tryCatch(leer(), error = function(e) NULL)
+    if (!is.list(t)) return(NA_integer_)
+    n <- nrow(passkey_listar(usuario, t))
+    m$clave <- clave; m$hora <- ahora; m$n <- n
+    n
+  }
 }
 
 # Remove one passkey of `usuario` (id) or all of them (id = NULL). Only ever
