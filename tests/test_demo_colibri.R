@@ -43,7 +43,9 @@ for (l in c("AR", "AP")) {
 }
 ok(mean(x$facturas$AP$`Fecha de vencimiento` < HOY) < 0.6 && mean(x$facturas$AP$`Fecha de vencimiento` >= HOY) > 0.3,
    "B5: overdue and upcoming both present (a live calendar)")
-ok(all(x$proveedores$moneda %in% c("MXN", "USD")) && all(x$bancos$ctas_cuentas$Moneda %in% c("MXN", "USD")),
+ISO <- utils::read.csv("data/monedas_iso4217.csv", comment.char = "#", colClasses = "character")$codigo
+ok(all(x$proveedores$moneda %in% c("MXN", "USD")) && all(x$bancos$ctas_cuentas$Moneda %in% c("MXN", "USD")) &&
+     all(x$bancos$bancos_cuentas$moneda %in% ISO),
    "B6: supplier and bank-account currencies are catalog ISO codes, never the old words (Pesos/Dólares)")
 
 # ── C ─────────────────────────────────────────────────────────────────────────
@@ -66,8 +68,23 @@ ok(all(cuadra), "D1: every account's saldo_banco adds up from its saldo_inicial"
 ok(min(m$saldo_banco) > 0, "D2: no account goes below zero")
 source("R/proveedores_excel.R", local = (e <- new.env()))
 valida <- get("prov_clabe_valida", envir = e)
-ok(all(valida(x$proveedores$clabe)) && all(valida(cu$clabe)), "D3: every CLABE passes prov_clabe_valida()")
-ok(!anyDuplicated(m$id) && !anyDuplicated(x$proveedores$id), "D4: ids are unique")
+us <- cu$banco %in% names(.DC_BANCOS_US)
+ok(all(valida(x$proveedores$clabe)) && all(valida(cu$clabe[!us])) && all(is.na(cu$clabe[us])),
+   "D3: every CLABE passes prov_clabe_valida(); a US bank's account has none")
+ok(!anyDuplicated(m$id) && !anyDuplicated(x$proveedores$id) && !anyDuplicated(cu$cuenta_id), "D4: ids are unique")
+ok(sum(us) >= 2 && sum(cu$moneda == "EUR") >= 2 && all(c("MXN", "USD", "EUR") %in% cu$moneda),
+   "D5: banks at random -- at least two accounts at a US bank and two in EUR, with MXN, USD and EUR present")
+cc <- x$bancos$ctas_cuentas
+ok(all(cc$id %in% sub("dc-cta", "dc-ppl", cu$cuenta_id[cu$banco %in% c("BAJIO", "BBVA MEXICO")])) &&
+     all(tapply(cc$is_ppl_default, cc$Empresa, sum) == 1L) && !any(grepl("-[0-9]+$", cc$id)),
+   "D6: payer accounts are only BanBajío MXN / BBVA USD (the PPL is BanBajío's), one default per company")
+ok(all(nchar(cu$alias) <= 15L) && !anyDuplicated(cu$alias), "D7: account aliases are unique and fit 15 characters")
+ok(!any(!is.na(m$clave_rastreo[m$cuenta_id %in% cu$cuenta_id[us]])) &&
+     all(grepl("^WIRE TRANSFER", m$descripcion_raw[m$cuenta_id %in% cu$cuenta_id[us] & m$tipo %in% c("spei_in", "spei_out")])),
+   "D8: a US bank's movements are wires, without a SPEI tracking key")
+cu8 <- y$bancos$bancos_cuentas
+ok(!identical(paste(cu$empresa, cu$banco, cu$moneda), paste(cu8$empresa, cu8$banco, cu8$moneda)),
+   "D9: another seed draws other extra banks")
 
 # ── E ─────────────────────────────────────────────────────────────────────────
 ok(all(grepl("^[A-Z]{3}[0-9]{6}XX0$", c(emp$rfc, x$contrapartes$clientes$rfc, x$contrapartes$proveedores$rfc))),
