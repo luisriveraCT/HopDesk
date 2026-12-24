@@ -94,6 +94,11 @@ ok("2.2 el viernes 20 ya son 4: no se muestra la cifra, pero sí su fecha", !t$r
 v2 <- CACHE; v2$tasas <- data.frame(fecha = D("2026-11-23"), metric_id = "sofr", valor = 3.9, fuente = "nyfed")
 ok("2.3 SOFR del lunes 23, hoy viernes 27: el 26 (Acción de Gracias) no cuenta -> 3, se muestra",
    isTRUE(filas_por(mercado_tasas_cliente(cfg("USD", "US"), v2, A("2026-11-27")), "sofr")$reciente))
+v3 <- CACHE; v3$tasas <- data.frame(fecha = D("2026-11-13"), metric_id = "prime", valor = 7.0, fuente = "fred")
+ok("2.3b PRIME (FRED la publica por tandas) del viernes 13-nov: el 23-dic son 27 días hábiles y se muestra; el 24, 28 y no",
+   isTRUE(filas_por(mercado_tasas_cliente(cfg("USD", "US"), v3, A("2026-12-23")), "prime")$reciente) &&
+     identical(filas_por(mercado_tasas_cliente(cfg("USD", "US"), v3, A("2026-12-23")), "prime")$valor, 7.0) &&
+     !filas_por(mercado_tasas_cliente(cfg("USD", "US"), v3, A("2026-12-24")), "prime")$reciente)
 t <- mercado_tasas_cliente(cfg("MXN", "MX"), CACHE, A("2026-11-20"))
 ok("2.4 CETES 28 (semanal) del 12, hoy 20: 5 días hábiles (el 16 no cuenta) y sigue (tope 7); TIIE del 19 también",
    isTRUE(filas_por(t, "cetes28")$reciente) && isTRUE(filas_por(t, "tiie28")$reciente))

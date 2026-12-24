@@ -77,7 +77,9 @@ ok("1.5 las nuevas: fed_funds (nyfed, respaldo fred), estr (ecb), cetes28 (banxi
      identical(unlist(m$fallback_source_ids[m$metric_id == "fed_funds"]), "fred") &&
      identical(m$primary_source_id[m$metric_id == "estr"], "ecb") &&
      identical(fp_de(m, "cetes28")$serie, "SF43936") && identical(m$default_method_id[m$metric_id == "cetes28"], "spot"))
-ok("1.6 SOFR: FRED y de respaldo la Fed de NY", identical(unlist(m$fallback_source_ids[m$metric_id == "sofr"]), "nyfed"))
+ok("1.6 SOFR: la Fed de NY y de respaldo FRED (licencia, 2026-12-23)",
+   identical(m$primary_source_id[m$metric_id == "sofr"], "nyfed") &&
+     identical(unlist(m$fallback_source_ids[m$metric_id == "sofr"]), "fred"))
 
 cat("== 2. La tabla de fuentes del despliegue ==\n")
 s3_memoria_reset()

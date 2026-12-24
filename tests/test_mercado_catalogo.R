@@ -60,9 +60,12 @@ llave_antes <- function(m) list(flujo = "EXR", llave = sprintf("D.%s.%s.SP00.A",
 ok("1.5 el BCE: la llave de cada moneda del refresco, identica",
    length(monedas) >= 5L && all(vapply(monedas, function(m) identical(mercado_bce_llave(m), llave_antes(m)), logical(1))),
    paste(monedas, collapse = ","))
-ok("1.6 el resto de la semilla no cambia (etiqueta, fuente y metodo de sofr y gbp_usd)",
-   identical(sem$primary_source_id[sem$metric_id == "sofr"], "fred") &&
-   identical(unlist(sem$fallback_source_ids[sem$metric_id == "sofr"]), "nyfed") &&
+# sofr changes on purpose (2026-12-23, licence): the New York Fed first, FRED as
+# the fallback, like fed_funds. Everything else of the seed as it was.
+ok("1.6 el resto de la semilla no cambia (etiqueta, fuente y metodo de gbp_usd); sofr: la Fed de NY y de respaldo FRED",
+   identical(sem$primary_source_id[sem$metric_id == "sofr"], "nyfed") &&
+   identical(unlist(sem$fallback_source_ids[sem$metric_id == "sofr"]), "fred") &&
+   identical(mercado_filas("sofr")$fuente, c("nyfed", "fred")) &&
    identical(sem$default_method_id[sem$metric_id == "gbp_usd"], "yesterday_spot") &&
    identical(sem$label[sem$metric_id == "estr"], "€STR"))
 
@@ -119,9 +122,11 @@ ok("3.5 los tipos de cambio llevan moneda; las tasas no",
    all(!is.na(C$moneda[C$grupo %in% c("fix", "divisas", "bce")])) && all(is.na(C$moneda[C$grupo %in% c("tasa", "inflacion")])))
 ok("3.6 cada tasa de cada pais (MERCADO_PAISES) esta en el catalogo",
    all(unique(unlist(lapply(MERCADO_PAISES, `[[`, "tasas"))) %in% C$id))
-ok("3.7 cetes28 es semanal con 7 dias, como MERCADO_MAX_DIAS_TASA; las diarias con MERCADO_MAX_DIAS",
-   C$max_dias[C$id == "cetes28"] == MERCADO_MAX_DIAS_TASA[["cetes28"]] &&
-   all(C$max_dias[C$frecuencia == "diaria"] == MERCADO_MAX_DIAS))
+tope_cuadro <- function(id) if (id %in% names(MERCADO_MAX_DIAS_TASA)) MERCADO_MAX_DIAS_TASA[[id]] else MERCADO_MAX_DIAS
+ok("3.7 el tope del catalogo es el del cuadro Tasas: cetes28 7 y prime 27 (MERCADO_MAX_DIAS_TASA); las demas diarias MERCADO_MAX_DIAS",
+   C$max_dias[C$id == "cetes28"] == 7L && all(C$max_dias[C$id == "prime"] == 27L) &&
+   all(vapply(which(C$frecuencia == "diaria" | C$id %in% names(MERCADO_MAX_DIAS_TASA)),
+              function(i) C$max_dias[i] == tope_cuadro(C$id[i]), logical(1))))
 
 ok("3.8 el catalogo se carga antes que quien lo usa al cargarse, tambien en orden alfabetico (cargar_r)", {
   o <- sort(c("catalogo_mercado.R", list.files("R", pattern = "^(fx_|forecasting_|mercado)")), method = "radix")
