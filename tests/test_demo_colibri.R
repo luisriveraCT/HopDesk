@@ -91,7 +91,7 @@ for (e2 in parse("R/global.R"))
   if (is.call(e2) && identical(e2[[1]], as.name("<-")) && identical(as.character(e2[[2]]), "S3_KEYS")) eval(e2)
 guion <- parse("scripts/demo_colibri.R")
 for (e2 in guion)
-  if (is.call(e2) && identical(e2[[1]], as.name("<-")) && as.character(e2[[2]])[1] %in% c("DC_DEMOS", "DC_LLAVES_DATOS")) eval(e2)
+  if (is.call(e2) && identical(e2[[1]], as.name("<-")) && as.character(e2[[2]])[1] %in% c("DC_DEMOS", "DC_LLAVES_DATOS", "DC_LLAVES_AVISOS", "dc_llaves_de")) eval(e2)
 ok(identical(DC_DEMOS, "grupo-colibri") && identical(DC_CLIENTE, "grupo-colibri"), "F1: the white list is the demo alone")
 prohibidas <- c("usuarios.rds", "empresas.rds", "grupos.rds", "app_audit.rds", "client_registry.rds",
                 "username_index.rds", "erp_connections.rds", "contacts.rds", "group_config.rds")
@@ -120,6 +120,35 @@ ok(!length(intersect(c(llama("dc_cliente_aprobado"), llama("dc_grupo_empresas"))
                      c("modificar_client_registry", "initialize_client_folder", "guardar_cuenta_nueva", "delete_object"))) &&
      "leer_hd_admin" %in% llama("dc_cliente_aprobado"),
    "F5: empresas reads the registry strictly and never touches the registry, the folder or users")
+
+# F2b-F8 (fila 425, tareas/DEMO_colibri_refresco_paso0.md), with two mutants.
+avisos_ok <- function(l) setequal(l, c("avisos/metricas.rds", "avisos/semana.rds", "avisos/semana_historial.rds",
+                                        "avisos/semana_partidas.rds")) && all(startsWith(l, "avisos/")) &&
+  !any(l %in% c("avisos/avisos.rds", "avisos/correos_enviados.rds"))
+ok(avisos_ok(DC_LLAVES_AVISOS),
+   "F2b: refrescar also clears the weekly-email history (4 files under avisos/), never avisos.rds nor correos_enviados.rds")
+ok(!avisos_ok(c(DC_LLAVES_AVISOS, "avisos/avisos.rds")), "F2b mutante: avisos.rds in the list makes F2b fail")
+reiniciar_estricto <- function(cuerpo) {
+  txt <- paste(deparse(cuerpo, width.cutoff = 500L), collapse = "\n")
+  grepl("s3_objeto_existe(", txt, fixed = TRUE) && grepl("is.na(existe)", txt, fixed = TRUE) &&
+    # no direct object_exists (the old check turned an error into "missing")
+    !grepl("object_exists(", txt, fixed = TRUE) &&
+    # every check happens before the first delete
+    regexpr("s3_objeto_existe(", txt, fixed = TRUE) < regexpr("delete_object(", txt, fixed = TRUE)
+}
+ok(reiniciar_estricto(defs[["dc_reiniciar"]]),
+   "F6: reiniciar reads strictly: a key it cannot check stops the run before any delete")
+mutante <- parse(text = sub("existe <- s3_objeto_existe(obj, B)",
+  "existe <- isTRUE(tryCatch(aws.s3::object_exists(obj, B), error = function(e) FALSE))",
+  paste(deparse(defs[["dc_reiniciar"]], width.cutoff = 500L), collapse = "\n"), fixed = TRUE))[[1]]
+ok(!reiniciar_estricto(mutante), "F6 mutante: back to error-as-missing makes F6 fail")
+ok(identical(dc_llaves_de("reiniciar"), unique(DC_LLAVES_DATOS)) &&
+     setequal(dc_llaves_de("refrescar"), c(DC_LLAVES_DATOS, DC_LLAVES_AVISOS)) &&
+     grepl("dc_reiniciar(dc_llaves_de(MODO))", src, fixed = TRUE),
+   "F7: only refrescar deletes the weekly-email history; reiniciar alone keeps it")
+ok(!length(intersect(llama("dc_seco"), escritores)) && ".s3_leer_para_escribir" %in% llama("dc_seco") &&
+     ".dc_cuenta_filas" %in% llama("dc_seco"),
+   "F8: the dry run counts the rows of each key it would delete, and still calls no writer")
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
