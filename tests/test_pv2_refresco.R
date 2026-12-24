@@ -85,6 +85,50 @@ ok("1.5 the hand-edited one did not", identical(desp[desp$id == antes$id[k_mano]
 ok("1.6 the same rows (none added, none lost)", setequal(desp$id, antes$id))
 ok("1.7 the change is reported as 'tasa'", nrow(r$cambios) == 1L && r$cambios$motivo == "tasa" && r$cambios$actualizadas > 0)
 
+cat("\n== 1b. A pending provision with a live payment in Bancos (PRIME paso 0) ==\n")
+# A provision paid ahead may still be "provisional" (T120 review): a new rate
+# never re-prices it, also when the client has no policies at all (the policy
+# re-placing already skipped it, the rate update did not).
+escenario_1b <- function() {
+  INDICE <<- 9
+  p <- pasivos_generate_provisions(credito(), window_start = HOY0, client_id = PASIVOS_CID)
+  k_viva <- which(p$estado == "provisional" & p$fecha_efectiva > HOY1)[2]
+  sembrar(credito(), p)
+  conf <- .schema_bancos_confirmados()[1, ]
+  conf$confirmacion_id <- "C-VIVA"; conf$provision_id <- p$id[k_viva]; conf$eliminado <- FALSE
+  .mock_store[[S3_KEYS$bancos_confirmados]] <- .normalize(conf, .schema_bancos_confirmados)
+  antes <- provs()
+  INDICE <<- 10
+  r <- refrescar(HOY1)
+  desp <- provs()
+  otra <- desp$estado == "provisional" & desp$fecha_efectiva > HOY1 & desp$id != antes$id[k_viva]
+  m <- match(desp$id, antes$id)
+  list(viva_igual = identical(desp[desp$id == antes$id[k_viva], ], antes[k_viva, ]),
+       otras_movieron = any(otra) && all(desp$componente_interes[otra] > antes$componente_interes[m[otra]]),
+       cambios = r$cambios)
+}
+e1b <- escenario_1b()
+ok("1b.1 no policies anywhere: the rate update still applies (the others moved)",
+   !length(pasivos_ids_politicas(credito())) && e1b$otras_movieron && nrow(e1b$cambios) == 1L)
+ok("1b.2 the one with a live payment keeps its amount (identical row)", e1b$viva_igual)
+# Mutants: (a) the rate update without the live-payment exclusion; (b) the
+# refresh reading the live payments only when there are policies (as before).
+mutar_1b <- function(fn, de, a) {
+  orig <- get(fn, envir = globalenv())
+  txt <- paste(deparse(orig, width.cutoff = 500L), collapse = "\n")
+  nuevo <- sub(de, a, txt, fixed = TRUE)
+  if (identical(nuevo, txt)) return(NA)
+  f <- eval(parse(text = nuevo)[[1]]); environment(f) <- environment(orig)
+  assign(fn, f, envir = globalenv())
+  on.exit(assign(fn, orig, envir = globalenv()))
+  isTRUE(escenario_1b()$viva_igual)
+}
+ma <- mutar_1b("pasivos_refresco_calcular", "!(r$update$id %in% (politicas$pagadas %||% character())) & ", "")
+mb <- mutar_1b("pasivos_refrescar_provisiones", "else if (hay_variable)", "else if (FALSE)")
+ok("1b.3 mutant (a) without the exclusion: the paid one is re-priced -> 1b.2 would fail", identical(ma, FALSE))
+ok("1b.4 mutant (b) live payments read only with policies: the paid one is re-priced", identical(mb, FALSE))
+ok("1b.5 after the mutants the true code is back", isTRUE(escenario_1b()$viva_igual))
+
 cat("\n== 2. Recurring with no end ==\n")
 HOY <- as.Date("2026-11-22")
 R1 <- renta()
