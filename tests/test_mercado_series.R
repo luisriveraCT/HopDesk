@@ -13,7 +13,8 @@
 #      series' own calendar), too old (max_dias) is NULL, nothing before
 #   5  mercado_valor_par(): USD/MXN is the FIX, EUR/MXN with base MXN is
 #      Banxico's, EUR/USD and GBP/USD come from the ECB (crossed)
-#   6  nothing visible: no screen reads the store in phase 1
+#   6  only the approved readers: Pasivos' PRIME (forecasting_resolve.R) and
+#      the daily refresh that adds to an existing series (mercado_datos.R)
 #   7  mercado_historia(), with every source simulated: PRIME comes from
 #      FRED (its only row) from the catalog's `desde`; SOFR from the New York
 #      Fed, and from FRED when the New York Fed fails; a failed FRED leaves
@@ -174,7 +175,12 @@ for (f in setdiff(list.files("R", pattern = "\\.R$", full.names = TRUE, recursiv
   tx <- readLines(f, warn = FALSE, encoding = "UTF-8"); tx <- sub("#.*$", "", tx)
   if (any(vapply(lectores, function(l) any(grepl(l, tx, fixed = TRUE)), logical(1)))) usan <- c(usan, f)
 }
-ok("6.1 ningun archivo de R/ lee ni escribe el almacen todavia, salvo la carga de una serie agregada por el staff", !length(usan), paste(usan, collapse = ", "))
+# PRIME paso 1 (2026-12-24): the engine reads PRIME from the store
+# (forecasting_resolve.R) and the daily refresh adds to an existing series
+# (mercado_datos.R). Besides the staff screen excluded above, nobody else.
+APROBADOS <- c("R/forecasting_resolve.R", "R/mercado_datos.R")
+ok("6.1 solo los lectores aprobados (PRIME paso 1 y la carga de una serie agregada por el staff) leen o escriben el almacen",
+   setequal(usan, APROBADOS), paste(usan, collapse = ", "))
 ok("6.2 app.R tampoco", !any(vapply(lectores, function(l) any(grepl(l, sub("#.*$", "", readLines("app.R", warn = FALSE)), fixed = TRUE)),
                                     logical(1))))
 

@@ -232,12 +232,39 @@ MERCADO_DIAS_ATRAS    <- 14L    # each request asks for the last 14 days
     tasas   = callado(.mercado_agregar(MERCADO_TASAS_LLAVE, .schema_mercado_tasas, r$tasas, "metric_id",
                                        "Tasas de referencia de mercado")))
   .MERCADO_DATOS$memo <- NULL            # the next read sees what was just added
+  guardado <- c(guardado, callado(.mercado_series_al_dia(r$tasas)))
   # paste0("guardar:", character(0)) is "guardar:", not empty: only when one failed.
   fallas <- c(as.character(r$fallas %||% character()),
               if (any(!guardado)) paste0("guardar:", names(guardado)[!guardado]))
   .mercado_log_falla(fallas)
   .mercado_log_sin_config(as.character(r$sin_config %||% character()))
   if (!length(fallas)) "ok" else "falla"
+}
+
+# PRIME paso 1 §3.3: the rates Pasivos reads from the shared series
+# (FORECASTING_METRICAS_SERIE) also go into their series, with the days the
+# refresh brought. Only into a series that already exists: the history is
+# loaded once by scripts/mercado_carga_inicial.R, and a series born from a
+# refresh would hold just its last days. Only the missing dates
+# (mercado_serie_agregar(): nothing rewritten; an unchanged file is not
+# written). Named logical, one per series; FALSE when it could not be read
+# or saved.
+.mercado_series_al_dia <- function(tasas) {
+  metricas <- get0("FORECASTING_METRICAS_SERIE", ifnotfound = character())
+  if (is.null(tasas) || !nrow(tasas) || !length(metricas) || !exists("mercado_serie_agregar", mode = "function"))
+    return(logical())
+  out <- logical()
+  for (m in names(metricas)) {
+    filas <- tasas[tasas$metric_id %in% m, , drop = FALSE]
+    if (!nrow(filas)) next
+    id <- unname(metricas[[m]])
+    ok <- tryCatch({
+      if (nrow(mercado_serie(id))) mercado_serie_agregar(id, filas[, c("fecha", "valor", "fuente", "obtenido_en")])
+      TRUE
+    }, error = function(e) FALSE)
+    out[paste0("serie_", id)] <- ok
+  }
+  out
 }
 
 MERCADO_HIJO_TOPE_SEG <- 180   # a child still running after this is killed
