@@ -214,15 +214,12 @@ dc_proveedores <- function(cp, hoy) {
 }
 
 # Bank catalog, the companies' accounts, and 6 months of movements whose
-# running balance (saldo_banco) adds up from saldo_inicial. The payer accounts
-# (ctas_cuentas) are only the BanBajío MXN and BBVA USD ones: every payment
-# file is BanBajío's PPL today (R/pagos_layouts.R), so an extra account --a US
-# bank's, or one in EUR-- lives only in Bancos, with balance and movements.
+# running balance (saldo_banco) adds up from saldo_inicial. Every account is
+# in ctas_cuentas, the extra ones never as the default payer: every payment
+# file is BanBajío's PPL today (R/pagos_layouts.R).
 dc_bancos <- function(emp, fact, hoy, seed = 1L) {
   set.seed(seed + 202L)
   hoy <- as.Date(hoy); inicio <- hoy - 180
-  ctas_bancos <- data.frame(id = c("dc-banco-bbva", "dc-banco-bajio"), nombre = c("BBVA MEXICO", "BAJIO"),
-                            clave = c("012", "030"), stringsAsFactors = FALSE)
   filas <- list()
   for (ini in emp$initials) {
     mon <- if (ini %in% c("CAL", "CCE")) c("MXN", "USD") else "MXN"
@@ -236,15 +233,26 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
       fecha_inicio = inicio, tarjetas_retenido = 0, activa = TRUE, .extra = FALSE, .us = FALSE,
       stringsAsFactors = FALSE)
   }
-  pagadoras <- do.call(rbind, filas)
-  cuentas <- rbind(pagadoras, .dc_cuentas_extra(emp, inicio))
+  cuentas <- rbind(do.call(rbind, filas), .dc_cuentas_extra(emp, inicio))
+  # The app's single source of accounts is ctas_cuentas (Ajustes > Cuentas de
+  # Empresa; Bancos reads it, not bancos_cuentas.rds): a movement's cuenta_id
+  # is a ctas_cuentas id, or the Libro shows it with no company or currency
+  # and leaves it out of the balance.
+  cuentas$cuenta_id <- sub("^dc-cta", "dc-ppl", cuentas$cuenta_id)
+  ctas_bancos <- unique(data.frame(nombre = cuentas$banco, stringsAsFactors = FALSE))
+  ctas_bancos$id <- ifelse(ctas_bancos$nombre == "BAJIO", "dc-banco-bajio", ifelse(ctas_bancos$nombre == "BBVA MEXICO", "dc-banco-bbva",
+                     paste0("dc-banco-", gsub("^-|-$", "", gsub("[^a-z]+", "-", tolower(ctas_bancos$nombre))))))
+  ctas_bancos$clave <- unname(c(stats::setNames(names(.DC_BANCOS), .DC_BANCOS))[ctas_bancos$nombre])   # NA: a US bank
+  ctas_bancos <- ctas_bancos[, c("id", "nombre", "clave")]
   ctas_cuentas <- data.frame(
-    id = sub("dc-cta", "dc-ppl", pagadoras$cuenta_id),
-    banco_id = ifelse(pagadoras$banco == "BAJIO", "dc-banco-bajio", "dc-banco-bbva"),
-    Empresa = pagadoras$empresa, razon_social = emp$razon_social[match(pagadoras$empresa, emp$initials)],
-    rfc = emp$rfc[match(pagadoras$empresa, emp$initials)], Moneda = pagadoras$moneda,
-    alias = pagadoras$alias, cuenta = pagadoras$numero_cuenta, clabe_interbancaria = pagadoras$clabe,
-    is_ppl_default = pagadoras$moneda == "MXN", saldo_inicial = pagadoras$saldo_inicial, activa = TRUE,
+    id = cuentas$cuenta_id,
+    banco_id = ctas_bancos$id[match(cuentas$banco, ctas_bancos$nombre)],
+    Empresa = cuentas$empresa, razon_social = emp$razon_social[match(cuentas$empresa, emp$initials)],
+    rfc = emp$rfc[match(cuentas$empresa, emp$initials)], Moneda = cuentas$moneda,
+    alias = cuentas$alias, cuenta = cuentas$numero_cuenta, clabe_interbancaria = cuentas$clabe,
+    # The default payer stays BanBajío MXN (BBVA USD for dollars, the only
+    # other): an extra account can be chosen in the Agenda, never preselected.
+    is_ppl_default = !cuentas$.extra & cuentas$moneda == "MXN", saldo_inicial = cuentas$saldo_inicial, activa = TRUE,
     stringsAsFactors = FALSE)
   # Movements: collections and payments of invoices already paid (not in the
   # open snapshot), payroll every 15th and last day, rent, taxes on the 17th.
@@ -281,7 +289,7 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
     }
     n <- nrow(m)
     movs[[r]] <- data.frame(
-      id = sprintf("%s-%05d", sub("^dc-cta", "dc-mov", c_$cuenta_id), seq_len(n)),
+      id = sprintf("%s-%05d", sub("^dc-ppl", "dc-mov", c_$cuenta_id), seq_len(n)),
       cuenta_id = c_$cuenta_id, fecha = m$fecha,
       hora = sprintf("%02d:%02d:%02d", sample(8:18, n, TRUE), sample(0:59, n, TRUE), sample(0:59, n, TRUE)),
       recibo = sprintf("%08d", seq_len(n) + r * 100000L),

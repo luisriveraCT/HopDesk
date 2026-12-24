@@ -44,7 +44,7 @@ for (l in c("AR", "AP")) {
 ok(mean(x$facturas$AP$`Fecha de vencimiento` < HOY) < 0.6 && mean(x$facturas$AP$`Fecha de vencimiento` >= HOY) > 0.3,
    "B5: overdue and upcoming both present (a live calendar)")
 ISO <- utils::read.csv("data/monedas_iso4217.csv", comment.char = "#", colClasses = "character")$codigo
-ok(all(x$proveedores$moneda %in% c("MXN", "USD")) && all(x$bancos$ctas_cuentas$Moneda %in% c("MXN", "USD")) &&
+ok(all(x$proveedores$moneda %in% c("MXN", "USD")) && all(x$bancos$ctas_cuentas$Moneda %in% ISO) &&
      all(x$bancos$bancos_cuentas$moneda %in% ISO),
    "B6: supplier and bank-account currencies are catalog ISO codes, never the old words (Pesos/Dólares)")
 
@@ -75,9 +75,13 @@ ok(!anyDuplicated(m$id) && !anyDuplicated(x$proveedores$id) && !anyDuplicated(cu
 ok(sum(us) >= 2 && sum(cu$moneda == "EUR") >= 2 && all(c("MXN", "USD", "EUR") %in% cu$moneda),
    "D5: banks at random -- at least two accounts at a US bank and two in EUR, with MXN, USD and EUR present")
 cc <- x$bancos$ctas_cuentas
-ok(all(cc$id %in% sub("dc-cta", "dc-ppl", cu$cuenta_id[cu$banco %in% c("BAJIO", "BBVA MEXICO")])) &&
-     all(tapply(cc$is_ppl_default, cc$Empresa, sum) == 1L) && !any(grepl("-[0-9]+$", cc$id)),
-   "D6: payer accounts are only BanBajío MXN / BBVA USD (the PPL is BanBajío's), one default per company")
+cb <- x$bancos$ctas_bancos
+def <- cc[cc$is_ppl_default, , drop = FALSE]
+ok(setequal(cc$id, cu$cuenta_id) && all(tapply(cc$is_ppl_default, cc$Empresa, sum) == 1L) &&
+     all(def$Moneda == "MXN" & def$banco_id == "dc-banco-bajio") && !any(grepl("-[0-9]+$", def$id)) &&
+     all(cc$banco_id %in% cb$id) && !anyDuplicated(cb$id) && all(is.na(cb$clave) == cb$nombre %in% names(.DC_BANCOS_US)),
+   "D6: every account is in ctas_cuentas with its bank in the catalog; the default payer is BanBajío MXN, never an extra one")
+ok(all(m$cuenta_id %in% cc$id), "D10: every movement points to a ctas_cuentas account (what Bancos reads)")
 ok(all(nchar(cu$alias) <= 15L) && !anyDuplicated(cu$alias), "D7: account aliases are unique and fit 15 characters")
 ok(!any(!is.na(m$clave_rastreo[m$cuenta_id %in% cu$cuenta_id[us]])) &&
      all(grepl("^WIRE TRANSFER", m$descripcion_raw[m$cuenta_id %in% cu$cuenta_id[us] & m$tipo %in% c("spei_in", "spei_out")])),
