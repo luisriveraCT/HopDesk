@@ -583,6 +583,7 @@ R/forecasting_metric_registry.R	se agregaron métricas nuevas de la siembra	desc
 R/forecasting_metric_registry.R	métricas de Yahoo pasan a Banxico o al BCE	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
 R/forecasting_metric_registry.R	Catálogo de pronósticos:	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
 R/forecasting_metric_registry.R	Catálogo de fuentes: BCE y Fed de NY agregadas, Yahoo retirada	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
+R/forecasting_metric_registry.R	SOFR: Fed de NY primero, FRED de respaldo	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
 R/forecasting_metric_registry.R	T116 F3: antes Yahoo	nota guardada en la métrica migrada (columna notes), no se muestra
 R/ppl_generator.R	Missing columns:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
 R/ppl_generator.R	Zero/missing importe rows:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario

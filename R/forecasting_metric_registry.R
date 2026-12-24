@@ -255,6 +255,41 @@ forecasting_migrar_yahoo <- function(client_id) {
   movidas
 }
 
+# ── SOFR from the New York Fed first ─────────────────────────────────────────
+# FRED's SOFR carries the New York Fed's copyright ("Copyrighted: Citation
+# required"); the seed now names the New York Fed first and FRED as fallback.
+# The seed never changes a metric already in a catalog (T63), so each
+# existing catalog is moved once by scripts/forecasting_sofr_nyfed.R. Only a
+# sofr row still exactly as an older seed left it moves; one the user edited
+# stays. The two older seeds:
+#   - T116 F3 (26cd83d9): primary fred, fallbacks exactly nyfed. fetch_params
+#     is kept: it already holds both sources' keys.
+#   - the first seed: primary fred, no fallback, fetch_params exactly
+#     list(serie = "SOFR"). It takes the seed's fetch_params too (the New
+#     York Fed's keys were missing).
+# list(m, estado); `m` as it was unless estado is "movida". estado:
+# "movida", "ya_nyfed", "editada" or "sin_sofr".
+FCS_SOFR_NYFED_NOTA <- "SOFR: Fed de NY primero, FRED de respaldo"
+.fcs_sofr_nyfed_tabla <- function(m, semilla) {
+  i <- which(m$metric_id %in% "sofr")
+  if (length(i) != 1L) return(list(m = m, estado = "sin_sofr"))
+  fb <- as.character(unlist(m$fallback_source_ids[[i]], use.names = FALSE))
+  fp <- m$fetch_params[[i]]
+  if (is.list(fp) && length(fp) && is.list(fp[[1]])) fp <- fp[[1]]
+  s <- semilla[semilla$metric_id == "sofr", , drop = FALSE]
+  if (identical(m$primary_source_id[i], s$primary_source_id) &&
+      identical(fb, as.character(unlist(s$fallback_source_ids[[1]], use.names = FALSE))))
+    return(list(m = m, estado = "ya_nyfed"))
+  de_f3      <- identical(m$primary_source_id[i], "fred") && identical(fb, "nyfed")
+  de_primera <- identical(m$primary_source_id[i], "fred") && !length(fb) &&
+                is.list(fp) && identical(names(fp), "serie") && identical(as.character(fp$serie), "SOFR")
+  if (!de_f3 && !de_primera) return(list(m = m, estado = "editada"))
+  m$primary_source_id[i]   <- s$primary_source_id
+  m$fallback_source_ids[i] <- s$fallback_source_ids
+  if (de_primera) m$fetch_params[i] <- s$fetch_params
+  list(m = m, estado = "movida")
+}
+
 # The client's active metrics whose primary source and every fallback are
 # inactive or unknown (a metric the user edited on Yahoo, after its
 # retirement): Forecasting says so, never silently. data.frame(metric_id,
