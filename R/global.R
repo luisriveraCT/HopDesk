@@ -547,6 +547,7 @@ source("R/forecasting_source_banxico.R")
 source("R/forecasting_source_fred.R")
 source("R/forecasting_source_ecb.R")     # T116 F3 (Yahoo retired)
 source("R/forecasting_source_nyfed.R")   # T116 F3
+source("R/forecasting_source_bm.R")      # World Bank metals (mercado)
 source("R/forecasting_methods.R")
 source("R/forecasting_indicators.R")
 source("R/forecasting_resolve.R")
