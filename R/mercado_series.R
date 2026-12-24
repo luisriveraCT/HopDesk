@@ -17,8 +17,9 @@
 # nothing is ever written from a failed read. Kept MERCADO_SERIES_MEMO_SEG in
 # memory per process; a write by this process drops its series' copy.
 #
-# Phase 1 has no reader yet: the screens keep reading the caches of
-# R/mercado_datos.R and R/fx_banxico.R. The history is loaded once by
+# Readers: Pasivos' engine reads PRIME from here (forecasting_get_estimate(),
+# FORECASTING_METRICAS_SERIE; PRIME paso 1). The screens keep reading the
+# caches of R/mercado_datos.R and R/fx_banxico.R. The history is loaded once by
 # scripts/mercado_carga_inicial.R, with mercado_historia().
 # =============================================================================
 

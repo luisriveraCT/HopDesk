@@ -17,8 +17,72 @@
 # Behavior contract:
 #   forecasting_get_estimate() always returns numeric scalar or NA. Never throws.
 #   Frozen values override everything.
-#   Never blocks on I/O for more than one S3 read.
+#   Never blocks on I/O for more than one S3 read of the client's estimates,
+#   plus, for a metric with a market series, at most one read of the series
+#   per memo window (PRIME paso 1).
+#   Order: frozen client row -> market series -> the client's rows.
 # =============================================================================
+
+# PRIME paso 1 (2026-12-24): the metrics whose value comes from the shared
+# market series (R/mercado_series.R, hd-admin/mercado/series/<id>.rds) and
+# not from the client's own rows. Luis: "the past comes from the published
+# figure". metric -> catalog id. SOFR and TIIE28 keep reading the client's
+# rows until decided otherwise.
+FORECASTING_METRICAS_SERIE <- c(prime = "prime")
+FORECASTING_SERIE_REINTENTO_SEG <- 60   # a failed read is not retried before this
+.FORECASTING_SERIE <- new.env(parent = emptyenv())
+
+# The series of `metric` (data.frame fecha, valor sorted by fecha), or NULL
+# when the metric has none, or it cannot be read, or it is empty -- then the
+# caller uses the client's rows, as before. Never throws. ~1,140 asks per
+# computation (PERF21a): a fresh copy in mercado_serie()'s memo is taken
+# straight from it; a failed read waits FORECASTING_SERIE_REINTENTO_SEG
+# before the next try. One log line when it falls back and one when it is
+# back, never one per ask.
+.forecasting_serie <- function(metric) {
+  id <- FORECASTING_METRICAS_SERIE[metric]
+  if (!length(id) || is.na(id) || !exists("mercado_serie", mode = "function")) return(NULL)
+  id <- unname(id)
+  ahora <- as.numeric(Sys.time())
+  memo <- if (exists(".MERCADO_SERIES", inherits = TRUE)) get(".MERCADO_SERIES", inherits = TRUE)[[id]]
+  if (!is.null(memo)) {
+    d <- ahora - as.numeric(memo$cuando)
+    if (!is.na(d) && d >= 0 && d < get0("MERCADO_SERIES_MEMO_SEG", ifnotfound = 0)) {
+      s <- memo$tabla
+      return(if (nrow(s)) { .forecasting_serie_estado(metric, "ok"); s } else { .forecasting_serie_estado(metric, "vacia"); NULL })
+    }
+  }
+  falla <- .FORECASTING_SERIE[[paste0("falla_", id)]]
+  if (!is.null(falla) && ahora - falla >= 0 && ahora - falla < FORECASTING_SERIE_REINTENTO_SEG) return(NULL)
+  s <- tryCatch(mercado_serie(id), error = function(e) NULL)
+  if (is.null(s) || !is.data.frame(s)) {
+    assign(paste0("falla_", id), ahora, envir = .FORECASTING_SERIE)
+    .forecasting_serie_estado(metric, "lectura_fallida")
+    return(NULL)
+  }
+  if (!nrow(s)) { .forecasting_serie_estado(metric, "vacia"); return(NULL) }
+  .forecasting_serie_estado(metric, "ok")
+  s
+}
+# One log line per change of state of a metric's series, per process.
+.forecasting_serie_estado <- function(metric, estado) {
+  k <- paste0("estado_", metric)
+  if (identical(.FORECASTING_SERIE[[k]], estado)) return(invisible(FALSE))
+  antes <- .FORECASTING_SERIE[[k]]
+  assign(k, estado, envir = .FORECASTING_SERIE)
+  if (!identical(estado, "ok"))
+    message("[forecasting] ", metric, ": serie de mercado ", estado, "; uso las filas del cliente")
+  else if (!is.null(antes))
+    message("[forecasting] ", metric, ": serie de mercado de vuelta")
+  invisible(TRUE)
+}
+# The series' value for `fecha`: the latest figure on or before it; before
+# the first figure, the first one (the same placeholder rule as the rows).
+.forecasting_valor_serie <- function(s, fecha) {
+  i <- findInterval(as.numeric(as.Date(fecha)), as.numeric(s$fecha))
+  if (is.na(i) || i < 1L) i <- 1L
+  s$valor[i]
+}
 
 # Get an estimate for a metric on a specific date.
 # @param metric  character: "fx_usd_mxn" | "sofr" | "tiie28" | future
@@ -27,15 +91,23 @@
 # @return numeric scalar; NA_real_ if no estimate available
 forecasting_get_estimate <- function(metric, fecha, method = NULL, client_id = NULL) {
   est <- tryCatch(load_pasivos_estimates(client_id = client_id), error = function(e) NULL)
-  if (is.null(est) || !nrow(est)) return(NA_real_)
-
-  matches <- est[est$metric == metric, , drop = FALSE]
-  if (!nrow(matches)) return(NA_real_)
+  matches <- if (is.null(est) || !nrow(est)) NULL else est[est$metric == metric, , drop = FALSE]
 
   # Frozen wins over everything
-  frozen <- matches[!is.na(matches$is_frozen) & matches$is_frozen, , drop = FALSE]
-  if (nrow(frozen)) return(frozen$value[1])
+  if (!is.null(matches) && nrow(matches)) {
+    frozen <- matches[!is.na(matches$is_frozen) & matches$is_frozen, , drop = FALSE]
+    if (nrow(frozen)) return(frozen$value[1])
+  }
 
+  # PRIME paso 1: then the published series, when the metric has one. A
+  # date before its first figure keeps the client's rows when there are any
+  # (a series that is only days old never rewrites the past).
+  s <- .forecasting_serie(metric)
+  if (!is.null(s) && (isTRUE(as.Date(fecha) >= s$fecha[1]) || is.null(matches) || !nrow(matches)))
+    return(.forecasting_valor_serie(s, fecha))
+
+  # Then the client's own rows (the only source before; now the fallback)
+  if (is.null(matches) || !nrow(matches)) return(NA_real_)
   fecha <- as.Date(fecha)
 
   # Exact date match
