@@ -132,6 +132,21 @@ ok("3.11 lectura fallida: el catalogo vivo se queda como estaba", inherits(tryCa
    "fred_dexbzus" %in% mercado_catalogo()$id)
 .mem_falla <- setdiff(.mem_falla, FULL())
 ok("3.12 la serie agregada tiene su archivo de datos", identical(mercado_serie_llave("fred_dexbzus"), "mercado/series/fred_dexbzus.rds"))
+# What the screen does when the history child ends: the catalog is read again
+# (the table's refresh), then the child's rows are written for the new id.
+q(mercado_extra_refrescar())
+hijo <- data.frame(fecha = as.Date(c("2026-12-22", "2026-12-23")), valor = c(5.41, 5.43), fuente = "fred")
+datos_hijo <- data.frame(fecha = hijo$fecha, valor = hijo$valor, fuente = hijo$fuente, obtenido_en = "2026-12-24T08:00:00Z")
+n2 <- .mem_escrituras
+n <- q(mercado_serie_agregar("fred_dexbzus", datos_hijo))
+s <- q(mercado_serie("fred_dexbzus"))
+ok("3.13 la historia del hijo se guarda para la serie agregada, tras releer el catalogo", identical(n, 2L) &&
+   .mem_escrituras == n2 + 1L && nrow(s) == 2L && identical(s$valor, c(5.41, 5.43)))
+olvidar()   # a series the saved catalog does not have (in Chrome, the harness cancels the catalog's write)
+n3 <- .mem_escrituras
+e <- tryCatch(q(mercado_serie_agregar("fred_dexbzus", datos_hijo)), error = function(e) e)
+ok("3.14 una serie fuera del catalogo guardado: su historia no se escribe", inherits(e, "error") && .mem_escrituras == n3)
+q(mercado_extra_refrescar())
 
 cat("\n== 4. La pantalla ==\n")
 puede <- function(usuario, permiso) isTRUE(usuario$permisos[[permiso]])
