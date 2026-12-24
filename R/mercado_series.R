@@ -5,7 +5,7 @@
 #   fecha        the date of the figure as its publisher dates it (never the
 #                day it was downloaded)
 #   valor        the value as the source publishes it (never converted)
-#   fuente       the source it came from (banxico, fred, ecb, nyfed)
+#   fuente       the source it came from (banxico, fred, ecb, nyfed, bm)
 #   obtenido_en  when it was downloaded, UTC
 #
 # A public figure, one for every client. Each file only grows: a date already
@@ -185,7 +185,8 @@ mercado_valor_par <- function(a, b, fecha, regla = "spot", base = b, ahora = Sys
                   banxico = fcs_fetch_banxico(m, desde, hasta),
                   fred    = fcs_fetch_fred(m, desde, hasta),
                   nyfed   = fcs_fetch_nyfed(m, desde, hasta),
-                  ecb     = .mercado_ecb_por_anio(p, desde, hasta, pausa)),
+                  ecb     = .mercado_ecb_por_anio(p, desde, hasta, pausa),
+                  bm      = fcs_fetch_bm(m, desde, hasta)),
            error = function(e) list(status = "error", rows = NULL, error_msg = conditionMessage(e)))
 }
 
@@ -210,3 +211,248 @@ mercado_historia <- function(id, desde = NULL, hasta = hoy_en(), pausa = 1) {
   }
   list(status = if (todas_sin_datos) "no_data" else "falla", filas = NULL, fallas = fallas)
 }
+
+# ── Series added by the staff by their code (piece 3) ───────────────────────
+# «Series de mercado» (R/settings/settings_mercado_series.R, staff only:
+# can_manage_market_series). The staff picks a source and writes a code; a
+# child process asks the source (mercado_extra_revisar()) and returns its
+# title, frequency, unit, latest date and, on FRED, its licence: only
+# «public domain» is accepted. «Agregar» saves the row in
+# hd-admin/mercado/catalogo_extra.rds (If-Match, strict read) and loads its
+# history in another child. mercado_catalogo() (R/catalogo_mercado.R) then
+# includes it. A series is never deleted: it is deactivated.
+MERCADO_EXTRA_LLAVE       <- "mercado/catalogo_extra.rds"
+MERCADO_EXTRA_FUENTES     <- c("fred", "banxico", "ecb")
+MERCADO_EXTRA_DESDE       <- as.Date("2015-01-01")
+MERCADO_EXTRA_TOPE_SEG    <- 120   # a child still running after this is killed
+# Business days a figure may be old: a daily series up to 9, the largest age
+# measured on the catalog's daily series (EIA via FRED; H.10 is published
+# weekly, up to 7); weekly 10; monthly 45, as the INPC.
+.MERCADO_EXTRA_TOPE       <- c(diaria = 9L, semanal = 10L, mensual = 45L)
+.MERCADO_EXTRA_CALENDARIO <- c(fred = "US", banxico = "MX", ecb = "EU")
+# The form of a code at each source (after mercado_extra_normalizar()).
+.MERCADO_EXTRA_FORMA <- c(fred    = "^[A-Z0-9_]{1,40}$",
+                          banxico = "^S[A-Z][0-9]{1,8}$",
+                          ecb     = "^[A-Z0-9_]{1,20}/[A-Z0-9._]{1,80}$")
+
+.schema_mercado_extra <- function() data.frame(
+  id = character(), fuente = character(), prioridad = integer(), codigo = character(), grupo = character(),
+  moneda = character(), unidad = character(), frecuencia = character(), calendario = character(),
+  max_dias = integer(), desde = as.Date(character()), titulo = character(), licencia = character(),
+  activa = logical(), agregada_por = character(), agregada_en = character(), stringsAsFactors = FALSE)
+
+.mercado_extra_limpiar <- function(df) {
+  s <- .schema_mercado_extra()
+  df <- as.data.frame(df, stringsAsFactors = FALSE)
+  for (col in setdiff(names(s), names(df))) df[[col]] <- rep(s[[col]][NA_integer_], nrow(df))
+  df <- df[, names(s), drop = FALSE]
+  for (col in c("id", "fuente", "codigo", "grupo", "moneda", "unidad", "frecuencia", "calendario", "titulo",
+                "licencia", "agregada_por", "agregada_en")) df[[col]] <- as.character(df[[col]])
+  df$prioridad <- as.integer(df$prioridad); df$max_dias <- as.integer(df$max_dias)
+  df$desde <- as.Date(df$desde); df$activa <- df$activa %in% TRUE
+  rownames(df) <- NULL
+  df[!is.na(df$id) & nzchar(df$id), , drop = FALSE]
+}
+
+# Every added series (active or not). Strict: stop()s when it cannot be read
+# -- never «no series».
+mercado_extra_leer <- function()
+  tryCatch(.mercado_extra_limpiar(leer_hd_admin(MERCADO_EXTRA_LLAVE, .schema_mercado_extra)),
+           error = function(e) stop("mercado: no se pudo leer el catalogo de series agregadas", call. = FALSE))
+
+# Reads them and puts the active ones in mercado_catalogo(). Returns all of
+# them (invisible). stop()s like mercado_extra_leer(), leaving the catalog as
+# it was.
+mercado_extra_refrescar <- function() {
+  t <- mercado_extra_leer()
+  .MERCADO_CATALOGO_EXTRA$filas <- t[t$activa, , drop = FALSE]
+  invisible(t)
+}
+
+# The code as each source writes it (upper case, no spaces around).
+mercado_extra_normalizar <- function(codigo) {
+  x <- trimws(as.character(codigo %||% "")[1])
+  if (is.na(x)) "" else toupper(x)
+}
+mercado_extra_codigo_valido <- function(fuente, codigo)
+  isTRUE(fuente %in% MERCADO_EXTRA_FUENTES) && isTRUE(grepl(.MERCADO_EXTRA_FORMA[[fuente]], codigo))
+
+# The id of an added series: "<source>_<code>", lower case, "_" for the rest.
+mercado_extra_id <- function(fuente, codigo) {
+  x <- gsub("[^a-z0-9]+", "_", tolower(codigo))
+  paste0(fuente, "_", gsub("^_+|_+$", "", x))
+}
+
+# One GET: list(status = the HTTP code or NA when there was no answer, texto).
+# Its own function so the tests replace it. Never prints the URL or headers.
+.mercado_extra_pedir <- function(url, query = list(), cabeceras = character(), tope = 20) {
+  r <- tryCatch(httr::GET(url, query = query, httr::add_headers(.headers = cabeceras), httr::timeout(tope)),
+                error = function(e) NULL)
+  if (is.null(r)) return(list(status = NA_integer_, texto = NULL))
+  list(status = httr::status_code(r), texto = tryCatch(httr::content(r, as = "text", encoding = "UTF-8"),
+                                                       error = function(e) NULL))
+}
+
+# "diaria" | "semanal" | "mensual" from a source's frequency, NA for any other.
+.mercado_extra_frecuencia <- function(x) {
+  x <- toupper(trimws(as.character(x %||% NA_character_)[1]))
+  if (is.na(x)) return(NA_character_)
+  if (x %in% c("D", "DIARIA", "B")) "diaria"
+  else if (x %in% c("W", "SEMANAL") || startsWith(x, "W")) "semanal"
+  else if (x %in% c("M", "MENSUAL")) "mensual" else NA_character_
+}
+
+.mercado_extra_resultado <- function(estado, titulo = NA_character_, frecuencia = NA_character_,
+                                     unidad = NA_character_, ultimo = as.Date(NA), licencia = NA_character_)
+  list(estado = estado, titulo = titulo, frecuencia = frecuencia, unidad = unidad, ultimo = as.Date(ultimo),
+       licencia = licencia)
+
+.mercado_extra_revisar_fred <- function(codigo) {
+  k <- Sys.getenv("FRED_API_KEY", "")
+  if (!nzchar(k)) return(.mercado_extra_resultado("sin_config"))
+  q <- list(series_id = codigo, api_key = k, file_type = "json")
+  s <- .mercado_extra_pedir("https://api.stlouisfed.org/fred/series", q)
+  if (is.na(s$status)) return(.mercado_extra_resultado("falla"))
+  if (s$status %in% c(400L, 404L)) return(.mercado_extra_resultado("no_existe"))
+  x <- if (identical(s$status, 200L)) tryCatch(jsonlite::fromJSON(s$texto)$seriess, error = function(e) NULL) else NULL
+  if (is.null(x) || !NROW(x)) return(.mercado_extra_resultado(if (identical(s$status, 200L)) "no_existe" else "falla"))
+  t <- .mercado_extra_pedir("https://api.stlouisfed.org/fred/series/tags", q)
+  etiquetas <- if (identical(t$status, 200L)) tryCatch(jsonlite::fromJSON(t$texto)$tags$name, error = function(e) NULL) else NULL
+  if (is.null(etiquetas)) return(.mercado_extra_resultado("falla"))
+  lic <- grep("^(public domain|copyrighted)", etiquetas, value = TRUE)[1]
+  .mercado_extra_resultado(if (!is.na(lic) && startsWith(lic, "public domain")) "ok" else "licencia",
+                           titulo = as.character(x$title[1]), frecuencia = .mercado_extra_frecuencia(x$frequency_short[1]),
+                           unidad = as.character(x$units[1]), ultimo = as.Date(x$observation_end[1]),
+                           licencia = if (is.na(lic)) NA_character_ else lic)
+}
+
+.mercado_extra_revisar_banxico <- function(codigo) {
+  k <- Sys.getenv("BANXICO_TOKEN", "")
+  if (!nzchar(k)) return(.mercado_extra_resultado("sin_config"))
+  base <- if (exists(".fcs_url_local", mode = "function"))
+    .fcs_url_local("HD_BANXICO_URL", "https://www.banxico.org.mx") else "https://www.banxico.org.mx"
+  s <- .mercado_extra_pedir(sprintf("%s/SieAPIRest/service/v1/series/%s", base, codigo), cabeceras = c("Bmx-Token" = k))
+  if (is.na(s$status)) return(.mercado_extra_resultado("falla"))
+  if (s$status %in% c(400L, 404L)) return(.mercado_extra_resultado("no_existe"))
+  if (!identical(s$status, 200L)) return(.mercado_extra_resultado("falla"))
+  x <- tryCatch(jsonlite::fromJSON(s$texto)$bmx$series, error = function(e) NULL)
+  if (is.null(x) || !NROW(x) || is.null(x$titulo) || is.na(x$titulo[1])) return(.mercado_extra_resultado("no_existe"))
+  .mercado_extra_resultado("ok", titulo = trimws(gsub("\\s+", " ", x$titulo[1])),
+                           frecuencia = .mercado_extra_frecuencia(x$periodicidad[1]),
+                           unidad = as.character(x$unidad[1] %||% NA_character_),
+                           ultimo = as.Date(as.character(x$fechaFin[1] %||% NA_character_), format = "%d/%m/%Y"))
+}
+
+.mercado_extra_revisar_ecb <- function(codigo) {
+  p <- strsplit(codigo, "/", fixed = TRUE)[[1]]
+  base <- if (exists(".fcs_url_local", mode = "function"))
+    .fcs_url_local("HD_ECB_URL", "https://data-api.ecb.europa.eu") else "https://data-api.ecb.europa.eu"
+  s <- .mercado_extra_pedir(sprintf("%s/service/data/%s/%s", base, p[1], p[2]),
+                            list(lastNObservations = 1, format = "csvdata"), tope = 30)
+  if (is.na(s$status)) return(.mercado_extra_resultado("falla"))
+  if (s$status %in% c(400L, 404L)) return(.mercado_extra_resultado("no_existe"))
+  if (!identical(s$status, 200L)) return(.mercado_extra_resultado("falla"))
+  d <- tryCatch(utils::read.csv(text = s$texto, stringsAsFactors = FALSE, colClasses = "character"), error = function(e) NULL)
+  if (is.null(d) || !nrow(d) || !"TIME_PERIOD" %in% names(d)) return(.mercado_extra_resultado("no_existe"))
+  col <- function(n) if (n %in% names(d)) as.character(d[[n]][1]) else NA_character_
+  .mercado_extra_resultado("ok", titulo = col("TITLE"), frecuencia = .mercado_extra_frecuencia(col("FREQ")),
+                           unidad = col("UNIT"), ultimo = as.Date(substr(max(d$TIME_PERIOD), 1, 10), optional = TRUE))
+}
+
+# What a source says of a code: list(estado, titulo, frecuencia, unidad,
+# ultimo, licencia). estado:
+#   ok          it exists, its frequency is daily, weekly or monthly, and
+#               (FRED) it is public domain
+#   codigo      the code has not its source's form (nothing was asked)
+#   no_existe   the source does not have it
+#   licencia    FRED: not public domain (its tag in `licencia`)
+#   frecuencia  another frequency (quarterly, yearly...)
+#   sin_config  the source's key is not configured
+#   falla       no answer, or one that could not be read
+# Never writes; never stops.
+mercado_extra_revisar <- function(fuente, codigo) {
+  codigo <- mercado_extra_normalizar(codigo)
+  if (!mercado_extra_codigo_valido(fuente, codigo)) return(.mercado_extra_resultado("codigo"))
+  r <- tryCatch(switch(fuente,
+                       fred    = .mercado_extra_revisar_fred(codigo),
+                       banxico = .mercado_extra_revisar_banxico(codigo),
+                       ecb     = .mercado_extra_revisar_ecb(codigo)),
+                error = function(e) .mercado_extra_resultado("falla"))
+  if (identical(r$estado, "ok") && is.na(r$frecuencia)) r$estado <- "frecuencia"
+  r
+}
+
+# The catalog row of a reviewed series (estado "ok").
+mercado_extra_fila <- function(fuente, codigo, revision, por, ahora = Sys.time()) {
+  codigo <- mercado_extra_normalizar(codigo)
+  unidad <- as.character(revision$unidad %||% NA_character_)[1]
+  data.frame(id = mercado_extra_id(fuente, codigo), fuente = fuente, prioridad = 1L, codigo = codigo,
+             grupo = "agregada", moneda = NA_character_, unidad = if (is.na(unidad) || !nzchar(unidad)) "-" else unidad,
+             frecuencia = revision$frecuencia, calendario = .MERCADO_EXTRA_CALENDARIO[[fuente]],
+             max_dias = .MERCADO_EXTRA_TOPE[[revision$frecuencia]], desde = MERCADO_EXTRA_DESDE,
+             titulo = as.character(revision$titulo %||% NA_character_)[1],
+             licencia = as.character(revision$licencia %||% NA_character_)[1], activa = TRUE,
+             agregada_por = as.character(por %||% NA_character_)[1],
+             agregada_en = format(ahora, tz = "UTC", "%Y-%m-%dT%H:%M:%SZ"), stringsAsFactors = FALSE)
+}
+
+# Saves a reviewed series. Refuses (mercado_error) one the code's catalog
+# already has (same id, or same source and code) or one already active; a
+# deactivated one comes back. Strict read and If-Match (modificar_hd_admin).
+mercado_extra_agregar <- function(fila, evento = NULL) {
+  if (fila$id %in% MERCADO_CATALOGO$id ||
+      any(MERCADO_CATALOGO$fuente == fila$fuente & MERCADO_CATALOGO$codigo == fila$codigo))
+    stop(mercado_error("tablas.ajustes.mercado_series.error_repetida"))
+  modificar_hd_admin(MERCADO_EXTRA_LLAVE, .schema_mercado_extra, evento = evento, function(df) {
+    t <- .mercado_extra_limpiar(df)
+    i <- which(t$id == fila$id)
+    if (length(i) && any(t$activa[i])) stop(mercado_error("tablas.ajustes.mercado_series.error_repetida"))
+    if (length(i)) { t$activa[i[1]] <- TRUE; return(t) }
+    rbind(t, fila[, names(t), drop = FALSE])
+  })
+  mercado_extra_refrescar()
+  invisible(fila$id)
+}
+
+# Deactivates an added series (never deleted: its file of figures stays).
+mercado_extra_desactivar <- function(id, evento = NULL) {
+  modificar_hd_admin(MERCADO_EXTRA_LLAVE, .schema_mercado_extra, evento = evento, function(df) {
+    t <- .mercado_extra_limpiar(df)
+    i <- which(t$id == id & t$activa)
+    if (!length(i)) stop(mercado_error("tablas.ajustes.mercado_series.error_no_encontrada"))
+    t$activa[i] <- FALSE
+    t
+  })
+  mercado_extra_refrescar()
+  invisible(id)
+}
+
+# ── The children (R/mercado_datos.R's lessons: absolute paths, never S3,
+# the token inherited and never an argument, the result AND stderr checked) ──
+.mercado_extra_archivos_hijo <- function(app_dir = get0("HD_APP_DIR", envir = globalenv(),
+                                                        ifnotfound = normalizePath(getwd(), winslash = "/")))
+  file.path(app_dir, c("R/catalogo_mercado.R", "R/forecasting_source_banxico.R", "R/forecasting_source_fred.R",
+                       "R/forecasting_source_ecb.R", "R/forecasting_source_nyfed.R", "R/forecasting_source_bm.R",
+                       "R/mercado_series.R"))
+
+# Child: what the source says of a code.
+.mercado_extra_hijo_revisar <- function(archivos, fuente, codigo) {
+  assign("%||%", function(a, b) if (is.null(a)) b else a, envir = globalenv())
+  for (f in archivos) sys.source(f, envir = globalenv())
+  suppressWarnings(suppressMessages(mercado_extra_revisar(fuente, codigo)))
+}
+
+# Child: the history of one added series, `fila` its catalog row; the main
+# process writes it (mercado_serie_agregar()).
+.mercado_extra_hijo_cargar <- function(archivos, fila, hoy) {
+  assign("%||%", function(a, b) if (is.null(a)) b else a, envir = globalenv())
+  for (f in archivos) sys.source(f, envir = globalenv())
+  .MERCADO_CATALOGO_EXTRA$filas <- fila
+  suppressWarnings(suppressMessages(mercado_historia(fila$id, desde = fila$desde, hasta = as.Date(hoy), pausa = 1)))
+}
+
+# Starts a child; NULL when it could not start.
+mercado_extra_lanzar <- function(funcion, args)
+  tryCatch(callr::r_bg(funcion, args = args, supervise = TRUE,
+                       env = c(callr::rcmd_safe_env(), R_ENVIRON_USER = .mercado_renviron_vacio())),
+           error = function(e) NULL)

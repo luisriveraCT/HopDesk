@@ -583,6 +583,7 @@ R/forecasting_metric_registry.R	se agregaron métricas nuevas de la siembra	desc
 R/forecasting_metric_registry.R	métricas de Yahoo pasan a Banxico o al BCE	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
 R/forecasting_metric_registry.R	Catálogo de pronósticos:	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
 R/forecasting_metric_registry.R	Catálogo de fuentes: BCE y Fed de NY agregadas, Yahoo retirada	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
+R/forecasting_metric_registry.R	SOFR: Fed de NY primero, FRED de respaldo	descripción del evento de sistema en la bitácora (evento_sistema), no se muestra
 R/forecasting_metric_registry.R	T116 F3: antes Yahoo	nota guardada en la métrica migrada (columna notes), no se muestra
 R/ppl_generator.R	Missing columns:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
 R/ppl_generator.R	Zero/missing importe rows:	problems de validate_ppl(): solo para la bitácora; la Agenda muestra ppl_validacion_texto() del diccionario
@@ -824,3 +825,17 @@ R/monedas.R	Moneda	nombre de columna de los datos SAP, no se muestra
 R/ui_components.R	Quitar un dispositivo (ventana de huellas): la lista se vuelve a dibujar en cuanto el servidor responde, y el botón desaparece con ella	razón de HD_BOTONES_SIN_ESPERA para quien lee el código (T107), no se muestra
 R/erp_connector_registry.R	El actualizador corre en un servidor del cliente (VPS)	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
 R/hd_registro.R	Equipos del actualizador	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
+R/catalogo_mercado.R	Gold	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Silver	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Platinum	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Copper	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Aluminum	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Iron ore, cfr spot	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/forecasting_source_bm.R	missing serie in fetch_params	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	no link to the monthly file	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	no response from the World Bank	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	series not in the monthly file	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	unexpected sheet	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	Monthly Prices	nombre de la hoja del archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/hd_registro.R	Series de mercado (staff)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
+R/mercado_series.R	Bmx-Token	nombre de la cabecera HTTP que pide Banxico para su token (dato de la fuente), no se muestra

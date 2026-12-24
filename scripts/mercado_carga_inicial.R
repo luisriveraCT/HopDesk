@@ -8,8 +8,8 @@
 #   2  loads each series' history from its catalog `desde`
 #      (R/catalogo_mercado.R) to today, from its catalog sources in priority
 #      order (mercado_historia(), R/mercado_series.R): Banxico, the ECB, the
-#      New York Fed and FRED (DPRIME is public domain, citation requested:
-#      PRIME comes from it).
+#      New York Fed, FRED (DPRIME is public domain, citation requested:
+#      PRIME comes from it) and the World Bank (metals, monthly, CC BY 4.0).
 # Nothing is overwritten: a date already in a series stays as it is.
 #
 # Dry by default: reads (dev and the public sources) and prints what it would
@@ -43,11 +43,14 @@ for (e in parse("R/global.R", keep.source = FALSE))
     eval(e, globalenv())
 for (f in c("R/catalogo_mercado.R", "R/i18n.R", "R/persistence.R", "R/zona.R", "R/policy_engine.R", "R/fx_banxico.R",
             "R/mercado.R", "R/forecasting_source_banxico.R", "R/forecasting_source_ecb.R",
-            "R/forecasting_source_nyfed.R", "R/forecasting_source_fred.R", "R/mercado_datos.R", "R/mercado_series.R"))
+            "R/forecasting_source_nyfed.R", "R/forecasting_source_fred.R", "R/forecasting_source_bm.R",
+            "R/mercado_datos.R", "R/mercado_series.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
 if (!identical(.s3_bucket(), DEV)) stop("este script solo corre contra el bucket de dev", call. = FALSE)
 
-C <- MERCADO_CATALOGO
+# The series the staff added by their code («Series de mercado»), too.
+tryCatch(mercado_extra_refrescar(), error = function(e) stop("no se pudo leer el catalogo de series agregadas", call. = FALSE))
+C <- mercado_catalogo()
 if (length(solo)) {
   if (!all(solo %in% C$id)) stop("serie fuera del catalogo: ", paste(setdiff(solo, C$id), collapse = ", "), call. = FALSE)
   C <- C[C$id %in% solo, , drop = FALSE]

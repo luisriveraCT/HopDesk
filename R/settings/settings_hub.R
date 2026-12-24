@@ -19,7 +19,8 @@ show_settings_modal <- function(input, output, session, shared) {
       actionButton("stg_btn_sincro",
         tagList(icon("rotate"), " ", tr("tablas.ajustes.hub.sincronizacion")),
         class = "btn btn-sm btn-outline-secondary text-start w-100"),
-    mercado_boton_hub(usuario)))
+    mercado_boton_hub(usuario),
+    mercado_series_boton_hub(usuario)))   # piece 3: market series by code (staff)
   sincro_btn <- if (length(admin_btns)) {
     tagList(
       tags$hr(class = "my-1"),
@@ -104,6 +105,8 @@ settings_observers <- function(input, output, session, shared) {
 
   # T116 F2: the staff's market calendar capture (R/settings/settings_mercado.R).
   settings_mercado_observer(input, output, session, shared)
+  # Piece 3 of the list without Yahoo: market series by code (R/settings/settings_mercado_series.R).
+  settings_mercado_series_observer(input, output, session, shared)
 
   # ── Intercompany ─────────────────────────────────────────────────────────────
 

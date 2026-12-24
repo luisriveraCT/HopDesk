@@ -12,12 +12,16 @@
 # One row per (series, source):
 #   id          the series (a forecasting metric_id, or the ECB's per-euro
 #               figure of a currency: bce_<currency>)
-#   fuente      banxico | fred | ecb | nyfed (the adapter's source_id)
+#   fuente      banxico | fred | ecb | nyfed | bm (the adapter's source_id;
+#               bm = the World Bank, R/forecasting_source_bm.R)
 #   prioridad   1 = the series' primary source, 2 = its fallback
 #   codigo      banxico, fred: the series; ecb: "<dataflow>/<key>";
-#               nyfed: "<type>/<rate>"
+#               nyfed: "<type>/<rate>"; bm: the column of its monthly
+#               file ("Gold", "Iron ore, cfr spot")
 #   grupo       fix (the FIX) | divisas (Banxico's other currencies, pesos per
-#               unit) | bce (units per euro) | tasa | inflacion
+#               unit) | bce (units per euro) | tasa | inflacion | energia
+#               (oil, gas and fuels) | indice (an index that is not a price
+#               level, as the broad dollar index) | metales
 #   moneda      the currency of an exchange rate (NA for the rest)
 #   unidad      what the value is, as the source publishes it (never
 #               converted: crosses are computed when read)
@@ -62,7 +66,39 @@ MERCADO_CATALOGO <- data.frame(stringsAsFactors = FALSE,
     c("bce_gbp",     "ecb",     "1", "EXR/D.GBP.EUR.SP00.A",     "bce",       "GBP", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
     c("bce_jpy",     "ecb",     "1", "EXR/D.JPY.EUR.SP00.A",     "bce",       "JPY", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
     c("bce_cny",     "ecb",     "1", "EXR/D.CNY.EUR.SP00.A",     "bce",       "CNY", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
-    c("bce_cad",     "ecb",     "1", "EXR/D.CAD.EUR.SP00.A",     "bce",       "CAD", "por_euro",       "diaria",   "EU", "3",  "2015-01-01")
+    c("bce_cad",     "ecb",     "1", "EXR/D.CAD.EUR.SP00.A",     "bce",       "CAD", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    # The preloaded list (YAHOO_paso0, approved 2026-12-24): no Yahoo -- its
+    # terms forbid commercial use, redistribution and automated collection.
+    # More currencies per euro: their pairs (USD/CHF, CHF/MXN...) are crossed
+    # when read, as every pair of the ECB.
+    c("bce_chf",     "ecb",     "1", "EXR/D.CHF.EUR.SP00.A",     "bce",       "CHF", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    c("bce_brl",     "ecb",     "1", "EXR/D.BRL.EUR.SP00.A",     "bce",       "BRL", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    c("bce_krw",     "ecb",     "1", "EXR/D.KRW.EUR.SP00.A",     "bce",       "KRW", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    c("bce_inr",     "ecb",     "1", "EXR/D.INR.EUR.SP00.A",     "bce",       "INR", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    # Energy, from the U.S. Energy Information Administration through FRED:
+    # every one tagged «public domain: citation requested» (fred/series/tags,
+    # 2026-12-24).
+    c("wti",         "fred",    "1", "DCOILWTICO",               "energia",   NA,    "usd_por_barril", "diaria",   "US", "9",  "2015-01-01"),
+    c("brent",       "fred",    "1", "DCOILBRENTEU",             "energia",   NA,    "usd_por_barril", "diaria",   "US", "9",  "2015-01-01"),
+    c("henry_hub",   "fred",    "1", "DHHNGSP",                  "energia",   NA,    "usd_por_mmbtu",  "diaria",   "US", "9",  "2015-01-01"),
+    c("turbosina",   "fred",    "1", "DJFUELUSGULF",             "energia",   NA,    "usd_por_galon",  "diaria",   "US", "9",  "2015-01-01"),
+    c("gasolina",    "fred",    "1", "GASREGW",                  "energia",   NA,    "usd_por_galon",  "semanal",  "US", "6",  "2015-01-01"),
+    # U.S. Treasury yields and the broad dollar index (Federal Reserve Board,
+    # H.15 and H.10, through FRED): public domain, citation requested.
+    c("tesoro_2a",   "fred",    "1", "DGS2",                     "tasa",      NA,    "pct_anual",      "diaria",   "US", "4",  "2015-01-01"),
+    c("tesoro_10a",  "fred",    "1", "DGS10",                    "tasa",      NA,    "pct_anual",      "diaria",   "US", "4",  "2015-01-01"),
+    c("dolar_indice","fred",    "1", "DTWEXBGS",                 "indice",    NA,    "indice",         "diaria",   "US", "7",  "2015-01-01"),
+    # Metals, monthly, from the World Bank's commodity prices (the "Pink
+    # Sheet", CC BY 4.0: commercial use with attribution). Daily metals are
+    # licensed (LBMA, the futures exchanges): not here. Each month is dated
+    # its first day and published early in the next one: 45 business days,
+    # as the INPC.
+    c("oro",         "bm",      "1", "Gold",                     "metales",   NA,    "usd_por_onza",   "mensual",  "US", "45", "2015-01-01"),
+    c("plata",       "bm",      "1", "Silver",                   "metales",   NA,    "usd_por_onza",   "mensual",  "US", "45", "2015-01-01"),
+    c("platino",     "bm",      "1", "Platinum",                 "metales",   NA,    "usd_por_onza",   "mensual",  "US", "45", "2015-01-01"),
+    c("cobre",       "bm",      "1", "Copper",                   "metales",   NA,    "usd_por_tonelada", "mensual", "US", "45", "2015-01-01"),
+    c("aluminio",    "bm",      "1", "Aluminum",                 "metales",   NA,    "usd_por_tonelada", "mensual", "US", "45", "2015-01-01"),
+    c("mineral_hierro", "bm",   "1", "Iron ore, cfr spot",       "metales",   NA,    "usd_por_tms",    "mensual",  "US", "45", "2015-01-01")
   ) |> `colnames<-`(c("id", "fuente", "prioridad", "codigo", "grupo", "moneda", "unidad", "frecuencia",
                       "calendario", "max_dias", "desde")))
 MERCADO_CATALOGO$prioridad <- as.integer(MERCADO_CATALOGO$prioridad)
@@ -72,11 +108,27 @@ MERCADO_CATALOGO$desde     <- as.Date(MERCADO_CATALOGO$desde)
 # The order of a fetch_params list's keys, whatever the order of its sources.
 .MERCADO_PARAMS_ORDEN <- c("serie", "tipo", "tasa", "flujo", "llave", "divide")
 
+# The series the staff added by their code («Series de mercado»,
+# R/settings/settings_mercado_series.R; hd-admin/mercado/catalogo_extra.rds):
+# their active rows, put here by mercado_extra_refrescar() (R/mercado_series.R).
+# EMPTY when the app loads, so everything derived from the catalog at load
+# time (FX_FIX_SERIE, FX_DIVISAS_SERIES, the forecasting seed) sees only the
+# code's rows.
+.MERCADO_CATALOGO_EXTRA <- new.env(parent = emptyenv())
+
+# The catalog as it is now: the code's rows and, after them, the active
+# series the staff added. Same columns as MERCADO_CATALOGO.
+mercado_catalogo <- function() {
+  x <- .MERCADO_CATALOGO_EXTRA$filas
+  if (is.null(x) || !nrow(x)) return(MERCADO_CATALOGO)
+  rbind(MERCADO_CATALOGO, x[, names(MERCADO_CATALOGO), drop = FALSE])
+}
+
 # The catalog's rows of a series (every source, primary first); stop()s when
 # the catalog does not have it -- a series code is never guessed.
 mercado_filas <- function(id, fuente = NULL) {
-  f <- MERCADO_CATALOGO[MERCADO_CATALOGO$id %in% id & (is.null(fuente) | MERCADO_CATALOGO$fuente %in% fuente), ,
-                        drop = FALSE]
+  C <- mercado_catalogo()
+  f <- C[C$id %in% id & (is.null(fuente) | C$fuente %in% fuente), , drop = FALSE]
   if (!nrow(f)) stop(sprintf("mercado: la serie %s%s no esta en el catalogo", id,
                              if (is.null(fuente)) "" else paste0(" (", fuente, ")")), call. = FALSE)
   f[order(f$prioridad), , drop = FALSE]
@@ -85,12 +137,12 @@ mercado_filas <- function(id, fuente = NULL) {
 # The code of a series at a source (its primary one by default).
 mercado_codigo <- function(id, fuente = NULL) mercado_filas(id, fuente)$codigo[1]
 
-# The adapter's keys for one catalog row: list(serie) for banxico and fred,
+# The adapter's keys for one catalog row: list(serie) for banxico, fred and bm,
 # list(tipo, tasa) for nyfed, list(flujo, llave) for the ECB.
 .mercado_params_de <- function(fuente, codigo) {
   partes <- strsplit(codigo, "/", fixed = TRUE)[[1]]
   switch(fuente,
-         banxico = , fred = list(serie = codigo),
+         banxico = , fred = , bm = list(serie = codigo),
          nyfed = list(tipo = partes[1], tasa = partes[2]),
          ecb   = list(flujo = partes[1], llave = partes[2]),
          stop(sprintf("mercado: fuente desconocida %s", fuente), call. = FALSE))
