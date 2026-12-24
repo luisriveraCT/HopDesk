@@ -167,11 +167,14 @@ ok("5.7 CHF/MXN: Banxico no la publica, cruzada en el BCE", isTRUE(abs(p$valor -
 cat("== 6. Nada visible cambia en la fase 1 ==\n")
 lectores <- c("mercado_serie(", "mercado_valor(", "mercado_valor_par(", "mercado_serie_agregar(")
 usan <- character()
-for (f in setdiff(list.files("R", pattern = "\\.R$", full.names = TRUE, recursive = TRUE), "R/mercado_series.R")) {
+# Piece 3 of the list without Yahoo: «Series de mercado» writes the history of
+# a series the staff adds (mercado_serie_agregar()); the one file allowed.
+for (f in setdiff(list.files("R", pattern = "\\.R$", full.names = TRUE, recursive = TRUE),
+                  c("R/mercado_series.R", "R/settings/settings_mercado_series.R"))) {
   tx <- readLines(f, warn = FALSE, encoding = "UTF-8"); tx <- sub("#.*$", "", tx)
   if (any(vapply(lectores, function(l) any(grepl(l, tx, fixed = TRUE)), logical(1)))) usan <- c(usan, f)
 }
-ok("6.1 ningun archivo de R/ lee ni escribe el almacen todavia", !length(usan), paste(usan, collapse = ", "))
+ok("6.1 ningun archivo de R/ lee ni escribe el almacen todavia, salvo la carga de una serie agregada por el staff", !length(usan), paste(usan, collapse = ", "))
 ok("6.2 app.R tampoco", !any(vapply(lectores, function(l) any(grepl(l, sub("#.*$", "", readLines("app.R", warn = FALSE)), fixed = TRUE)),
                                     logical(1))))
 

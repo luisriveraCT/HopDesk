@@ -837,3 +837,5 @@ R/forecasting_source_bm.R	no response from the World Bank	error_msg que se guard
 R/forecasting_source_bm.R	series not in the monthly file	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
 R/forecasting_source_bm.R	unexpected sheet	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
 R/forecasting_source_bm.R	Monthly Prices	nombre de la hoja del archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/hd_registro.R	Series de mercado (staff)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
+R/mercado_series.R	Bmx-Token	nombre de la cabecera HTTP que pide Banxico para su token (dato de la fuente), no se muestra

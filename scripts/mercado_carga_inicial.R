@@ -48,7 +48,9 @@ for (f in c("R/catalogo_mercado.R", "R/i18n.R", "R/persistence.R", "R/zona.R", "
   suppressMessages(sys.source(f, envir = globalenv()))
 if (!identical(.s3_bucket(), DEV)) stop("este script solo corre contra el bucket de dev", call. = FALSE)
 
-C <- MERCADO_CATALOGO
+# The series the staff added by their code («Series de mercado»), too.
+tryCatch(mercado_extra_refrescar(), error = function(e) stop("no se pudo leer el catalogo de series agregadas", call. = FALSE))
+C <- mercado_catalogo()
 if (length(solo)) {
   if (!all(solo %in% C$id)) stop("serie fuera del catalogo: ", paste(setdiff(solo, C$id), collapse = ", "), call. = FALSE)
   C <- C[C$id %in% solo, , drop = FALSE]

@@ -108,11 +108,27 @@ MERCADO_CATALOGO$desde     <- as.Date(MERCADO_CATALOGO$desde)
 # The order of a fetch_params list's keys, whatever the order of its sources.
 .MERCADO_PARAMS_ORDEN <- c("serie", "tipo", "tasa", "flujo", "llave", "divide")
 
+# The series the staff added by their code («Series de mercado»,
+# R/settings/settings_mercado_series.R; hd-admin/mercado/catalogo_extra.rds):
+# their active rows, put here by mercado_extra_refrescar() (R/mercado_series.R).
+# EMPTY when the app loads, so everything derived from the catalog at load
+# time (FX_FIX_SERIE, FX_DIVISAS_SERIES, the forecasting seed) sees only the
+# code's rows.
+.MERCADO_CATALOGO_EXTRA <- new.env(parent = emptyenv())
+
+# The catalog as it is now: the code's rows and, after them, the active
+# series the staff added. Same columns as MERCADO_CATALOGO.
+mercado_catalogo <- function() {
+  x <- .MERCADO_CATALOGO_EXTRA$filas
+  if (is.null(x) || !nrow(x)) return(MERCADO_CATALOGO)
+  rbind(MERCADO_CATALOGO, x[, names(MERCADO_CATALOGO), drop = FALSE])
+}
+
 # The catalog's rows of a series (every source, primary first); stop()s when
 # the catalog does not have it -- a series code is never guessed.
 mercado_filas <- function(id, fuente = NULL) {
-  f <- MERCADO_CATALOGO[MERCADO_CATALOGO$id %in% id & (is.null(fuente) | MERCADO_CATALOGO$fuente %in% fuente), ,
-                        drop = FALSE]
+  C <- mercado_catalogo()
+  f <- C[C$id %in% id & (is.null(fuente) | C$fuente %in% fuente), , drop = FALSE]
   if (!nrow(f)) stop(sprintf("mercado: la serie %s%s no esta en el catalogo", id,
                              if (is.null(fuente)) "" else paste0(" (", fuente, ")")), call. = FALSE)
   f[order(f$prioridad), , drop = FALSE]
