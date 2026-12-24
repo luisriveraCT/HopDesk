@@ -5,7 +5,7 @@
 #   fecha        the date of the figure as its publisher dates it (never the
 #                day it was downloaded)
 #   valor        the value as the source publishes it (never converted)
-#   fuente       the source it came from (banxico, fred, ecb, nyfed)
+#   fuente       the source it came from (banxico, fred, ecb, nyfed, bm)
 #   obtenido_en  when it was downloaded, UTC
 #
 # A public figure, one for every client. Each file only grows: a date already
@@ -185,7 +185,8 @@ mercado_valor_par <- function(a, b, fecha, regla = "spot", base = b, ahora = Sys
                   banxico = fcs_fetch_banxico(m, desde, hasta),
                   fred    = fcs_fetch_fred(m, desde, hasta),
                   nyfed   = fcs_fetch_nyfed(m, desde, hasta),
-                  ecb     = .mercado_ecb_por_anio(p, desde, hasta, pausa)),
+                  ecb     = .mercado_ecb_por_anio(p, desde, hasta, pausa),
+                  bm      = fcs_fetch_bm(m, desde, hasta)),
            error = function(e) list(status = "error", rows = NULL, error_msg = conditionMessage(e)))
 }
 

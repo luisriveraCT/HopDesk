@@ -108,7 +108,7 @@ C <- MERCADO_CATALOGO
 ok("3.1 columnas", identical(names(C), c("id", "fuente", "prioridad", "codigo", "grupo", "moneda", "unidad",
                                          "frecuencia", "calendario", "max_dias", "desde")))
 ok("3.2 fuente conocida, calendario MX/US/EU, max_dias > 0, desde con fecha",
-   all(C$fuente %in% c("banxico", "fred", "ecb", "nyfed")) && all(C$calendario %in% c("MX", "US", "EU")) &&
+   all(C$fuente %in% c("banxico", "fred", "ecb", "nyfed", "bm")) && all(C$calendario %in% c("MX", "US", "EU")) &&
    all(!is.na(C$max_dias) & C$max_dias > 0L) && all(!is.na(C$desde)) && all(nzchar(C$unidad)) &&
    all(C$frecuencia %in% c("diaria", "semanal", "mensual")))
 ok("3.3 una sola fila por (serie, fuente) y una sola primaria por serie",
@@ -117,7 +117,8 @@ ok("3.4 el codigo tiene la forma de su fuente",
    all(grepl("^S[FP][0-9]+$", C$codigo[C$fuente == "banxico"])) &&
    all(grepl("^[A-Z]+/[A-Z0-9.]+$", C$codigo[C$fuente == "ecb"])) &&
    all(grepl("^[a-z]+/[a-z]+$", C$codigo[C$fuente == "nyfed"])) &&
-   all(grepl("^[A-Z][A-Z0-9]*$", C$codigo[C$fuente == "fred"])))
+   all(grepl("^[A-Z][A-Z0-9]*$", C$codigo[C$fuente == "fred"])) &&
+   all(grepl("^[A-Z][A-Za-z ,.]+$", C$codigo[C$fuente == "bm"])))
 ok("3.5 los tipos de cambio llevan moneda; las tasas no",
    all(!is.na(C$moneda[C$grupo %in% c("fix", "divisas", "bce")])) && all(is.na(C$moneda[C$grupo %in% c("tasa", "inflacion")])))
 ok("3.6 cada tasa de cada pais (MERCADO_PAISES) esta en el catalogo",
@@ -148,6 +149,13 @@ ok("3.9 la lista precargada (YAHOO_paso0): cuatro monedas mas del BCE, energia, 
   all(c("CHF", "BRL", "KRW", "INR") %in% bce$moneda) && identical(unname(f$grupo), unname(esperadas)) &&
     all(f$fuente == "fred") && all(f$calendario == "US") && all(is.na(f$moneda)) &&
     identical(f$frecuencia[f$id == "gasolina"], "semanal")
+})
+ok("3.11 los metales: seis series mensuales del Banco Mundial (bm), tope 45, y su clave es la columna del archivo", {
+  f <- C[C$fuente == "bm", ]
+  setequal(f$id, c("oro", "plata", "platino", "cobre", "aluminio", "mineral_hierro")) && all(f$grupo == "metales") &&
+    all(f$frecuencia == "mensual") && all(f$max_dias == 45L) &&
+    identical(.mercado_params_de("bm", "Iron ore, cfr spot"), list(serie = "Iron ore, cfr spot")) &&
+    identical(mercado_fetch_params("oro"), list(serie = "Gold"))
 })
 ok("3.10 ninguna fila nombra a Yahoo", !any(grepl("yahoo", unlist(C), ignore.case = TRUE)))
 

@@ -825,3 +825,15 @@ R/monedas.R	Moneda	nombre de columna de los datos SAP, no se muestra
 R/ui_components.R	Quitar un dispositivo (ventana de huellas): la lista se vuelve a dibujar en cuanto el servidor responde, y el botón desaparece con ella	razón de HD_BOTONES_SIN_ESPERA para quien lee el código (T107), no se muestra
 R/erp_connector_registry.R	El actualizador corre en un servidor del cliente (VPS)	etiqueta de respaldo del registro; Empresas la muestra con tablas.empresas.ui.erp.campo.<name>
 R/hd_registro.R	Equipos del actualizador	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
+R/catalogo_mercado.R	Gold	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Silver	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Platinum	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Copper	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Aluminum	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/catalogo_mercado.R	Iron ore, cfr spot	código de la serie: el nombre de su columna en el archivo mensual del Banco Mundial (dato de la fuente), no se muestra
+R/forecasting_source_bm.R	missing serie in fetch_params	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	no link to the monthly file	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	no response from the World Bank	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	series not in the monthly file	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	unexpected sheet	error_msg que se guarda en la bitácora de descargas (dato de la fuente)
+R/forecasting_source_bm.R	Monthly Prices	nombre de la hoja del archivo mensual del Banco Mundial (dato de la fuente), no se muestra
