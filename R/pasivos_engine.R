@@ -843,17 +843,23 @@ pasivos_politicas_de <- function(liability, catalog, overrides = NULL) {
   cat_raw
 }
 
-.pasivos_politicas_contexto <- function(client_id) {
-  catalogo <- .pasivos_catalogo_estricto(client_id)
-  # T120 review: a provision paid ahead may still be "provisional": what has
-  # a live payment (bancos_confirmados, confirmaciones_vigentes()) never moves.
+# T120 review: a provision paid ahead may still be "provisional": what has
+# a live payment (bancos_confirmados, confirmaciones_vigentes()) never moves,
+# neither re-placed by a policy nor re-priced by a new rate (PRIME paso 0,
+# tareas/PRIME_recalculo_paso0.md). Read strictly: a failed read stops the
+# refresh, never "nothing paid".
+.pasivos_pagos_vivos <- function(client_id) {
   conf <- leer_tabla_para_escribir(S3_KEYS$bancos_confirmados, client_id, .schema_bancos_confirmados)
   vivas <- confirmaciones_vigentes(conf)
-  pagadas <- if (is.data.frame(vivas) && nrow(vivas) && "provision_id" %in% names(vivas))
+  if (is.data.frame(vivas) && nrow(vivas) && "provision_id" %in% names(vivas))
     unique(as.character(vivas$provision_id[!is.na(vivas$provision_id)])) else character()
+}
+
+.pasivos_politicas_contexto <- function(client_id) {
+  catalogo <- .pasivos_catalogo_estricto(client_id)
   list(catalogo = catalogo,
        overrides = leer_tabla_para_escribir(S3_KEYS$holiday_overrides, client_id, .schema_holiday_overrides),
-       pagadas = pagadas)
+       pagadas = .pasivos_pagos_vivos(client_id))
 }
 
 # T70: the pending provisions of a liability that fall after its end date:
@@ -1681,10 +1687,19 @@ PASIVOS_REFRESCO_UMBRAL <- c(relativo = 0.005, absoluto = 1)
 PASIVOS_CAMPOS_FECHA_PAGO <- c("amount_pago", "fx_rate_used", "componente_capital", "componente_interes",
                                "componente_fees", "componente_iva", "documento")
 
+# A liability whose provisions follow its variable rate: a financial one at
+# variable_* whose schedule was not imported.
+.pasivos_refresco_variable <- function(L) {
+  importada <- "schedule_imported" %in% names(L) && length(L$schedule_imported[[1]]) > 0
+  identical(L$categoria[1], "financiero") && !importada &&
+    isTRUE(startsWith(as.character(L$tasa_tipo[1] %||% ""), "variable_"))
+}
+
 # Pure: the provisions table brought up to date, and what changed (one row
 # per liability: motivo "tasa" | "horizonte" | "politica", actualizadas,
 # nuevas, reubicadas).
-# T120: politicas = list(catalogo, overrides) (.pasivos_politicas_contexto()).
+# T120: politicas = list(catalogo, overrides, pagadas) (.pasivos_politicas_contexto()),
+# or list(pagadas) when only a variable rate can move a provision.
 # A liability with policies -- or whose provisions a policy moved before --
 # has the PAYMENT date of its provisional, future, non-overridden provisions
 # put where its policies say today (a new holiday, an edited or removed
@@ -1703,9 +1718,7 @@ pasivos_refresco_calcular <- function(liabs, provs, hoy, client_id, politicas = 
   for (i in seq_len(nrow(activos))) {
     L <- activos[i, , drop = FALSE]
     categoria <- L$categoria[1]
-    importada <- "schedule_imported" %in% names(L) && length(L$schedule_imported[[1]]) > 0
-    variable <- identical(categoria, "financiero") && !importada &&
-      isTRUE(startsWith(as.character(L$tasa_tipo[1] %||% ""), "variable_"))
+    variable <- .pasivos_refresco_variable(L)
     recurrente <- isTRUE(categoria %in% c("regular", "tarjeta"))
     existentes <- tabla[!is.na(tabla$liability_id) & tabla$liability_id == L$id, , drop = FALSE]
     pid_prev <- if ("policy_ids" %in% names(existentes)) as.character(existentes$policy_ids) else rep(NA_character_, nrow(existentes))
@@ -1725,6 +1738,7 @@ pasivos_refresco_calcular <- function(liabs, provs, hoy, client_id, politicas = 
     actualizadas <- existentes[0L, , drop = FALSE]
     if (variable && nrow(r$update)) {
       u <- r$update[r$update$estado %in% "provisional" & !.pasivos_con_override(r$update) &
+                      !(r$update$id %in% (politicas$pagadas %||% character())) &   # a live payment: never re-priced
                       !is.na(r$update$fecha_efectiva) & as.Date(r$update$fecha_efectiva) >= hoy, , drop = FALSE]
       antes <- existentes[match(u$id, existentes$id), , drop = FALSE]
       viejo <- suppressWarnings(as.numeric(antes$amount_pago))
@@ -1812,7 +1826,13 @@ pasivos_refrescar_provisiones <- function(client_id, hoy = hoy_en(), forzar = FA
   # T120: the policies only when a liability or a provision has any; read
   # strictly (a failed read stops the refresh: never "no policies").
   usa <- function(df) !is.null(df) && "policy_ids" %in% names(df) && any(!is.na(df$policy_ids) & nzchar(df$policy_ids))
-  politicas <- if (usa(liabs) || usa(provs)) .pasivos_politicas_contexto(client_id) else NULL
+  # The live payments also when there are no policies but a variable rate can
+  # re-price a provision (PRIME paso 0): a provision paid ahead keeps its amount.
+  hay_variable <- is.data.frame(liabs) && any(vapply(which(liabs$estado %in% "active"),
+    function(i) .pasivos_refresco_variable(liabs[i, , drop = FALSE]), logical(1)))
+  politicas <- if (usa(liabs) || usa(provs)) .pasivos_politicas_contexto(client_id)
+               else if (hay_variable) list(pagadas = .pasivos_pagos_vivos(client_id))
+               else NULL
   previo <- pasivos_refresco_calcular(liabs, provs, hoy, client_id, politicas)
   if (!nrow(previo$cambios)) {
     assign(cid, hoy, envir = .PASIVOS_REFRESCO_HECHO)
