@@ -55,6 +55,12 @@ dc_empresas <- function() {
 .DC_SOC <- c("S.A. de C.V.", "S. de R.L. de C.V.", "S.A.P.I. de C.V.")
 .DC_BANCOS <- c("002" = "BANAMEX", "012" = "BBVA MEXICO", "014" = "SANTANDER", "021" = "HSBC",
                 "072" = "BANORTE", "030" = "BAJIO", "036" = "INBURSA")
+# Extra treasury accounts (dc_bancos): Mexican banks other than BanBajío, and
+# US banks (no CLABE). The value is the short tag that goes in the alias.
+.DC_BANCOS_MX_EXTRA <- c("002" = "BNMX", "012" = "BBVA", "014" = "SANT", "021" = "HSBC", "072" = "BNTE", "036" = "INBU")
+.DC_BANCOS_US <- c("Bank of America" = "BOFA", "JPMorgan Chase" = "CHASE", "Wells Fargo" = "WELLS",
+                   "Citibank N.A." = "CITI", "U.S. Bank" = "USB")
+.DC_FACTOR <- c(MXN = 1, USD = 1 / 18, EUR = 1 / 20)   # rough size of an amount, in each currency
 
 .dc_rfc <- function(nombre, n) {
   letras <- toupper(gsub("[^A-Za-z]", "", iconv(nombre, to = "ASCII//TRANSLIT")))
@@ -170,13 +176,50 @@ dc_proveedores <- function(cp, hoy) {
     activo_hasta = "indefinido", created_at = ts, updated_at = ts, stringsAsFactors = FALSE)
 }
 
+# Extra accounts of the companies, chosen at random by `seed`: one or two per
+# company, at a Mexican bank (MXN, USD or EUR) or a US bank (USD or EUR, no
+# CLABE). At least two at a US bank and two in EUR, whatever the draw.
+.dc_cuentas_extra <- function(emp, inicio) {
+  filas <- list(); k <- 0L
+  for (ini in emp$initials) for (n in seq_len(sample(1:2, 1L))) {
+    k <- k + 1L
+    us <- runif(1) < 0.4
+    if (us) { banco <- .dc_uno(names(.DC_BANCOS_US)); tag <- .DC_BANCOS_US[[banco]]; clave <- NA_character_
+              mon <- sample(c("USD", "EUR"), 1L, prob = c(.7, .3)) }
+    else    { clave <- .dc_uno(names(.DC_BANCOS_MX_EXTRA)); banco <- .DC_BANCOS[[clave]]; tag <- .DC_BANCOS_MX_EXTRA[[clave]]
+              mon <- sample(c("MXN", "USD", "EUR"), 1L, prob = c(.5, .3, .2)) }
+    filas[[k]] <- data.frame(empresa = ini, banco = banco, clave = clave, tag = tag, moneda = mon, us = us,
+                             stringsAsFactors = FALSE)
+  }
+  x <- do.call(rbind, filas)
+  # The guarantees, on the first rows that don't meet them yet.
+  for (i in seq_len(max(0L, 2L - sum(x$us)))) {
+    j <- which(!x$us)[1]; b <- names(.DC_BANCOS_US)[i]
+    x[j, c("banco", "clave", "tag")] <- list(b, NA_character_, .DC_BANCOS_US[[b]]); x$us[j] <- TRUE
+    if (x$moneda[j] == "MXN") x$moneda[j] <- "USD"
+  }
+  for (i in seq_len(max(0L, 2L - sum(x$moneda == "EUR")))) x$moneda[which(x$moneda != "EUR")[i]] <- "EUR"
+  sal <- .DC_FACTOR[x$moneda] * runif(nrow(x), 5e5, 3e6)
+  alias <- paste(x$empresa, x$moneda, x$tag)
+  rep_ <- ave(seq_along(alias), alias, FUN = seq_along)
+  alias <- ifelse(rep_ > 1L, paste(alias, rep_), alias)
+  data.frame(
+    cuenta_id = sprintf("dc-cta-%s-%s-%d", tolower(x$empresa), tolower(x$moneda), seq_len(nrow(x))),
+    empresa = x$empresa, banco = x$banco, moneda = x$moneda,
+    numero_cuenta = ifelse(x$us, sprintf("%010d", sample.int(999999999L, nrow(x))), sprintf("%011d", sample.int(99999999L, nrow(x)))),
+    clabe = ifelse(x$us, NA_character_, .dc_clabe(ifelse(is.na(x$clave), "002", x$clave))),
+    alias = alias,
+    saldo_inicial = round(sal, 2), fecha_inicio = inicio, tarjetas_retenido = 0, activa = TRUE,
+    .extra = TRUE, .us = x$us, stringsAsFactors = FALSE)
+}
+
 # Bank catalog, the companies' accounts, and 6 months of movements whose
-# running balance (saldo_banco) adds up from saldo_inicial.
+# running balance (saldo_banco) adds up from saldo_inicial. Every account is
+# in ctas_cuentas, the extra ones never as the default payer: every payment
+# file is BanBajío's PPL today (R/pagos_layouts.R).
 dc_bancos <- function(emp, fact, hoy, seed = 1L) {
   set.seed(seed + 202L)
   hoy <- as.Date(hoy); inicio <- hoy - 180
-  ctas_bancos <- data.frame(id = c("dc-banco-bbva", "dc-banco-bajio"), nombre = c("BBVA MEXICO", "BAJIO"),
-                            clave = c("012", "030"), stringsAsFactors = FALSE)
   filas <- list()
   for (ini in emp$initials) {
     mon <- if (ini %in% c("CAL", "CCE")) c("MXN", "USD") else "MXN"
@@ -187,16 +230,29 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
       clabe = .dc_clabe(if (m == "USD") "012" else "030"),
       alias = paste(ini, if (m == "MXN") "MXP" else "USD"),
       saldo_inicial = round(if (m == "USD") runif(1, 8e4, 4e5) else runif(1, 2e6, 9e6), 2),
-      fecha_inicio = inicio, tarjetas_retenido = 0, activa = TRUE, stringsAsFactors = FALSE)
+      fecha_inicio = inicio, tarjetas_retenido = 0, activa = TRUE, .extra = FALSE, .us = FALSE,
+      stringsAsFactors = FALSE)
   }
-  cuentas <- do.call(rbind, filas)
+  cuentas <- rbind(do.call(rbind, filas), .dc_cuentas_extra(emp, inicio))
+  # The app's single source of accounts is ctas_cuentas (Ajustes > Cuentas de
+  # Empresa; Bancos reads it, not bancos_cuentas.rds): a movement's cuenta_id
+  # is a ctas_cuentas id, or the Libro shows it with no company or currency
+  # and leaves it out of the balance.
+  cuentas$cuenta_id <- sub("^dc-cta", "dc-ppl", cuentas$cuenta_id)
+  ctas_bancos <- unique(data.frame(nombre = cuentas$banco, stringsAsFactors = FALSE))
+  ctas_bancos$id <- ifelse(ctas_bancos$nombre == "BAJIO", "dc-banco-bajio", ifelse(ctas_bancos$nombre == "BBVA MEXICO", "dc-banco-bbva",
+                     paste0("dc-banco-", gsub("^-|-$", "", gsub("[^a-z]+", "-", tolower(ctas_bancos$nombre))))))
+  ctas_bancos$clave <- unname(c(stats::setNames(names(.DC_BANCOS), .DC_BANCOS))[ctas_bancos$nombre])   # NA: a US bank
+  ctas_bancos <- ctas_bancos[, c("id", "nombre", "clave")]
   ctas_cuentas <- data.frame(
-    id = sub("dc-cta", "dc-ppl", cuentas$cuenta_id),
-    banco_id = ifelse(cuentas$banco == "BAJIO", "dc-banco-bajio", "dc-banco-bbva"),
+    id = cuentas$cuenta_id,
+    banco_id = ctas_bancos$id[match(cuentas$banco, ctas_bancos$nombre)],
     Empresa = cuentas$empresa, razon_social = emp$razon_social[match(cuentas$empresa, emp$initials)],
     rfc = emp$rfc[match(cuentas$empresa, emp$initials)], Moneda = cuentas$moneda,
     alias = cuentas$alias, cuenta = cuentas$numero_cuenta, clabe_interbancaria = cuentas$clabe,
-    is_ppl_default = cuentas$moneda == "MXN", saldo_inicial = cuentas$saldo_inicial, activa = TRUE,
+    # The default payer stays BanBajío MXN (BBVA USD for dollars, the only
+    # other): an extra account can be chosen in the Agenda, never preselected.
+    is_ppl_default = !cuentas$.extra & cuentas$moneda == "MXN", saldo_inicial = cuentas$saldo_inicial, activa = TRUE,
     stringsAsFactors = FALSE)
   # Movements: collections and payments of invoices already paid (not in the
   # open snapshot), payroll every 15th and last day, rent, taxes on the 17th.
@@ -204,9 +260,10 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
   dias <- seq(inicio, hoy - 1, by = "day")
   dias <- dias[!format(dias, "%u") %in% c("6", "7")]
   for (r in seq_len(nrow(cuentas))) {
-    c_ <- cuentas[r, ]; usd <- c_$moneda == "USD"; f <- if (usd) 1 / 18 else 1
+    c_ <- cuentas[r, ]; usd <- c_$moneda != "MXN"; f <- .DC_FACTOR[[c_$moneda]]
     n_in <- if (c_$empresa == "CSC") 70L else 460L; n_out <- if (c_$empresa == "CSC") 60L else 380L
     if (usd) { n_in <- n_in %/% 3L; n_out <- n_out %/% 3L }
+    if (c_$.extra) { n_in <- max(12L, n_in %/% 4L); n_out <- max(10L, n_out %/% 4L) }
     cli <- fact$AR[fact$AR$Empresa == emp$nombre_corto[emp$initials == c_$empresa], , drop = FALSE]
     pro <- fact$AP[fact$AP$Empresa == emp$nombre_corto[emp$initials == c_$empresa], , drop = FALSE]
     ent <- data.frame(fecha = sort(sample(dias, n_in, replace = TRUE)), tipo = "spei_in",
@@ -215,7 +272,7 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
     sal <- data.frame(fecha = sort(sample(dias, n_out, replace = TRUE)), tipo = "spei_out",
                       parte = sample(pro$Parte, n_out, replace = TRUE),
                       cargo = round(exp(rnorm(n_out, 9.6, 1.0)) * f, 2), abono = 0)
-    fijos <- if (usd) NULL else {
+    fijos <- if (usd || c_$.extra) NULL else {
       q <- dias[format(dias, "%d") %in% c("15", "30") | (format(dias, "%m") == "02" & format(dias, "%d") == "28")]
       im <- dias[format(dias, "%d") == "17"]
       rbind(data.frame(fecha = q, tipo = "nomina", parte = "Nómina", cargo = round(runif(length(q), 4e5, 9e5) / (if (c_$empresa == "CSC") 2 else 1), 2), abono = 0),
@@ -232,14 +289,14 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
     }
     n <- nrow(m)
     movs[[r]] <- data.frame(
-      id = sprintf("dc-mov-%s-%s-%05d", tolower(c_$empresa), tolower(c_$moneda), seq_len(n)),
+      id = sprintf("%s-%05d", sub("^dc-ppl", "dc-mov", c_$cuenta_id), seq_len(n)),
       cuenta_id = c_$cuenta_id, fecha = m$fecha,
       hora = sprintf("%02d:%02d:%02d", sample(8:18, n, TRUE), sample(0:59, n, TRUE), sample(0:59, n, TRUE)),
       recibo = sprintf("%08d", seq_len(n) + r * 100000L),
-      descripcion_raw = ifelse(m$tipo == "spei_in", paste("SPEI RECIBIDO", toupper(m$parte)),
-                        ifelse(m$tipo == "spei_out", paste("SPEI ENVIADO", toupper(m$parte)), toupper(m$parte))),
+      descripcion_raw = ifelse(m$tipo == "spei_in", paste(if (c_$.us) "WIRE TRANSFER IN" else "SPEI RECIBIDO", toupper(m$parte)),
+                        ifelse(m$tipo == "spei_out", paste(if (c_$.us) "WIRE TRANSFER OUT" else "SPEI ENVIADO", toupper(m$parte)), toupper(m$parte))),
       tipo = m$tipo, parte = m$parte, rfc = NA_character_, referencia = sprintf("%07d", sample.int(9999999L, n, TRUE)),
-      clave_rastreo = ifelse(m$tipo %in% c("spei_in", "spei_out"), sprintf("DEMO%016d", seq_len(n) + r * 1e6), NA_character_),
+      clave_rastreo = ifelse(m$tipo %in% c("spei_in", "spei_out") & !c_$.us, sprintf("DEMO%016d", seq_len(n) + r * 1e6), NA_character_),
       concepto = ifelse(m$tipo == "nomina", "PAGO DE NOMINA", ifelse(m$tipo == "spei_in", "PAGO FACTURA", "PAGO")),
       cargo = m$cargo, abono = m$abono, saldo_banco = sb, conciliado = m$fecha < hoy - 20,
       doc_vinculado = NA_character_, agenda_id = NA_character_,
@@ -247,7 +304,8 @@ dc_bancos <- function(emp, fact, hoy, seed = 1L) {
       eliminado_por = NA_character_, eliminado_at = as.POSIXct(NA), notas = NA_character_,
       stringsAsFactors = FALSE)
   }
-  list(ctas_bancos = ctas_bancos, ctas_cuentas = ctas_cuentas, bancos_cuentas = cuentas,
+  list(ctas_bancos = ctas_bancos, ctas_cuentas = ctas_cuentas,
+       bancos_cuentas = cuentas[, setdiff(names(cuentas), c(".extra", ".us")), drop = FALSE],
        movimientos = do.call(rbind, movs))
 }
 
