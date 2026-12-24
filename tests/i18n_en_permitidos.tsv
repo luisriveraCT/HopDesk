@@ -70,6 +70,8 @@ tablas.ajustes.cuentas.razon_social_ejemplo	nombre propio
 tablas.ajustes.hub.admin	igual en inglés
 tablas.ajustes.hub.business_partners	igual en inglés
 tablas.ajustes.hub.intercompany	igual en inglés
+tablas.ajustes.mercado_series.col_id	sigla
+tablas.ajustes.mercado_series.fuente_banxico	nombre propio
 tablas.ajustes.socios.no	igual en inglés
 tablas.archivos_pago.btr.ayuda	nombre propio: reporte «Transferencias por archivo» de BajíoNet
 tablas.archivos_pago.btr.camino_a	nombre propio

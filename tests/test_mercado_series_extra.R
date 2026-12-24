@@ -105,28 +105,28 @@ ok("3.1 la fila: id, fuente, calendario de EE.UU., tope de una diaria, desde 201
    identical(fila$calendario, "US") && identical(fila$max_dias, 9L) && identical(fila$desde, MERCADO_EXTRA_DESDE) &&
    identical(fila$grupo, "agregada") && isTRUE(fila$activa))
 n0 <- .mem_escrituras
-q(mercado_extra_agregar(fila, evento = list(usuario = "staff1", modulo = "ajustes", accion = "mercado_serie_agregar")))
+q(modificar_mercado_extra_agregar(fila, evento = list(usuario = "staff1", modulo = "ajustes", accion = "mercado_serie_agregar")))
 ok("3.2 se guarda (una escritura) y entra al catalogo vivo", .mem_escrituras == n0 + 1L &&
    "fred_dexbzus" %in% mercado_catalogo()$id && identical(mercado_filas("fred_dexbzus")$codigo, "DEXBZUS") &&
    identical(mercado_fetch_params("fred_dexbzus"), list(serie = "DEXBZUS")))
 ok("3.3 el catalogo del codigo no cambia (lo que se deriva al cargar)", !"fred_dexbzus" %in% MERCADO_CATALOGO$id)
-e <- tryCatch(q(mercado_extra_agregar(fila)), error = function(e) e)
+e <- tryCatch(q(modificar_mercado_extra_agregar(fila)), error = function(e) e)
 ok("3.4 repetida: se rechaza con su clave, sin escribir", inherits(e, "mercado_error") &&
    identical(e$clave, "tablas.ajustes.mercado_series.error_repetida") && .mem_escrituras == n0 + 1L)
 dgs <- mercado_extra_fila("fred", "DGS10", rv, por = "staff1")
-e <- tryCatch(q(mercado_extra_agregar(dgs)), error = function(e) e)
+e <- tryCatch(q(modificar_mercado_extra_agregar(dgs)), error = function(e) e)
 ok("3.5 una que el catalogo del codigo ya trae (DGS10 = tesoro_10a): se rechaza", inherits(e, "mercado_error") && .mem_escrituras == n0 + 1L)
-q(mercado_extra_desactivar("fred_dexbzus", evento = list(usuario = "staff1", modulo = "ajustes", accion = "mercado_serie_desactivar")))
+q(modificar_mercado_extra_desactivar("fred_dexbzus", evento = list(usuario = "staff1", modulo = "ajustes", accion = "mercado_serie_desactivar")))
 t <- q(mercado_extra_leer())
 ok("3.6 desactivar: sale del catalogo vivo, la fila se queda", !"fred_dexbzus" %in% mercado_catalogo()$id &&
    nrow(t) == 1L && identical(t$activa, FALSE))
-e <- tryCatch(q(mercado_extra_desactivar("fred_dexbzus")), error = function(e) e)
+e <- tryCatch(q(modificar_mercado_extra_desactivar("fred_dexbzus")), error = function(e) e)
 ok("3.7 desactivar una inactiva: se rechaza", inherits(e, "mercado_error"))
-q(mercado_extra_agregar(fila))
+q(modificar_mercado_extra_agregar(fila))
 ok("3.8 agregarla otra vez la reactiva (una sola fila)", "fred_dexbzus" %in% mercado_catalogo()$id && nrow(q(mercado_extra_leer())) == 1L)
 .mem_falla <- c(.mem_falla, FULL()); n1 <- .mem_escrituras
 ok("3.9 lectura fallida: mercado_extra_leer se detiene (nunca «sin series»)", inherits(tryCatch(q(mercado_extra_leer()), error = function(e) e), "error"))
-ok("3.10 lectura fallida: agregar no escribe", inherits(tryCatch(q(mercado_extra_agregar(mercado_extra_fila("fred", "DEXSZUS", rv, "s"))),
+ok("3.10 lectura fallida: agregar no escribe", inherits(tryCatch(q(modificar_mercado_extra_agregar(mercado_extra_fila("fred", "DEXSZUS", rv, "s"))),
                                                                   error = function(e) e), "error") && .mem_escrituras == n1)
 ok("3.11 lectura fallida: el catalogo vivo se queda como estaba", inherits(tryCatch(q(mercado_extra_refrescar()), error = function(e) e), "error") &&
    "fred_dexbzus" %in% mercado_catalogo()$id)
