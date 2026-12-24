@@ -453,7 +453,7 @@ passkey_reto_respuesta <- function(request, cfg = .pk_cfg(), ahora = Sys.time())
   f <- filas[[origen]] %||% list(fallos = 0L, nivel = 0L, hasta = NA_real_, ultimo = t)
   f$fallos <- f$fallos + 1L
   f$ultimo <- t
-  if (f$nivel > 0L || f$fallos >= PASSKEY_FALLOS_N) {
+  if (f$fallos >= PASSKEY_FALLOS_N) {   # after a wait the count is still >= N: each failure climbs
     f$nivel <- min(f$nivel + 1L, length(PASSKEY_ESPERAS_S))
     f$hasta <- t + PASSKEY_ESPERAS_S[f$nivel]
   }
