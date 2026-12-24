@@ -127,6 +127,11 @@ q(mercado_serie_agregar("prime", filas("2026-11-13", 7.0, fuente = "fred")))
 olvidar()
 ok("4.7 prime con 27 dias habiles de EE.UU. todavia vale", identical(mercado_valor("prime", "2026-12-23", "spot", ahora = T0)$valor, 7.0))
 ok("4.8 prime con 28 ya es demasiado viejo: NULL", is.null(mercado_valor("prime", "2026-12-24", "spot", ahora = T0)))
+q(mercado_serie_agregar("wti", filas(c("2026-12-10", "2026-12-11"), c(71.5, 72.25), fuente = "fred")))
+olvidar()
+v <- mercado_valor("wti", "2026-12-14", "dia_anterior", ahora = T0)
+ok("4.9 WTI (lista precargada): se lee como cualquier serie de FRED, con el calendario de EE.UU.",
+   identical(v$valor, 72.25) && identical(v$fecha, D("2026-12-11")) && identical(v$fuente, "fred"))
 ok("4.7 regla desconocida: se detiene", inherits(tryCatch(mercado_valor("tiie28", "2026-12-14", "promedio"), error = function(e) e), "error"))
 q(mercado_serie_agregar("cetes28", filas("2026-12-03", 6.9)))
 ok("4.8 cetes28 (semanal, 7 dias): 6 dias habiles despues sigue valiendo",
@@ -150,6 +155,14 @@ ok("5.4 GBP/USD: cruzado en el BCE el mismo dia", isTRUE(abs(p$valor - 1.12 / 0.
 ok("5.5 una serie del par ilegible: se detiene", inherits(tryCatch(mercado_valor_par("GBP", "USD", "2026-12-11", ahora = T0),
                                                                   error = function(e) e), "error"))
 .mem_falla <- setdiff(.mem_falla, FULL("bce_gbp"))
+# The preloaded list's currencies (YAHOO_paso0): their pairs are ECB crosses.
+q(mercado_serie_agregar("bce_chf", filas(c("2026-12-10", "2026-12-11"), c(0.93, 0.94), "ecb")))
+q(mercado_serie_agregar("bce_mxn", filas(c("2026-12-10", "2026-12-11"), c(20.10, 20.30), "ecb")))
+olvidar()
+p <- mercado_valor_par("USD", "CHF", "2026-12-11", ahora = T0)
+ok("5.6 USD/CHF: cruzado en el BCE el mismo dia", isTRUE(abs(p$valor - 0.94 / 1.12) < 1e-12) && isTRUE(p$cruzado))
+p <- mercado_valor_par("CHF", "MXN", "2026-12-11", ahora = T0)
+ok("5.7 CHF/MXN: Banxico no la publica, cruzada en el BCE", isTRUE(abs(p$valor - 20.30 / 0.94) < 1e-12) && isTRUE(p$cruzado))
 
 cat("== 6. Nada visible cambia en la fase 1 ==\n")
 lectores <- c("mercado_serie(", "mercado_valor(", "mercado_valor_par(", "mercado_serie_agregar(")

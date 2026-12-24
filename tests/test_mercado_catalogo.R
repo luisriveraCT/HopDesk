@@ -117,21 +117,39 @@ ok("3.4 el codigo tiene la forma de su fuente",
    all(grepl("^S[FP][0-9]+$", C$codigo[C$fuente == "banxico"])) &&
    all(grepl("^[A-Z]+/[A-Z0-9.]+$", C$codigo[C$fuente == "ecb"])) &&
    all(grepl("^[a-z]+/[a-z]+$", C$codigo[C$fuente == "nyfed"])) &&
-   all(grepl("^[A-Z]+$", C$codigo[C$fuente == "fred"])))
+   all(grepl("^[A-Z][A-Z0-9]*$", C$codigo[C$fuente == "fred"])))
 ok("3.5 los tipos de cambio llevan moneda; las tasas no",
    all(!is.na(C$moneda[C$grupo %in% c("fix", "divisas", "bce")])) && all(is.na(C$moneda[C$grupo %in% c("tasa", "inflacion")])))
 ok("3.6 cada tasa de cada pais (MERCADO_PAISES) esta en el catalogo",
    all(unique(unlist(lapply(MERCADO_PAISES, `[[`, "tasas"))) %in% C$id))
 tope_cuadro <- function(id) if (id %in% names(MERCADO_MAX_DIAS_TASA)) MERCADO_MAX_DIAS_TASA[[id]] else MERCADO_MAX_DIAS
-ok("3.7 el tope del catalogo es el del cuadro Tasas: cetes28 7 y prime 27 (MERCADO_MAX_DIAS_TASA); las demas diarias MERCADO_MAX_DIAS",
+# What Panorama shows: its exchange rates and the rates of every market. The
+# rest of the catalog (the preloaded list) is not on that card: its own caps.
+en_panorama <- C$grupo %in% c("fix", "divisas", "bce") | C$id %in% unique(unlist(lapply(MERCADO_PAISES, `[[`, "tasas")))
+ok("3.7 el tope del catalogo es el del cuadro Tasas: cetes28 7 y prime 27 (MERCADO_MAX_DIAS_TASA); las demas diarias de Panorama MERCADO_MAX_DIAS",
    C$max_dias[C$id == "cetes28"] == 7L && all(C$max_dias[C$id == "prime"] == 27L) &&
-   all(vapply(which(C$frecuencia == "diaria" | C$id %in% names(MERCADO_MAX_DIAS_TASA)),
+   all(vapply(which(en_panorama & (C$frecuencia == "diaria" | C$id %in% names(MERCADO_MAX_DIAS_TASA))),
               function(i) C$max_dias[i] == tope_cuadro(C$id[i]), logical(1))))
+ok("3.7b la lista precargada lleva el tope medido (scripts/mercado_retraso.R, 2024-12 a 2026-12): energia diaria 9, gasolina 6, Tesoro 4, indice del dolar 7",
+   all(C$max_dias[C$id %in% c("wti", "brent", "henry_hub", "turbosina")] == 9L) && C$max_dias[C$id == "gasolina"] == 6L &&
+   all(C$max_dias[C$id %in% c("tesoro_2a", "tesoro_10a")] == 4L) && C$max_dias[C$id == "dolar_indice"] == 7L &&
+   !any(en_panorama[C$id %in% c("wti", "brent", "henry_hub", "turbosina", "gasolina", "tesoro_2a", "tesoro_10a", "dolar_indice")]))
 
 ok("3.8 el catalogo se carga antes que quien lo usa al cargarse, tambien en orden alfabetico (cargar_r)", {
   o <- sort(c("catalogo_mercado.R", list.files("R", pattern = "^(fx_|forecasting_|mercado)")), method = "radix")
   identical(o[1], "catalogo_mercado.R")
 })
+
+ok("3.9 la lista precargada (YAHOO_paso0): cuatro monedas mas del BCE, energia, Tesoro e indice del dolar, todas de FRED o del BCE", {
+  bce <- C[C$grupo == "bce", ]
+  esperadas <- c(wti = "energia", brent = "energia", henry_hub = "energia", turbosina = "energia", gasolina = "energia",
+                 tesoro_2a = "tasa", tesoro_10a = "tasa", dolar_indice = "indice")
+  f <- C[match(names(esperadas), C$id), ]
+  all(c("CHF", "BRL", "KRW", "INR") %in% bce$moneda) && identical(unname(f$grupo), unname(esperadas)) &&
+    all(f$fuente == "fred") && all(f$calendario == "US") && all(is.na(f$moneda)) &&
+    identical(f$frecuencia[f$id == "gasolina"], "semanal")
+})
+ok("3.10 ninguna fila nombra a Yahoo", !any(grepl("yahoo", unlist(C), ignore.case = TRUE)))
 
 cat("== 4. Lo que no esta, se detiene ==\n")
 ok("4.1 una serie que no existe", inherits(tryCatch(mercado_codigo("no_existe"), error = function(e) e), "error"))

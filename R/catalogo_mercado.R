@@ -17,7 +17,9 @@
 #   codigo      banxico, fred: the series; ecb: "<dataflow>/<key>";
 #               nyfed: "<type>/<rate>"
 #   grupo       fix (the FIX) | divisas (Banxico's other currencies, pesos per
-#               unit) | bce (units per euro) | tasa | inflacion
+#               unit) | bce (units per euro) | tasa | inflacion | energia
+#               (oil, gas and fuels) | indice (an index that is not a price
+#               level, as the broad dollar index)
 #   moneda      the currency of an exchange rate (NA for the rest)
 #   unidad      what the value is, as the source publishes it (never
 #               converted: crosses are computed when read)
@@ -62,7 +64,28 @@ MERCADO_CATALOGO <- data.frame(stringsAsFactors = FALSE,
     c("bce_gbp",     "ecb",     "1", "EXR/D.GBP.EUR.SP00.A",     "bce",       "GBP", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
     c("bce_jpy",     "ecb",     "1", "EXR/D.JPY.EUR.SP00.A",     "bce",       "JPY", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
     c("bce_cny",     "ecb",     "1", "EXR/D.CNY.EUR.SP00.A",     "bce",       "CNY", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
-    c("bce_cad",     "ecb",     "1", "EXR/D.CAD.EUR.SP00.A",     "bce",       "CAD", "por_euro",       "diaria",   "EU", "3",  "2015-01-01")
+    c("bce_cad",     "ecb",     "1", "EXR/D.CAD.EUR.SP00.A",     "bce",       "CAD", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    # The preloaded list (YAHOO_paso0, approved 2026-12-24): no Yahoo -- its
+    # terms forbid commercial use, redistribution and automated collection.
+    # More currencies per euro: their pairs (USD/CHF, CHF/MXN...) are crossed
+    # when read, as every pair of the ECB.
+    c("bce_chf",     "ecb",     "1", "EXR/D.CHF.EUR.SP00.A",     "bce",       "CHF", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    c("bce_brl",     "ecb",     "1", "EXR/D.BRL.EUR.SP00.A",     "bce",       "BRL", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    c("bce_krw",     "ecb",     "1", "EXR/D.KRW.EUR.SP00.A",     "bce",       "KRW", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    c("bce_inr",     "ecb",     "1", "EXR/D.INR.EUR.SP00.A",     "bce",       "INR", "por_euro",       "diaria",   "EU", "3",  "2015-01-01"),
+    # Energy, from the U.S. Energy Information Administration through FRED:
+    # every one tagged «public domain: citation requested» (fred/series/tags,
+    # 2026-12-24).
+    c("wti",         "fred",    "1", "DCOILWTICO",               "energia",   NA,    "usd_por_barril", "diaria",   "US", "9",  "2015-01-01"),
+    c("brent",       "fred",    "1", "DCOILBRENTEU",             "energia",   NA,    "usd_por_barril", "diaria",   "US", "9",  "2015-01-01"),
+    c("henry_hub",   "fred",    "1", "DHHNGSP",                  "energia",   NA,    "usd_por_mmbtu",  "diaria",   "US", "9",  "2015-01-01"),
+    c("turbosina",   "fred",    "1", "DJFUELUSGULF",             "energia",   NA,    "usd_por_galon",  "diaria",   "US", "9",  "2015-01-01"),
+    c("gasolina",    "fred",    "1", "GASREGW",                  "energia",   NA,    "usd_por_galon",  "semanal",  "US", "6",  "2015-01-01"),
+    # U.S. Treasury yields and the broad dollar index (Federal Reserve Board,
+    # H.15 and H.10, through FRED): public domain, citation requested.
+    c("tesoro_2a",   "fred",    "1", "DGS2",                     "tasa",      NA,    "pct_anual",      "diaria",   "US", "4",  "2015-01-01"),
+    c("tesoro_10a",  "fred",    "1", "DGS10",                    "tasa",      NA,    "pct_anual",      "diaria",   "US", "4",  "2015-01-01"),
+    c("dolar_indice","fred",    "1", "DTWEXBGS",                 "indice",    NA,    "indice",         "diaria",   "US", "7",  "2015-01-01")
   ) |> `colnames<-`(c("id", "fuente", "prioridad", "codigo", "grupo", "moneda", "unidad", "frecuencia",
                       "calendario", "max_dias", "desde")))
 MERCADO_CATALOGO$prioridad <- as.integer(MERCADO_CATALOGO$prioridad)
