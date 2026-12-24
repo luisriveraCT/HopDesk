@@ -199,7 +199,7 @@ settings_mercado_series_observer <- function(input, output, session, shared) {
     if (!is.null(trabajo())) { showNotification(tr("tablas.ajustes.mercado_series.ocupado"), type = "warning"); return() }
     fila <- mercado_extra_fila(rv$fuente, rv$codigo, rv$resultado, por = usuario_actual())
     tryCatch({
-      mercado_extra_agregar(fila, evento = evento("mercado_serie_agregar",
+      modificar_mercado_extra_agregar(fila, evento = evento("mercado_serie_agregar",
         sprintf("Serie de mercado agregada: %s (%s %s)", fila$id, rv$fuente, fila$codigo), list(id = fila$id)))
       revision(NULL)
       updateTextInput(session, "mser_codigo", value = "")
@@ -221,7 +221,7 @@ settings_mercado_series_observer <- function(input, output, session, shared) {
     ids <- f$id[f$id %in% t_mser$seleccion() & f$origen == "agregada"]
     if (!length(ids)) { showNotification(tr("tablas.ajustes.mercado_series.desactivar_nada"), type = "warning"); return() }
     tryCatch({
-      for (i in ids) mercado_extra_desactivar(i, evento = evento("mercado_serie_desactivar",
+      for (i in ids) modificar_mercado_extra_desactivar(i, evento = evento("mercado_serie_desactivar",
         sprintf("Serie de mercado desactivada: %s", i), list(id = i)))
       version(version() + 1L)
       showNotification(tr("tablas.ajustes.mercado_series.desactivadas", n = length(ids)), type = "message", duration = 4)

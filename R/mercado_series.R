@@ -399,7 +399,7 @@ mercado_extra_fila <- function(fuente, codigo, revision, por, ahora = Sys.time()
 # Saves a reviewed series. Refuses (mercado_error) one the code's catalog
 # already has (same id, or same source and code) or one already active; a
 # deactivated one comes back. Strict read and If-Match (modificar_hd_admin).
-mercado_extra_agregar <- function(fila, evento = NULL) {
+modificar_mercado_extra_agregar <- function(fila, evento = NULL) {
   if (fila$id %in% MERCADO_CATALOGO$id ||
       any(MERCADO_CATALOGO$fuente == fila$fuente & MERCADO_CATALOGO$codigo == fila$codigo))
     stop(mercado_error("tablas.ajustes.mercado_series.error_repetida"))
@@ -415,7 +415,7 @@ mercado_extra_agregar <- function(fila, evento = NULL) {
 }
 
 # Deactivates an added series (never deleted: its file of figures stays).
-mercado_extra_desactivar <- function(id, evento = NULL) {
+modificar_mercado_extra_desactivar <- function(id, evento = NULL) {
   modificar_hd_admin(MERCADO_EXTRA_LLAVE, .schema_mercado_extra, evento = evento, function(df) {
     t <- .mercado_extra_limpiar(df)
     i <- which(t$id == id & t$activa)
