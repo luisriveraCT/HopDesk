@@ -24,6 +24,15 @@
 #   Rscript --vanilla scripts/mercado_carga_inicial.R                       # dry, every series
 #   Rscript --vanilla scripts/mercado_carga_inicial.R escribir              # writes in dev
 #   Rscript --vanilla scripts/mercado_carga_inicial.R seco prime sofr       # dry, two series
+#
+# PRODUCTION (PRIME paso 1 §3.3: the series the engine will read must exist
+# in prod too). Only on purpose, with every one of these, or it stops before
+# any read: MERCADO_PROD=1, HOPDESK_PRODUCTION=1, MERCADO_RENVIRON = the path
+# of the production .Renviron (read here, never printed), no .Renviron.local
+# in the working directory, a bucket that is not dev, and the series named
+# one by one (never "every series" in prod). Dry unless `escribir`, as in dev.
+#   MERCADO_PROD=1 HOPDESK_PRODUCTION=1 MERCADO_RENVIRON=<ruta> \
+#     Rscript --vanilla scripts/mercado_carga_inicial.R seco prime
 # =============================================================================
 `%||%` <- function(a, b) if (is.null(a) || !length(a)) b else a
 args <- commandArgs(TRUE)
@@ -31,11 +40,23 @@ escribir <- identical(args[1], "escribir")
 solo <- args[-1]
 if (length(args) && !args[1] %in% c("escribir", "seco"))
   stop("el primer argumento es 'escribir' o 'seco'; las series van despues", call. = FALSE)
-if (file.exists(".Renviron")) readRenviron(".Renviron")               # BANXICO_TOKEN
-if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")   # the dev bucket and its keys
-Sys.unsetenv("HOPDESK_PRODUCTION")
 DEV <- "antiguedad-rds-dev"
-if (!identical(Sys.getenv("S3_BUCKET"), DEV)) stop("este script solo corre contra el bucket de dev", call. = FALSE)
+PROD <- identical(Sys.getenv("MERCADO_PROD"), "1")
+if (PROD) {
+  if (!identical(Sys.getenv("HOPDESK_PRODUCTION"), "1")) stop("MERCADO_PROD=1 pide HOPDESK_PRODUCTION=1", call. = FALSE)
+  if (!length(args) || !length(solo)) stop("en prod hay que nombrar las series: seco prime", call. = FALSE)
+  if (file.exists(".Renviron.local")) stop("en prod el directorio no lleva .Renviron.local", call. = FALSE)
+  renv <- Sys.getenv("MERCADO_RENVIRON")
+  if (!nzchar(renv) || !file.exists(renv)) stop("en prod MERCADO_RENVIRON es la ruta del .Renviron de prod", call. = FALSE)
+  readRenviron(renv)
+  if (!nzchar(Sys.getenv("S3_BUCKET")) || identical(Sys.getenv("S3_BUCKET"), DEV))
+    stop("MERCADO_PROD=1 con el bucket de dev o sin bucket", call. = FALSE)
+} else {
+  if (file.exists(".Renviron")) readRenviron(".Renviron")               # BANXICO_TOKEN
+  if (file.exists(".Renviron.local")) readRenviron(".Renviron.local")   # the dev bucket and its keys
+  Sys.unsetenv("HOPDESK_PRODUCTION")
+  if (!identical(Sys.getenv("S3_BUCKET"), DEV)) stop("este script solo corre contra el bucket de dev", call. = FALSE)
+}
 suppressPackageStartupMessages({ library(dplyr); library(tibble); library(aws.s3); library(httr); library(jsonlite) })
 for (e in parse("R/global.R", keep.source = FALSE))
   if (is.call(e) && identical(as.character(e[[1]]), "<-") && is.name(e[[2]]) &&
@@ -45,7 +66,9 @@ for (f in c("R/catalogo_mercado.R", "R/i18n.R", "R/persistence.R", "R/zona.R", "
             "R/mercado.R", "R/forecasting_source_banxico.R", "R/forecasting_source_ecb.R",
             "R/forecasting_source_nyfed.R", "R/forecasting_source_fred.R", "R/mercado_datos.R", "R/mercado_series.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
-if (!identical(.s3_bucket(), DEV)) stop("este script solo corre contra el bucket de dev", call. = FALSE)
+if (!PROD && !identical(.s3_bucket(), DEV)) stop("este script solo corre contra el bucket de dev", call. = FALSE)
+if (PROD && (identical(.s3_bucket(), DEV) || !identical(.s3_bucket(), Sys.getenv("S3_BUCKET"))))
+  stop("MERCADO_PROD=1: la app no resolvio el bucket de prod", call. = FALSE)
 
 C <- MERCADO_CATALOGO
 if (length(solo)) {
@@ -113,4 +136,5 @@ for (id in unique(C$id)) {
 if (length(sin_historia)) cat("sin historia:", paste(sin_historia, collapse = ", "), "\n")
 if (length(fallas)) cat("fuentes que fallaron:", paste(fallas, collapse = ", "), "\n")
 cat(sprintf("filas nuevas=%d escritas=%d\n", totales[["nuevas"]], totales[["escritas"]]))
-if (!escribir) cat("En seco: no escribi nada. Agrega 'escribir' para guardar en dev.\n")
+if (!escribir) cat(if (PROD) "En seco: no escribi nada. 'escribir' guarda en PROD.\n"
+                  else "En seco: no escribi nada. Agrega 'escribir' para guardar en dev.\n")
