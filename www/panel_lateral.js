@@ -12,6 +12,9 @@
  *                panel in localStorage («hdPanelAncho:<id>»).
  * Every change of state goes to the server as input hdpanel_<id> ("-" as
  * "_"), and the server can open one with the «hd-panel» message.
+ * A panel with data-cerrable="0" is never closed: cerrar() hides it, its
+ * bubbles have no «x» and go first in the dock, and iniciar() hides it (so
+ * its bubble shows) as soon as the page has it.
  * No text of its own: the bubbles' labels are data-* the server drew.
  */
 (function () {
@@ -66,9 +69,20 @@
       }
       return false;
     },
+    cerrable: function (id) { var p = panel(id); return !p || p.getAttribute('data-cerrable') !== '0'; },
     ocultar: function (id) { return P.poner(id, 'oculto'); },
-    cerrar: function (id) { return P.poner(id, 'cerrado'); },
+    cerrar: function (id) { return P.poner(id, P.cerrable(id) ? 'cerrado' : 'oculto'); },
     alternar: function (id) { return P.estado(id) === 'abierto' ? P.cerrar(id) : P.abrir(id); },
+
+    /* panels that can't be closed: hidden, with their bubble, from the start */
+    iniciar: function () {
+      var ps = document.querySelectorAll('.hd-panel[data-cerrable="0"]');
+      for (var i = 0; i < ps.length; i++) {
+        var p = ps[i];
+        if (p.getAttribute('data-cerrable') !== '0' || !p.id) continue;
+        if (p.getAttribute('data-estado') !== 'abierto' && !document.getElementById('hd-burbuja-' + p.id)) P.poner(p.id, 'oculto');
+      }
+    },
 
     /* the two bubbles of a hidden panel (none otherwise) */
     burbujas: function (id, mostrar) {
@@ -97,8 +111,9 @@
       x.setAttribute('aria-label', x.title);
       x.onclick = function () { return P.cerrar(id); };
       par.appendChild(abrir);
-      par.appendChild(x);
-      d.appendChild(par);
+      if (P.cerrable(id)) { par.appendChild(x); d.appendChild(par); }
+      else if (d.firstChild && d.insertBefore) d.insertBefore(par, d.firstChild);
+      else d.appendChild(par);
     },
 
     limites: function () {
@@ -158,6 +173,13 @@
   }
   if (window.Shiny && Shiny.addCustomMessageHandler) alListo();
   else document.addEventListener('DOMContentLoaded', alListo);
+
+  /* a panel that can't be closed shows its bubble as soon as the page has it
+     (now, at DOMContentLoaded, and when Shiny draws one later) */
+  P.iniciar();
+  document.addEventListener('DOMContentLoaded', P.iniciar);
+  var jqDoc = window.jQuery ? window.jQuery(document) : null;
+  if (jqDoc && jqDoc.on) jqDoc.on('shiny:connected shiny:value', function () { setTimeout(P.iniciar, 0); });
 
   /* dragging the inner edge */
   document.addEventListener('mousedown', function (e) {

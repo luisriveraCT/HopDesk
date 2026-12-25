@@ -22,6 +22,11 @@
 # The moves are the browser's (www/panel_lateral.js, window.hdPanel); the server
 # hears each state in input hdpanel_<id> ("abierto" | "oculto" | "cerrado",
 # id with "-" as "_") and can open one with panel_lateral_abrir(session, id).
+#
+# A panel drawn with cerrar = FALSE (the staff advisor) has no Cerrar and no
+# «x»: it starts hidden, its bubble is on screen from the first moment and
+# goes first in the dock, and anything that would close it (hdPanel.cerrar,
+# alternar, the server's «cerrar») hides it instead.
 # =============================================================================
 
 PANEL_LATERAL_ANCHO <- list(inicial = 340L, minimo = 280L, maximo = 0.5)
@@ -42,11 +47,14 @@ panel_lateral_abrir_js <- function(id, menu = FALSE)
 
 # A side panel. `id`: its DOM id; `lado`: "der" | "izq"; `titulo`: text;
 # `icono`: a fontawesome name, for its bubble; `cabecera`: extra buttons
-# before Ocultar/Cerrar; `...`: the body.
-panel_lateral <- function(id, lado = c("der", "izq"), titulo, icono, ..., cabecera = NULL) {
+# before Ocultar/Cerrar; `cerrar`: FALSE for a panel that can only be hidden
+# (no Cerrar, no «x», its bubble always on screen); `...`: the body.
+panel_lateral <- function(id, lado = c("der", "izq"), titulo, icono, ..., cabecera = NULL, cerrar = TRUE) {
   lado <- match.arg(lado)
+  cerrar <- !isFALSE(cerrar)
   shiny::div(
-    id = id, class = paste0("hd-panel hd-panel-", lado), `data-estado` = "cerrado",
+    id = id, class = paste0("hd-panel hd-panel-", lado), `data-estado` = if (cerrar) "cerrado" else "oculto",
+    `data-cerrable` = if (cerrar) NULL else "0",
     `data-icono` = as.character(shiny::icon(icono)), `data-titulo` = titulo,
     role = "complementary", `aria-label` = titulo,
     shiny::div(class = "hd-panel-borde", `aria-hidden` = "true"),
@@ -56,7 +64,7 @@ panel_lateral <- function(id, lado = c("der", "izq"), titulo, icono, ..., cabece
       shiny::tags$button(type = "button", class = "btn btn-outline-secondary btn-sm hd-panel-ocultar",
                          onclick = sprintf("return hdPanel.ocultar('%s');", id),
                          shiny::icon("eye-slash"), " ", tr("comun.panel.ocultar")),
-      shiny::tags$button(type = "button", class = "btn btn-outline-secondary btn-sm hd-panel-cerrar",
+      if (cerrar) shiny::tags$button(type = "button", class = "btn btn-outline-secondary btn-sm hd-panel-cerrar",
                          onclick = sprintf("return hdPanel.cerrar('%s');", id),
                          `aria-label` = tr("comun.panel.cerrar"), title = tr("comun.panel.cerrar"),
                          shiny::icon("xmark"))),
@@ -100,7 +108,7 @@ panel_lateral_base <- function() {
       "@media (max-width: 767.98px){.hd-panel{width:100vw !important;left:0;right:0}.hd-panel-borde{display:none}",
       "body:has(.hd-panel[data-estado='abierto']) #hd-burbujas{display:none}}",
       ":root{--hd-panel-der-ancho:", PANEL_LATERAL_ANCHO$inicial, "px;--hd-avisos-alto:0px}"))),
-    shiny::tags$script(src = "panel_lateral.js?v=2"),
+    shiny::tags$script(src = "panel_lateral.js?v=3"),
     shiny::div(id = "hd-burbujas", `aria-live` = "polite",
                `data-abrir` = tr("comun.panel.abrir"), `data-cerrar` = tr("comun.panel.cerrar"),
                `data-minimo` = PANEL_LATERAL_ANCHO$minimo, `data-maximo` = PANEL_LATERAL_ANCHO$maximo,
