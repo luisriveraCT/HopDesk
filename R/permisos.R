@@ -123,7 +123,10 @@ PERMISOS <- list(
   can_capture_market_calendar    = list(grupo = "interno", interno = TRUE),
   # Market series by code (YAHOO_paso0.md, piece 3): add a series to
   # hd-admin/mercado/catalogo_extra.rds. Read by R/settings/settings_mercado_series.R.
-  can_manage_market_series       = list(grupo = "interno", interno = TRUE)
+  can_manage_market_series       = list(grupo = "interno", interno = TRUE),
+  # The staff advisor (reportes/VEL_asesor_staff_paso0.md §8): only the top
+  # tier at first ("*"). Read by asesor_staff_activo() (R/asesor_staff_contexto.R).
+  can_use_asesor_staff           = list(grupo = "interno", interno = TRUE)
 )
 
 PERMISOS_GRUPOS <- c("grupo", "tesoreria", "requisiciones", "panorama", "interno")

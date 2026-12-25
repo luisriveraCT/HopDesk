@@ -22,6 +22,25 @@
 
 ASESOR_STAFF_MEMO_S <- 600
 
+# The pilot: dev only. Who uses it is the permission's (the top tier at
+# first); no user name is written here.
+ASESOR_STAFF_PILOTO <- list(buckets = "antiguedad-rds-dev")
+# The NAME of the staff key's variable (workspace «hopdesk-staff»). Its value
+# is only checked with nzchar() here and read by the request's child
+# process; the client advisor's key never stands in for it.
+ASESOR_STAFF_VAR_LLAVE <- "ANTHROPIC_API_KEY_STAFF"
+
+# Is the staff advisor on for `u` (usuario_sesion())? A staff session, the
+# pilot's bucket, the staff key present, can_use_asesor_staff and a tool.
+asesor_staff_activo <- function(u, bucket = tryCatch(.s3_bucket(), error = function(e) NA_character_),
+                                con_llave = nzchar(Sys.getenv(ASESOR_STAFF_VAR_LLAVE))) {
+  if (is.null(u) || !isTRUE(u$is_staff)) return(FALSE)
+  if (!is.character(bucket) || length(bucket) != 1L || is.na(bucket) || !bucket %in% ASESOR_STAFF_PILOTO$buckets) return(FALSE)
+  if (!isTRUE(con_llave)) return(FALSE)
+  if (!isTRUE(puede(u, "can_use_asesor_staff"))) return(FALSE)
+  length(asesor_staff_herramientas_ofrecidas(u)) > 0L
+}
+
 # A strict read of `key` in `cid`'s folder: the object, NULL when S3 says it
 # does not exist, stop() on any other failure.
 .asc_leer <- function(key, cid) {

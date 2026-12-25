@@ -13,6 +13,9 @@
 #   6  the activity chunk without description, target or metadata
 #   7  nothing is written
 #   8  the five tools on this ctx: figures, and no real data in any output
+#   9  asesor_staff_activo(): staff session, dev bucket, the STAFF key (the
+#      client advisor's key never stands in), can_use_asesor_staff (only the
+#      top tier by default)
 # Run from project root:  Rscript tests/test_asesor_staff_contexto.R
 # =============================================================================
 cat("=== test_asesor_staff_contexto ===\n\n")
@@ -191,5 +194,23 @@ ok("8.5 actividad: 1 persona, 1 accion en bancos", identical(r8[[2]]$personas_ac
 ok("8.6 solo campos de la lista blanca", all(unique(unlist(lapply(r8, asesor_campos))) %in% ASESOR_STAFF_CAMPOS_PERMITIDOS))
 ok("8.7 ninguna salida trae datos reales", !length(datos_reales_en(salidas)), paste(datos_reales_en(salidas), collapse = ", "))
 ok("8.8 y nada se escribio", .mem_escrituras == 0L)
+
+cat("\n== 9. Cuando esta activo ==\n")
+PRINC <- usuario_de(nivel_tope(), user = "mouse", is_staff = TRUE)
+DEV <- "antiguedad-rds-dev"
+ok("9.1 el nivel principal, en dev, con la llave de staff: activo", isTRUE(asesor_staff_activo(PRINC, DEV, con_llave = TRUE)))
+ok("9.2 sin la llave de staff: no", !asesor_staff_activo(PRINC, DEV, con_llave = FALSE))
+ok("9.3 con la llave del cliente puesta y sin la de staff: no (nunca la usa en su lugar)",
+   nzchar(Sys.getenv("ANTHROPIC_API_KEY")) && !nzchar(Sys.getenv(ASESOR_STAFF_VAR_LLAVE)) && !asesor_staff_activo(PRINC, DEV))
+ok("9.4 la variable es la de staff, distinta de la del cliente", identical(ASESOR_STAFF_VAR_LLAVE, "ANTHROPIC_API_KEY_STAFF"))
+ok("9.5 en el bucket de prod: no (piloto solo en dev)", !asesor_staff_activo(PRINC, "antiguedad-rds", con_llave = TRUE))
+ok("9.6 una sesion de cliente con el permiso: no", !asesor_staff_activo(modifyList(PRINC, list(is_staff = FALSE)), DEV, con_llave = TRUE))
+ok("9.7 por omision solo el nivel principal tiene el permiso",
+   identical(Filter(function(t) isTRUE(puede(usuario_de(t), "can_use_asesor_staff")), niveles_todos()), nivel_tope()))
+ok("9.8 staff de nivel hopdesk sin el permiso: no; con el permiso suelto: si",
+   !asesor_staff_activo(usuario_de("hopdesk", is_staff = TRUE), DEV, con_llave = TRUE) &&
+     isTRUE(asesor_staff_activo(usuario_de("hopdesk", extra = "can_use_asesor_staff", is_staff = TRUE), DEV, con_llave = TRUE)))
+ok("9.9 NULL: no", !asesor_staff_activo(NULL, DEV, con_llave = TRUE))
+ok("9.10 el permiso es interno", isTRUE(PERMISOS$can_use_asesor_staff$interno))
 
 terminar_prueba("test_asesor_staff_contexto")

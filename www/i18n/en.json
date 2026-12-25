@@ -4715,6 +4715,7 @@
   "permisos.can_use_asesor": "Use the AI advisor",
   "permisos.can_edit_asesor_contexto": "Write the advisor context notes",
   "permisos.can_approve_asesor_contexto": "Approve the advisor context notes",
+  "permisos.can_use_asesor_staff": "Use the staff AI advisor",
   "comun.asesor.boton": "Advisor",
   "comun.asesor.titulo": "AI advisor",
   "comun.asesor.nueva": "New conversation",

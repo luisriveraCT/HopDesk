@@ -4715,6 +4715,7 @@
   "permisos.can_use_asesor": "Usar el asesor con IA",
   "permisos.can_edit_asesor_contexto": "Escribir notas de contexto del asesor",
   "permisos.can_approve_asesor_contexto": "Aprobar notas de contexto del asesor",
+  "permisos.can_use_asesor_staff": "Usar el asesor de Staff con IA",
   "comun.asesor.boton": "Asesor",
   "comun.asesor.titulo": "Asesor con IA",
   "comun.asesor.nueva": "Nueva conversación",
