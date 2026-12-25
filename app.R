@@ -697,12 +697,12 @@ secured_ui <- shinymanager::secure_app(
   tags_bottom = tagList(
     # Passkeys (R/passkeys.R, www/passkeys.js): drawn only when the feature is
     # on, shown only where the browser can do passkeys. ?passkey_no=1 shows
-    # the error line.
+    # the error line. Its «?» (passkeys_fila_entrada) shows the first-time steps.
     if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) tagList(
-      tags$button(id = "hd-passkey-entrar", type = "button", class = "btn", `data-hd-espera` = "no",
-        style = paste0("display:none; width:100%; margin-top:10px; background:transparent; ",
+      passkeys_fila_entrada(tags$button(id = "hd-passkey-entrar", type = "button", class = "btn", `data-hd-espera` = "no",
+        style = paste0("display:none; background:transparent; ",
                        "border:1px solid var(--hd-acceso-oro); color:var(--hd-acceso-oro); font-weight:600;"),
-        icon("fingerprint"), " ", tr("cuentas.passkey.entrar")),
+        icon("fingerprint"), " ", tr("cuentas.passkey.entrar"))),
       tags$p(id = "hd-passkey-error", style = "display:none; text-align:center; font-size:0.8rem; color:var(--hd-acceso-oro); padding-top:6px;",
              tr("cuentas.passkey.entrar_error")),
       tags$script(src = "passkeys.js?v=1")),

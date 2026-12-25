@@ -380,8 +380,38 @@ pos <- function(x) regexpr(x, APP, fixed = TRUE)[1]
 ok("16a ui(): ?passkey_reto= y ?passkey= antes de la entrada por pase y de secured_ui",
    pos('query[["passkey_reto"]]') > 0 && pos('query[["passkey"]]') > 0 &&
      pos('query[["passkey"]]') < pos("tok_sesion_vigente(gsub(") && pos('query[["passkey_reto"]]') < pos("tok_sesion_vigente(gsub("))
-ok("16b el botón de entrada solo se dibuja con passkeys_activo()",
-   grepl('if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) tagList(\n      tags$button(id = "hd-passkey-entrar"', APP, fixed = TRUE))
+ok("16b el botón de entrada y su «?» solo se dibujan con passkeys_activo()",
+   grepl('if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) tagList(\n      passkeys_fila_entrada(tags$button(id = "hd-passkey-entrar"', APP, fixed = TRUE) &&
+     lengths(regmatches(APP, gregexpr("passkeys_fila_entrada(", APP, fixed = TRUE))) == 1L)
+# The «?»: the first-time steps, in es and en, shown and hidden in the browser.
+# (the file fakes tr(); the real dictionary lives apart, in I18N)
+I18N <- new.env(); sys.source("R/i18n.R", envir = I18N)
+fila <- function(idioma) {
+  f <- passkeys_fila_entrada; e <- new.env(parent = environment(f))
+  e$tr <- function(clave, ...) I18N$tr(clave, ..., idioma = idioma)
+  environment(f) <- e
+  as.character(f(tags$button(id = "hd-passkey-entrar", "x")))
+}
+F_ES <- fila("es"); F_EN <- fila("en")
+claves_ayuda <- paste0("cuentas.passkey.ayuda.", c("abrir", "titulo", "paso1", "paso2", "paso3", "paso4", "dispositivo"))
+ok("16g el «?» va junto al botón: la misma fila, el botón primero, y abre los pasos sin ventana",
+   grepl('class="hd-passkey-fila"', F_ES, fixed = TRUE) &&
+     regexpr('id="hd-passkey-entrar"', F_ES, fixed = TRUE) < regexpr('id="hd-passkey-ayuda-boton"', F_ES, fixed = TRUE) &&
+     grepl('aria-controls="hd-passkey-ayuda"', F_ES, fixed = TRUE) && grepl('aria-expanded="false"', F_ES, fixed = TRUE) &&
+     grepl('<div id="hd-passkey-ayuda" hidden>', F_ES, fixed = TRUE) && !grepl("modal|data-hd-espera", sub('id="hd-passkey-entrar".*?</button>', "", F_ES)))
+ok("16h los cuatro pasos y la línea de cada dispositivo, en es",
+   lengths(regmatches(F_ES, gregexpr("<li>", F_ES, fixed = TRUE))) == 4L &&
+     grepl("Entra con tu contraseña.", F_ES, fixed = TRUE) &&
+     grepl("Abre ☰ y elige «Huella o Face ID».", F_ES, fixed = TRUE) &&
+     grepl("usa «Entrar con huella o Face ID» en este dispositivo", F_ES, fixed = TRUE) &&
+     grepl("se registra en cada dispositivo", F_ES, fixed = TRUE))
+ok("16i las mismas claves existen en es y en, y la fila en inglés no trae texto en español",
+   all(claves_ayuda %in% names(I18N$i18n_dict("es"))) && all(claves_ayuda %in% names(I18N$i18n_dict("en"))) &&
+     grepl("Sign in with your password.", F_EN, fixed = TRUE) && grepl("“Fingerprint or Face ID”", F_EN, fixed = TRUE) &&
+     !grepl("contraseña|dispositivo|huella", F_EN))
+ok("16j la fila solo se muestra donde passkeys.js marca la página (html.hd-passkey-si), igual que el botón",
+   grepl(".hd-passkey-fila{display:none;", F_ES, fixed = TRUE) && grepl("html.hd-passkey-si .hd-passkey-fila{display:flex}", F_ES, fixed = TRUE) &&
+     grepl("classList.add('hd-passkey-si')", JS, fixed = TRUE))
 ok("16c passkeys.js se carga en la página de entrada y en la app", lengths(regmatches(APP, gregexpr('passkeys.js?v=', APP, fixed = TRUE))) == 2L)
 ok("16d passkeys.js no escribe en la consola", !grepl("console\\.", JS))
 ok("16e passkeys.js registra hdPasskeyCrear y hdPasskeyFirmar", grepl("'hdPasskeyCrear'", JS, fixed = TRUE) && grepl("'hdPasskeyFirmar'", JS, fixed = TRUE))

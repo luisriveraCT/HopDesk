@@ -115,7 +115,23 @@ credenciales_dispositivo <- function() length(b$WebAuthn$getCredentials(authenti
 invisible(b$Page$navigate(BASE, wait_ = TRUE))
 ok("1a el formulario de entrada", poll_until(formulario, timeout_s = 120))
 ok("1b el botón «Entrar con huella o Face ID» se ve (el navegador puede)", poll_until(function() visible("hd-passkey-entrar"), timeout_s = 10, interval_s = 0.5))
+ok("1b2 el «?» está junto al botón, en el mismo renglón, y los pasos empiezan ocultos",
+   visible("hd-passkey-ayuda-boton") && !visible("hd-passkey-ayuda") && isTRUE(ev(
+     "(function(){ var a = document.getElementById('hd-passkey-entrar').getBoundingClientRect(),
+                       q = document.getElementById('hd-passkey-ayuda-boton').getBoundingClientRect();
+        return Math.abs(a.top - q.top) < 2 && q.left >= a.right && Math.abs(a.height - q.height) < 2; })()")))
 foto("1_entrada.png")
+ev("document.getElementById('hd-passkey-ayuda-boton').click(); true")
+ok("1b3 un clic en «?» muestra los cuatro pasos y la línea de cada dispositivo, dentro de la tarjeta",
+   visible("hd-passkey-ayuda") && isTRUE(ev(
+     "(function(){ var d = document.getElementById('hd-passkey-ayuda'), q = document.getElementById('hd-passkey-ayuda-boton'),
+                       f = d.closest('.hd-passkey-fila').getBoundingClientRect(), r = d.getBoundingClientRect();
+        return d.querySelectorAll('li').length === 4 && /contraseña/.test(d.innerText) && /cada dispositivo/.test(d.innerText) &&
+          q.getAttribute('aria-expanded') === 'true' && r.left >= f.left - 1 && r.right <= f.right + 1 && !document.querySelector('.modal.show'); })()")))
+foto("1_entrada_ayuda.png")
+ev("document.getElementById('hd-passkey-ayuda-boton').click(); true")
+ok("1b4 otro clic los esconde", !visible("hd-passkey-ayuda") &&
+   identical(ev("document.getElementById('hd-passkey-ayuda-boton').getAttribute('aria-expanded')"), "false"))
 Sys.sleep(1.5)
 escribir("auth-user_id", U); escribir("auth-user_pwd", P); tecla_enter()
 ok("1c la contraseña entra", poll_until(dentro, timeout_s = 300, interval_s = 1))
