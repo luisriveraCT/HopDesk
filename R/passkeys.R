@@ -99,7 +99,8 @@ passkeys_fila_entrada <- function(boton) {
       title = abrir, `aria-label` = abrir,
       `aria-expanded` = "false", `aria-controls` = "hd-passkey-ayuda",
       onclick = paste0("var a=document.getElementById('hd-passkey-ayuda');a.hidden=!a.hidden;",
-                       "this.setAttribute('aria-expanded',a.hidden?'false':'true');"),
+                       "this.setAttribute('aria-expanded',a.hidden?'false':'true');",
+                       "if(!a.hidden)a.scrollIntoView({block:'nearest'});"),   # a short screen: the steps fall below the fold
       "?"),
     tags$div(id = "hd-passkey-ayuda", hidden = NA,
       tags$p(tags$strong(tr("cuentas.passkey.ayuda.titulo"))),

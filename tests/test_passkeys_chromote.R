@@ -128,6 +128,8 @@ ok("1b3 un clic en «?» muestra los cuatro pasos y la línea de cada dispositiv
                        f = d.closest('.hd-passkey-fila').getBoundingClientRect(), r = d.getBoundingClientRect();
         return d.querySelectorAll('li').length === 4 && /contraseña/.test(d.innerText) && /cada dispositivo/.test(d.innerText) &&
           q.getAttribute('aria-expanded') === 'true' && r.left >= f.left - 1 && r.right <= f.right + 1 && !document.querySelector('.modal.show'); })()")))
+ok("1b3b a 632 de alto los pasos quedan enteros a la vista (la página baja hasta ellos)", isTRUE(ev(
+  "(function(){ var r = document.getElementById('hd-passkey-ayuda').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; })()")))
 foto("1_entrada_ayuda.png")
 ev("document.getElementById('hd-passkey-ayuda-boton').click(); true")
 ok("1b4 otro clic los esconde", !visible("hd-passkey-ayuda") &&
