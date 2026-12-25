@@ -809,11 +809,9 @@ fmt_money <- function(x) {
   paste0("$ ", scales::number(x, big.mark = ",", accuracy = 0.01))
 }
 
-# Spanish month label: "febrero 2026"
+# Month label in the session's language: "febrero 2026" (comun.mes_largo.*)
 mes_es <- function(date) {
-  meses <- c("enero","febrero","marzo","abril","mayo","junio",
-             "julio","agosto","septiembre","octubre","noviembre","diciembre")
-  paste0(meses[month(as.Date(date))], " ", year(as.Date(date)))
+  paste0(tr(paste0("comun.mes_largo.", month(as.Date(date)))), " ", year(as.Date(date)))
 }
 
 # ── BP Reference No. column guesser ───────────────────────────────────────────
@@ -1065,9 +1063,9 @@ calendar_html <- function(
         ""
       )
       badge_label <- switch(day_tag,
-        urgent    = "\u25cf URG",
-        important = "\u25cf IMP",
-        both      = "\u25cf URG+IMP",
+        urgent    = tr("comun.calendario.marca.urgente"),
+        important = tr("comun.calendario.marca.importante"),
+        both      = tr("comun.calendario.marca.ambas"),
         ""
       )
       paste0('<span class="', badge_class, '">', badge_label, '</span>')
@@ -1150,8 +1148,7 @@ calendar_html <- function(
   }, character(1))
 
   # ── Title ────────────────────────────────────────────────────────────────────
-  meses <- c("enero","febrero","marzo","abril","mayo","junio",
-             "julio","agosto","septiembre","octubre","noviembre","diciembre")
+  meses <- vapply(1:12, function(i) tr(paste0("comun.mes_largo.", i)), character(1))
   month_label <- paste0(meses[month(ms)], " ", year(ms))
 
   toggle_onclick_ar <- "Shiny.setInputValue('cal_ledger_toggle','AR',{priority:'event'})"
@@ -1171,11 +1168,11 @@ calendar_html <- function(
     vapply(seq_along(meses), function(i) {
       paste0('<button class="cal-mpm-btn', if (i == month(ms)) " cal-mpm-sel" else "",
              '" onclick="hopMPickSel(\'', picker_id, '\',', i, ');">',
-             substr(meses[i], 1, 3), '</button>')
+             htmltools::htmlEscape(tr(paste0("comun.mes.", i))), '</button>')
     }, character(1)),
     collapse = "")
   period_label_html <- paste0(
-    '<span class="cal-period-label" onclick="hopMPick(this)" title="Cambiar mes">',
+    '<span class="cal-period-label" onclick="hopMPick(this)" title="', htmltools::htmlEscape(tr("comun.calendario.cambiar_mes"), attribute = TRUE), '">',
     month_label,
     '<svg class="cal-pick-arr" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
     '<div class="cal-mpicker" id="', picker_id, '" data-sel-year="', year(ms), '" onclick="event.stopPropagation()">',
@@ -1238,16 +1235,16 @@ calendar_html <- function(
     '<div class="cal-title-left">',
     '<div class="cal-ledger-toggle" role="group">',
     '<button class="cal-toggle-btn', if (ledger == "AR") " cal-toggle-active" else "", '"',
-    ' onclick="', toggle_onclick_ar, '">Cobros</button>',
+    ' onclick="', toggle_onclick_ar, '">', htmltools::htmlEscape(tr("tablas.cobros")), '</button>',
     '<button class="cal-toggle-btn', if (ledger == "AP") " cal-toggle-active" else "", '"',
-    ' onclick="', toggle_onclick_ap, '">Pagos</button>',
+    ' onclick="', toggle_onclick_ap, '">', htmltools::htmlEscape(tr("tablas.pagos")), '</button>',
     '</div>',
     period_label_html,
     cur_badge_html,
     preview_arrow_html,
     notes_btn_html,
     '</div>',
-    '<div class="cal-title-hint">Haz clic en un d\u00eda para ver el detalle</div>',
+    '<div class="cal-title-hint">', htmltools::htmlEscape(tr("comun.calendario.ayuda_clic")), '</div>',
     '</div>'
   )
 
