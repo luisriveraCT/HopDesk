@@ -66,6 +66,7 @@ correr <- function(pasos, crea = TRUE, cid = "acme", cfg = list(), registro = RE
   rec$registro <- registro; rec$destinos <- character(); rec$cfg_leidos <- character()
   error <- tryCatch(suppressMessages(testServer(function(input, output, session) {
     is_principal <- reactive(TRUE); is_hopdesk <- reactive(FALSE); is_dev <- reactive(FALSE)
+    puede_invitar <- reactive(TRUE); puede_o_avisa <- function(...) TRUE   # can_manage_invites (granted here)
     viewer_is_staff <- reactive(TRUE); current_client_id <- reactive(cid); current_tier <- reactive("principal")
     load_group_config <- function(client_id = NULL) { rec$cfg_leidos <- c(rec$cfg_leidos, client_id); cfg[[client_id]] }
     tiers_invitaciones_ui <- function(...) div(); tiers_cola_ui <- function(...) div(); ns <- session$ns
