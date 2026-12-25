@@ -86,7 +86,10 @@ PERMISOS <- list(
   can_edit_forecasting_subscriptions  = list(grupo = "tesoreria"),
   # Asesor con IA (ASESOR_IA_paso1): ask the advisor panel questions about
   # this client's data. Spends API credit, so it is a permission of its own.
-  # Tiers hopdesk, dev, admin and finance by default. Read by asesor_activo()
+  # Off by default for every client tier (Luis, 2026-12-25: only Treasury,
+  # not the whole finance tier): it is turned on per user in Usuarios (the
+  # user's own override). Only the hopdesk staff tier has it by default.
+  # Read by asesor_activo()
   # (R/asesor_module.R), on every question as well as for the button.
   can_use_asesor                      = list(grupo = "tesoreria"),
   # ── Panorama ────────────────────────────────────────────────────────────

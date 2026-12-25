@@ -15,6 +15,12 @@
 #      right state
 #   6  Cancelar while waiting kills the child; «ir» only to a tool's tab
 #   7  the starting questions send their text
+#   8  the panel's screen (Luis, 2026-12-25): a plain protection line and
+#      never the coded question; the counterparty picker carries its
+#      choices and a label; «Nueva conversación» is a button; «Ocultar»
+#      and the small «Asesor» button; the small Enviar that sends through
+#      hdAsesor.enviar() with the "thinking" template ready; an empty send
+#      calls nothing and redraws the footer
 # Run from project root:  Rscript tests/test_asesor_module.R
 # =============================================================================
 cat("=== test_asesor_module ===\n\n")
@@ -30,13 +36,16 @@ log_action <- function(user, module, action, description, ..., metadata = NULL, 
 assign("log_action", log_action, envir = globalenv())
 
 cat("== 1. Candado del piloto ==\n")
-uf <- usuario_de("finance")
+# can_use_asesor is per user (Luis, 2026-12-25): a Treasury user has it as
+# their own override; the finance tier alone does not.
+uf <- usuario_de("finance", extra = "can_use_asesor")
 A <- function(u = uf, cid = "networks", bucket = DEV, llave = TRUE) asesor_activo(u, cid, bucket = bucket, con_llave = llave)
 ok("1.1 las cuatro condiciones: activo", isTRUE(A()))
 ok("1.2 bucket de prod: apagado", !A(bucket = "antiguedad-rds") && !A(bucket = NA_character_) && !A(bucket = ""))
 ok("1.3 otro cliente: apagado", !A(cid = "otro-cliente") && !A(cid = NULL) && !A(cid = c("networks", "x")))
 ok("1.4 sin llave: apagado", !A(llave = FALSE))
-ok("1.5 sin permiso: apagado", !A(u = usuario_de("analysis")) && !A(u = usuario_de("finance", quita = "can_use_asesor")) && !A(u = NULL))
+ok("1.5 sin permiso: apagado (finance sin su permiso propio, analysis, sin usuario)",
+   !A(u = usuario_de("analysis")) && !A(u = usuario_de("finance")) && !A(u = NULL))
 ok("1.6 permiso suelto en un nivel con pestana de herramienta: activo", isTRUE(A(u = usuario_de("compras", extra = "can_use_asesor"))))
 ok("1.7 por omision lee la llave solo con nzchar y el bucket con .s3_bucket()",
    isTRUE(asesor_activo(uf, "networks")) &&
@@ -62,6 +71,8 @@ correr_modulo <- function(expr, shared = shared_de()) {
   eval(bquote(later::with_temp_loop(shiny::testServer(asesorServer, args = args, { session$flushReact(); .(substitute(expr)) }))))
 }
 html <- function(x) paste(unlist(x), collapse = "")
+# onclick attributes come with their quotes escaped
+sin_escape <- function(x) gsub("&#39;", "'", gsub("&quot;", "\"", html(x), fixed = TRUE), fixed = TRUE)
 
 cat("\n== 2. Apagado ==\n")
 s3_memoria_reset(); api_reiniciar(); LOG <- list()
@@ -69,13 +80,13 @@ Sys.setenv(S3_BUCKET = "antiguedad-rds")
 correr_modulo({
   ok("2.1 bucket de prod: sin boton ni panel", is.null(output$boton$html) || !nzchar(html(output$boton$html)))
   ok("2.2 sin panel", is.null(output$panel$html) || !nzchar(html(output$panel$html)))
-  session$setInputs(pregunta = "¿Cuánto tengo en bancos?", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "¿Cuánto tengo en bancos?", n = 1))
   ok("2.3 un «enviar» forjado no llama a la API", API$llamadas == 0L)
 })
 Sys.setenv(S3_BUCKET = DEV)
 correr_modulo({
   ok("2.4 sin permiso tampoco hay boton", is.null(output$boton$html) || !nzchar(html(output$boton$html)))
-  session$setInputs(pregunta = "x", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("2.5 ni llamada; queda en el log como sin_permiso", API$llamadas == 0L &&
        identical(LOG[[length(LOG)]]$metadata$resultado, "sin_permiso"))
 }, shared = shared_de(u = usuario_de("analysis")))
@@ -88,7 +99,7 @@ correr_modulo({
   API$cola <- list(resp_tools(bloque_tool("m1", "cartera_vencida", list(contraparte = ""))),
                    resp_texto("C0001 debe **210,000 MXN** vencidos."))
   pregunta_txt <- paste("¿Cuánto me debe", CONTRAPARTES$nombre[5], "?")
-  session$setInputs(pregunta = pregunta_txt, enviar = 1)
+  session$setInputs(enviar_txt = list(texto = pregunta_txt, n = 1))
   conv <- session$returned$conversacion()
   ok("3.2 dos llamadas, ningun dato real en los cuerpos", API$llamadas == 2L && !length(datos_reales_en(API$cuerpos)),
      paste(datos_reales_en(API$cuerpos), collapse = ","))
@@ -117,9 +128,9 @@ cat("\n== 4. Rechazo ==\n")
 s3_memoria_reset(); api_reiniciar(); LOG <- list()
 correr_modulo({
   API$cola <- list(resp_texto("Hola"), respuesta(list(bloque_texto("no")), "refusal"))
-  session$setInputs(pregunta = "primera", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "primera", n = 1))
   conv <- session$returned$conversacion(); antes <- asesor_json(conv$mensajes)
-  session$setInputs(pregunta = "segunda", enviar = 2)
+  session$setInputs(enviar_txt = list(texto = "segunda", n = 2))
   ok("4.1 aviso de rechazo y la copia de la API sin la pregunta", identical(asesor_json(conv$mensajes), antes) &&
        identical(conv$pantalla[[length(conv$pantalla)]]$texto, tr("comun.asesor.estado.rechazo")) && conv$preguntas == 1L)
   ok("4.2 log con resultado rechazo y el consumo contado", identical(LOG[[length(LOG)]]$metadata$resultado, "rechazo") && lee()$llamadas == 2)
@@ -134,32 +145,32 @@ semilla <- function(usd = 0, preguntas = 0L, user = "ana") {
 }
 semilla(usd = 134.9); api_reiniciar(); LOG <- list()
 correr_modulo({
-  session$setInputs(pregunta = "¿Cuánto tengo en bancos?", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "¿Cuánto tengo en bancos?", n = 1))
   ok("5.1 tope del mes: no llama, estado tope y su aviso", API$llamadas == 0L && identical(session$returned$estado(), "tope") &&
        grepl(substr(tr("comun.asesor.estado.tope"), 1, 30), html(output$pie_estado$html), fixed = TRUE))
   ok("5.2 el cliente no ve cifras del gasto", !grepl("USD", html(output$pie_estado$html), fixed = TRUE))
   ok("5.3 log con resultado tope", identical(LOG[[length(LOG)]]$metadata$resultado, "tope"))
 })
 correr_modulo({
-  session$setInputs(pregunta = "x", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("5.4 el staff ve el gasto y el tope", grepl("134.90 USD", html(output$pie_estado$html), fixed = TRUE))
-}, shared = shared_de(u = usuario_de("finance", is_staff = TRUE)))
+}, shared = shared_de(u = usuario_de("finance", extra = "can_use_asesor", is_staff = TRUE)))
 semilla(preguntas = ASESOR_MAX_PREGUNTAS_DIA); api_reiniciar()
 correr_modulo({
-  session$setInputs(pregunta = "x", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("5.5 limite diario: no llama, estado limite_diario", API$llamadas == 0L && identical(session$returned$estado(), "limite_diario"))
   session$setInputs(nueva = 1)
   ok("5.6 una conversacion nueva no quita el limite", identical(session$returned$estado(), "limite_diario"))
 })
 semilla(preguntas = ASESOR_MAX_PREGUNTAS_DIA, user = "beto"); api_reiniciar(list(resp_texto("ok")))
 correr_modulo({
-  session$setInputs(pregunta = "x", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("5.7 el limite es por usuario: otro usuario si pregunta", API$llamadas == 1L && identical(session$returned$estado(), "listo"))
 })
 s3_memoria_reset(); q(asesor_consumo_sumar("networks", "ana", dia, list(entrada = 0, cache_escritura = 0, lectura = 0, salida = 0), 1))
 .mem_falla <- FULL; api_reiniciar()
 correr_modulo({
-  q(session$setInputs(pregunta = "x", enviar = 1))
+  q(session$setInputs(enviar_txt = list(texto = "x", n = 1)))
   ok("5.8 consumo ilegible: no llama, no disponible", API$llamadas == 0L && identical(session$returned$estado(), "no_disponible"))
 })
 .mem_falla <- character()
@@ -168,7 +179,7 @@ api_reiniciar(list(resp_tools(bloque_tool("w1", "saldos_bancos"))))
 corridas <- 0L; orig <- ASESOR_FUNCIONES$saldos_bancos
 ASESOR_FUNCIONES$saldos_bancos <- function(...) { corridas <<- corridas + 1L; orig(...) }
 correr_modulo({
-  q(session$setInputs(pregunta = "x", enviar = 1))
+  q(session$setInputs(enviar_txt = list(texto = "x", n = 1)))
   ok("5.9 consumo que no se escribe: se apaga y ninguna herramienta corre",
      identical(session$returned$estado(), "no_disponible") && corridas == 0L && API$llamadas == 1L)
 })
@@ -178,7 +189,7 @@ correr_modulo({
   session$returned$conversacion  # opens the panel's conversation
   output$panel
   conv <- session$returned$conversacion(); conv$preguntas <- ASESOR_MAX_PREGUNTAS_CONV
-  session$setInputs(pregunta = "x", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("5.10 maximo de la conversacion: no llama", API$llamadas == 0L && identical(session$returned$estado(), "listo"))
 })
 
@@ -189,7 +200,7 @@ pedir_vivo <- function(cuerpo_json) { API$llamadas <- API$llamadas + 1L
   list(job = list(is_alive = function() TRUE, kill = function() muerto <<- TRUE), t0 = Sys.time()) }
 pedir_orig <- get(".asesor_pedir", envir = globalenv()); assign(".asesor_pedir", pedir_vivo, envir = globalenv())
 correr_modulo({
-  session$setInputs(pregunta = "x", enviar = 1)
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("6.1 esperando: «Pensando…» y Cancelar", identical(session$returned$estado(), "esperando") &&
        grepl(tr("comun.asesor.cancelar"), html(output$pie_estado$html), fixed = TRUE))
   session$setInputs(cancelar = 1)
@@ -215,6 +226,39 @@ correr_modulo({
   ok("7.2 un boton envia su pregunta", API$llamadas == 1L && identical(conv$pantalla[[1]]$texto, tr("comun.asesor.arranque.saldos_bancos")))
   session$setInputs(arranque = "borrar_todo")
   ok("7.3 un id inventado no envia nada", API$llamadas == 1L)
+})
+
+cat("\n== 8. Pantalla del panel ==\n")
+s3_memoria_reset(); api_reiniciar(); LOG <- list()
+correr_modulo({
+  panel <- sin_escape(output$panel$html)
+  ok("8.1 una linea simple de proteccion, sin la pregunta codificada",
+     grepl(tr("comun.asesor.proteccion"), panel, fixed = TRUE) && !grepl("previa", panel, fixed = TRUE))
+  session$setInputs(pregunta = paste("¿Cuánto me debe", CONTRAPARTES$nombre[5], "?"))
+  ok("8.2 escribir una contraparte no muestra su codigo en ninguna salida",
+     !grepl("C0001", paste(html(output$panel$html), html(output$pie_estado$html), html(output$mensajes$html)), fixed = TRUE))
+  sel <- html(output$selector$html)
+  ok("8.3 el selector trae sus opciones y una etiqueta que dice para que sirve",
+     grepl(CONTRAPARTES$nombre[5], sel, fixed = TRUE) && grepl(tr("comun.asesor.contraparte_etiqueta"), sel, fixed = TRUE) &&
+       grepl(tr("comun.asesor.contraparte_placeholder"), sel, fixed = TRUE))
+  ok("8.4 «Nueva conversación» es un boton con colores del tema, no un enlace",
+     grepl('id="proxy1-nueva"[^>]*class="[^"]*btn btn-outline-secondary', panel) ||
+       grepl('class="[^"]*btn btn-outline-secondary[^"]*"[^>]*id="proxy1-nueva"', panel))
+  ok("8.5 «Ocultar» grande en la cabecera y el boton chico para volver",
+     grepl("hdAsesor.ocultar('proxy1-')", panel, fixed = TRUE) && grepl(tr("comun.asesor.ocultar"), panel, fixed = TRUE) &&
+       grepl("hdAsesor.abrir('proxy1-')", sin_escape(output$mini$html), fixed = TRUE) &&
+       grepl(tr("comun.asesor.boton"), html(output$mini$html), fixed = TRUE))
+  pie <- sin_escape(output$pie_estado$html)
+  ok("8.6 Enviar chico, envia por hdAsesor.enviar, con la ayuda de Enter",
+     grepl("hd-asesor-enviar", pie, fixed = TRUE) && grepl("hdAsesor.enviar('proxy1-')", pie, fixed = TRUE) &&
+       grepl(tr("comun.asesor.ayuda_enter"), pie, fixed = TRUE) && grepl('data-hd-espera="auto"', pie, fixed = TRUE))
+  ok("8.7 la plantilla de «pensando» ya esta en el panel, lista para el navegador",
+     grepl('id="proxy1-pensando_plantilla"', panel, fixed = TRUE) && grepl(tr("comun.asesor.pensando"), panel, fixed = TRUE))
+  v0 <- html(output$pie_estado$html)
+  session$setInputs(enviar_txt = list(texto = "   ", n = 1))
+  ok("8.8 un envio vacio no llama y el pie se vuelve a dibujar (quita el «pensando» del navegador)",
+     API$llamadas == 0L && identical(session$returned$estado(), "listo") &&
+       grepl(tr("comun.asesor.enviar"), html(output$pie_estado$html), fixed = TRUE))
 })
 
 terminar_prueba("test_asesor_module")

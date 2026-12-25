@@ -97,18 +97,32 @@ asesorPanelUI <- function(id) {
       ".hd-asesor-cab strong{flex:1}",
       ".hd-asesor-msjs{flex:1;overflow-y:auto;padding:10px}",
       ".hd-asesor-msj{margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:.86rem;line-height:1.35}",
-      ".hd-asesor-msj.usuario{background:var(--hd-superficie-2);margin-left:36px}",
+      ".hd-asesor-msj.usuario{background:var(--hd-superficie-2);margin-left:36px;white-space:pre-wrap}",
       ".hd-asesor-msj.asesor{border:1px solid var(--hd-borde);margin-right:12px}",
       ".hd-asesor-msj.aviso{background:var(--hd-aviso-suave);color:var(--hd-aviso-texto)}",
       ".hd-asesor-pie{padding:8px 10px;border-top:1px solid var(--hd-borde)}",
       ".hd-asesor-pie textarea{font-size:.86rem}",
-      ".hd-asesor-previa{font-size:.75rem;color:var(--hd-texto-tenue);margin:4px 0}",
+      ".hd-asesor-pie .form-group{margin-bottom:6px}",
+      ".hd-asesor-pie .control-label{font-size:.75rem;font-weight:normal;color:var(--hd-texto-tenue);margin-bottom:2px}",
+      # the picker sits at the bottom of the screen: its list opens upward
+      ".hd-asesor-pie .selectize-dropdown{top:auto !important;bottom:100%;margin-bottom:2px}",
+      ".hd-asesor-proteccion{font-size:.75rem;color:var(--hd-texto-tenue);margin:2px 0 6px}",
+      ".hd-asesor-acciones{display:flex;align-items:center;gap:8px}",
+      ".hd-asesor-acciones .hd-asesor-ayuda{flex:1;font-size:.72rem;color:var(--hd-texto-tenue)}",
+      ".hd-asesor-enviar{padding:2px 12px;font-size:.8rem}",
+      ".hd-asesor-ocultar{font-weight:600}",
+      ".hd-asesor-mini{display:none;position:fixed;right:16px;bottom:16px;z-index:1040;box-shadow:var(--hd-sombra)}",
+      ".hd-asesor-mini.visible{display:inline-block}",
       ".hd-asesor-arranque .btn{font-size:.78rem;margin:0 4px 4px 0;text-align:left}"))),
-    shiny::div(id = ns("caja"), class = "hd-asesor-caja", shiny::uiOutput(ns("panel"), style = "display:contents")))
+    shiny::tags$script(src = "hd_asesor.js?v=1"),
+    shiny::div(id = ns("caja"), class = "hd-asesor-caja", `data-ns` = ns(""),
+               shiny::uiOutput(ns("panel"), style = "display:contents")),
+    shiny::uiOutput(ns("mini"), inline = TRUE))
 }
 
-.asesor_toggle_js <- function(ns, accion = "toggle")
-  sprintf("document.getElementById('%s').classList.%s('abierto'); return false;", ns("caja"), accion)
+# Open, hide and send live in www/hd_asesor.js (window.hdAsesor), so the
+# panel reacts at once, before any trip to the server.
+.asesor_js <- function(ns, accion) sprintf("return hdAsesor.%s('%s');", accion, ns(""))
 
 # ── Server ───────────────────────────────────────────────────────────────────
 
@@ -139,8 +153,15 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
 
     output$boton <- shiny::renderUI({
       if (!activo()) return(NULL)
-      shiny::tags$a(class = "nav-link", href = "#", role = "button", onclick = .asesor_toggle_js(ns),
+      shiny::tags$a(class = "nav-link", href = "#", role = "button", onclick = .asesor_js(ns, "alternar"),
                     shiny::icon("comments"), " ", tr("comun.asesor.boton"))
+    })
+
+    # Collapsed, the panel leaves this small button to open it again.
+    output$mini <- shiny::renderUI({
+      if (!activo()) return(NULL)
+      shiny::tags$button(type = "button", id = ns("mini_btn"), class = "btn btn-primary btn-sm hd-asesor-mini",
+                         onclick = .asesor_js(ns, "abrir"), shiny::icon("comments"), " ", tr("comun.asesor.boton"))
     })
 
     output$panel <- shiny::renderUI({
@@ -149,43 +170,40 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
       shiny::tagList(
         shiny::div(class = "hd-asesor-cab",
           shiny::tags$strong(tr("comun.asesor.titulo")),
-          shiny::actionLink(ns("nueva"), tr("comun.asesor.nueva"), class = "small"),
-          shiny::tags$a(href = "#", class = "btn-close", `aria-label` = tr("comun.asesor.cerrar"),
-                        onclick = .asesor_toggle_js(ns, "remove"))),
+          shiny::actionButton(ns("nueva"), tr("comun.asesor.nueva"), class = "btn btn-outline-secondary btn-sm"),
+          shiny::tags$button(type = "button", class = "btn btn-secondary btn-sm hd-asesor-ocultar",
+                             onclick = .asesor_js(ns, "ocultar"), shiny::icon("chevron-right"), " ", tr("comun.asesor.ocultar"))),
         shiny::div(class = "hd-asesor-msjs", shiny::uiOutput(ns("mensajes"))),
         shiny::div(class = "hd-asesor-pie",
-          shiny::selectizeInput(ns("contraparte"), label = NULL, choices = NULL, width = "100%",
-                                options = list(placeholder = tr("comun.asesor.contraparte_placeholder"))),
+          shiny::uiOutput(ns("selector")),
           shiny::textAreaInput(ns("pregunta"), label = NULL, rows = 2, width = "100%",
                                placeholder = tr("comun.asesor.placeholder")),
-          shiny::uiOutput(ns("previa")),
-          shiny::uiOutput(ns("pie_estado"))))
+          shiny::div(class = "hd-asesor-proteccion", shiny::icon("lock"), " ", tr("comun.asesor.proteccion")),
+          shiny::uiOutput(ns("pie_estado")),
+          # What hdAsesor.enviar() shows at once, while the server takes the question.
+          shiny::div(id = ns("pensando_plantilla"), style = "display:none",
+                     shiny::div(class = "small", shiny::icon("spinner", class = "fa-spin"), " ", tr("comun.asesor.pensando")))))
     })
 
     # The counterparty picker: names as HopDesk has them, so they are coded.
+    # Its choices travel with it (no server-side search): built when the
+    # panel is open and again when the data change, so it never opens empty.
     catalogo <- shiny::reactive({
       if (!activo()) return(NULL)
       asesor_catalogo(asesor_contexto(shared, hoy()))
     })
-    shiny::observe({
+    output$selector <- shiny::renderUI({
       c <- catalogo(); shiny::req(c)
-      shiny::updateSelectizeInput(session, "contraparte", choices = sort(unique(c$contrapartes$nombre)),
-                                  selected = character(), server = TRUE)
+      shiny::selectizeInput(ns("contraparte"), label = tr("comun.asesor.contraparte_etiqueta"),
+                            choices = sort(unique(c$contrapartes$nombre)), selected = character(0), width = "100%",
+                            options = list(placeholder = tr("comun.asesor.contraparte_placeholder")))
     })
     shiny::observeEvent(input$contraparte, {
       n <- input$contraparte
       if (is.null(n) || !nzchar(n)) return()
       shiny::updateTextAreaInput(session, "pregunta", value = trimws(paste(input$pregunta %||% "", n)))
-      shiny::updateSelectizeInput(session, "contraparte", selected = character())
+      shiny::updateSelectizeInput(session, "contraparte", selected = character(0))
     }, ignoreInit = TRUE)
-
-    # What will leave, under the field (§5.2).
-    pregunta_lenta <- shiny::debounce(shiny::reactive(input$pregunta %||% ""), 400)
-    output$previa <- shiny::renderUI({
-      t <- pregunta_lenta(); shiny::req(activo(), nzchar(trimws(t)))
-      cod <- shiny::isolate(asesor_codificar_pregunta(t, conv$tabla, catalogo() %||% list()))
-      shiny::div(class = "hd-asesor-previa", tr("comun.asesor.vista_previa", texto = cod$texto))
-    })
 
     output$mensajes <- shiny::renderUI({
       version(); shiny::req(activo())
@@ -225,7 +243,11 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
           shiny::div(class = "small", tr("comun.asesor.tope.staff", usd = format(round(usd_mes, 2), nsmall = 2), tope = ASESOR_TOPE_USD))
         return(shiny::div(class = "hd-asesor-msj aviso", txt, extra))
       }
-      shiny::actionButton(ns("enviar"), tr("comun.asesor.enviar"), class = "btn btn-primary btn-sm")
+      shiny::div(class = "hd-asesor-acciones",
+        shiny::span(class = "hd-asesor-ayuda", tr("comun.asesor.ayuda_enter")),
+        shiny::tags$button(`data-hd-espera` = "auto", type = "button", id = ns("enviar"),
+                           class = "btn btn-primary btn-sm hd-asesor-enviar",
+                           onclick = .asesor_js(ns, "enviar"), shiny::icon("paper-plane"), " ", tr("comun.asesor.enviar")))
     })
 
     shiny::observeEvent(input$ir, {
@@ -345,7 +367,14 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
       lanzar()
     }
 
-    shiny::observeEvent(input$enviar, enviar(input$pregunta), ignoreInit = TRUE)
+    # hdAsesor.enviar() sends the text with the click (Enter or the button),
+    # so a question typed fast is never read from a stale input$pregunta.
+    # Whatever enviar() decides, the footer and the messages are drawn again:
+    # that clears the "thinking" the browser showed when nothing left.
+    shiny::observeEvent(input$enviar_txt, {
+      on.exit(tocar())
+      enviar(input$enviar_txt$texto)
+    }, ignoreInit = TRUE)
     shiny::observeEvent(input$arranque, {
       h <- as.character(input$arranque %||% "")[1]
       if (!is.na(h) && h %in% ASESOR_HERRAMIENTAS$id) enviar(tr(paste0("comun.asesor.arranque.", h)))

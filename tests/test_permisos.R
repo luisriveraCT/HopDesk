@@ -39,10 +39,14 @@ test_that("Finanzas conserva lo que tenía", {
 })
 
 test_that("Dev y Admin tienen todo lo de cliente, incluido publicar", {
+  # can_use_asesor is the one exception: Luis (2026-12-25) wants the advisor
+  # for Treasury only, turned on per user, so no client tier has it by default.
   for (t in c(TI, "admin")) {
     x <- u(t)
-    for (k in c(permisos_de_grupo("requisiciones"), permisos_de_grupo("tesoreria"), "can_publish_panorama"))
+    for (k in setdiff(c(permisos_de_grupo("requisiciones"), permisos_de_grupo("tesoreria"), "can_publish_panorama"), "can_use_asesor"))
       expect_true(puede(x, k), info = paste(t, k))
+    expect_false(puede(x, "can_use_asesor"), info = t)
+    expect_true(puede(u(t, '{"can_use_asesor": true}'), "can_use_asesor"), info = t)
   }
 })
 
