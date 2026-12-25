@@ -52,6 +52,8 @@ PERMITIDO <- TRUE
 has_capability <- function(user, cap, empresa = NULL) PERMITIDO
 avisos_actividad <- function(...) invisible(TRUE)   # the manual provision's hook (C); avisos.R is not loaded here
 permiso_nombre <- function(p) p
+.usuario_de_sesion <- function() NULL                         # pasivos_autoriza()'s refusal names ...
+permiso_denegado_texto <- function(u, p = NULL) paste("sin", p)   # ... the permission (R/permisos.R)
 save_pasivos_provisions <- function(df, client_id, base = NULL) {
   if (isTRUE(G$falla)) stop("simulated S3 failure")
   G$df <- df; G$guardados <- G$guardados + 1L; invisible(TRUE)
@@ -170,6 +172,13 @@ PERMITIDO <- FALSE
 correr(quote(G$r8 <- session$getReturned()$abrir_provision_manual(PREFILL, cb)))
 PERMITIDO <- TRUE
 ok("without can_edit_provisiones: abrir_provision_manual opens nothing", isFALSE(G$r8) && is.null(G$modal))
+# 8b. The plain "+ Provisión manual" button asks too, before the modal: it
+# used to open it and refuse only at «Guardar», after the form was filled.
+PERMITIDO <- FALSE
+correr(quote(session$setInputs(btn_add_provision_manual = 1)))
+PERMITIDO <- TRUE
+ok("without can_edit_provisiones: «+ Provisión manual» opens no modal and says why",
+   is.null(G$modal) && any(grepl("^error:", G$avisos)))
 
 # 9. The clip on orphan rows (D's orphan provision is p0)
 con_clip <- function(ids) data.frame(provision_id = intersect(ids, "p0"), total = rep(3L, length(intersect(ids, "p0"))))

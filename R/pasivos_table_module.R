@@ -117,6 +117,9 @@ pasivos_table_module_server <- function(id, shared) {
     ppm_estado$al_guardar <- NULL
 
     shiny::observeEvent(input$btn_add_provision_manual, ignoreInit = TRUE, {
+      # The permission before the modal, as abrir_provision_manual() does: it
+      # used to open and refuse only at «Guardar», after the form was filled.
+      if (!pasivos_autoriza("pasivos.create_provision_manual")) return()
       ppm_estado$al_guardar <- NULL   # a plain provision links nothing
       # Use full names (same as show_combined_entry_modal) so stored empresa matches
       # the full-name empresa_sel_rv filter in df_combined → Calendario picks it up.
