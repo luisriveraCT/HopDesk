@@ -54,10 +54,10 @@ clic <- function(sel) {   # a real mouse click at the element's centre
   p <- centro(sel); if (is.null(p)) return(FALSE)
   raton("mousePressed", p[1], p[2]); raton("mouseReleased", p[1], p[2]); TRUE
 }
-# A ☰ entry: when the navbar is collapsed, open it first (as a person would).
+# A ☰ entry: open the ☰ first with its own button (#hd-menu-btn), as a person would.
 menu <- function(sel) {
-  if (is.null(centro(sel)) && !is.null(centro(".navbar-toggler"))) {
-    clic(".navbar-toggler"); espera(sprintf("(function(){ var e = document.querySelector(%s);
+  if (!isTRUE(ev("!!document.querySelector('nav.navbar.hd-menu-abierto')"))) {
+    clic("#hd-menu-btn"); espera(sprintf("(function(){ var e = document.querySelector(%s);
       return !!e && e.getBoundingClientRect().width > 0; })()", js_str(sel)), s = 5)
   }
   clic(sel)
@@ -98,6 +98,7 @@ tryCatch({
        identical(n_burbujas(), 0L) && isTRUE(ev("!document.getElementById('notes_bar') && !document.getElementById('toggle_notes')")))
   ok("L2 el ☰ tiene la entrada del Asesor (llave falsa, sin preguntas)", isTRUE(hay_asesor))
   menu(NOTAS)
+  ok("L3a el ☰ se cerró al abrir Notas", espera("!document.querySelector('nav.navbar.hd-menu-abierto')", s = 5))
   ok("L3 la entrada «Notas del mes» abre Notas a la izquierda, a 340 px, con las notas del servidor",
      espera("document.getElementById('notas').getAttribute('data-estado') === 'abierto'") &&
        espera("!!document.querySelector('#notas .notes-panel-header')") &&
@@ -174,7 +175,7 @@ tryCatch({
   menu(NOTAS)
   ok("T1 Notas abre a todo el ancho",
      espera("document.getElementById('notas').getAttribute('data-estado') === 'abierto'") && isTRUE(abs(caja("#notas")$w - 390) <= 1))
-  ok("T2 el menú se cerró al abrirlo", espera("!document.querySelector('.navbar-collapse.show')", s = 5))
+  ok("T2 el ☰ se cerró al abrirlo", espera("!document.querySelector('nav.navbar.hd-menu-abierto')", s = 5))
   menu(ASESOR)
   ok("T3 abrir el Asesor oculta Notas: uno a la vez, a todo el ancho",
      espera("document.getElementById('ase-caja').getAttribute('data-estado') === 'abierto'") &&

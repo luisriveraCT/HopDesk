@@ -88,6 +88,15 @@ correr_node <- function(lineas) {
   jsonlite::fromJSON(paste(system2(node, js, stdout = TRUE), collapse = ""), simplifyVector = FALSE)
 }
 
+# The ☰ entries close the ☰ panel with its own button (it is not Bootstrap's collapse).
+source("R/panel_lateral.R")
+js_menu <- panel_lateral_abrir_js("notas", menu = TRUE)
+ok("0.1 desde el ☰: primero cierra el panel del ☰ con su propio boton, luego abre",
+   grepl("nav.navbar.hd-menu-abierto", js_menu, fixed = TRUE) && grepl("getElementById('hd-menu-btn')", js_menu, fixed = TRUE) &&
+     grepl("b.click()", js_menu, fixed = TRUE) && endsWith(js_menu, "return hdPanel.abrir('notas');") &&
+     !grepl("navbar-collapse.show", js_menu, fixed = TRUE))
+ok("0.2 fuera del ☰ solo abre", identical(panel_lateral_abrir_js("notas"), "return hdPanel.abrir('notas');"))
+
 if (!nzchar(node)) {
   cat("SKIP: node no está instalado\n")
 } else {

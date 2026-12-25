@@ -35,7 +35,9 @@ panel_lateral_abrir <- function(session, id) session$sendCustomMessage("hd-panel
 # The JS of a menu entry or a button that opens the panel. In the menu (☰)
 # the collapsed navbar closes first, as the phone's «Notas del mes» did.
 panel_lateral_abrir_js <- function(id, menu = FALSE)
-  paste0(if (menu) "var c = document.querySelector('.navbar-collapse.show'); if (c) bootstrap.Collapse.getOrCreateInstance(c).hide(); " else "",
+  # From a ☰ entry: the ☰ panel closes first, by its own button (its JS in
+  # R/ui_components.R closes it only for tab links, outside clicks and Esc).
+  paste0(if (menu) "var n = document.querySelector('nav.navbar.hd-menu-abierto'), b = document.getElementById('hd-menu-btn'); if (n && b) b.click(); " else "",
          sprintf("return hdPanel.abrir('%s');", id))
 
 # A side panel. `id`: its DOM id; `lado`: "der" | "izq"; `titulo`: text;
