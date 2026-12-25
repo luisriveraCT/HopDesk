@@ -92,7 +92,7 @@ passkeys_fila_entrada <- function(boton) {
       "#hd-passkey-ayuda-boton{flex:0 0 auto;width:38px;padding:0;background:transparent;",
       "border:1px solid var(--hd-acceso-oro);color:var(--hd-acceso-oro);font-weight:700}",
       "#hd-passkey-ayuda{flex:1 0 100%;font-size:0.8rem;line-height:1.45;color:var(--hd-acceso-texto-2);",
-      "border-left:2px solid var(--hd-acceso-oro);padding:4px 0 4px 10px}",
+      "border-left:2px solid var(--hd-acceso-oro);padding:4px 0 4px 10px;scroll-margin-bottom:16px}",
       "#hd-passkey-ayuda p{margin:0 0 4px}#hd-passkey-ayuda ol{margin:0 0 4px;padding-left:1.2em}"))),
     boton,
     tags$button(id = "hd-passkey-ayuda-boton", type = "button", class = "btn",
