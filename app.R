@@ -101,6 +101,7 @@ source("R/panorama_historial_module.R")   # T95c
 source("R/panorama_module.R")
 # Asesor con IA (ASESOR_IA_paso1): pilot only, dev bucket; nothing shows elsewhere.
 source("R/asesor_codigos.R")
+source("R/asesor_contexto.R")
 source("R/asesor_herramientas.R")
 source("R/asesor_consumo.R")
 source("R/asesor_api.R")
