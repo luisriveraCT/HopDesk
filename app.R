@@ -2011,9 +2011,9 @@ server <- function(input, output, session) {
     senal = function() tryCatch(shared$usuarios_db(), error = function(e) 0),
     tema = function() tryCatch(correo_tema(current_user_info()$client_id), error = function(e) NULL))
   # Passkeys: «Huella o Face ID» (R/passkeys_modulo.R), opened from the ☰
-  # panel. Never while visiting a client.
-  passkeys_server("pk", usuario = current_user_info,
-    visitando = function() !is.null(tryCatch(jump_client_id(), error = function(e) NULL)))
+  # panel and from Ajustes › «Mi cuenta». Also while visiting a client: the
+  # passkey is the person's, and current_user_info() stays their own account.
+  passkeys <- passkeys_server("pk", usuario = current_user_info)
 
   shared <- list(
     req_version         = req_version,
@@ -2074,6 +2074,7 @@ server <- function(input, output, session) {
     # Invitaciones re-read their own lists when another session changed them.
     usuarios_db       = reactiveVal(0),
     mi_correo         = mi_correo_estado,   # Correo del usuario (4): list(correo, leido)
+    passkeys_abrir    = passkeys$abrir,     # «Huella o Face ID» from Ajustes › «Mi cuenta»
     # T133: after a session changes its OWN password (Usuarios), it renews
     # its login moment so it is not closed as an old one.
     sesion_renovar_login = .t133_renovar_login,
@@ -2542,7 +2543,8 @@ server <- function(input, output, session) {
       # Correo del usuario (4): their address, or «Registra tu correo»; opens «Mi correo».
       if (!in_jump) mi_correo_boton(NS("mic"), tryCatch(mi_correo_estado()$correo, error = function(e) NA_character_)),
       # Passkeys: «Huella o Face ID» (R/passkeys_modulo.R); NULL while the feature is off.
-      if (!in_jump) passkeys_boton(NS("pk"))
+      # Also while visiting: it registers the person's own account.
+      passkeys_boton(NS("pk"))
     )
   })
 
