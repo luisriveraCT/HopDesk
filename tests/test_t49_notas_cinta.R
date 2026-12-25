@@ -1,10 +1,11 @@
 # =============================================================================
 # tests/test_t49_notas_cinta.R
-# T49: the app's floating "Notas del mes" (fixed 16 px from the bottom on
-# every tab, R/ui_components.R) fell on La Cinta's name in Panorama. Only
-# while the active tab shows a Cinta it sits above it (www/panorama.css); on
-# any other tab it stays where it was. Static: the browser check is in
-# reportes/T49_LISTO.md.
+# T49: the app's floating "Notas del mes" fell on La Cinta's name in
+# Panorama; it sat above it only while the active tab showed a Cinta. Since
+# the side panel (R/panel_lateral.R) the button is gone, and the bubbles of a
+# hidden panel keep the rule, by the Cinta's own height (--pan-cinta-alto,
+# www/panorama.css). Static: the browser check is in reportes/T49_LISTO.md
+# and tests/test_panel_lateral_chromote.R (L18).
 #
 # Run from project root:  Rscript tests/test_t49_notas_cinta.R
 # =============================================================================
@@ -22,30 +23,17 @@ css <- gsub("(?s)/\\*.*?\\*/", "", css, perl = TRUE)      # comments out, also m
 reglas <- regmatches(css, gregexpr("[^{}]+\\{[^{}]*\\}", css))[[1]]
 sel  <- trimws(sub("\\{.*$", "", reglas))
 body <- sub("^[^{]*\\{", "", sub("\\}$", "", reglas))
-SEL <- "body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-toggle-bar"
-
 ok("the Cinta's height is one variable, 44px", grepl(":root\\s*\\{\\s*--pan-cinta-alto:\\s*44px;", css))
 ok(".pan-cinta takes its height from that variable",
    any(sel == ".hd-panorama .pan-cinta" & grepl("height:\\s*var\\(--pan-cinta-alto\\)", body)))
-lift <- body[sel == SEL]
-ok("one rule lifts the button, tied to the ACTIVE tab showing a Cinta, by the same variable",
-   length(lift) >= 1L && grepl("bottom:\\s*calc\\(var\\(--pan-cinta-alto\\)\\s*\\+\\s*28px\\)", lift[1]))
-ok("with reduced motion (the Cinta wraps and grows) a fixed, higher place",
-   length(lift) == 2L && grepl("bottom:\\s*90px", lift[2]) &&
-     grepl("@media \\(prefers-reduced-motion: reduce\\)[^@]*body:has\\(\\.tab-pane\\.active", css))
-ok("the lift only moves the button: no transition, nothing but bottom",
-   all(grepl("^\\s*bottom:[^;]+;\\s*$", lift)))
-CARA <- "body:has(.tab-pane.active .hd-panorama .pan-cinta) .notes-bar-btn:not(.notes-open):not(:hover)"
-cara <- body[sel == CARA]
-ok("…and, only there, an opaque face (over the navy Clima card); open and hover keep theirs",
-   length(cara) == 1L && grepl("^\\s*background:\\s*var\\(--bs-body-bg\\);\\s*$", cara))
-ok("no other rule of panorama.css reaches outside .hd-panorama",
-   all(grepl("^(\\.hd-panorama|:root|from|to|@media)", sel) | sel %in% c(SEL, CARA)))
+ok("the rules for the old floating button are gone (.notes-toggle-bar, its face over the Clima card)",
+   !grepl("notes-toggle-bar", css, fixed = TRUE) && !grepl("notes-bar-btn", css, fixed = TRUE))
+ok("nothing in panorama.css reaches outside .hd-panorama",
+   all(grepl("^(\\.hd-panorama|:root|from|to|@media)", sel)))
 # Since the side panel (R/panel_lateral.R) the floating button is gone: what
 # sits at the bottom now are the bubbles of a hidden panel (#hd-burbujas,
-# bottom-right, above Shiny's notices: --hd-avisos-alto). The
-# rules above for .notes-toggle-bar no longer reach anything (panorama.css is
-# B's; its cleanup is asked for). The bubbles keep T49's rule: 16 px from the
+# bottom-right, above Shiny's notices: --hd-avisos-alto). The bubbles keep
+# T49's rule: 16 px from the
 # bottom, above the Cinta by the same variable, 90 px with reduced motion
 # (always plus the notices' height).
 pl <- paste(readLines("R/panel_lateral.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
