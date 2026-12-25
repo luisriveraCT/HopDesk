@@ -267,7 +267,7 @@ empresasUI <- function(id) {
                               placeholder = tr("tablas.empresas.ej.nombre_corto"))
                   ),
                   column(6,
-                    textInput(ns("new_rfc"), "RFC",
+                    textInput(ns("new_rfc"), tr("tablas.empresas.rfc"),
                               placeholder = tr("tablas.empresas.ej.rfc"))
                   )
                 ),
@@ -374,7 +374,7 @@ empresasUI <- function(id) {
           tags$small(class = "text-muted d-block mb-2", tr("tablas.empresas.nombre_corto_fijo"))
         ),
         column(5,
-          textInput(ns("edit_rfc"), "RFC",
+          textInput(ns("edit_rfc"), tr("tablas.empresas.rfc"),
                     value = row$rfc %||% "", width = "100%")
         )
       ),
