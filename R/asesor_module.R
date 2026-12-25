@@ -257,12 +257,35 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
                    respaldo = isTRUE(q$respaldo),
                    duracion_s = if (is.null(q$t0)) 0 else round(as.numeric(difftime(Sys.time(), q$t0, units = "secs")), 1),
                    request_id = paste(q$request_ids %||% character(), collapse = ","))
-      c <- shiny::isolate(cid())
+      # One row per question, only in hd-admin (class S, R/app_audit.R): the
+      # client's log shows only «empezó» and «terminó» (Luis, 2026-12-25 PM).
       tryCatch(log_action(u$user, module = "asesor", action = "asesor_pregunta", description = tr("comun.asesor.log.descripcion"),
-                          metadata = meta, client_id = c,
-                          viewer_home_client_id = tryCatch(shiny::isolate(shared$home_client_id()), error = function(e) c)),
+                          metadata = meta, client_id = shiny::isolate(cid()), viewer_home_client_id = .T87_CASA_STAFF),
                error = function(e) message("[asesor] log no escrito: ", conditionMessage(e)))
     }
+
+    # What the client sees of the advisor, like a login (Luis, 2026-12-25 PM):
+    # «empezó» at this session's first question for a client, «terminó» when
+    # the Shiny session ends. Class C: a user who got the permission by
+    # accident shows up there. One pair per client the session asked in.
+    sesiones <- list()
+    sesion_inicio <- function(u, c) {
+      if (!is.null(sesiones[[c]])) return(invisible())
+      casa <- tryCatch(shiny::isolate(shared$home_client_id()), error = function(e) c)
+      sesiones[[c]] <<- list(user = u$user, casa = casa, fin = tr("comun.asesor.log.sesion_fin"))
+      tryCatch(log_action(u$user, module = "asesor", action = "asesor_sesion_inicio", description = tr("comun.asesor.log.sesion_inicio"),
+                          client_id = c, viewer_home_client_id = casa),
+               error = function(e) message("[asesor] log no escrito: ", conditionMessage(e)))
+      invisible()
+    }
+    session$onSessionEnded(function() {
+      for (c in names(sesiones)) {
+        s <- sesiones[[c]]
+        tryCatch(log_action(s$user, module = "asesor", action = "asesor_sesion_fin", description = s$fin,
+                            client_id = c, viewer_home_client_id = s$casa),
+                 error = function(e) message("[asesor] log no escrito: ", conditionMessage(e)))
+      }
+    })
 
     terminar <- function(resultado, texto = NULL) {
       sondeo(FALSE); pend <<- NULL; progreso(character())
@@ -331,8 +354,7 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
       if (!isTRUE(activo())) {
         if (!is.null(u) && !is.null(cid()))
           tryCatch(log_action(u$user, module = "asesor", action = "asesor_pregunta", description = tr("comun.asesor.log.descripcion"),
-                              metadata = list(resultado = "sin_permiso"), client_id = cid(),
-                              viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) cid())),
+                              metadata = list(resultado = "sin_permiso"), client_id = cid(), viewer_home_client_id = .T87_CASA_STAFF),
                    error = function(e) NULL)
         return()
       }
@@ -344,6 +366,7 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
         shiny::showNotification(tr("comun.asesor.max_conv"), type = "warning", duration = 6)
         return()
       }
+      sesion_inicio(u, cid())
       cod <- asesor_codificar_pregunta(texto, conv$tabla, catalogo() %||% list())
       conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "usuario", texto = texto, tabs = NULL)
       asesor_abrir_pregunta(conv, cod$texto, hoy(), shiny::isolate(zona()))

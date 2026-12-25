@@ -4641,6 +4641,8 @@
   "comun.asesor.tope.staff": "Spent this month: {usd} USD of a {tope} USD cap.",
   "comun.asesor.log.consumo": "AI advisor usage ({cliente})",
   "comun.asesor.log.descripcion": "Question to the AI advisor",
+  "comun.asesor.log.sesion_fin": "Stopped using the AI advisor",
+  "comun.asesor.log.sesion_inicio": "Started using the AI advisor",
   "comun.asesor.tapado.correo": "[email]",
   "comun.asesor.tapado.folio": "[id]",
   "comun.asesor.tapado.rfc": "[tax ID]",

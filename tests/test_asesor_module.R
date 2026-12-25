@@ -21,6 +21,9 @@
 #      side panel (Ocultar, Cerrar) opened from the menu; the small Enviar that sends through
 #      hdAsesor.enviar() with the "thinking" template ready; an empty send
 #      calls nothing and redraws the footer
+#   9  the client's log (Luis, 2026-12-25 PM): each question's row only in
+#      hd-admin (class S); the client sees asesor_sesion_inicio at the
+#      session's first question and asesor_sesion_fin when it ends (class C)
 # Run from project root:  Rscript tests/test_asesor_module.R
 # =============================================================================
 cat("=== test_asesor_module ===\n\n")
@@ -30,9 +33,10 @@ Sys.setenv(S3_BUCKET = DEV)   # the in-memory S3 answers; nothing reaches a buck
 FULL <- .s3_key(ASESOR_CONSUMO_LLAVE, client_id = .HD_ADMIN_CID)
 lee <- function() get0(FULL, envir = .mem, inherits = FALSE)
 LOG <- list()
+log_action_real <- log_action
 log_action <- function(user, module, action, description, ..., metadata = NULL, client_id = NULL, viewer_home_client_id = NULL)
   LOG[[length(LOG) + 1L]] <<- list(user = user, module = module, action = action, description = description,
-                                   metadata = metadata, client_id = client_id)
+                                   metadata = metadata, client_id = client_id, casa = viewer_home_client_id)
 assign("log_action", log_action, envir = globalenv())
 
 cat("== 1. Candado del piloto ==\n")
@@ -268,5 +272,53 @@ correr_modulo({
      API$llamadas == 0L && identical(session$returned$estado(), "listo") &&
        grepl(tr("comun.asesor.enviar"), html(output$pie_estado$html), fixed = TRUE))
 })
+
+cat("\n== 9. Registro del cliente ==\n")
+acciones <- function(a) Filter(function(l) identical(l$action, a), LOG)
+s3_memoria_reset(); api_reiniciar(); LOG <- list()
+correr_modulo({
+  ok("9.0 abrir el panel sin preguntar no deja nada", !length(LOG))
+  API$cola <- list(resp_texto("Uno."), resp_texto("Dos."))
+  session$setInputs(enviar_txt = list(texto = "¿Cuánto tengo en bancos?", n = 1))
+  session$setInputs(enviar_txt = list(texto = "¿Y ayer?", n = 2))
+  pr <- acciones("asesor_pregunta"); ini <- acciones("asesor_sesion_inicio")
+  ok("9.1 cada pregunta va solo a hd-admin: casa hd-admin, cliente networks, clase S",
+     length(pr) == 2L && all(vapply(pr, function(l) identical(l$casa, .T87_CASA_STAFF) && identical(l$client_id, "networks"), NA)) &&
+       identical(t87_clase_accion("asesor_pregunta"), "S"))
+  ok("9.2 la primera pregunta de la sesion deja un «empezó» (clase C, casa del usuario, sin metadatos); la segunda no",
+     length(ini) == 1L && identical(ini[[1]]$client_id, "networks") && identical(ini[[1]]$casa, "networks") &&
+       is.null(ini[[1]]$metadata) && identical(ini[[1]]$description, tr("comun.asesor.log.sesion_inicio")) &&
+       identical(t87_clase_accion("asesor_sesion_inicio"), "C") &&
+       which(vapply(LOG, function(l) l$action, "") == "asesor_sesion_inicio") < which(vapply(LOG, function(l) l$action, "") == "asesor_pregunta")[1])
+  ok("9.3 mientras sigue la sesion no hay «terminó»", !length(acciones("asesor_sesion_fin")))
+})
+fin <- acciones("asesor_sesion_fin")
+ok("9.4 al terminar la sesion, un «terminó» (clase C) para el mismo cliente y usuario",
+   length(fin) == 1L && identical(fin[[1]]$client_id, "networks") && identical(fin[[1]]$casa, "networks") &&
+     identical(fin[[1]]$user, "ana") && identical(fin[[1]]$description, tr("comun.asesor.log.sesion_fin")) &&
+     identical(t87_clase_accion("asesor_sesion_fin"), "C"))
+LOG <- list()
+correr_modulo({ invisible(output$panel) })
+ok("9.5 una sesion sin preguntas no deja «empezó» ni «terminó»", !length(LOG))
+LOG <- list()
+correr_modulo({
+  session$setInputs(enviar_txt = list(texto = "x", n = 1))
+}, shared = shared_de(u = usuario_de("analysis")))
+ok("9.6 un «enviar» sin permiso: su fila va a hd-admin y no abre sesion",
+   length(LOG) == 1L && identical(LOG[[1]]$action, "asesor_pregunta") && identical(LOG[[1]]$casa, .T87_CASA_STAFF))
+# The real log_action, its write queue captured: hd-admin keeps the question,
+# the client's folder gets nothing; «empezó» lands in the client's folder.
+COLA <- list()
+cola_real <- .audit_queue
+assign(".audit_queue", function(cid, fila) COLA[[length(COLA) + 1L]] <<- list(cid = cid, accion = fila$action), envir = globalenv())
+r <- tryCatch({
+  log_action_real("ana", "asesor", "asesor_pregunta", "x", client_id = "networks", viewer_home_client_id = .T87_CASA_STAFF)
+  log_action_real("ana", "asesor", "asesor_sesion_inicio", "x", client_id = "networks", viewer_home_client_id = "networks")
+  TRUE
+}, error = function(e) conditionMessage(e))
+assign(".audit_queue", cola_real, envir = globalenv())
+ok("9.7 log_action real: la pregunta solo a hd-admin; el «empezó» solo a la carpeta del cliente",
+   isTRUE(r) && length(COLA) == 2L && identical(COLA[[1]]$cid, .T87_CASA_STAFF) && identical(COLA[[1]]$accion, "asesor_pregunta") &&
+     identical(COLA[[2]]$cid, "networks") && identical(COLA[[2]]$accion, "asesor_sesion_inicio"), paste(unlist(COLA), collapse = " "))
 
 terminar_prueba("test_asesor_module")
