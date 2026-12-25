@@ -75,6 +75,42 @@ PASSKEY_CONTEO_S      <- 60   # the Usuarios editor's count of passkeys
 }
 passkeys_activo <- function() !is.null(.pk_cfg())
 
+# ── Sign-in page: the button and its «?» ────────────────────────────────────
+# The first time there is no passkey yet, so «Entrar con huella o Face ID»
+# answers "no matching passkeys". The «?» next to it shows the steps to
+# register one (password first, then ☰ › «Huella o Face ID»). It shows and
+# hides them in the browser: no dialog, nothing on the server. The row is
+# shown only where www/passkeys.js marks the page (html.hd-passkey-si), the
+# same moment it shows the button; app.R draws it only when passkeys_activo().
+passkeys_fila_entrada <- function(boton) {
+  abrir <- tr("cuentas.passkey.ayuda.abrir")
+  tags$div(class = "hd-passkey-fila",
+    tags$style(HTML(paste0(
+      ".hd-passkey-fila{display:none;flex-wrap:wrap;align-items:stretch;gap:8px;margin-top:10px}",
+      "html.hd-passkey-si .hd-passkey-fila{display:flex}",
+      ".hd-passkey-fila #hd-passkey-entrar{flex:1 1 0;min-width:0}",
+      "#hd-passkey-ayuda-boton{flex:0 0 auto;width:38px;padding:0;background:transparent;",
+      "border:1px solid var(--hd-acceso-oro);color:var(--hd-acceso-oro);font-weight:700}",
+      "#hd-passkey-ayuda{flex:1 0 100%;font-size:0.8rem;line-height:1.45;color:var(--hd-acceso-texto-2);",
+      "border-left:2px solid var(--hd-acceso-oro);padding:4px 0 4px 10px}",
+      "#hd-passkey-ayuda p{margin:0 0 4px}#hd-passkey-ayuda ol{margin:0 0 4px;padding-left:1.2em}"))),
+    boton,
+    tags$button(id = "hd-passkey-ayuda-boton", type = "button", class = "btn",
+      title = abrir, `aria-label` = abrir,
+      `aria-expanded` = "false", `aria-controls` = "hd-passkey-ayuda",
+      onclick = paste0("var a=document.getElementById('hd-passkey-ayuda');a.hidden=!a.hidden;",
+                       "this.setAttribute('aria-expanded',a.hidden?'false':'true');"),
+      "?"),
+    tags$div(id = "hd-passkey-ayuda", hidden = NA,
+      tags$p(tags$strong(tr("cuentas.passkey.ayuda.titulo"))),
+      tags$ol(
+        tags$li(tr("cuentas.passkey.ayuda.paso1")),
+        tags$li(tr("cuentas.passkey.ayuda.paso2", boton = tr("cuentas.passkey.boton"))),
+        tags$li(tr("cuentas.passkey.ayuda.paso3")),
+        tags$li(tr("cuentas.passkey.ayuda.paso4", entrar = tr("cuentas.passkey.entrar")))),
+      tags$p(tr("cuentas.passkey.ayuda.dispositivo"))))
+}
+
 # ── Bytes ────────────────────────────────────────────────────────────────────
 .pk_b64u <- function(raw) gsub("=+$", "", chartr("+/", "-_", openssl::base64_encode(raw)))
 # raw, or NULL when `s` is not base64url text
