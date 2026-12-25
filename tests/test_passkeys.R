@@ -335,8 +335,8 @@ source("R/passkeys_modulo.R")
 REAUT <- new.env(); REAUT$n <- 0L
 sesion_reautenticar <- function(u, p) { REAUT$n <- REAUT$n + 1L; identical(p, "buena") }
 RELOJ <- new.env(); RELOJ$t <- T0
-ARGS <- function(usuario = list(user = "ana", client_id = "networks"))
-  list(usuario = shiny::reactive(usuario), ahora = function() RELOJ$t)
+ARGS <- function(usuario = list(user = "ana", client_id = "networks"), visitando = FALSE)
+  list(usuario = shiny::reactive(usuario), visitando = function() visitando, ahora = function() RELOJ$t)
 aviso_de <- function(output) paste(as.character(output$aviso$html %||% ""), collapse = "")
 n_ana <- function() sum(MEM$t$llaves$huella == .pk_huella("ana", CFG$llave))
 op_reg <- function() passkey_opciones_registro("ana", CFG, NULL, RELOJ$t)
@@ -372,8 +372,10 @@ op_reg <- function() passkey_opciones_registro("ana", CFG, NULL, RELOJ$t)
 n_beto <- function() sum(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave))
 VISITA <- list(user = "Beto", client_id = "hd-admin", visitando = "cliente9")
 op_beto <- function() passkey_opciones_registro("beto", CFG, NULL, RELOJ$t)
-abrio <- NA
-.atrapar(shiny::testServer(passkeys_server, args = ARGS(VISITA), {
+abrio <- NA; VENTANA <- ""
+showModal <- function(ui, ...) VENTANA <<- paste(as.character(ui), collapse = "")   # the dialog, as drawn
+tr_clave <- tr; tr <- function(clave, ...) paste(c(clave, unlist(list(...))), collapse = " ")   # the key and its values
+.atrapar(shiny::testServer(passkeys_server, args = ARGS(VISITA, visitando = TRUE), {
   abrio <<- isTRUE(session$returned$abrir())
   antes <- n_beto(); n_log <- length(LOG)
   session$setInputs(pwd = "buena", registrar = 1)
@@ -386,6 +388,14 @@ abrio <- NA
        !any(grepl("cliente9", unlist(MEM$t), fixed = TRUE)))
 }))
 ok("15i abrir() (la línea de Ajustes) abre la misma ventana, también visitando", isTRUE(abrio))
+ok("15k visitando, la ventana dice que la huella es para su cuenta, con su usuario",
+   grepl('id="proxy1-visita"', VENTANA, fixed = TRUE) &&
+     grepl("cuentas.passkey.visita Beto", VENTANA, fixed = TRUE))
+VENTANA <- ""
+.atrapar(shiny::testServer(passkeys_server, args = ARGS(), { session$returned$abrir() }))
+ok("15l en casa la ventana no trae esa línea", grepl("cuentas.passkey.texto", VENTANA, fixed = TRUE) &&
+     !grepl("visita", VENTANA, fixed = TRUE))
+rm(showModal); tr <- tr_clave
 apagado <- NA
 con_env(c(HOPDESK_PASSKEY_RP = ""), .atrapar(shiny::testServer(passkeys_server, args = ARGS(), {
   apagado <<- session$returned$abrir()
@@ -438,12 +448,20 @@ ok("16f el botón de ☰ se ofrece también al visitar un cliente",
    grepl('\n      passkeys_boton(NS("pk"))', APP, fixed = TRUE) && !grepl("in_jump) passkeys_boton", APP, fixed = TRUE))
 # Whose account: current_user_info() is built from the sign-in (res_auth) and
 # never from the visit; the module gets exactly that, and nothing about the visit.
+MOD <- paste(grep("^\\s*#", readLines("R/passkeys_modulo.R", warn = FALSE, encoding = "UTF-8"), value = TRUE, invert = TRUE), collapse = "\n")   # code, no comments
 cui <- regmatches(APP, regexpr("current_user_info <- reactive\\(\\{.*?\n  \\}\\)", APP))
 ok("16k el módulo recibe current_user_info(), que sale de la entrada y nunca de la visita",
    length(cui) == 1L && grepl("res_auth$client_id", cui, fixed = TRUE) &&
      !grepl("jump_client_id|effective_client_id|home_client_id", cui) &&
-     grepl('passkeys <- passkeys_server("pk", usuario = current_user_info)\n', APP, fixed = TRUE) &&
-     !"visitando" %in% names(formals(passkeys_server)))
+     grepl('passkeys <- passkeys_server("pk", usuario = current_user_info,\n', APP, fixed = TRUE) &&
+     # visitando() only draws the dialog's line: used once, there
+     lengths(regmatches(MOD, gregexpr("visitando()", MOD, fixed = TRUE))) == 1L &&
+     grepl('if (isTRUE(tryCatch(visitando(), error = function(e) FALSE)))\n          tags$p(class = "alert alert-info py-2 small", id = ns("visita"),', MOD, fixed = TRUE))
+# The line's text, with the user, in es and en
+I18N_V <- new.env(); sys.source("R/i18n.R", envir = I18N_V)
+ok("16m «para tu cuenta (usuario X)» en es y en, con el usuario",
+   grepl("para tu cuenta (usuario Beto)", I18N_V$tr("cuentas.passkey.visita", usuario = "Beto", idioma = "es"), fixed = TRUE) &&
+     grepl("for your account (user Beto)", I18N_V$tr("cuentas.passkey.visita", usuario = "Beto", idioma = "en"), fixed = TRUE))
 ok("16l Ajustes abre el mismo diálogo: shared$passkeys_abrir = lo que devuelve el módulo",
    grepl("passkeys_abrir    = passkeys$abrir,", APP, fixed = TRUE))
 

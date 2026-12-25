@@ -35,9 +35,11 @@ passkeys_boton <- function(ns) {
 }
 
 # The module. `usuario()`: current_user_info() -- the signed-in person (user,
-# home client_id), the same while visiting a client. Returns list(abrir):
-# opens the dialog from elsewhere (Ajustes).
-passkeys_server <- function(id, usuario, ahora = Sys.time) {
+# home client_id), the same while visiting a client. `visitando()`: TRUE
+# while staff visits a client; it only adds a line to the dialog saying the
+# passkey is for their own account (who registers it never depends on it).
+# Returns list(abrir): opens the dialog from elsewhere (Ajustes).
+passkeys_server <- function(id, usuario, visitando = function() FALSE, ahora = Sys.time) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     version <- reactiveVal(0L)
@@ -66,6 +68,9 @@ passkeys_server <- function(id, usuario, ahora = Sys.time) {
       showModal(modalDialog(
         title = tr("cuentas.passkey.titulo"),
         tags$p(tr("cuentas.passkey.texto")),
+        if (isTRUE(tryCatch(visitando(), error = function(e) FALSE)))
+          tags$p(class = "alert alert-info py-2 small", id = ns("visita"),
+                 tr("cuentas.passkey.visita", usuario = trimws(as.character(usuario()$user %||% "")))),
         uiOutput(ns("lista")),
         tags$hr(),
         textInput(ns("dispositivo"), tr("cuentas.passkey.dispositivo"), width = "100%"),

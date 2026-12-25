@@ -2788,6 +2788,7 @@
   "cuentas.passkey.boton": "Fingerprint or Face ID",
   "cuentas.passkey.titulo": "Sign in with fingerprint or Face ID",
   "cuentas.passkey.texto": "Register this device to sign in with its fingerprint, Face ID or PIN, without typing your password. To register it, confirm your password. If you change your password, you will need to register it again.",
+  "cuentas.passkey.visita": "You are visiting a client, but the fingerprint is yours: it is registered for your account (user {usuario}), not for the client.",
   "cuentas.passkey.lista": "Registered devices",
   "cuentas.passkey.ninguno": "No devices registered yet.",
   "cuentas.passkey.ilegible": "Could not read the list of devices. Try again later.",

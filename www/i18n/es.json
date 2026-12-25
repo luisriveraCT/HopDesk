@@ -2788,6 +2788,7 @@
   "cuentas.passkey.boton": "Huella o Face ID",
   "cuentas.passkey.titulo": "Entrar con huella o Face ID",
   "cuentas.passkey.texto": "Registra este dispositivo para entrar con su huella, Face ID o PIN, sin teclear la contraseña. Para registrarlo, confirma tu contraseña. Si cambias tu contraseña, tendrás que registrarlo otra vez.",
+  "cuentas.passkey.visita": "Visitas a un cliente, pero la huella es tuya: se registra para tu cuenta (usuario {usuario}), no para el cliente.",
   "cuentas.passkey.lista": "Dispositivos registrados",
   "cuentas.passkey.ninguno": "Todavía no hay dispositivos registrados.",
   "cuentas.passkey.ilegible": "No se pudo leer la lista de dispositivos. Intenta más tarde.",
