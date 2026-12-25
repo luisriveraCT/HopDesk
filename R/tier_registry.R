@@ -295,7 +295,8 @@ HD_PESTANA_ARCHIVOS <- list(
 HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores_module.R",
                              "audit_log_viewer_module.R", "settings_cuentas.R", "settings_bp.R",
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
-                             "settings_mercado.R", "settings_mercado_series.R", "actualizador.R")
+                             "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
+                             "settings_asesor_contexto.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.
@@ -331,6 +332,9 @@ HD_ARCHIVOS_PERMISO <- list(
   "settings_mercado.R"        = "can_capture_market_calendar",
   # Piece 3 of the list without Yahoo: market series by code (staff only).
   "settings_mercado_series.R" = "can_manage_market_series",
+  # Asesor: notas de contexto (Ajustes): the screen opens with the key to
+  # write notes (every tier that approves has it too).
+  "settings_asesor_contexto.R" = "can_edit_asesor_contexto",
   # Actualizador FASE 2: the computers table of the local updater's card (in
   # Usuarios); only a session that may download the updater receives it.
   "actualizador.R"            = "can_download_updater")

@@ -859,3 +859,4 @@ R/asesor_contexto.R	Notas de operacion aprobadas por el cliente. Son contexto, n
 R/asesor_contexto.R	No las cites textualmente.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
 R/asesor_contexto.R	General:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
 R/asesor_contexto.R	Por contraparte:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/hd_registro.R	Asesor: notas de contexto (Ajustes)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)

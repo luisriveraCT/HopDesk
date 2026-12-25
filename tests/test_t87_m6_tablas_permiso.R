@@ -47,10 +47,15 @@ ADMIN <- "admin"; DEV <- nivel_ti(); STAFF <- setdiff(niveles_staff(), nivel_top
 
 cat("== 1. Admin sin el permiso no; Dev sí ==\n")
 ok("1.0 la pantalla tiene sus tablas (usuarios y actividad entre ellas)", all(c("usuarios", "actividad") %in% PANTALLA))
-ok("1.1 Admin sin can_view_tiers no recibe ninguna",
-   !any(vapply(PANTALLA, function(t) nivel_tabla_permitida_usuario(sesion(ADMIN), t), logical(1))))
+# Each table without ITS gate's permission (a tier may hold some gates by
+# default: Admin and Finanzas write the advisor's notes, Asesor paso 1b).
+sin_puerta <- function(tier, t) sesion(tier, sprintf('{"%s": false}', puerta_de(hd_registro[[t]])))
+ok("1.1 Admin sin el permiso de cada tabla no la recibe (can_view_tiers incluido)",
+   !any(vapply(PANTALLA, function(t) nivel_tabla_permitida_usuario(sin_puerta(ADMIN, t), t), logical(1))) &&
+   !any(vapply(PANTALLA[vapply(PANTALLA, function(t) identical(puerta_de(hd_registro[[t]]), "can_view_tiers"), TRUE)],
+               function(t) nivel_tabla_permitida_usuario(sesion(ADMIN), t), logical(1))))
 ok("1.2 Finanzas tampoco",
-   !any(vapply(PANTALLA, function(t) nivel_tabla_permitida_usuario(sesion("finance"), t), logical(1))))
+   !any(vapply(PANTALLA, function(t) nivel_tabla_permitida_usuario(sin_puerta("finance", t), t), logical(1))))
 ok("1.3 Dev las recibe", all(vapply(PANTALLA, function(t) nivel_tabla_permitida_usuario(sesion(DEV), t), logical(1))))
 
 cat("== 2. Admin con el permiso dado a mano ==\n")
