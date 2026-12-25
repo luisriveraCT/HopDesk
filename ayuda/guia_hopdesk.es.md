@@ -14,7 +14,7 @@ Guía de uso de HopDesk para el asesor con IA (herramienta ayuda_hopdesk).
 
 HopDesk muestra la tesorería del grupo: lo que se cobra y se paga, los bancos, los pasivos y el flujo de caja. Lo que ves depende de tu nivel y de tus permisos. Si no encuentras una pestaña o un botón, puede que tu nivel no lo tenga: pídeselo al administrador de tu empresa.
 
-**La barra de arriba.** El botón ☰ ({{comun.menu.abrir}}) abre el menú con todas tus pestañas. Ahí también están {{comun.movil.notas_mes}}, el asesor, tu usuario y {{comun.app.salir}}. Junto al ☰ se lee el nombre de la pestaña en la que estás. Si el ☰ muestra un número, son facturas vencidas recientes (ver {{comun.app.pestana.vencidos}}).
+**La barra de arriba.** El botón ☰ ({{comun.menu.abrir}}) abre el menú con todas tus pestañas. Ahí también están {{comun.movil.notas_mes}}, el asesor, tu usuario y {{comun.app.salir}}. En el teléfono, el ☰ solo trae las pestañas que elegiste para el teléfono, y lo demás (incluidos {{comun.movil.notas_mes}} y el asesor) está en «⋯». Junto al ☰ se lee el nombre de la pestaña en la que estás. Si el ☰ muestra un número, son facturas vencidas recientes (ver {{comun.app.pestana.vencidos}}).
 
 **La barra de controles.** Aparece en todas las pestañas menos {{panorama.pestana}}, {{comun.app.pestana.reporte}}, {{comun.app.pestana.usuarios}} y {{comun.app.pestana.empresas}}. De izquierda a derecha:
 - las empresas del grupo, como botones con sus iniciales: elige cuáles ver;
@@ -29,7 +29,7 @@ En el teléfono, los botones de acción quedan detrás de «⋯» ({{comun.movil
 **Configuración.** El engrane abre {{tablas.ajustes.hub.titulo}}. En {{tablas.ajustes.hub.modulos}} están {{tablas.ajustes.hub.intercompany}}, {{tablas.ajustes.hub.business_partners}}, {{tablas.ajustes.hub.cuentas}} y {{tablas.ajustes.hub.politicas}}. Con su permiso aparece {{tablas.ajustes.hub.sincronizacion}}. En {{tablas.ajustes.hub.mi_cuenta}} puedes registrar {{cuentas.passkey.boton}} para entrar con tu huella, si tu empresa lo tiene encendido.
 
 **Notas y el asesor: los paneles laterales.**
-- {{comun.movil.notas_mes}} se abre a la izquierda y el asesor a la derecha, cada uno desde su opción del ☰. En la laptop pueden estar los dos abiertos; en el teléfono, uno a la vez y a todo el ancho.
+- {{comun.movil.notas_mes}} se abre a la izquierda y el asesor a la derecha, cada uno desde su opción del ☰ (en el teléfono, desde «⋯»). En la laptop pueden estar los dos abiertos; en el teléfono, uno a la vez y a todo el ancho.
 - Para hacer un panel más ancho o más angosto, arrastra su orilla interior.
 - {{comun.panel.ocultar}} lo esconde y deja dos burbujas abajo a la derecha: el ícono lo vuelve a abrir y la «×» lo cierra.
 - {{comun.panel.cerrar}} lo cierra sin dejar nada.
