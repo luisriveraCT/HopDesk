@@ -2820,7 +2820,6 @@
   "cuentas.passkey.log.permisos": "Desbloqueó la configuración de niveles con huella o Face ID",
   "niveles.log.accion.quitar_huellas": "quitar las huellas de una cuenta",
   "cuentas.mi_correo.registrar": "Registra tu correo",
-  "cuentas.mi_correo.actual": "Mi correo: {correo}",
   "cuentas.mi_correo.titulo": "Mi correo",
   "cuentas.mi_correo.ayuda": "A este correo te llegan tus avisos y el resumen de la semana. Te mandaremos un código para confirmar que es tuyo.",
   "cuentas.mi_correo.campo": "Correo",

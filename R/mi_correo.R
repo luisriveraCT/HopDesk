@@ -109,16 +109,19 @@ mi_correo_email_html <- function(nombre, codigo, tema = NULL, idioma = NULL) {
                footer = .email_footer_default(t("pie"), idioma))
 }
 
-# The line under the user's name in the ☰ panel: their address, or a call to
-# register one. A button (no form): it opens the dialog.
+# The line under the user's name in the ☰ panel, only while the account has
+# no confirmed address: a call to register one. Once it has one the line is
+# gone (Luis: «ya no tiene función ahí»); it is changed from Ajustes › «Mi
+# cuenta». A button (no form): it opens the dialog.
 mi_correo_boton <- function(ns, correo) {
   sin <- is.null(correo) || is.na(correo) || !nzchar(correo)
+  if (!sin) return(NULL)
   tags$button(type = "button", id = ns("abrir_boton"), `data-hd-espera` = "no",   # it only opens a dialog
-    class = paste("btn btn-sm hd-mi-correo", if (sin) "btn-warning" else "btn-link"),
+    class = "btn btn-sm hd-mi-correo btn-warning",
     style = "flex-basis:100%; text-align:left; font-size:.75rem; padding:2px 0; color:inherit;",
     onclick = sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'});", ns("abrir")),
     icon("envelope"), " ",
-    if (sin) tr("cuentas.mi_correo.registrar") else tr("cuentas.mi_correo.actual", correo = correo))
+    tr("cuentas.mi_correo.registrar"))
 }
 
 # The module. `usuario()`: current_user_info() (user, name, client_id);
@@ -126,7 +129,8 @@ mi_correo_boton <- function(ns, correo) {
 # `senal()`: changes when accounts change (shared$usuarios_db, T83);
 # `tema()`: the session's theme for the e-mail (or NULL).
 # Returns a reactive: list(correo = the main address or NA, leido = TRUE when
-# the account was read) -- Panorama's notice reads it.
+# the account was read) -- Panorama's notice reads it. Its attribute "abrir"
+# opens the dialog from elsewhere (Ajustes › «Mi cuenta», settings_hub.R).
 mi_correo_server <- function(id, usuario, visitando = function() FALSE, senal = function() 0,
                              tema = function() NULL, idioma = function() hd_idioma(), ahora = Sys.time) {
   moduleServer(id, function(input, output, session) {
@@ -169,13 +173,15 @@ mi_correo_server <- function(id, usuario, visitando = function() FALSE, senal = 
                        actionButton(ns("confirmar"), tr("cuentas.mi_correo.confirmar"), class = "btn btn-primary")),
       easyClose = FALSE))
 
-    observeEvent(input$abrir, {
+    abrir <- function() {
       if (isTRUE(visitando())) {
-        showNotification(tr("cuentas.mi_correo.error.visitando"), type = "warning"); return()
+        showNotification(tr("cuentas.mi_correo.error.visitando"), type = "warning"); return(invisible(FALSE))
       }
-      e <- estado()$correo
+      e <- isolate(estado())$correo
       paso1(if (is.na(e)) "" else e)
-    }, ignoreInit = TRUE)
+      invisible(TRUE)
+    }
+    observeEvent(input$abrir, abrir(), ignoreInit = TRUE)
 
     observeEvent(input$otro, { pendiente(NULL); paso1(input$correo %||% "") }, ignoreInit = TRUE)
 
@@ -227,6 +233,7 @@ mi_correo_server <- function(id, usuario, visitando = function() FALSE, senal = 
                        type = "message", duration = 5)
     }, ignoreInit = TRUE)
 
+    attr(estado, "abrir") <- abrir
     estado
   })
 }

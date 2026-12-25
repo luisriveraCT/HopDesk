@@ -15,7 +15,9 @@
 #      tries and a staff visit save nothing.
 #   D. the e-mail carries the code and escapes the name.
 #   E. app.R loads the file, runs the module, shares its state and draws
-#      the button in the ☰ panel only at home.
+#      the button in the ☰ panel only at home, and only while the account
+#      has no confirmed address (Ajustes › «Mi cuenta» changes it: the
+#      state's "abrir" attribute, C7b/C10b).
 # S3 is the in-memory store (tests/helpers/s3_memoria.R); send_email and
 # log_action are local stand-ins.
 # Run from project root:  Rscript --vanilla tests/test_mi_correo.R
@@ -134,6 +136,11 @@ res <- tryCatch(testServer(mi_correo_server, args = list(usuario = info, visitan
        any(grepl(tr_n("cuentas.mi_correo.listo_con", 1L), avisos, fixed = TRUE)))
   session$flushReact()
   ok("C7: el estado ya trae su correo", identical(session$returned()$correo, "ana@nueva.mx"))
+  modal <<- ""
+  f_abrir <- attr(session$returned, "abrir")
+  ok("C7b [MI CORREO EN AJUSTES]: el estado cuelga abrir(); abre el diálogo con su correo de hoy, para cambiarlo",
+     is.function(f_abrir) && isTRUE(f_abrir()) && grepl("ana@nueva.mx", modal, fixed = TRUE) &&
+       grepl(tr("cuentas.mi_correo.mandar"), modal, fixed = TRUE))
 
   # an expired code
   reset(); enviados <<- list()
@@ -154,6 +161,10 @@ res <- tryCatch(testServer(mi_correo_server, args = list(usuario = info, visitan
   visita(TRUE); enviados <<- list()
   session$setInputs(correo = "ana@otra.mx", mandar = 5)
   ok("C10: de visita en un cliente no se manda ni se guarda nada", !length(enviados))
+  modal <<- ""; n_avisos <- length(avisos)
+  ok("C10b [MI CORREO EN AJUSTES]: de visita, abrir() no abre el diálogo y avisa",
+     identical(attr(session$returned, "abrir")(), FALSE) && !nzchar(modal) &&
+       any(grepl(tr("cuentas.mi_correo.error.visitando"), avisos[-seq_len(n_avisos)], fixed = TRUE)))
   visita(FALSE)
   # a send that fails
   envio_ok <<- FALSE
@@ -176,10 +187,11 @@ ok("E2: app.R corre el módulo y comparte su estado (shared$mi_correo)",
    grepl('mi_correo_estado <- mi_correo_server("mic"', app, fixed = TRUE) && grepl("mi_correo         = mi_correo_estado", app, fixed = TRUE))
 ok("E3: el botón va en el panel ☰ y solo en casa",
    grepl('if (!in_jump) mi_correo_boton(NS("mic")', app, fixed = TRUE))
-b1 <- as.character(mi_correo_boton(NS("mic"), NA_character_)); b2 <- as.character(mi_correo_boton(NS("mic"), "a@b.mx"))
-ok("E4: sin correo el botón invita a registrarlo; con correo lo muestra; los dos abren «Mi correo»",
-   grepl(tr("cuentas.mi_correo.registrar"), b1, fixed = TRUE) && grepl("a@b.mx", b2, fixed = TRUE) &&
-     grepl("mic-abrir", b1, fixed = TRUE) && grepl("mic-abrir", b2, fixed = TRUE))
+b1 <- as.character(mi_correo_boton(NS("mic"), NA_character_))
+ok("E4: sin correo el botón invita a registrarlo y abre «Mi correo»",
+   grepl(tr("cuentas.mi_correo.registrar"), b1, fixed = TRUE) && grepl("mic-abrir", b1, fixed = TRUE))
+ok("E5 [MI CORREO EN AJUSTES]: con el correo ya confirmado, el ☰ no lleva la línea (se cambia en Ajustes › Mi cuenta)",
+   is.null(mi_correo_boton(NS("mic"), "a@b.mx")) && !is.null(mi_correo_boton(NS("mic"), "")))
 
 s3_memoria_restaurar()
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
