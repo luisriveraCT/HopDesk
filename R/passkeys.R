@@ -50,7 +50,10 @@ PASSKEY_USADOS_S    <- 2 * 3600
 PASSKEY_MAX_CHARS   <- 4096L   # a ?passkey= longer than this is refused unread
 PASSKEY_USUARIO_MAX <- 64L     # WebAuthn's user.id limit, in bytes
 PASSKEY_ALGS        <- c(-7L, -257L)
-PASSKEY_PROPOSITOS  <- c("entrar", "registro", "permisos")
+PASSKEY_PROPOSITOS  <- c("entrar", "registro", "permisos", "multifirma")
+# "multifirma" signs one exact thing: its context, the sha256 (64 lowercase
+# hex) of what is being approved, travels inside the challenge.
+PASSKEY_CONTEXTO_RE <- "^[0-9a-f]{64}$"
 # The attempt limit for ?passkey= (see «The attempt limit» below).
 PASSKEY_FALLOS_N      <- 5L
 PASSKEY_ESPERAS_S     <- c(30, 120, 600, 1800)
@@ -139,12 +142,21 @@ passkeys_fila_entrada <- function(boton) {
 
 # ── The challenge ────────────────────────────────────────────────────────────
 # Text: b64u(random|epoch|purpose|fingerprint or "-") "." hmac. The browser
-# signs its UTF-8 bytes; clientDataJSON carries them base64url.
-passkey_reto <- function(proposito, usuario = NULL, cfg = .pk_cfg(), ahora = Sys.time()) {
+# signs its UTF-8 bytes; clientDataJSON carries them base64url. For
+# "multifirma" the purpose field is "multifirma:<context>", compared whole,
+# and the challenge is always bound to a person.
+.pk_contexto_ok <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && grepl(PASSKEY_CONTEXTO_RE, x)
+.pk_proposito_firmado <- function(proposito, contexto = NULL)
+  if (identical(proposito, "multifirma")) paste0("multifirma:", contexto) else proposito
+passkey_reto <- function(proposito, usuario = NULL, cfg = .pk_cfg(), ahora = Sys.time(), contexto = NULL) {
   if (is.null(cfg) || !proposito %in% PASSKEY_PROPOSITOS) return(NULL)
+  if (identical(proposito, "multifirma")) {
+    if (is.null(usuario) || !.pk_contexto_ok(contexto)) return(NULL)
+  } else if (!is.null(contexto)) return(NULL)
   h <- if (is.null(usuario)) "-" else .pk_huella(usuario, cfg$llave)
   azar <- paste(as.character(openssl::rand_bytes(16)), collapse = "")
-  datos <- .pk_b64u(charToRaw(paste(azar, as.integer(as.numeric(ahora)), proposito, h, sep = "|")))
+  datos <- .pk_b64u(charToRaw(paste(azar, as.integer(as.numeric(ahora)), .pk_proposito_firmado(proposito, contexto),
+                                    h, sep = "|")))
   paste0(datos, ".", .pk_hmac(datos, cfg$llave))
 }
 
@@ -349,18 +361,22 @@ passkey_registrar <- function(usuario, respuesta, cfg = .pk_cfg(), ahora = Sys.t
   isTRUE(ok)
 }
 
-# ── Signing (to enter, or to unlock Permisos) ────────────────────────────────
+# ── Signing (to enter, to unlock Permisos, to approve a multifirma) ──────────
 # The options for navigator.credentials.get(). "entrar": no user known (the
 # device offers its passkeys for this RP); "permisos": bound to the user,
-# with their credentials listed.
-passkey_opciones_firma <- function(proposito, usuario = NULL, cfg = .pk_cfg(), tabla = NULL, ahora = Sys.time()) {
-  if (is.null(cfg) || !proposito %in% c("entrar", "permisos")) return(NULL)
-  if (identical(proposito, "permisos") && is.null(usuario)) return(NULL)
+# with their credentials listed; "multifirma": bound to the user AND to
+# `contexto` (64 lowercase hex), NULL without either.
+passkey_opciones_firma <- function(proposito, usuario = NULL, cfg = .pk_cfg(), tabla = NULL, ahora = Sys.time(),
+                                   contexto = NULL) {
+  if (is.null(cfg) || !proposito %in% c("entrar", "permisos", "multifirma")) return(NULL)
+  if (proposito %in% c("permisos", "multifirma") && is.null(usuario)) return(NULL)
+  if (identical(proposito, "multifirma") && !.pk_contexto_ok(contexto)) return(NULL)
+  if (!identical(proposito, "multifirma") && !is.null(contexto)) return(NULL)
   u <- if (is.null(usuario)) NULL else tolower(trimws(usuario))
   ids <- if (!is.null(u) && is.list(tabla)) {
     h <- .pk_huella(u, cfg$llave); tabla$llaves$id_credencial[tabla$llaves$huella == h & tabla$llaves$rp == cfg$rp]
   } else character()
-  list(challenge = .pk_b64u(charToRaw(passkey_reto(proposito, u, cfg, ahora))),
+  list(challenge = .pk_b64u(charToRaw(passkey_reto(proposito, u, cfg, ahora, contexto))),
        rpId = cfg$rp, userVerification = "required", timeout = PASSKEY_RETO_S * 1000,
        allowCredentials = lapply(ids, function(i) list(type = "public-key", id = i)))
 }
@@ -418,17 +434,36 @@ passkey_verificar_firma <- function(resp, tabla, cfg, proposito, usuario = NULL,
   })
 }
 
-# Unlocking Permisos with the passkey: TRUE / FALSE.
-passkey_confirmar <- function(usuario, respuesta, cfg = .pk_cfg(), ahora = Sys.time(), piezas = list()) {
+# A signature bound to the signed-in person, for the purpose field `firmado`:
+# verify, read the account again, SPEND the challenge. TRUE / FALSE; a
+# refusal goes to `rechazo(motivo)`, never with the user or the context.
+.pk_confirmar_ligada <- function(usuario, respuesta, cfg, ahora, piezas, firmado, rechazo) {
   leer <- piezas$leer %||% .pk_tabla_leer
   modificar <- piezas$modificar %||% .pk_tabla_modificar
   if (is.null(cfg)) return(FALSE)
   tabla <- tryCatch(leer(), error = function(e) NULL)
-  v <- passkey_verificar_firma(.pk_respuesta(respuesta), tabla, cfg, "permisos", usuario, ahora)
-  if (!isTRUE(v$ok)) { message("[PASSKEY] Permisos refused: ", v$motivo); return(FALSE) }
-  if (is.null(.pk_cuenta(v$usuario, v$fila$alta, piezas))) { message("[PASSKEY] Permisos refused: cuenta"); return(FALSE) }
-  if (!isTRUE(.pk_gastar(v, cfg, ahora, modificar))) { message("[PASSKEY] Permisos refused: reto"); return(FALSE) }
+  v <- passkey_verificar_firma(.pk_respuesta(respuesta), tabla, cfg, firmado, usuario, ahora)
+  if (!isTRUE(v$ok)) { rechazo(v$motivo); return(FALSE) }
+  if (is.null(.pk_cuenta(v$usuario, v$fila$alta, piezas))) { rechazo("cuenta"); return(FALSE) }
+  if (!isTRUE(.pk_gastar(v, cfg, ahora, modificar))) { rechazo("reto"); return(FALSE) }
   TRUE
+}
+
+# Unlocking Permisos with the passkey: TRUE / FALSE.
+passkey_confirmar <- function(usuario, respuesta, cfg = .pk_cfg(), ahora = Sys.time(), piezas = list())
+  .pk_confirmar_ligada(usuario, respuesta, cfg, ahora, piezas, "permisos",
+                       function(m) message("[PASSKEY] Permisos refused: ", m))
+
+# Approving one multifirma with the passkey: TRUE only for a challenge made for
+# this person and this exact `contexto`, still unspent (it is spent here). No
+# fresh-password window applies: the signature itself is the proof.
+passkey_confirmar_multifirma <- function(usuario, respuesta, contexto, cfg = .pk_cfg(), ahora = Sys.time(),
+                                         piezas = list()) {
+  if (!is.character(usuario) || length(usuario) != 1L || is.na(usuario) || !nzchar(trimws(usuario))) {
+    message("[PASSKEY] Multifirma refused: usuario"); return(FALSE) }
+  if (!.pk_contexto_ok(contexto)) { message("[PASSKEY] Multifirma refused: contexto"); return(FALSE) }
+  .pk_confirmar_ligada(usuario, respuesta, cfg, ahora, piezas, .pk_proposito_firmado("multifirma", contexto),
+                       function(m) message("[PASSKEY] Multifirma refused: ", m))
 }
 
 # ── Entering (ui(): ?passkey_reto=entrar, then ?passkey=<answer>) ────────────
