@@ -142,7 +142,8 @@
   function alListo() {
     if (window.Shiny && Shiny.addCustomMessageHandler)
       Shiny.addCustomMessageHandler('hd-panel', function (m) {
-        if (m && m.id && m.accion && P[m.accion]) P[m.accion](m.id);
+        var pasos = { abrir: 1, ocultar: 1, cerrar: 1, alternar: 1 };
+        if (m && m.id && pasos[m.paso] === 1) P[m.paso](m.id);
       });
   }
   if (window.Shiny && Shiny.addCustomMessageHandler) alListo();

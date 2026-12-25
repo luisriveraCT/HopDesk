@@ -30,7 +30,7 @@ PANEL_LATERAL_ANCHO <- list(inicial = 340L, minimo = 280L, maximo = 0.5)
 panel_lateral_input <- function(id) paste0("hdpanel_", gsub("-", "_", id, fixed = TRUE))
 
 # Opens a panel from the server (e.g. a link elsewhere in the app).
-panel_lateral_abrir <- function(session, id) session$sendCustomMessage("hd-panel", list(id = id, accion = "abrir"))
+panel_lateral_abrir <- function(session, id) session$sendCustomMessage("hd-panel", list(id = id, paso = "abrir"))
 
 # The JS of a menu entry or a button that opens the panel. In the menu (☰)
 # the collapsed navbar closes first, as the phone's «Notas del mes» did.

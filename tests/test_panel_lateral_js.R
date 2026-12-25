@@ -119,8 +119,9 @@ if (!nzchar(node)) {
     "r.m_burbujas = P.dock.hijos.length; r.m_sin_ancho = !P.ase.style.width;",
     "P = pagina(1293, false); P.H.abrir('notas'); P.H.abrir('ase-caja'); r.l_dos = P.estado(P.notas) + ',' + P.estado(P.ase);",
     # 5 mensaje del servidor
-    "P = pagina(1293, false); P.handlers['hd-panel']({ id: 'notas', accion: 'abrir' }); r.srv = P.estado(P.notas);",
-    "P.handlers['hd-panel']({ id: 'notas', accion: 'borrar_todo' }); r.srv_raro = P.estado(P.notas);",
+    "P = pagina(1293, false); P.handlers['hd-panel']({ id: 'notas', paso: 'abrir' }); r.srv = P.estado(P.notas);",
+    "P.handlers['hd-panel']({ id: 'notas', paso: 'borrar_todo' }); r.srv_raro = P.estado(P.notas);",
+    "P.handlers['hd-panel']({ id: 'notas', paso: 'limitar' }); P.handlers['hd-panel']({ id: 'notas', paso: 'poner' }); r.srv_interno = P.estado(P.notas);",
     "P.H.alternar('notas'); r.alt1 = P.estado(P.notas); P.H.alternar('notas'); r.alt2 = P.estado(P.notas);",
     "P.H.ocultar('notas'); P.H.alternar('notas'); r.alt3 = P.estado(P.notas) + ',' + P.dock.hijos.length;",
     # 6 burbujas tras el panel derecho
@@ -164,7 +165,8 @@ if (!nzchar(node)) {
   ok("4.2 en la laptop los dos quedan abiertos", identical(r$l_dos, "abierto,abierto"))
   cat("\n== 5. Mensaje del servidor ==\n")
   ok("5.1 «hd-panel» abre el panel", identical(r$srv, "abierto"))
-  ok("5.2 una accion que no existe no hace nada", identical(r$srv_raro, "abierto"))
+  ok("5.2 un paso que no existe, o una funcion interna (limitar, poner), no hace nada",
+     identical(r$srv_raro, "abierto") && identical(r$srv_interno, "abierto"))
   ok("5.3 alternar: abierto -> cerrado -> abierto; oculto -> abierto sin burbujas",
      identical(r$alt1, "cerrado") && identical(r$alt2, "abierto") && identical(r$alt3, "abierto,0"))
   cat("\n== 6. Burbujas tras el panel derecho ==\n")
