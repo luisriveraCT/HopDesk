@@ -185,5 +185,5 @@ boton.mi_correo	cuentas.mi_correo.registrar	boton		R/mi_correo.R	texto:ns("abrir
 mi_correo.paso1	cuentas.mi_correo.titulo	modal	boton.mi_correo	R/mi_correo.R	modal:paso1				pendiente	Escribir el correo y mandar el código
 mi_correo.paso2	cuentas.mi_correo.titulo	modal	boton.mi_correo	R/mi_correo.R	modal:paso2				pendiente	Confirmar el código; al guardar entrega los correos pendientes
 boton.passkeys	cuentas.passkey.boton	boton		R/passkeys_modulo.R	texto:ns("abrir_boton")				pendiente	Passkeys: en la barra del usuario, debajo de «Mi correo»; solo con la función prendida y si el navegador puede
-passkeys.ventana	cuentas.passkey.titulo	modal	boton.passkeys	R/passkeys_modulo.R	modal:passkeys_server@input$abrir				pendiente	Los dispositivos registrados (con Quitar) y registrar este dispositivo con la contraseña
+passkeys.ventana	cuentas.passkey.titulo	modal	boton.passkeys	R/passkeys_modulo.R	modal:abrir				pendiente	Los dispositivos registrados (con Quitar) y registrar este dispositivo con la contraseña. También se abre desde Ajustes › «Mi cuenta» y durante una visita a un cliente (la huella es de la persona)
 tiers.usuarios.actualizador	Descargar el actualizador local	descarga	tiers.usuarios	R/actualizador.R	descarga:descargar	dev	can_download_updater	equipos_actualizador	pendiente	El .cmd de activación del actualizador local por VPN (actualizador/)
