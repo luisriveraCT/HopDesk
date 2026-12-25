@@ -129,8 +129,9 @@ correr_modulo({
   ki <- .s3_key(asesor_bitacora_indice_llave(asesor_bitacora_mes()), client_id = "networks")
   assign(".mem_falla_escritura", ki, envir = globalenv())
   API$cola <- list(resp_texto("Respuesta uno."))
-  session$setInputs(enviar_txt = list(texto = "Uno", n = 1))
-  err <<- utils::capture.output(guardar_pendiente(), type = "message")
+  # the mock session's flush runs the later loop: on a slow run the save
+  # fires inside setInputs, so the capture takes both
+  err <<- utils::capture.output({ session$setInputs(enviar_txt = list(texto = "Uno", n = 1)); guardar_pendiente() }, type = "message")
   mes <- session$returned$conversacion()$bitacora_mes; id <- session$returned$conversacion()$bitacora_id
   conv <- session$returned$conversacion()
   ok("5.1 la respuesta sigue en pantalla", identical(conv$pantalla[[2]]$texto, "Respuesta uno."))
