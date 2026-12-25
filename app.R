@@ -99,6 +99,12 @@ source("R/panorama_datos.R")
 source("R/panorama_publicar_module.R")
 source("R/panorama_historial_module.R")   # T95c
 source("R/panorama_module.R")
+# Asesor con IA (ASESOR_IA_paso1): pilot only, dev bucket; nothing shows elsewhere.
+source("R/asesor_codigos.R")
+source("R/asesor_herramientas.R")
+source("R/asesor_consumo.R")
+source("R/asesor_api.R")
+source("R/asesor_module.R")
 source("R/staging_browse_module.R")
 source("R/pasivos_engine.R")   # T109: the engine of the wizard, the Lista and the costs -- it relied on shinyapps' autoload, so arranque_app.R (T15) had none
 source("R/pasivos_table_pivot.R")
@@ -363,6 +369,7 @@ ui <- bslib::page_navbar(
                    class = "notes-bar-btn")
     ),
     uiOutput("notes_panel"),
+    asesorPanelUI("ase"),
     # MÓVIL F2: the ⋯ sheet's home (www/hd_barra_movil.js), outside any
     # uiOutput so a re-render never takes the moved nodes with it. Empty and
     # hidden on a laptop.
@@ -494,6 +501,7 @@ ui <- bslib::page_navbar(
                             " document.getElementById('toggle_notes').click(); return false;"),
            icon("sticky-note"), " ", tr("comun.movil.notas_mes"))
   ),
+  bslib::nav_item(asesorBotonUI("ase")),
   bslib::nav_item(
     uiOutput("navbar_user_badge")
   ),
@@ -3836,6 +3844,10 @@ server <- function(input, output, session) {
                  activa = reactive(identical(input$nav, "PAN")),
                  ir_a   = function(tab) updateNavbarPage(session, "nav", selected = tab),
                  tz     = reactive(input$client_tz %||% "America/Mexico_City"))
+  # The advisor reads the same `shared` as Panorama; it renders nothing outside the pilot.
+  asesorServer("ase", shared,
+               ir_a = function(tab) updateNavbarPage(session, "nav", selected = tab),
+               tz   = reactive(input$client_tz %||% "America/Mexico_City"))
   message(sprintf("[SERVER] ledger AP registered in %.2fs (session #%d)",
                   (proc.time() - t0_mod)[["elapsed"]], .sn))
   t0_mod <- proc.time()

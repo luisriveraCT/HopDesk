@@ -1,0 +1,355 @@
+# =============================================================================
+# R/asesor_module.R -- the advisor's button, panel and question loop
+# (ASESOR_IA_paso1 §6 and §7)
+#
+# The advisor exists for a session only when all four hold (§7.1): the bucket
+# is the pilot's (dev), the client is in the pilot list, ANTHROPIC_API_KEY is
+# set (only checked with nzchar(), never read here) and the user has
+# can_use_asesor with at least one tool to offer. Otherwise no button and no
+# panel: the app is the same without it.
+#
+# One question: the text is coded (R/asesor_codigos.R), the brake is asked
+# (R/asesor_consumo.R), the request goes to a child process (R/asesor_api.R)
+# and this session polls it every half second; each response is counted,
+# checked (stop_reason first) and, when it asks for tools, they run here
+# against this session's reactives and the next request goes out. One line
+# per question in the activity log, never its text.
+# =============================================================================
+
+ASESOR_PILOTO <- list(bucket = "antiguedad-rds-dev", clientes = "networks")
+ASESOR_SONDEO_MS <- 500L
+
+# The navbar's own label for each tab a tool points to ("Ver en ...").
+ASESOR_PESTANA_ETIQUETA <- c(CAL = "comun.app.pestana.calendario", PAN = "panorama.pestana",
+                             BNC = "comun.app.pestana.bancos", PSV = "comun.app.pestana.pasivos",
+                             VEN = "comun.app.pestana.vencidos", FC = "comun.app.pestana.forecasting")
+
+asesor_activo <- function(u, cid, bucket = tryCatch(.s3_bucket(), error = function(e) NA_character_), con_llave = nzchar(Sys.getenv("ANTHROPIC_API_KEY"))) {
+  if (is.null(u) || !identical(bucket, ASESOR_PILOTO$bucket)) return(FALSE)
+  if (!is.character(cid) || length(cid) != 1L || !cid %in% ASESOR_PILOTO$clientes) return(FALSE)
+  if (!isTRUE(con_llave)) return(FALSE)
+  if (!isTRUE(puede(u, "can_use_asesor"))) return(FALSE)
+  length(asesor_herramientas_ofrecidas(u)) > 0L
+}
+
+# What the tools read, from this session's `shared` (paso 0 §2.3): the same
+# reactives and filters as the screens. Call inside isolate().
+asesor_contexto <- function(shared, hoy) {
+  base <- tryCatch(shared$moneda_base_cliente()$moneda, error = function(e) NULL) %||% MONEDA_BASE_OMISION
+  list(
+    hoy = as.Date(hoy), base = base,
+    tier = tryCatch(shared$tier_efectivo(), error = function(e) NULL),
+    filas = function(libro) {
+      f <- shared[[paste0("df_combined_", libro)]]
+      d <- if (is.function(f)) f() else NULL
+      if (is.null(d)) NULL else panorama_filas_vigentes(d, libro, shared)
+    },
+    agenda      = function() shared$pagar_hoy_db(),
+    provisiones = function() shared$pasivos_provisions_db(),
+    pasivos     = function() shared$pasivos_liabilities_db(),
+    saldos      = function() .tm_bank_balances(shared, base),
+    cmap        = function() shared$company_map(),
+    empresas    = function() shared$empresas_db())
+}
+
+# The names and RFC this session knows (for coding the question and for the
+# counterparty picker): the ledgers the tier sees, the liabilities' parties
+# and the client's own companies.
+asesor_catalogo <- function(ctx) {
+  cont <- list()
+  for (l in c("AR", "AP")) {
+    if (!isTRUE(nivel_ve_libro(ctx$tier, l))) next
+    d <- .ase_leer(ctx$filas, l)
+    if (is.data.frame(d) && nrow(d) && "Parte" %in% names(d))
+      cont[[l]] <- data.frame(nombre = as.character(d$Parte), rfc = .ase_rfc(d), stringsAsFactors = FALSE)
+  }
+  p <- .ase_leer(ctx$provisiones)
+  if (is.data.frame(p) && nrow(p) && "parte" %in% names(p))
+    cont$P <- data.frame(nombre = as.character(p$parte), rfc = NA_character_, stringsAsFactors = FALSE)
+  cont <- do.call(rbind, c(list(data.frame(nombre = character(), rfc = character(), stringsAsFactors = FALSE)), cont))
+  cont <- cont[!is.na(cont$nombre) & nzchar(trimws(cont$nombre)), , drop = FALSE]
+  cont <- cont[!duplicated(paste(asesor_normalizar(cont$nombre), cont$rfc)), , drop = FALSE]
+  e <- .ase_leer(ctx$empresas)
+  emp <- data.frame(nombre = character(), iniciales = character(), rfc = character(), stringsAsFactors = FALSE)
+  if (is.data.frame(e) && nrow(e)) {
+    e <- e[!(e$deleted %in% TRUE), , drop = FALSE]
+    emp <- rbind(data.frame(nombre = as.character(e$razon_social), iniciales = as.character(e$initials),
+                            rfc = as.character(e$rfc), stringsAsFactors = FALSE),
+                 data.frame(nombre = as.character(e$nombre_corto), iniciales = as.character(e$initials),
+                            rfc = as.character(e$rfc), stringsAsFactors = FALSE))
+  }
+  list(contrapartes = cont, empresas = emp)
+}
+
+# ── UI ───────────────────────────────────────────────────────────────────────
+
+asesorBotonUI <- function(id) shiny::uiOutput(shiny::NS(id)("boton"), inline = TRUE)
+
+asesorPanelUI <- function(id) {
+  ns <- shiny::NS(id)
+  shiny::tagList(
+    shiny::tags$style(shiny::HTML(paste0(
+      ".hd-asesor-caja{display:none;position:fixed;top:56px;right:0;width:380px;max-width:100vw;",
+      "height:calc(100vh - 56px);z-index:1040;background:var(--hd-superficie,#fff);",
+      "border-left:1px solid var(--hd-borde,#dee2e6);box-shadow:-4px 0 16px rgba(0,0,0,.12);flex-direction:column}",
+      ".hd-asesor-caja.abierto{display:flex}",
+      ".hd-asesor-cab{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--hd-borde,#dee2e6)}",
+      ".hd-asesor-cab strong{flex:1}",
+      ".hd-asesor-msjs{flex:1;overflow-y:auto;padding:10px}",
+      ".hd-asesor-msj{margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:.86rem;line-height:1.35}",
+      ".hd-asesor-msj.usuario{background:var(--hd-fondo-suave,#f1f3f5);margin-left:36px}",
+      ".hd-asesor-msj.asesor{border:1px solid var(--hd-borde,#dee2e6);margin-right:12px}",
+      ".hd-asesor-msj.aviso{background:#fff4e5;color:#7a4b00}",
+      ".hd-asesor-pie{padding:8px 10px;border-top:1px solid var(--hd-borde,#dee2e6)}",
+      ".hd-asesor-pie textarea{font-size:.86rem}",
+      ".hd-asesor-previa{font-size:.75rem;color:var(--hd-tinta-suave,#6c757d);margin:4px 0}",
+      ".hd-asesor-arranque .btn{font-size:.78rem;margin:0 4px 4px 0;text-align:left}"))),
+    shiny::div(id = ns("caja"), class = "hd-asesor-caja", shiny::uiOutput(ns("panel"), style = "display:contents")))
+}
+
+.asesor_toggle_js <- function(ns, accion = "toggle")
+  sprintf("document.getElementById('%s').classList.%s('abierto'); return false;", ns("caja"), accion)
+
+# ── Server ───────────────────────────────────────────────────────────────────
+
+asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = shiny::reactive(ZONA_OMISION)) {
+  shiny::moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    usr <- shiny::reactive(tryCatch(shared$usuario(), error = function(e) NULL))
+    cid <- shiny::reactive(tryCatch(shared$effective_client_id(), error = function(e) NULL))
+    activo <- shiny::reactive(asesor_activo(usr(), cid()))
+    zona <- shiny::reactive({ z <- tz(); if (is.character(z) && length(z) == 1L && z %in% OlsonNames()) z else ZONA_OMISION })
+    hoy <- function() hoy_en(shiny::isolate(zona()))
+
+    estado   <- shiny::reactiveVal("listo")   # listo | esperando | tope | limite_diario | no_disponible
+    version  <- shiny::reactiveVal(0L)
+    progreso <- shiny::reactiveVal(character())
+    sondeo   <- shiny::reactiveVal(FALSE)
+    conv <- NULL; pend <- NULL; usd_mes <- NA_real_
+    nueva <- function() {
+      conv <<- asesor_conversacion_nueva(asesor_herramientas_ofrecidas(shiny::isolate(usr())))
+      version(version() + 1L)
+    }
+    tocar <- function() version(shiny::isolate(version()) + 1L)
+
+    output$boton <- shiny::renderUI({
+      if (!activo()) return(NULL)
+      shiny::tags$a(class = "nav-link", href = "#", role = "button", onclick = .asesor_toggle_js(ns),
+                    shiny::icon("comments"), " ", tr("comun.asesor.boton"))
+    })
+
+    output$panel <- shiny::renderUI({
+      if (!activo()) return(NULL)
+      shiny::isolate(if (is.null(conv)) nueva())
+      shiny::tagList(
+        shiny::div(class = "hd-asesor-cab",
+          shiny::tags$strong(tr("comun.asesor.titulo")),
+          shiny::actionLink(ns("nueva"), tr("comun.asesor.nueva"), class = "small"),
+          shiny::tags$a(href = "#", class = "btn-close", `aria-label` = tr("comun.asesor.cerrar"),
+                        onclick = .asesor_toggle_js(ns, "remove"))),
+        shiny::div(class = "hd-asesor-msjs", shiny::uiOutput(ns("mensajes"))),
+        shiny::div(class = "hd-asesor-pie",
+          shiny::selectizeInput(ns("contraparte"), label = NULL, choices = NULL, width = "100%",
+                                options = list(placeholder = tr("comun.asesor.contraparte_placeholder"))),
+          shiny::textAreaInput(ns("pregunta"), label = NULL, rows = 2, width = "100%",
+                               placeholder = tr("comun.asesor.placeholder")),
+          shiny::uiOutput(ns("previa")),
+          shiny::uiOutput(ns("pie_estado"))))
+    })
+
+    # The counterparty picker: names as HopDesk has them, so they are coded.
+    catalogo <- shiny::reactive({
+      if (!activo()) return(NULL)
+      asesor_catalogo(asesor_contexto(shared, hoy()))
+    })
+    shiny::observe({
+      c <- catalogo(); shiny::req(c)
+      shiny::updateSelectizeInput(session, "contraparte", choices = sort(unique(c$contrapartes$nombre)),
+                                  selected = character(), server = TRUE)
+    })
+    shiny::observeEvent(input$contraparte, {
+      n <- input$contraparte
+      if (is.null(n) || !nzchar(n)) return()
+      shiny::updateTextAreaInput(session, "pregunta", value = trimws(paste(input$pregunta %||% "", n)))
+      shiny::updateSelectizeInput(session, "contraparte", selected = character())
+    }, ignoreInit = TRUE)
+
+    # What will leave, under the field (§5.2).
+    pregunta_lenta <- shiny::debounce(shiny::reactive(input$pregunta %||% ""), 400)
+    output$previa <- shiny::renderUI({
+      t <- pregunta_lenta(); shiny::req(activo(), nzchar(trimws(t)))
+      cod <- shiny::isolate(asesor_codificar_pregunta(t, conv$tabla, catalogo() %||% list()))
+      shiny::div(class = "hd-asesor-previa", tr("comun.asesor.vista_previa", texto = cod$texto))
+    })
+
+    output$mensajes <- shiny::renderUI({
+      version(); shiny::req(activo())
+      p <- conv$pantalla %||% list()
+      burbujas <- lapply(p, function(m) {
+        cuerpo <- if (identical(m$rol, "asesor")) asesor_texto_html(m$texto) else htmltools::htmlEscape(m$texto)
+        enlaces <- if (length(m$tabs)) shiny::div(class = "small mt-1", lapply(m$tabs, function(t)
+          shiny::tags$a(href = "#", class = "me-2",
+                        onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'}); return false;", ns("ir"), t),
+                        tr("comun.asesor.ver_en", pantalla = tr(ASESOR_PESTANA_ETIQUETA[[t]])))))
+        shiny::div(class = paste("hd-asesor-msj", m$rol), shiny::HTML(as.character(cuerpo)), enlaces)
+      })
+      arranque <- if (!length(p)) shiny::div(class = "hd-asesor-arranque",
+        shiny::tags$p(class = "small text-muted", tr("comun.asesor.aviso_datos")),
+        lapply(Filter(function(h) h %in% conv$herramientas, ASESOR_HERRAMIENTAS$id), function(h)
+          shiny::tags$button(`data-hd-espera` = "auto", type = "button", class = "btn btn-outline-secondary btn-sm",
+                             onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority: 'event'});", ns("arranque"), h),
+                             tr(paste0("comun.asesor.arranque.", h)))))
+      shiny::tagList(arranque, burbujas)
+    })
+
+    output$pie_estado <- shiny::renderUI({
+      e <- estado(); version()
+      if (identical(e, "esperando")) {
+        pr <- progreso()
+        return(shiny::div(
+          shiny::div(class = "small", shiny::icon("spinner", class = "fa-spin"), " ",
+                     if (length(pr)) tr("comun.asesor.consultando", lista = paste(vapply(pr, function(h)
+                       tr(paste0("comun.asesor.herramienta.", h)), ""), collapse = ", ")) else tr("comun.asesor.pensando")),
+          shiny::actionButton(ns("cancelar"), tr("comun.asesor.cancelar"), class = "btn btn-outline-secondary btn-sm mt-1")))
+      }
+      if (e %in% c("tope", "limite_diario", "no_disponible")) {
+        mes_sig <- as.integer(format(Sys.time(), "%m", tz = "UTC")) %% 12L + 1L   # the cap's month is UTC (§4)
+        txt <- tr(paste0("comun.asesor.estado.", e), mes = tr(paste0("tablas.periodo.mes_largo.", mes_sig)))
+        u <- usr()
+        extra <- if (identical(e, "tope") && isTRUE(u$is_staff) && !is.na(usd_mes))
+          shiny::div(class = "small", tr("comun.asesor.tope.staff", usd = format(round(usd_mes, 2), nsmall = 2), tope = ASESOR_TOPE_USD))
+        return(shiny::div(class = "hd-asesor-msj aviso", txt, extra))
+      }
+      shiny::actionButton(ns("enviar"), tr("comun.asesor.enviar"), class = "btn btn-primary btn-sm")
+    })
+
+    shiny::observeEvent(input$ir, {
+      t <- as.character(input$ir %||% "")[1]
+      vis <- tryCatch(menu_visible(usr(), .asesor_pestanas()), error = function(e) NULL)
+      if (!is.na(t) && t %in% ASESOR_HERRAMIENTAS$pestana && isTRUE(vis[t])) ir_a(t)
+    }, ignoreInit = TRUE)
+
+    shiny::observeEvent(input$nueva, {
+      if (identical(estado(), "esperando")) return()
+      nueva()
+    }, ignoreInit = TRUE)
+
+    # ── The question loop ──────────────────────────────────────────────────
+    registrar <- function(resultado) {
+      u <- shiny::isolate(usr()); q <- conv$pregunta
+      meta <- list(herramientas = paste(q$herramientas %||% character(), collapse = ","),
+                   rondas = q$rondas %||% 0L, llamadas = q$llamadas %||% 0L,
+                   tokens_entrada = q$uso$entrada %||% 0, tokens_cache_escritura = q$uso$cache_escritura %||% 0,
+                   tokens_cache_lectura = q$uso$lectura %||% 0, tokens_salida = q$uso$salida %||% 0,
+                   usd = round(q$usd %||% 0, 4), resultado = resultado, modelo_servido = q$modelo %||% NA_character_,
+                   respaldo = isTRUE(q$respaldo),
+                   duracion_s = if (is.null(q$t0)) 0 else round(as.numeric(difftime(Sys.time(), q$t0, units = "secs")), 1),
+                   request_id = paste(q$request_ids %||% character(), collapse = ","))
+      c <- shiny::isolate(cid())
+      tryCatch(log_action(u$user, module = "asesor", action = "asesor_pregunta", description = tr("comun.asesor.log.descripcion"),
+                          metadata = meta, client_id = c,
+                          viewer_home_client_id = tryCatch(shiny::isolate(shared$home_client_id()), error = function(e) c)),
+               error = function(e) message("[asesor] log no escrito: ", conditionMessage(e)))
+    }
+
+    terminar <- function(resultado, texto = NULL) {
+      sondeo(FALSE); pend <<- NULL; progreso(character())
+      if (identical(resultado, "ok")) {
+        tabs <- unique(stats::na.omit(asesor_herramienta_pestana(conv$pregunta$herramientas)))
+        conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "asesor", texto = asesor_traducir(texto, conv$tabla), tabs = tabs)
+        conv$preguntas <- conv$preguntas + 1L
+      } else {
+        asesor_revertir(conv)
+        aviso <- if (resultado %in% c("tope", "limite_diario", "no_disponible")) NULL else tr(paste0("comun.asesor.estado.", resultado))
+        if (!is.null(aviso)) conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "aviso", texto = aviso, tabs = NULL)
+      }
+      if (!is.null(conv$pregunta)) registrar(resultado)
+      conv$pregunta <- NULL
+      estado(if (resultado %in% c("tope", "limite_diario", "no_disponible")) resultado else "listo")
+      tocar()
+    }
+
+    lanzar <- function() {
+      json <- asesor_cuerpo_json(conv)
+      fr <- asesor_freno(asesor_peor_caso(json))
+      usd_mes <<- fr$usd
+      if (!isTRUE(fr$ok)) return(terminar(if (identical(fr$motivo, "tope")) "tope" else "no_disponible"))
+      if (conv$pregunta$llamadas == 0L &&
+          asesor_preguntas_dia(fr$df, shiny::isolate(cid()), shiny::isolate(usr())$user, format(hoy())) >= ASESOR_MAX_PREGUNTAS_DIA)
+        return(terminar("limite_diario"))
+      pend <<- tryCatch(.asesor_pedir(json), error = function(e) NULL)
+      if (is.null(pend)) return(terminar("error_api"))
+      paso()
+    }
+
+    correr <- function(nombre, entrada) {
+      progreso(unique(c(shiny::isolate(progreso()), nombre)))
+      shiny::isolate(asesor_correr_herramienta(nombre, entrada, conv$herramientas, usr(),
+                                               asesor_contexto(shared, hoy()), conv$tabla))
+    }
+
+    paso <- function() {
+      r <- .asesor_recoger(pend)
+      if (is.null(r)) { sondeo(TRUE); return(invisible()) }
+      pend <<- NULL
+      primera <- conv$pregunta$llamadas == 0L
+      # The brake first (§3, step 3): what a 200 billed is added before any
+      # tool runs. If it cannot be written the advisor turns off; the
+      # response is still read (no tool runs) so the log has its tokens.
+      resp <- if (identical(as.integer(r$estado %||% NA), 200L))
+        tryCatch(jsonlite::fromJSON(r$cuerpo, simplifyVector = FALSE), error = function(e) NULL)
+      if (is.list(resp) && !asesor_consumo_sumar(shiny::isolate(cid()), shiny::isolate(usr())$user, format(hoy()),
+                                                 asesor_uso(resp), asesor_costo_usd(resp), pregunta = primera)) {
+        asesor_procesar(conv, r, function(nombre, entrada) list(ok = FALSE, contenido = "{}"))
+        return(terminar("no_disponible"))
+      }
+      res <- asesor_procesar(conv, r, correr)
+      if (identical(res$accion, "llamar")) return(lanzar())
+      terminar(res$resultado, res$texto)
+    }
+
+    shiny::observe({
+      shiny::req(sondeo())
+      shiny::invalidateLater(ASESOR_SONDEO_MS)
+      shiny::isolate(if (!is.null(pend)) paso())
+    })
+
+    enviar <- function(texto) {
+      u <- usr()
+      if (!isTRUE(activo())) {
+        if (!is.null(u) && !is.null(cid()))
+          tryCatch(log_action(u$user, module = "asesor", action = "asesor_pregunta", description = tr("comun.asesor.log.descripcion"),
+                              metadata = list(resultado = "sin_permiso"), client_id = cid()),
+                   error = function(e) NULL)
+        return()
+      }
+      if (!identical(estado(), "listo")) return()
+      texto <- trimws(as.character(texto %||% ""))
+      if (!nzchar(texto)) return()
+      if (is.null(conv)) nueva()
+      if (conv$preguntas >= ASESOR_MAX_PREGUNTAS_CONV) {
+        shiny::showNotification(tr("comun.asesor.max_conv"), type = "warning", duration = 6)
+        return()
+      }
+      cod <- asesor_codificar_pregunta(texto, conv$tabla, catalogo() %||% list())
+      conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "usuario", texto = texto, tabs = NULL)
+      asesor_abrir_pregunta(conv, cod$texto, hoy(), shiny::isolate(zona()))
+      shiny::updateTextAreaInput(session, "pregunta", value = "")
+      estado("esperando"); tocar()
+      lanzar()
+    }
+
+    shiny::observeEvent(input$enviar, enviar(input$pregunta), ignoreInit = TRUE)
+    shiny::observeEvent(input$arranque, {
+      h <- as.character(input$arranque %||% "")[1]
+      if (!is.na(h) && h %in% ASESOR_HERRAMIENTAS$id) enviar(tr(paste0("comun.asesor.arranque.", h)))
+    }, ignoreInit = TRUE)
+    shiny::observeEvent(input$cancelar, {
+      if (!identical(estado(), "esperando")) return()
+      asesor_cancelar(pend)
+      terminar("cancelada")
+    }, ignoreInit = TRUE)
+
+    invisible(list(estado = estado, conversacion = function() conv))
+  })
+}
