@@ -28,11 +28,11 @@ acciones <- function(a) Filter(function(l) identical(l$action, a), LOG)
 
 MES <- asesor_bitacora_meses()[1]
 # One saved question of conversation `conv` (its row as the advisor builds it).
-pregunta <- function(cid, conv, texto, respuesta, usuario = "ana") {
+pregunta <- function(cid, conv, texto, respuesta, usuario = "ana", modelo = "C0001 respuesta") {
   conv$pantalla <- c(conv$pantalla, list(list(rol = "usuario", texto = texto, tabs = NULL)))
   asesor_abrir_pregunta(conv, paste("codificada:", texto), Sys.Date())
   conv$pregunta$uso$entrada <- 100; conv$pregunta$usd <- 0.01
-  conv$mensajes[[length(conv$mensajes) + 1L]] <- list(role = "assistant", content = list(bloque_texto("C0001 respuesta")))
+  conv$mensajes[[length(conv$mensajes) + 1L]] <- list(role = "assistant", content = list(bloque_texto(modelo)))
   api <- asesor_bitacora_api(conv)
   conv$pantalla <- c(conv$pantalla, list(list(rol = "asesor", texto = respuesta, tabs = NULL)))
   f <- asesor_bitacora_fila(conv, "ok", api, usuario, cid)
@@ -43,7 +43,7 @@ pregunta <- function(cid, conv, texto, respuesta, usuario = "ana") {
 sembrar <- function() {
   s3_memoria_reset()
   A <- asesor_conversacion_nueva("cartera_vencida"); B <- asesor_conversacion_nueva("cartera_vencida")
-  fa1 <- pregunta("networks", A, "Pregunta uno de A", "Respuesta uno de A")
+  fa1 <- pregunta("networks", A, "Pregunta uno de A", "Respuesta uno de A", modelo = "C0001 respuesta <img src=x onerror=alert(2)>")
   fa2 <- pregunta("networks", A, "Pregunta dos de A <script>alert(1)</script>", "Respuesta dos de A")
   fb1 <- pregunta("networks", B, "Pregunta de B", "Respuesta de B", usuario = "beto")
   fh  <- pregunta(.T87_CASA_STAFF, asesor_conversacion_nueva("cartera_vencida"), "Pregunta del Staff", "Respuesta del Staff", usuario = "mouse")
@@ -117,7 +117,9 @@ correr({
   ok("3.6 solo esa conversacion llega al navegador", !grepl("de B", hc, fixed = TRUE) && !grepl("del Staff", hc, fixed = TRUE))
   ok("3.7 la copia codificada en su pestania", grepl("codificada: Pregunta uno de A", hc, fixed = TRUE) &&
      grepl(tr("niveles.asesor_bitacora.vista_codificada"), hc, fixed = TRUE) && grepl("C0001 respuesta", hc, fixed = TRUE))
-  ok("3.8 el texto va escapado", !grepl("<script>alert(1)</script>", hc, fixed = TRUE) && grepl("&lt;script&gt;", hc, fixed = TRUE))
+  ok("3.8 todo el texto va escapado, tambien la copia de la API",
+     !grepl("<script>", hc, fixed = TRUE) && !grepl("<img", hc, fixed = TRUE) && grepl("&lt;script&gt;", hc, fixed = TRUE) &&
+     grepl("&lt;img", hc, fixed = TRUE))
   session$setInputs(cliente = .T87_CASA_STAFF)
   ok("3.9 «HopDesk (interno)» lee la carpeta de hd-admin; cambiar de cliente cierra la conversacion",
      nrow(session$returned$indice()) == 1L && is.null(session$returned$abierta()))
@@ -144,12 +146,30 @@ correr({
   ok("4.4 dejar la pestania registra la salida", length(acciones("asesor_bitacora_salir")) == 1L)
   ACTIVO(TRUE); session$flushReact()
   ok("4.5 volver registra otra entrada", length(acciones("asesor_bitacora_entrar")) == 2L)
+  session$setInputs(`indice_t-sel` = S$a1$id)
+  abiertas <- length(acciones("asesor_bitacora_abrir"))
   PUEDE(FALSE); session$flushReact()
+  ok("4.6 sin el permiso a media sesion: la conversacion abierta deja de verse",
+     abiertas == 1L && !nzchar(html(output$conversacion$html)))
   session$setInputs(`indice_t-sel` = S$b1$id)
-  ok("4.6 sin el permiso a media sesion: cierra la visita y no abre nada",
-     length(acciones("asesor_bitacora_salir")) == 2L && is.null(session$returned$abierta()) && !length(acciones("asesor_bitacora_abrir")) &&
+  ok("4.6b sin el permiso a media sesion: cierra la visita y no abre otra",
+     length(acciones("asesor_bitacora_salir")) == 2L && length(acciones("asesor_bitacora_abrir")) == 1L &&
      grepl(tr("niveles.asesor_bitacora.requiere_permiso"), html(output$cuerpo$html), fixed = TRUE))
 })
+
+# The key lost with nothing reactive to say so (a permission that changed on
+# the server): the next read asks again.
+LOG <- list(); LLAVE_VIVA <- TRUE
+later::with_temp_loop(shiny::testServer(asesor_bitacora_visor_server, args = list(
+  puede_leer = function() LLAVE_VIVA, quien = shiny::reactive("mouse"),
+  clientes = shiny::reactive(c(Networks = "networks")), activo = shiny::reactive(TRUE)), {
+  session$flushReact()
+  session$setInputs(cliente = "networks", mes = MES)
+  LLAVE_VIVA <<- FALSE
+  session$setInputs(`indice_t-sel` = S$a1$id)
+  ok("4.7 sin el permiso en el servidor, aunque nada lo avise: elegir una fila no abre nada",
+     is.null(session$returned$abierta()) && !length(acciones("asesor_bitacora_abrir")))
+}))
 
 cat("\n== 5. Lecturas fallidas ==\n")
 LOG <- list()
