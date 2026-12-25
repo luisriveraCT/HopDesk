@@ -5,10 +5,15 @@
 # PIN (R/passkeys.R checks everything), sees the devices registered and
 # removes any of them. Registering asks for the password first
 # (sesion_reautenticar(): the sign-in's own check and attempt limit), so a
-# stolen pass alone can never add a passkey (paso 1, §4.1). Only the account
-# at home: a staff member visiting a client is not offered it. Off (no button,
-# nothing happens) while passkeys_activo() is FALSE. www/passkeys.js shows the
-# button only where the browser can do passkeys.
+# stolen pass alone can never add a passkey (paso 1, §4.1). The passkey is the
+# PERSON's: a staff member visiting a client is offered it too, and it is
+# registered for their own account -- usuario() is current_user_info(), the
+# account they signed in with (user and home client_id), never the client
+# visited; the table lives in hd-admin and the log carries the home client_id.
+# Off (no button, nothing happens) while passkeys_activo() is FALSE.
+# www/passkeys.js shows the button only where the browser can do passkeys.
+# Opened from the ☰ line and from Ajustes › «Mi cuenta» (the module returns
+# abrir(), which app.R hands to the hub as shared$passkeys_abrir).
 # =============================================================================
 
 PASSKEY_AUTORIZA_S <- 180   # after the password, the device has this long to answer
@@ -29,9 +34,10 @@ passkeys_boton <- function(ns) {
   if (is.na(d)) "" else format(d, "%d/%m/%Y")
 }
 
-# The module. `usuario()`: current_user_info() (user, client_id);
-# `visitando()`: TRUE while staff visits a client (nothing is offered).
-passkeys_server <- function(id, usuario, visitando = function() FALSE, ahora = Sys.time) {
+# The module. `usuario()`: current_user_info() -- the signed-in person (user,
+# home client_id), the same while visiting a client. Returns list(abrir):
+# opens the dialog from elsewhere (Ajustes).
+passkeys_server <- function(id, usuario, ahora = Sys.time) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     version <- reactiveVal(0L)
@@ -40,8 +46,7 @@ passkeys_server <- function(id, usuario, visitando = function() FALSE, ahora = S
 
     quien <- function() tolower(trimws(as.character(tryCatch(usuario()$user, error = function(e) NULL) %||% "")))
     casa  <- function() as.character(tryCatch(usuario()$client_id, error = function(e) NULL) %||% NA_character_)
-    puede <- function() isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE)) &&
-      !isTRUE(tryCatch(visitando(), error = function(e) FALSE)) && nzchar(quien())
+    puede <- function() isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE)) && nzchar(quien())
     registrar_log <- function(accion, texto) tryCatch(
       log_action(user = quien(), module = "acceso", action = accion, description = texto,
                  client_id = casa(), viewer_home_client_id = casa()),
@@ -55,8 +60,8 @@ passkeys_server <- function(id, usuario, visitando = function() FALSE, ahora = S
       passkey_listar(quien(), t)
     })
 
-    observeEvent(input$abrir, {
-      if (!puede()) return()
+    abrir <- function() {
+      if (!puede()) return(invisible(FALSE))
       aviso(NULL); autorizado(NULL); version(version() + 1L)
       showModal(modalDialog(
         title = tr("cuentas.passkey.titulo"),
@@ -69,7 +74,9 @@ passkeys_server <- function(id, usuario, visitando = function() FALSE, ahora = S
         footer = tagList(modalButton(tr("cuentas.passkey.cerrar")),
                          actionButton(ns("registrar"), tr("cuentas.passkey.registrar"), class = "btn btn-primary")),
         easyClose = TRUE))
-    })
+      invisible(TRUE)
+    }
+    observeEvent(input$abrir, abrir())
 
     output$lista <- renderUI({
       l <- lista()
@@ -142,5 +149,7 @@ passkeys_server <- function(id, usuario, visitando = function() FALSE, ahora = S
       } else aviso(list(ok = FALSE, clave = "cuentas.passkey.no_quitada"))
       version(version() + 1L)
     })
+
+    list(abrir = abrir)
   })
 }

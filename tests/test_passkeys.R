@@ -335,8 +335,8 @@ source("R/passkeys_modulo.R")
 REAUT <- new.env(); REAUT$n <- 0L
 sesion_reautenticar <- function(u, p) { REAUT$n <- REAUT$n + 1L; identical(p, "buena") }
 RELOJ <- new.env(); RELOJ$t <- T0
-ARGS <- function(visitando = FALSE) list(usuario = shiny::reactive(list(user = "ana", client_id = "networks")),
-                                         visitando = function() visitando, ahora = function() RELOJ$t)
+ARGS <- function(usuario = list(user = "ana", client_id = "networks"))
+  list(usuario = shiny::reactive(usuario), ahora = function() RELOJ$t)
 aviso_de <- function(output) paste(as.character(output$aviso$html %||% ""), collapse = "")
 n_ana <- function() sum(MEM$t$llaves$huella == .pk_huella("ana", CFG$llave))
 op_reg <- function() passkey_opciones_registro("ana", CFG, NULL, RELOJ$t)
@@ -366,12 +366,31 @@ op_reg <- function() passkey_opciones_registro("ana", CFG, NULL, RELOJ$t)
   ok("15g quitar uno propio: se quita y se anota quitar_huella", n_ana() == antes &&
      identical(LOG[[length(LOG)]]$action, "quitar_huella"))
 }))
-n0 <- REAUT$n
-.atrapar(shiny::testServer(passkeys_server, args = ARGS(TRUE), {
-  session$setInputs(abrir = 1, pwd = "buena", registrar = 1)
-  session$setInputs(creada = crear(credencial("ana"), op_reg()))
+# Visiting a client: the app hands the module current_user_info(), the
+# signed-in person (16k: it never reads the visit), so the passkey is theirs.
+# Here the staff member «Beto» (home hd-admin) is visiting «cliente9».
+n_beto <- function() sum(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave))
+VISITA <- list(user = "Beto", client_id = "hd-admin", visitando = "cliente9")
+op_beto <- function() passkey_opciones_registro("beto", CFG, NULL, RELOJ$t)
+abrio <- NA
+.atrapar(shiny::testServer(passkeys_server, args = ARGS(VISITA), {
+  abrio <<- isTRUE(session$returned$abrir())
+  antes <- n_beto(); n_log <- length(LOG)
+  session$setInputs(pwd = "buena", registrar = 1)
+  session$setInputs(creada = crear(credencial("beto"), op_beto()))
+  ok("15h visitando: la huella se guarda para la persona (su huella de usuario) y el log lleva su client_id de casa, no el del cliente",
+     n_beto() == antes + 1L && length(LOG) == n_log + 1L && identical(LOG[[length(LOG)]]$action, "registrar_huella") &&
+       identical(LOG[[length(LOG)]]$user, "beto") && identical(LOG[[length(LOG)]]$client_id, "hd-admin") &&
+       identical(LOG[[length(LOG)]]$viewer_home_client_id, "hd-admin") &&
+       !any(grepl("cliente9", unlist(LOG[[length(LOG)]]), fixed = TRUE)) &&
+       !any(grepl("cliente9", unlist(MEM$t), fixed = TRUE)))
 }))
-ok("15h visitando un cliente: no pide la contraseña ni guarda nada", REAUT$n == n0)
+ok("15i abrir() (la línea de Ajustes) abre la misma ventana, también visitando", isTRUE(abrio))
+apagado <- NA
+con_env(c(HOPDESK_PASSKEY_RP = ""), .atrapar(shiny::testServer(passkeys_server, args = ARGS(), {
+  apagado <<- session$returned$abrir()
+})))
+ok("15j con la función apagada abrir() no abre nada", isFALSE(apagado))
 
 cat("-- 16. app.R y www/passkeys.js --\n")
 APP <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
@@ -415,7 +434,18 @@ ok("16j la fila solo se muestra donde passkeys.js marca la página (html.hd-pass
 ok("16c passkeys.js se carga en la página de entrada y en la app", lengths(regmatches(APP, gregexpr('passkeys.js?v=', APP, fixed = TRUE))) == 2L)
 ok("16d passkeys.js no escribe en la consola", !grepl("console\\.", JS))
 ok("16e passkeys.js registra hdPasskeyCrear y hdPasskeyFirmar", grepl("'hdPasskeyCrear'", JS, fixed = TRUE) && grepl("'hdPasskeyFirmar'", JS, fixed = TRUE))
-ok("16f el botón de ☰ no se ofrece al visitar un cliente", grepl('if (!in_jump) passkeys_boton(NS("pk"))', APP, fixed = TRUE))
+ok("16f el botón de ☰ se ofrece también al visitar un cliente",
+   grepl('\n      passkeys_boton(NS("pk"))', APP, fixed = TRUE) && !grepl("in_jump) passkeys_boton", APP, fixed = TRUE))
+# Whose account: current_user_info() is built from the sign-in (res_auth) and
+# never from the visit; the module gets exactly that, and nothing about the visit.
+cui <- regmatches(APP, regexpr("current_user_info <- reactive\\(\\{.*?\n  \\}\\)", APP))
+ok("16k el módulo recibe current_user_info(), que sale de la entrada y nunca de la visita",
+   length(cui) == 1L && grepl("res_auth$client_id", cui, fixed = TRUE) &&
+     !grepl("jump_client_id|effective_client_id|home_client_id", cui) &&
+     grepl('passkeys <- passkeys_server("pk", usuario = current_user_info)\n', APP, fixed = TRUE) &&
+     !"visitando" %in% names(formals(passkeys_server)))
+ok("16l Ajustes abre el mismo diálogo: shared$passkeys_abrir = lo que devuelve el módulo",
+   grepl("passkeys_abrir    = passkeys$abrir,", APP, fixed = TRUE))
 
 cat("-- 14. nada sensible en las salidas (condición 3) --\n")
 sensibles <- c(CFG$llave, r1$firma, r1$cdj, r1$ad, .pk_b64u(ANA$spki), como_query(r1), "tok-prueba-", "HASH-NO-DEBE-SALIR",
