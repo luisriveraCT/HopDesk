@@ -4717,6 +4717,8 @@
   "comun.asesor.estado.tope": "The advisor reached its usage limit for this month. It returns on {mes} 1.",
   "comun.asesor.estado.limite_diario": "You reached today's maximum number of questions. Come back tomorrow.",
   "comun.asesor.estado.no_disponible": "The advisor is not available right now.",
+  "comun.asesor.notas.fallo": "The context notes could not be loaded; the advisor answers without them.",
+  "comun.asesor.notas.omitidas": "{n} context notes did not fit; the advisor does not have them in this conversation.",
   "comun.asesor.estado.rechazo": "I can't answer that question. Try asking it another way.",
   "comun.asesor.estado.incompleta": "I couldn't complete the answer. Try a more specific question.",
   "comun.asesor.estado.error_api": "The advisor is not available right now. Try again in a few minutes. The rest of HopDesk works as usual.",

@@ -386,6 +386,14 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
         return()
       }
       sesion_inicio(u, cid())
+      # The client's approved notes, once per conversation (its second system
+      # block, R/asesor_contexto.R), coded with the conversation's table like
+      # the question. A failed read or notes left out: one line here.
+      if (is.null(conv$notas_estado)) {
+        notas <- asesor_contexto_para_conversacion(conv, cid(), catalogo() %||% list())
+        if (notas %in% c("fallo", "omitidas"))
+          conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "aviso", texto = tr(paste0("comun.asesor.notas.", notas), n = conv$notas_omitidas), tabs = NULL)
+      }
       cod <- asesor_codificar_pregunta(texto, conv$tabla, catalogo() %||% list())
       conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "usuario", texto = texto, tabs = NULL)
       asesor_abrir_pregunta(conv, cod$texto, hoy(), shiny::isolate(zona()))

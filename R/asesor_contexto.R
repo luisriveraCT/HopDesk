@@ -18,6 +18,10 @@
 #   asesor_contexto_vigentes(df, ahora)         the approved notes in force
 #   asesor_contexto_bloque(df, ahora, tabla, catalogo, categorias_de)
 #                                               the coded text for the advisor
+#   asesor_contexto_para_conversacion(conv, cid, catalogo, ...)
+#                                               once per conversation: reads
+#                                               cid's notes into its second
+#                                               system block (conv$notas_*)
 #
 # One row per version of a note: `nota_id` is the note, `id` the version.
 # Editing makes a new version (a draft); the approved one stays in force
@@ -262,4 +266,32 @@ asesor_contexto_bloque <- function(df, ahora, tabla, catalogo, categorias_de = f
     if (es_cp) con_titulo <- TRUE
   }
   list(texto = paste(lineas, collapse = "\n"), incluidas = incluidas, omitidas = omitidas)
+}
+
+# The notes of `cid` for conversation `conv` (R/asesor_api.R), once: at its
+# first question, coded with the conversation's table, so the notes and the
+# questions share its codes. Sets conv$notas_texto (NULL: no
+# block), conv$notas_incluidas (the version ids, for the log),
+# conv$notas_omitidas and conv$notas_estado, and returns the state:
+#   "ok" | "sin_notas" | "omitidas" (some did not fit) | "fallo" (the read
+#   failed: the conversation goes on without notes, never as "no notes").
+# A change of notes reaches the NEXT conversation, never an open one (the
+# cache and the thinking are bound to the conversation). The Staff advisor
+# calls it with the client it jumped to; each jump opens a new conversation.
+asesor_contexto_para_conversacion <- function(conv, cid, catalogo, ahora = Sys.time(),
+                                              categorias_de = function(llave) character()) {
+  if (!is.null(conv$notas_estado)) return(conv$notas_estado)
+  conv$notas_texto <- NULL; conv$notas_incluidas <- character(); conv$notas_omitidas <- 0L
+  df <- tryCatch(asesor_contexto_leer(cid), error = function(e) e)
+  if (inherits(df, "error")) {
+    cat(sprintf("[ASESOR] notas de contexto no leidas: cliente=%s: %s\n", cid %||% "?", conditionMessage(df)), file = stderr())
+    return(conv$notas_estado <- "fallo")
+  }
+  b <- asesor_contexto_bloque(df, ahora, conv$tabla, catalogo, categorias_de)
+  if (is.null(b) || !length(b$incluidas)) {
+    conv$notas_omitidas <- if (is.null(b)) 0L else b$omitidas
+    return(conv$notas_estado <- if (conv$notas_omitidas > 0L) "omitidas" else "sin_notas")
+  }
+  conv$notas_texto <- b$texto; conv$notas_incluidas <- b$incluidas; conv$notas_omitidas <- b$omitidas
+  conv$notas_estado <- if (b$omitidas > 0L) "omitidas" else "ok"
 }

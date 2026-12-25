@@ -4717,6 +4717,8 @@
   "comun.asesor.estado.tope": "El asesor llegó a su límite de uso de este mes. Vuelve el 1 de {mes}.",
   "comun.asesor.estado.limite_diario": "Llegaste al máximo de preguntas de hoy. Vuelve mañana.",
   "comun.asesor.estado.no_disponible": "El asesor no está disponible en este momento.",
+  "comun.asesor.notas.fallo": "No se pudieron cargar las notas de contexto; el asesor contesta sin ellas.",
+  "comun.asesor.notas.omitidas": "{n} notas de contexto no cupieron; el asesor no las tiene en esta conversación.",
   "comun.asesor.estado.rechazo": "No puedo contestar esa pregunta. Prueba a decirla de otra forma.",
   "comun.asesor.estado.incompleta": "No pude completar la respuesta. Prueba con una pregunta más concreta.",
   "comun.asesor.estado.error_api": "El asesor no está disponible en este momento. Intenta en unos minutos. El resto de HopDesk sigue igual.",
