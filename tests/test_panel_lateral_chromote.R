@@ -72,6 +72,10 @@ mostrar <- function(v) ev(sprintf("(function(){ var a = document.querySelector(\
   if (window.jQuery) jQuery(a).tab('show'); a.click(); return true; })()", v))
 n_burbujas <- function() ev("document.querySelectorAll('#hd-burbujas .hd-burbuja-par').length")
 NOTAS <- "#abrir_notas_menu"; ASESOR <- "#ase-boton a.nav-link"
+CARGA_JS <- "(function(){ var f = document.getElementById('auth-user_id');
+  var o = document.getElementById('hopdesk-loading'), H = window._hld, se = H && H.salida;
+  var tapada = !!o && o.style.display !== 'none' && !o.classList.contains('hld-fadeout');
+  return (!f || f.offsetParent === null) && !!document.querySelector('.nav-link[data-value]') && !!(se && se.motivo) && !tapada; })()"
 entrar <- function(ancho, alto, movil) {
   invisible(b$Emulation$setDeviceMetricsOverride(width = ancho, height = alto, deviceScaleFactor = 1, mobile = movil))
   invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", PORT), wait_ = TRUE))
@@ -82,6 +86,8 @@ entrar <- function(ancho, alto, movil) {
   Sys.sleep(0.5); ev("document.getElementById('auth-go_auth').click(); true")
   poll_until(function() isTRUE(tryCatch(ev("(function(){ var u = document.getElementById('navbar_user_badge');
     return !!u && u.textContent.trim().length > 0; })()"), error = function(e) FALSE)), timeout_s = 300, interval_s = 2)
+  # the loading cover stays on top (and takes every click) until the data are read
+  espera(CARGA_JS, s = 300); Sys.sleep(1)
   espera("!!document.querySelector('#ase-boton a.nav-link')", s = 60)
 }
 
