@@ -2012,8 +2012,10 @@ server <- function(input, output, session) {
     tema = function() tryCatch(correo_tema(current_user_info()$client_id), error = function(e) NULL))
   # Passkeys: «Huella o Face ID» (R/passkeys_modulo.R), opened from the ☰
   # panel and from Ajustes › «Mi cuenta». Also while visiting a client: the
-  # passkey is the person's, and current_user_info() stays their own account.
-  passkeys <- passkeys_server("pk", usuario = current_user_info)
+  # passkey is the person's, and current_user_info() stays their own account;
+  # visitando() only adds the line «para tu cuenta (usuario X)» to the dialog.
+  passkeys <- passkeys_server("pk", usuario = current_user_info,
+    visitando = function() !is.null(tryCatch(jump_client_id(), error = function(e) NULL)))
 
   shared <- list(
     req_version         = req_version,
