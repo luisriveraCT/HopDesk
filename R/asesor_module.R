@@ -16,7 +16,9 @@
 # per question in the activity log, never its text.
 # =============================================================================
 
-ASESOR_PILOTO <- list(bucket = "antiguedad-rds-dev", clientes = "networks")
+# The pilot: dev and, since Luis turned it on in prod (2026-12-25 PM), the
+# prod bucket too -- only for the pilot client.
+ASESOR_PILOTO <- list(buckets = c("antiguedad-rds-dev", "antiguedad-rds"), clientes = "networks")
 ASESOR_SONDEO_MS <- 500L
 
 # The navbar's own label for each tab a tool points to ("Ver en ...").
@@ -25,7 +27,8 @@ ASESOR_PESTANA_ETIQUETA <- c(CAL = "comun.app.pestana.calendario", PAN = "panora
                              VEN = "comun.app.pestana.vencidos", FC = "comun.app.pestana.forecasting")
 
 asesor_activo <- function(u, cid, bucket = tryCatch(.s3_bucket(), error = function(e) NA_character_), con_llave = nzchar(Sys.getenv("ANTHROPIC_API_KEY"))) {
-  if (is.null(u) || !identical(bucket, ASESOR_PILOTO$bucket)) return(FALSE)
+  if (is.null(u) || !is.character(bucket) || length(bucket) != 1L || is.na(bucket) ||
+      !bucket %in% ASESOR_PILOTO$buckets) return(FALSE)
   if (!is.character(cid) || length(cid) != 1L || !cid %in% ASESOR_PILOTO$clientes) return(FALSE)
   if (!isTRUE(con_llave)) return(FALSE)
   if (!isTRUE(puede(u, "can_use_asesor"))) return(FALSE)

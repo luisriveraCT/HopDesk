@@ -33,14 +33,14 @@ for (t in niveles_todos()) {
 }
 uc <- usuario_de("compras", extra = "can_use_asesor")
 ok("1.compras con permiso suelto: solo lo de su pestana (hoy)", identical(asesor_herramientas_ofrecidas(uc), "hoy"))
-# Luis, 2026-12-25: only Treasury, not the whole finance tier. No client
-# tier has it by default; it is turned on per user (override in Usuarios).
-ok("1.permiso por omision: solo el staff (hopdesk y el principal); ningun nivel de cliente",
+# Luis, 2026-12-25 PM: finance, admin and dev from the start (it replaced
+# "only Treasury"); a user's own override can still turn it off.
+ok("1.permiso por omision: hopdesk, dev, admin, finance y el principal; ni analysis ni compras",
    setequal(Filter(function(t) puede(usuario_de(t), "can_use_asesor"), niveles_todos()),
-            c(nivel_tope(), "hopdesk")))
-ok("1.finance sin el permiso; con el permiso propio del usuario (override) si lo tiene",
-   !puede(list(permisos = permisos_resueltos("finance")), "can_use_asesor") &&
-     puede(list(permisos = permisos_resueltos("finance", '{"can_use_asesor": true}')), "can_use_asesor"))
+            c(nivel_tope(), "hopdesk", "dev", "admin", "finance")))
+ok("1.finance con el permiso; el permiso propio del usuario (override) lo apaga",
+   puede(list(permisos = permisos_resueltos("finance")), "can_use_asesor") &&
+     !puede(list(permisos = permisos_resueltos("finance", '{"can_use_asesor": false}')), "can_use_asesor"))
 ok("1.sin usuario o nivel desconocido: nada", !length(asesor_herramientas_ofrecidas(NULL)) &&
      !length(asesor_herramientas_ofrecidas(list(user = "x", tier = "no_existe", permisos = list()))))
 ok("1.cada herramienta tiene pestana que existe y funcion",

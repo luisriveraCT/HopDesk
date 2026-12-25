@@ -2,9 +2,9 @@
 # tests/test_asesor_module.R -- the advisor's panel and its lock
 # (R/asesor_module.R, ASESOR_IA_paso1 §6, §7.1). In-memory S3, simulated
 # API, fake key, synthetic data; log_action() is captured, not written.
-#   1  the pilot lock: dev bucket, pilot client, key present, can_use_asesor
+#   1  the pilot lock: dev or prod bucket, pilot client, key present, can_use_asesor
 #      and at least one tool -- each one missing turns it off
-#   2  off (prod bucket): no button, no panel, and a forged «enviar» never
+#   2  off (a bucket outside the pilot): no button, no panel, and a forged «enviar» never
 #      reaches .asesor_pedir
 #   3  a question end to end: coded out, translated back, «Ver en» links of
 #      the tools used, the consumption row written, one log line with
@@ -25,7 +25,7 @@
 # =============================================================================
 cat("=== test_asesor_module ===\n\n")
 source("tests/helpers/asesor_base.R")
-DEV <- ASESOR_PILOTO$bucket
+DEV <- "antiguedad-rds-dev"
 Sys.setenv(S3_BUCKET = DEV)   # the in-memory S3 answers; nothing reaches a bucket
 FULL <- .s3_key(ASESOR_CONSUMO_LLAVE, client_id = .HD_ADMIN_CID)
 lee <- function() get0(FULL, envir = .mem, inherits = FALSE)
@@ -36,16 +36,19 @@ log_action <- function(user, module, action, description, ..., metadata = NULL, 
 assign("log_action", log_action, envir = globalenv())
 
 cat("== 1. Candado del piloto ==\n")
-# can_use_asesor is per user (Luis, 2026-12-25): a Treasury user has it as
-# their own override; the finance tier alone does not.
-uf <- usuario_de("finance", extra = "can_use_asesor")
+# can_use_asesor comes with finance, admin and dev (Luis, 2026-12-25 PM).
+uf <- usuario_de("finance")
 A <- function(u = uf, cid = "networks", bucket = DEV, llave = TRUE) asesor_activo(u, cid, bucket = bucket, con_llave = llave)
 ok("1.1 las cuatro condiciones: activo", isTRUE(A()))
-ok("1.2 bucket de prod: apagado", !A(bucket = "antiguedad-rds") && !A(bucket = NA_character_) && !A(bucket = ""))
+ok("1.2 bucket de prod (Luis, 12-25 tarde): encendido solo para networks; otro bucket o ninguno, apagado",
+   isTRUE(A(bucket = "antiguedad-rds")) && !A(cid = "otro-cliente", bucket = "antiguedad-rds") &&
+     setequal(ASESOR_PILOTO$buckets, c("antiguedad-rds-dev", "antiguedad-rds")) && identical(ASESOR_PILOTO$clientes, "networks") &&
+     !A(bucket = "otro-bucket") && !A(bucket = NA_character_) && !A(bucket = "") && !A(bucket = NULL) &&
+     !A(bucket = c("antiguedad-rds", "antiguedad-rds-dev")))
 ok("1.3 otro cliente: apagado", !A(cid = "otro-cliente") && !A(cid = NULL) && !A(cid = c("networks", "x")))
 ok("1.4 sin llave: apagado", !A(llave = FALSE))
-ok("1.5 sin permiso: apagado (finance sin su permiso propio, analysis, sin usuario)",
-   !A(u = usuario_de("analysis")) && !A(u = usuario_de("finance")) && !A(u = NULL))
+ok("1.5 sin permiso: apagado (analysis, finance con su permiso apagado, sin usuario)",
+   !A(u = usuario_de("analysis")) && !A(u = usuario_de("finance", quita = "can_use_asesor")) && !A(u = NULL))
 ok("1.6 permiso suelto en un nivel con pestana de herramienta: activo", isTRUE(A(u = usuario_de("compras", extra = "can_use_asesor"))))
 ok("1.7 por omision lee la llave solo con nzchar y el bucket con .s3_bucket()",
    isTRUE(asesor_activo(uf, "networks")) &&
@@ -76,9 +79,9 @@ sin_escape <- function(x) gsub("&#39;", "'", gsub("&quot;", "\"", html(x), fixed
 
 cat("\n== 2. Apagado ==\n")
 s3_memoria_reset(); api_reiniciar(); LOG <- list()
-Sys.setenv(S3_BUCKET = "antiguedad-rds")
+Sys.setenv(S3_BUCKET = "otro-bucket")
 correr_modulo({
-  ok("2.1 bucket de prod: sin boton ni panel", is.null(output$boton$html) || !nzchar(html(output$boton$html)))
+  ok("2.1 un bucket fuera del piloto: sin boton ni panel", is.null(output$boton$html) || !nzchar(html(output$boton$html)))
   ok("2.2 sin panel", is.null(output$panel$html) || !nzchar(html(output$panel$html)))
   session$setInputs(enviar_txt = list(texto = "¿Cuánto tengo en bancos?", n = 1))
   ok("2.3 un «enviar» forjado no llama a la API", API$llamadas == 0L)
@@ -154,7 +157,7 @@ correr_modulo({
 correr_modulo({
   session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("5.4 el staff ve el gasto y el tope", grepl("134.90 USD", html(output$pie_estado$html), fixed = TRUE))
-}, shared = shared_de(u = usuario_de("finance", extra = "can_use_asesor", is_staff = TRUE)))
+}, shared = shared_de(u = usuario_de("finance", is_staff = TRUE)))
 semilla(preguntas = ASESOR_MAX_PREGUNTAS_DIA); api_reiniciar()
 correr_modulo({
   session$setInputs(enviar_txt = list(texto = "x", n = 1))
