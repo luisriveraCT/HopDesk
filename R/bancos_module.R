@@ -1485,6 +1485,7 @@ bancosServer <- function(id, shared) {
       columnas = .bnc_columnas_previa(), vacio = "tablas.bancos.vacio_reasignar")
 
     output$reasig_btn_ui <- renderUI({
+      if (!.bnc_puede_ver_escritura()) return(NULL)   # no Reasignar without can_manage_bancos
       sesion_key <- input$reasig_sesion %||% ""
       dest_cid   <- input$reasig_destino %||% ""
       if (!nzchar(sesion_key)) return(NULL)
@@ -1615,6 +1616,7 @@ bancosServer <- function(id, shared) {
 
     # ── Eliminar sesión de importación ────────────────────────────────────────
     output$delete_sesion_btn_ui <- renderUI({
+      if (!.bnc_puede_ver_escritura()) return(NULL)   # no Eliminar sesión without can_manage_bancos
       sesion_key <- input$reasig_sesion %||% ""
       if (!nzchar(sesion_key)) return(NULL)
       movs <- movs_all()
@@ -1922,6 +1924,7 @@ bancosServer <- function(id, shared) {
       columnas = .bnc_columnas_previa(), vacio = "tablas.bancos.vacio_import")
 
     output$import_btn_ui <- renderUI({
+      if (!.bnc_puede_ver_escritura()) return(NULL)   # no Importar without can_manage_bancos
       pv <- parsed_preview()
       if (is.null(pv)) return(NULL)
       cid_final <- input$import_cuenta %||% ""
