@@ -14,7 +14,12 @@
 #   4. the device refuses the fingerprint (user verification off): nothing
 #      happens, still the sign-in form;
 #   5. «Quitar» in the ☰ window; then the device still offers its passkey but
-#      the server refuses it: ?passkey_no=1 and the error line.
+#      the server refuses it: ?passkey_no=1 and the error line;
+#   7. Ajustes › «Mi cuenta» › «Huella o Face ID» opens the same dialog;
+#   6. staff visiting a client (when the test account is staff; otherwise NOT
+#      COVERED): the ☰ line is there, the passkey registers for the person --
+#      the log carries the home client_id, the same as in 1, never the client's
+#      -- and signs them in afterwards.
 # Both tables (sesion_pases.rds, passkeys.rds) live in temp files shared with
 # the app process. HOPDESK_PASE_KEY is a fake key; the RP is localhost (an IP
 # is never a valid RP ID). Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS and a
@@ -39,7 +44,8 @@ source("tests/helpers/live_app_harness.R")
 repo   <- normalizePath(".", winslash = "/")
 T_PASE <- normalizePath(file.path(tempdir(), "pk_sesion_pases.rds"), winslash = "/", mustWork = FALSE)
 T_PK   <- normalizePath(file.path(tempdir(), "pk_passkeys.rds"), winslash = "/", mustWork = FALSE)
-unlink(c(T_PASE, T_PK))
+T_LOG  <- normalizePath(file.path(tempdir(), "pk_log.txt"), winslash = "/", mustWork = FALSE)   # action, client_id, home (no user)
+unlink(c(T_PASE, T_PK, T_LOG))
 PORT <- 39081L
 BASE <- sprintf("http://localhost:%d/", PORT)
 CAPT <- Sys.getenv("PK_CAPTURAS", "")   # a folder: captures at 1293 (optional, local)
@@ -56,7 +62,13 @@ assign(".pase_tabla_modificar", function(cambio) { t <- .pase_tabla_leer(); n <-
 assign(".pk_tabla_leer", function() .pk_completar(if (file.exists(T_PK_E2E)) readRDS(T_PK_E2E) else NULL), envir = globalenv())
 assign(".pk_tabla_modificar", function(cambio) { t <- .pk_tabla_leer(); n <- cambio(t)
   if (is.null(n)) return(FALSE); if (!identical(n, t)) saveRDS(n, T_PK_E2E); TRUE }, envir = globalenv())
-app', repo, PORT, repo, T_PASE, T_PK)
+assign("T_LOG_E2E", "%s", envir = globalenv())
+local({ orig <- get("log_action", envir = globalenv())
+  assign("log_action", function(...) { a <- list(...)
+    if (identical(a$module, "acceso") && isTRUE(a$action %%in%% c("registrar_huella", "quitar_huella")))
+      cat(paste(a$action, a$client_id %%||%% "", a$viewer_home_client_id %%||%% "", sep = "|"), "\\n", sep = "", file = T_LOG_E2E, append = TRUE)
+    orig(...) }, envir = globalenv()) })
+app', repo, PORT, repo, T_PASE, T_PK, T_LOG)
 
 app <- NULL; b <- NULL
 on.exit({ try(if (!is.null(b)) b$close(), silent = TRUE); stop_bg_app(app) }, add = TRUE)
@@ -209,6 +221,61 @@ ok("5e el dispositivo aún la ofrece, pero el servidor la niega: ?passkey_no=1 y
      poll_until(function() visible("hd-passkey-error"), timeout_s = 20, interval_s = 0.5) && formulario() && !dentro())
 foto("5_entrada_negada.png")
 
+# ── 7. Ajustes › «Mi cuenta» opens the same dialog ───────────────────────────
+log_pk <- function() if (file.exists(T_LOG)) readLines(T_LOG, warn = FALSE) else character()
+CASA <- strsplit(grep("^registrar_huella[|]", log_pk(), value = TRUE)[1] %||% "||", "|", fixed = TRUE)[[1]]
+ok("6-0 el registro de 1 se anotó con el client_id de casa (client_id = viewer_home)",
+   length(CASA) == 3L && nzchar(CASA[2]) && identical(CASA[2], CASA[3]))
+escribir("auth-user_id", U); escribir("auth-user_pwd", P); tecla_enter()
+ok("7a entra con la contraseña", poll_until(dentro, timeout_s = 300, interval_s = 1))
+ev("Shiny.setInputValue('btn_settings', Math.random(), {priority: 'event'}); true")
+ok("7b Ajustes muestra «Mi cuenta» › «Huella o Face ID»", poll_until(function() visible("stg_btn_huella"), timeout_s = 30, interval_s = 0.5) &&
+   grepl("Mi cuenta", ev("document.querySelector('.settings-sidebar').innerText"), fixed = TRUE))
+foto("7_ajustes_mi_cuenta.png")
+ev("document.getElementById('stg_btn_huella').click(); true")
+ok("7c un clic abre el diálogo de huella (el mismo del ☰)",
+   poll_until(function() grepl("Dispositivos|dispositivos", modal_texto()) && isTRUE(ev("!!document.getElementById('pk-registrar')")),
+              timeout_s = 30, interval_s = 0.5))
+foto("7_ajustes_huella.png")
+ev("(function(){ var m = document.querySelector('.modal.show [data-bs-dismiss=\"modal\"], .modal.show [data-dismiss=\"modal\"]'); if (m) m.click(); return true; })()")
+Sys.sleep(1)
+
+# ── 6. staff visiting a client: the passkey is the person's ──────────────────
+if (!isTRUE(tryCatch(ev("!!document.getElementById('trs-btn_switch_ctx')"), error = function(e) FALSE))) {
+  cat("     NOT COVERED: la cuenta de prueba no es staff (no puede visitar un cliente)\n")
+} else {
+  ev("Shiny.setInputValue('trs-btn_switch_ctx', Math.random(), {priority: 'event'}); true")
+  poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('trs-modal_ctx_select')"), error = function(e) FALSE)),
+             timeout_s = 30, interval_s = 0.5)
+  opciones <- ev("(function(){ var s = document.getElementById('trs-modal_ctx_select');
+    return (s.selectize ? Object.keys(s.selectize.options) : Array.prototype.map.call(s.options, function(x){ return x.value; })).join('|'); })()")
+  CID <- setdiff(strsplit(opciones %||% "", "|", fixed = TRUE)[[1]], c("hd-admin", CASA[2], ""))[1]
+  if (!ok("6a hay un cliente que visitar", !is.na(CID) && nzchar(CID))) CID <- ""
+  ev(sprintf("Shiny.setInputValue('trs-modal_ctx_select', %s, {priority: 'event'});
+              Shiny.setInputValue('trs-modal_ctx_confirm', Math.random(), {priority: 'event'}); true", jsonlite::toJSON(CID, auto_unbox = TRUE)))
+  ok("6b staff entra a visitar el cliente", nzchar(CID) &&
+     poll_until(function() any(grepl(paste0("[CTX] context switched to: ", CID), registro(), fixed = TRUE)), timeout_s = 120, interval_s = 1))
+  Sys.sleep(3)
+  ok("6c visitando, la línea «Huella o Face ID» del ☰ está", abrir_huellas())
+  foto("6_visita_huellas.png")
+  escribir("pk-dispositivo", "Chrome en visita")
+  escribir("pk-pwd", P); Sys.sleep(1)
+  ev("document.getElementById('pk-registrar').click(); true")
+  ok("6d visitando, se registra con la contraseña de la persona",
+     poll_until(function() grepl("Listo", modal_texto()), timeout_s = 60, interval_s = 0.5) && filas_pk() == 1L)
+  ult <- strsplit(tail(grep("^registrar_huella[|]", log_pk(), value = TRUE), 1L) %||% "||", "|", fixed = TRUE)[[1]]
+  ok("6e el log del registro lleva el client_id de casa (el mismo que en 1), no el del cliente visitado",
+     length(grep("^registrar_huella[|]", log_pk())) == 2L && identical(ult[2], CASA[2]) && identical(ult[3], CASA[2]) &&
+       !identical(ult[2], CID))
+  ev("(function(){ var m = document.querySelector('.modal.show [data-bs-dismiss=\"modal\"], .modal.show [data-dismiss=\"modal\"]'); if (m) m.click(); return true; })()")
+  ok("6f Salir", salir())
+  n_entro <- sum(grepl("[PASSKEY] entered with a passkey", registro(), fixed = TRUE))
+  ev("document.getElementById('hd-passkey-entrar').click(); true")
+  ok("6g la huella registrada en la visita entra a la cuenta de la persona",
+     poll_until(dentro, timeout_s = 300, interval_s = 1) &&
+       sum(grepl("[PASSKEY] entered with a passkey", registro(), fixed = TRUE)) == n_entro + 1L)
+}
+
 l <- registro()
 e <- l[grepl("Warning: Error in|Execution halted", l)]
 ok("sin errores de R en el log de la app", !length(e))
@@ -216,6 +283,6 @@ if (length(e)) cat("     ", head(e, 5), sep = "\n     ")
 ok("el log no trae respuestas, retos ni llaves (solo [PASSKEY] y su motivo)",
    !any(grepl("passkey=", l, fixed = TRUE)) && !any(grepl("llave-falsa", l, fixed = TRUE)) &&
      !any(grepl("\\[PASSKEY\\].*[A-Za-z0-9_-]{40,}", l)))
-unlink(c(T_PASE, T_PK))
+unlink(c(T_PASE, T_PK, T_LOG))
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
