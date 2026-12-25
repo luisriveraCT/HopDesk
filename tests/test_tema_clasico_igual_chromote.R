@@ -479,6 +479,12 @@ recorrer <- function(raiz, etiqueta, quien) {
       captura(sprintf("%s_%s_NOTAS", etiqueta, quien))
       captura_marca(etiqueta, sprintf("%s_%s_NOTAS", etiqueta, quien))
     }
+    # Notas stays open until closed and would cover what is measured next:
+    # closed on both sides (the side panel, or before it the toggle button).
+    tryCatch(ev("(function(){ if (window.hdPanel) { hdPanel.cerrar('notas'); return true; }
+      var w = document.querySelector('#notes_panel .notes-panel-wrapper'), t = document.getElementById('toggle_notes');
+      if (w && w.getClientRects().length > 0 && t) t.click(); return true; })()"), error = function(x) NULL)
+    Sys.sleep(2)
   }
   # TEMA stage 4 (hdtable.css): the value bubble (.hdt-tip) hangs from body,
   # outside every .hdt, and shows only after a pointer rests on a cell; no tab
