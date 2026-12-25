@@ -464,6 +464,12 @@ ACCIONES_STAFF <- list(
   # The advisor's conversation log (R/asesor_bitacora.R): its writes, in the
   # client's folder, never in the client's log.
   asesor_bitacora_guardar = list(clase = "S"),
+  # Reading that log (R/asesor_bitacora_visor.R): entering and leaving the
+  # screen and each conversation opened. Only in hd-admin (Luis, 2026-12-25
+  # PM: the client sees nothing of it).
+  asesor_bitacora_entrar  = list(clase = "S"),
+  asesor_bitacora_salir   = list(clase = "S"),
+  asesor_bitacora_abrir   = list(clase = "S"),
   # T179: the system filling the e-mail fingerprints of the global user-name
   # index (hd-admin/username_index.rds) while it answers a password reset.
   reset_indice_huellas    = list(clase = "S"),

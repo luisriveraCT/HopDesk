@@ -223,6 +223,13 @@ tiers_ir_a <- function(url_search) {
       uiOutput(ns("global_audit_section"))
     ),
 
+    # ── Tab: Bitácora del asesor (can_read_asesor_bitacora) — staff only ──
+    asesor_bitacora = bslib::nav_panel(
+      title = tagList(icon("comments"), " ", tr("niveles.pestana.asesor_bitacora")),
+      value = "asesor_bitacora",
+      asesor_bitacora_visor_ui(ns("asesor_bitacora"))
+    ),
+
     # ── Tab: Config. de Tiers (who sees Usuarios; editing: T167) ──────────
     tier_config = bslib::nav_panel(
       title = tagList(icon("sliders"), " ", tr("niveles.pestana.config")),
@@ -5013,6 +5020,16 @@ tiersServer <- function(id, shared) {
     global_audit_include_staff <- reactive({
       isTRUE(.audit_viewer_resolve_perms(shared)$can_view_staff_audit_log)
     })
+
+    # The advisor's conversation log (R/asesor_bitacora_visor.R): judged on
+    # the session's OWN staff permissions, never "ver como"; it asks again
+    # on every read.
+    asesor_bitacora_visor_server("asesor_bitacora",
+      puede_leer = reactive(isTRUE(is_staff_tier(current_tier())) &&
+                              puede(list(permisos = staff_perms()), "can_read_asesor_bitacora")),
+      quien = reactive(tryCatch(shared$current_user_info()$user, error = function(e) NULL)),
+      clientes = global_audit_allowed_ids,
+      activo = reactive(identical(input$main_tab, "asesor_bitacora")))
 
     output$global_audit_section <- renderUI({
       perms   <- .audit_viewer_resolve_perms(shared)
