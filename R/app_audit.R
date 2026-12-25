@@ -455,6 +455,9 @@ ACCIONES_STAFF <- list(
   mercado_anular          = list(clase = "S"),
   # T116 F3: the system filling the global market caches (hd-admin/mercado/).
   datos_mercado           = list(clase = "S"),
+  # The advisor's spending count (hd-admin/asesor/consumo.rds), written by the
+  # system after each API call (ASESOR_IA_paso1 §4).
+  asesor_consumo          = list(clase = "S"),
   # T179: the system filling the e-mail fingerprints of the global user-name
   # index (hd-admin/username_index.rds) while it answers a password reset.
   reset_indice_huellas    = list(clase = "S"),

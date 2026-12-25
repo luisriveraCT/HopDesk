@@ -166,7 +166,8 @@ C_CONOCIDAS <- c(
   "sesion_cerrada_contrasena",   # T133: a client user's own session, closed because the password changed (Integrador)
   "entrar_con_pase", "intento_guardar_bloqueado",
   "descargar", "promover", "revocar",
-  "permisos_con_huella", "quitar_huellas", "entrar_con_huella")   # passkeys: a client user unlocks their tier settings with their fingerprint, or signs in with it (like entrar_con_pase); a client admin removes an account's fingerprints (Integrador: C)   # actualizador local: a client user with can_download_updater downloads it; the system promotes the client's ERP packages (like provisiones_refrescadas); a client user with can_download_updater revokes a computer (Integrador: C)   # sesión persistente: a client user's own entry by pass / locked tier-config save (Integrador: C)
+  "permisos_con_huella", "quitar_huellas", "entrar_con_huella",
+  "asesor_pregunta")   # Asesor con IA: a client user asks the advisor a question (one row per question, figures only)   # passkeys: a client user unlocks their tier settings with their fingerprint, or signs in with it (like entrar_con_pase); a client admin removes an account's fingerprints (Integrador: C)   # actualizador local: a client user with can_download_updater downloads it; the system promotes the client's ERP packages (like provisiones_refrescadas); a client user with can_download_updater revokes a computer (Integrador: C)   # sesión persistente: a client user's own entry by pass / locked tier-config save (Integrador: C)
 todas <- acciones_en_codigo(".")
 ok("4.0 el escáner ve las acciones de todas las fuentes (log_action, eventos, /parte, sin_evento)",
    all(c("eliminar_nota", "provisiones_refrescadas", "confirmar_pago/parte", "sin_evento", "ver_como") %in% todas))
