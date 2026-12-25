@@ -122,6 +122,17 @@ correr_modulo({
   espera()
   ok("3.6 la conversacion siguiente si la lleva", grepl("jueves", system_de(API$cuerpos[length(API$cuerpos)])[[2]]$text))
 })
+s3_memoria_reset(); api_reiniciar(); guarda_notas(NOTAS)
+correr_modulo({
+  # the question names no counterparty: C0001 exists only because of the note
+  API$cola <- list(resp_texto("C0001 factura cada semana."))
+  session$setInputs(enviar_txt = list(texto = "¿Qué pago hoy?", n = 1))
+  espera()
+  conv <- session$returned$conversacion()
+  ok("3.7 un codigo que solo viene de una nota se ve en pantalla con su nombre real",
+     grepl(CONTRAPARTES$nombre[1], conv$pantalla[[length(conv$pantalla)]]$texto, fixed = TRUE) &&
+     !grepl("C0001", conv$pantalla[[length(conv$pantalla)]]$texto, fixed = TRUE))
+})
 
 cat("\n== 4. Lectura fallida en el panel ==\n")
 s3_memoria_reset(); api_reiniciar(); guarda_notas(NOTAS)
