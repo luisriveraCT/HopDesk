@@ -517,7 +517,8 @@ passkey_reto_respuesta <- function(request, cfg = .pk_cfg(), ahora = Sys.time())
 }
 
 # ?passkey=<answer>: 302 to ?token=... with a NEW pass (the passkey counts as
-# typing the password: login_at = now), or 302 to ./?passkey_no=1. Order:
+# typing the password: login_at = now; the pass is born "h", 7 d / 30 d,
+# R/sesion_pase.R), or 302 to ./?passkey_no=1. Order:
 # the checks needing no table, the attempt limit, read the table, verify
 # (signature, credential of the userHandle's own row), the account,
 # SPEND the challenge (conditional write), then the pass's row, then the
@@ -549,7 +550,7 @@ passkey_entrar <- function(request, ahora = Sys.time(), piezas = list(), registr
   # The pass, as ?emitir= issues it after a sign-in with the password.
   ahora_txt <- .pk_utc(ahora)
   campos <- list(u = v$usuario, casa = tolower(trimws(as.character(filas$client_id[1]))),
-                 jti = .pase_jti(), pwd_at = ahora_txt, emitido = ahora_txt)
+                 jti = .pase_jti(), pwd_at = ahora_txt, emitido = ahora_txt, org = "h")
   mod_pase <- piezas$modificar_pase %||% .pase_tabla_modificar
   okp <- mod_pase(function(t) rbind(.pase_limpiar(t, ahora), .pase_fila(.pase_huella(campos$u, cfg$llave), campos$jti, campos$emitido)))
   if (!isTRUE(okp)) return(no("pase"))
@@ -565,7 +566,7 @@ passkey_entrar <- function(request, ahora = Sys.time(), piezas = list(), registr
                  client_id = info$client_id, viewer_home_client_id = info$client_id),
            error = function(e) message("[PASSKEY] log_action failed"))
   message("[PASSKEY] entered with a passkey")
-  .pase_respuesta(pase_destino("", token), pase_cookie_valor(pase_firmar(campos, cfg$llave), PASE_ABSOLUTO_S, ruta))
+  .pase_respuesta(pase_destino("", token), pase_cookie_valor(pase_firmar(campos, cfg$llave), .pase_restante(campos, ahora), ruta))
 }
 
 # ── Listing and removing ─────────────────────────────────────────────────────
@@ -598,8 +599,12 @@ passkey_listar <- function(usuario, tabla, cfg = .pk_cfg()) {
 }
 
 # Remove one passkey of `usuario` (id) or all of them (id = NULL). Only ever
-# that user's rows. TRUE when written (or nothing to remove).
-passkey_quitar <- function(usuario, id = NULL, cfg = .pk_cfg(), modificar = .pk_tabla_modificar, ahora = Sys.time()) {
+# that user's rows. Then every session pass of the user goes too (Luis,
+# 2026-12-25): a lost phone is shut out by removing its passkey from another
+# device. TRUE when both were written (or there was nothing to remove); a
+# revocation that failed is FALSE, so trying again finishes it.
+passkey_quitar <- function(usuario, id = NULL, cfg = .pk_cfg(), modificar = .pk_tabla_modificar, ahora = Sys.time(),
+                           revocar = sesion_pase_revocar) {
   if (is.null(cfg) || !is.character(usuario) || length(usuario) != 1L || !nzchar(trimws(usuario))) return(FALSE)
   h <- .pk_huella(tolower(trimws(usuario)), cfg$llave)
   ok <- modificar(function(t) {
@@ -609,5 +614,6 @@ passkey_quitar <- function(usuario, id = NULL, cfg = .pk_cfg(), modificar = .pk_
     t
   })
   message("[PASSKEY] removed: ", if (isTRUE(ok)) "ok" else "WRITE FAILED")
-  isTRUE(ok)
+  if (!isTRUE(ok)) return(FALSE)
+  isTRUE(tryCatch(revocar(tolower(trimws(usuario))), error = function(e) FALSE))
 }

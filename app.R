@@ -186,7 +186,7 @@ ui <- bslib::page_navbar(
               tags$script(src = "hd_botones.js?v=1")),
     tags$head(tags$script(src = "hd_diagnostico.js?v=6", `data-pagina` = "app")),   # VEL-CLIC + VEL-TIEMPO + PERF9 (R/diagnostico_cliente.R)
     # Passkeys: hdPasskeyCrear / hdPasskeyFirmar; the ☰ line shows only where the browser can.
-    tags$head(tags$script(src = "passkeys.js?v=1"),
+    tags$head(tags$script(src = "passkeys.js?v=2"),
               tags$style(HTML(".hd-passkey-boton{display:none!important}html.hd-passkey-si .hd-passkey-boton{display:block!important}"))),
     # Brand tokens (navy, gold, Fraunces) and Panorama, each under its root class.
     tags$link(rel = "stylesheet", type = "text/css", href = "hd_marca.css?v=3"),   # TEMA 6-5: --hd-sube-tinta; TEMA7: borde, sombra
@@ -713,7 +713,7 @@ secured_ui <- shinymanager::secure_app(
         icon("fingerprint"), " ", tr("cuentas.passkey.entrar"))),
       tags$p(id = "hd-passkey-error", style = "display:none; text-align:center; font-size:0.8rem; color:var(--hd-acceso-oro); padding-top:6px;",
              tr("cuentas.passkey.entrar_error")),
-      tags$script(src = "passkeys.js?v=1")),
+      tags$script(src = "passkeys.js?v=2")),
     # T31: "forgot password" opens its own page above secure_app (?olvide=1).
     tags$p(style = "text-align:center; font-size:0.8rem; padding-top:6px;",
            tags$a(href = "?olvide=1", style = "color:var(--hd-acceso-oro);", tr("cuentas.olvide.enlace"))),
@@ -1266,6 +1266,8 @@ server <- function(input, output, session) {
     .log_logout_once()
     tryCatch(sesion_pase_revocar(session$userData$login_user), error = function(e) NULL)
     shinyjs::runjs(paste0(
+      # The sign-in page that follows does not open the fingerprint prompt by itself (www/passkeys.js).
+      "try{sessionStorage.setItem('hd_salio','1');}catch(e){}",
       "var hdSalir=function(){Shiny.setInputValue('.shinymanager_logout', Math.random(), {priority: 'event'});};",
       if (sesion_pase_activo()) "fetch('./?salir_pase=1',{credentials:'same-origin',cache:'no-store'}).then(hdSalir,hdSalir);"
       else "hdSalir();"))
@@ -1377,6 +1379,9 @@ server <- function(input, output, session) {
     session$userData$login_ts        <- Sys.time()
     session$userData$login_user      <- info$user
     session$userData$login_client_id <- info$client_id
+    # The credential moment for credencial_fresca() (R/sesion_pase.R): the
+    # password, the passkey, or -- by pass -- the pass's own credential.
+    session$userData$hd_credencial_at <- credencial_momento_de(isolate(res_auth$login_at))
     log_action(info$user, "auth", "login",
                sprintf("Inicio de sesión: %s", info$user),
                target_id = info$user,
@@ -1533,6 +1538,7 @@ server <- function(input, output, session) {
   .t133_renovar_login <- function(changed_at) {
     .tok_renovar_login(.t133_token(), changed_at)
     tryCatch(res_auth$login_at <- changed_at, error = function(e) NULL)
+    session$userData$hd_credencial_at <- credencial_momento_de(changed_at)   # the password was just typed
     invisible(NULL)
   }
   sesion_vieja_cerrada <- reactiveVal(FALSE)
@@ -2024,6 +2030,14 @@ server <- function(input, output, session) {
   # visitando() only adds the line «para tu cuenta (usuario X)» to the dialog.
   passkeys <- passkeys_server("pk", usuario = current_user_info,
     visitando = function() !is.null(tryCatch(jump_client_id(), error = function(e) NULL)))
+
+  # A fresh credential (fingerprint or password) for what moves money or
+  # access when the session's credential is older than 12 h: the window and
+  # its checks, once per session (credencial_fresca(), R/sesion_pase.R).
+  credencial_fresca_servidor(input, output, session,
+                             usuario = function() session$userData$login_user,
+                             cliente = function() effective_client_id(),
+                             casa    = function() home_client_id())
 
   shared <- list(
     req_version         = req_version,

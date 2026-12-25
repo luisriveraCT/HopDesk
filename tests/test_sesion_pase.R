@@ -366,5 +366,122 @@ ok("8k sin Sys.sleep en los reintentos de la tabla (bloquearía a todo el proces
 ok("8e la emisión va después de la puerta (nunca en la página de entrada)",
    regexpr("if (.es_puerta) {", src, fixed = TRUE)[1] < regexpr("sesion_pase_codigo(", src, fixed = TRUE)[1])
 
+cat("-- 9. pase nacido de una passkey: 7 días sin uso, 30 días absolutos (Luis, 2026-12-25) --\n")
+reiniciar(); cuenta_normal()
+emitir_huella <- function(pwd_at = T0, emitido = T0, u = "ana", casa = "networks") {
+  campos <- list(u = u, casa = casa, jti = .pase_jti(), pwd_at = utc(pwd_at), emitido = utc(emitido), org = "h")
+  MEM$t <- rbind(.pase_completar(MEM$t), .pase_fila(.pase_huella(u, LL), campos$jti, campos$emitido))
+  list(campos = campos, texto = pase_firmar(campos, LL))
+}
+D <- 86400
+h <- emitir_huella()
+ok("9a huella: 6 d 23 h sin uso vale; 7 d 1 h no", !is.null(pase_verificar(h$texto, LL, T0 + 7 * D - 3600)) &&
+   is.null(pase_verificar(h$texto, LL, T0 + 7 * D + 3600)))
+ok("9b huella: renovado ayer, a los 29 d 23 h de la passkey vale; a los 30 d 1 h no", {
+  q <- pase_firmar(modifyList(h$campos, list(emitido = utc(T0 + 29 * D))), LL)
+  !is.null(pase_verificar(q, LL, T0 + 30 * D - 3600)) && is.null(pase_verificar(q, LL, T0 + 30 * D + 3600)) })
+ok("9c contraseña: sigue en 12 h / 24 h (5 campos)", {
+  p <- emitir_pase(); v <- strsplit(.pase_unb64(strsplit(p$texto, ".", fixed = TRUE)[[1]][1]), "|", fixed = TRUE)[[1]]
+  length(v) == 5L && is.null(pase_verificar(p$texto, LL, T0 + 13 * 3600)) && is.null(p$campos$org) })
+ok("9d un pase de contraseña no se vuelve de huella agregando «|h» (la firma no cuadra)", {
+  p <- emitir_pase(); partes <- strsplit(p$texto, ".", fixed = TRUE)[[1]]
+  falso <- paste0(.pase_b64(paste0(.pase_unb64(partes[1]), "|h")), ".", partes[2])
+  is.null(pase_verificar(falso, LL, T0 + 60)) })
+ok("9e un sexto campo que no es «h» (firmado bien) no vale", {
+  datos <- .pase_b64(paste("ana", "networks", "j", utc(T0), utc(T0), "c", sep = "|"))
+  is.null(pase_verificar(paste0(datos, ".", .pase_hmac(datos, LL)), LL, T0 + 60)) })
+ok("9f rotar conserva el origen y el momento de la passkey (no alarga los 30 días)", {
+  reiniciar(); h <- emitir_huella()
+  d <- pase_decidir(h$texto, T0 + 3 * D, PZ)
+  identical(d$estado, "ok") && identical(d$nuevo$org, "h") && identical(d$nuevo$pwd_at, h$campos$pwd_at) &&
+    !identical(d$nuevo$jti, h$campos$jti) && is.null(pase_verificar(pase_firmar(d$nuevo, LL), LL, T0 + 30 * D + 60)) })
+ok("9g entrar con un pase de huella: Max-Age = lo que queda de los 30 días; login_at = la passkey", {
+  reiniciar(); h <- emitir_huella(); reg <- Registro()
+  r <- sesion_pase_entrar(list(HTTP_COOKIE = paste0("hd_pase=", h$texto), HTTP_X_REDX_FRONTEND_NAME = "/Hopdesk/",
+                               QUERY_STRING = ""), T0 + 2 * D, PZ, reg)
+  identical(r$status, 302L) && grepl(sprintf("Max-Age=%d", as.integer(30 * D - 2 * D)), r$headers$`Set-Cookie`, fixed = TRUE) &&
+    identical(reg$tokens[[1]]$login_at, h$campos$pwd_at) })
+ok("9h la tabla guarda las filas de 6 días (huella) y limpia las de 8", {
+  t <- rbind(.pase_tabla_schema(), .pase_fila("x", "j6", utc(T0 - 6 * D)), .pase_fila("x", "j8", utc(T0 - 8 * D)))
+  identical(.pase_limpiar(t, T0)$jti, "j6") })
+ok("9i Salir revoca también los pases de huella", {
+  reiniciar(); emitir_huella(); emitir_pase(); sesion_pase_revocar("ana", mod_f); nrow(MEM$t) == 0L })
+ok("9j la cuenta se lee de nuevo en cada uso: bloqueo de emergencia saca a un pase de huella", {
+  reiniciar(); h <- emitir_huella(); CUENTA$lock <- data.frame(username = "ana")
+  d <- pase_decidir(h$texto, T0 + D, PZ); cuenta_normal(); identical(d$estado, "no") })
+ok("9k cambiar la contraseña después de la passkey vence el pase de huella (T133)", {
+  reiniciar(); h <- emitir_huella(); CUENTA$ruta <- list(estado = "ok", filas = fila_ana(password_changed_at = utc(T0 + 3600)))
+  d <- pase_decidir(h$texto, T0 + D, PZ); cuenta_normal(); identical(d$estado, "no") })
+
+cat("-- 10. credencial fresca para lo que mueve dinero o accesos --\n")
+if (!exists("tr")) tr <- function(clave, ...) clave
+ses <- function(m) { e <- new.env(); e$hd_credencial_at <- m; list(userData = e) }
+ok("10a vigente: sin momento no; 11 h sí; 13 h no; 10 min en el futuro no",
+   !credencial_fresca_vigente(ses(NULL), T0) && credencial_fresca_vigente(ses(T0), T0 + 11 * 3600) &&
+   !credencial_fresca_vigente(ses(T0), T0 + 13 * 3600) && !credencial_fresca_vigente(ses(T0 + 600), T0))
+ok("10b el momento sale del login_at ISO; basura = NULL",
+   identical(as.numeric(credencial_momento_de(utc(T0))), as.numeric(T0)) && is.null(credencial_momento_de("x")) &&
+   is.null(credencial_momento_de(NULL)))
+ok("10c sin la ventana conectada: FALSE (nunca deja pasar)", {
+  s <- ses(T0 - 2 * D); s$input <- list(); s$ns <- function(x) x
+  suppressWarnings(!isTRUE(tryCatch(credencial_fresca(s, "x", "b", T0), error = function(e) FALSE))) })
+ok("10d el JS de reenvío lleva id y valor como JSON",
+   identical(.cf_reenviar_js("pg-confirm_ap_NRS", structure(3L, class = "shinyActionButtonValue")),
+             "Shiny.setInputValue(\"pg-confirm_ap_NRS\",3,{priority:'event'});") &&
+   identical(.cf_reenviar_js("hop", "r1:c2:x\"y"), "Shiny.setInputValue(\"hop\",\"r1:c2:x\\\"y\",{priority:'event'});"))
+CF <- new.env(); CF$js <- character(); CF$log <- list(); CF$reaut <- 0L
+pz_cf <- list(reautenticar = function(u, p) { CF$reaut <- CF$reaut + 1L; identical(u, "ana") && identical(p, "buena") },
+              firma = function(u, r) identical(r$id, "bien"), opciones = function(u) list(challenge = "c"),
+              huella = function(u) TRUE, runjs = function(js) CF$js <- c(CF$js, js),
+              log = function(...) CF$log[[length(CF$log) + 1L]] <- list(...))
+srv_cf <- function(input, output, session) {
+  credencial_fresca_servidor(input, output, session, usuario = function() "ana",
+                             cliente = function() "networks", casa = function() "hd-staff", piezas = pz_cf)
+  observeEvent(input$boton, { if (!credencial_fresca(session, "confirmar_pagos", "boton")) return(); CF$hecho <- (CF$hecho %||% 0L) + 1L })
+}
+testServer(srv_cf, {
+  session$userData$hd_credencial_at <- Sys.time() - 13 * 3600
+  session$setInputs(boton = 1)
+  ok("10e credencial de 13 h: la acción NO corre y no hay reenvío todavía", is.null(CF$hecho) && !length(CF$js))
+  session$setInputs(hd_cf_pwd = "mala", hd_cf_ok = 1)
+  ok("10f contraseña mala: nada corre, ni se marca fresca", is.null(CF$hecho) && !length(CF$js) &&
+     !credencial_fresca_vigente(session))
+  session$setInputs(hd_cf_pwd = "buena", hd_cf_ok = 2)
+  ok("10g contraseña buena: fresca, log con la acción y la casa, y reenvía el botón con su valor",
+     credencial_fresca_vigente(session) && length(CF$js) == 1L && grepl('boton",1,', CF$js[1], fixed = TRUE) &&
+     identical(CF$log[[1]]$action, "credencial_fresca") && identical(CF$log[[1]]$viewer_home_client_id, "hd-staff") &&
+     identical(CF$log[[1]]$user, "ana"))
+  session$setInputs(boton = 2)
+  ok("10h ya fresca: la acción corre a la primera", identical(CF$hecho, 1L))
+  session$userData$hd_credencial_at <- Sys.time() - 2 * 86400; CF$js <- character()
+  session$setInputs(boton = 3)
+  session$setInputs(hd_cf_firma = list(error = "NotAllowedError"))
+  ok("10i huella cancelada: nada", identical(CF$hecho, 1L) && !length(CF$js))
+  session$setInputs(hd_cf_firma = list(id = "mal"))
+  ok("10j huella que no verifica: nada", identical(CF$hecho, 1L) && !length(CF$js) && !credencial_fresca_vigente(session))
+  session$setInputs(hd_cf_firma = list(id = "bien"))
+  ok("10k huella buena: fresca y reenvía", credencial_fresca_vigente(session) && length(CF$js) == 1L &&
+     length(CF$log) == 2L && identical(CF$log[[2]]$action, "credencial_fresca"))
+})
+ok("10l cada acción sensible pasa por credencial_fresca(), después de su permiso", {
+  leer <- function(f) paste(readLines(f, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  ph <- leer("R/pagar_hoy_module.R"); br <- leer("R/bancos_respuesta.R"); sc <- leer("R/settings/settings_cuentas.R"); tm <- leer("R/tiers_module.R")
+  all(vapply(c('"confirmar_pagos", paste0("confirm_ap_", emp)', '"confirmar_pagos", paste0("do_confirm_ap_", emp)',
+               '"confirmar_cobros", paste0("confirm_ar_", emp)', '"confirmar_cobros", paste0("do_confirm_ar_", emp)',
+               '"archivo_ppl", paste0("dl_preview_", emp)', '"archivo_ppl", "preview_all"'),
+             function(x) grepl(x, ph, fixed = TRUE), logical(1))) &&
+    lengths(regmatches(ph, gregexpr("stop(tr(\"sesion.fresca.ppl_bloqueado\")", ph, fixed = TRUE))) == 2L &&
+    grepl('"can_confirm_payments")) return()\n    if (!credencial_fresca(session, "confirmar_pagos_banco", "btr_confirmar"))', br, fixed = TRUE) &&
+    grepl('"can_manage_bancos")) return()\n    if (!credencial_fresca(session, "cuenta_bancaria", "cuenta_save"))', sc, fixed = TRUE) &&
+    grepl('"can_manage_bancos")) return()\n    if (!credencial_fresca(session, "cuenta_bancaria", "cuenta_delete"))', sc, fixed = TRUE) &&
+    all(vapply(c('"crear_usuario", "btn_save_new_user"', '"borrar_usuario", "btn_confirm_delete"', '"editar_usuario", "btn_save_perms"',
+                 '"invitar_usuario", "btn_send_invite"', '"aprobar_acceso", "hop_approve"', '"otorgar_acceso", "btn_direct_grant"',
+                 '"aprobar_cliente", "btn_approve_req"'), function(x) grepl(x, tm, fixed = TRUE), logical(1))) })
+ok("10m app.R: la ventana se conecta una vez y el momento sale del login_at", {
+  a <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  grepl("credencial_fresca_servidor(input, output, session,", a, fixed = TRUE) &&
+    grepl("session$userData$hd_credencial_at <- credencial_momento_de(isolate(res_auth$login_at))", a, fixed = TRUE) &&
+    grepl("usuario = function() session$userData$login_user", a, fixed = TRUE) })
+
 cat(sprintf("\n=== %d PASS, %d FAIL ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

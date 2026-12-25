@@ -1728,6 +1728,7 @@ tiersServer <- function(id, shared) {
 
     alta_guardar <- function(confirmado = NULL) {
       if (edicion_negada("crear_usuario", tolower(trimws(input$new_username %||% "")))) return()   # T167
+      if (!credencial_fresca(session, "crear_usuario", "btn_save_new_user")) return()   # 12 h: fingerprint again (R/sesion_pase.R)
       display_name <- trimws(input$new_display_name %||% "")
       username     <- tolower(trimws(input$new_username %||% ""))
       password     <- input$new_password  %||% ""
@@ -1931,6 +1932,7 @@ tiersServer <- function(id, shared) {
     observeEvent(input$btn_confirm_delete, {
       uname <- pending_del_user()
       req(!is.null(uname))
+      if (!credencial_fresca(session, "borrar_usuario", "btn_confirm_delete")) return()
       removeModal()
       if (edicion_negada("borrar_usuario", uname)) { pending_del_user(NULL); return() }   # T167
 
@@ -2092,6 +2094,7 @@ tiersServer <- function(id, shared) {
       # writes nothing here, whatever its browser sends. T167: nor one that
       # may only look (can_edit_accounts off): refused with a warning and logged.
       if (edicion_negada("editar_usuario", selected_user())) return()
+      if (!credencial_fresca(session, "editar_usuario", "btn_save_perms")) return()   # 12 h: fingerprint again
       usuarios <- usuarios_rv()
       idx      <- .fila_usuario(usuarios, selected_user())
       if (is.null(idx)) {
@@ -2912,6 +2915,7 @@ tiersServer <- function(id, shared) {
     }
 
     observeEvent(input$btn_approve_req, {
+      if (!credencial_fresca(session, "aprobar_cliente", "btn_approve_req")) return()   # 12 h: fingerprint again
       v <- .solic_revision("aprobacion_cliente")
       if (is.null(v)) return()
       row <- v$row; rid <- v$rid; reviewer <- v$quien
@@ -3742,6 +3746,7 @@ tiersServer <- function(id, shared) {
       # silencio y el botón "Enviar" NO HACÍA NADA para ese usuario, sin un
       # solo mensaje de error. Los dos gates tienen que decir lo mismo.
       req(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))
+      if (!credencial_fresca(session, "invitar_usuario", "btn_send_invite")) return()   # 12 h: fingerprint again
 
       email_in   <- tolower(trimws(input$inv_email        %||% ""))
       dname_in   <- trimws(input$inv_display_name %||% "")
@@ -4523,6 +4528,7 @@ tiersServer <- function(id, shared) {
     # event value: "request_id:client_id:duration_secs"
     observeEvent(input$hop_approve, {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
+      if (!credencial_fresca(session, "aprobar_acceso", "hop_approve")) return()   # 12 h: fingerprint again
       parts    <- strsplit(input$hop_approve, ":", fixed = TRUE)[[1]]
       req(length(parts) >= 3)
       req_id   <- parts[1]
@@ -4780,6 +4786,7 @@ tiersServer <- function(id, shared) {
 
     observeEvent(input$btn_direct_grant, {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
+      if (!credencial_fresca(session, "otorgar_acceso", "btn_direct_grant")) return()   # 12 h: fingerprint again
       grantee  <- input$direct_grantee
       req(nzchar(grantee %||% ""))
       selected <- dg_selected()

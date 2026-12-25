@@ -1750,6 +1750,7 @@ pagarHoyServer <- function(id, shared) {
       # ── PPL preview + download flow ──────────────────────────────────────
       # Step 1: user clicks "BanBajío (n)" → show match report modal
       observeEvent(input[[paste0("dl_preview_", emp)]], {
+        if (!credencial_fresca(session, "archivo_ppl", paste0("dl_preview_", emp))) return()   # 12 h: fingerprint before the PPL (R/sesion_pase.R)
         s_emp   <- staged() |> dplyr::filter(Empresa == emp, ledger == "AP")
         cur_sel <- moneda_sel(emp)
         if (!ppl_moneda_soportada(cur_sel)) {
@@ -1925,6 +1926,9 @@ pagarHoyServer <- function(id, shared) {
                  format(hoy(), "%d%m%Y"), "_001.txt")
         },
         content = function(file) {
+          # The preview asked for the fresh credential; a download without it
+          # (a link kept open past 12 h) writes no file.
+          if (!credencial_fresca_vigente(session)) stop(tr("sesion.fresca.ppl_bloqueado"), call. = FALSE)
           s_emp   <- staged() |> dplyr::filter(Empresa == emp, ledger == "AP")
           cur_sel <- moneda_sel(emp)
           s_cur   <- s_emp |> dplyr::filter(Moneda == cur_sel)
@@ -2302,6 +2306,7 @@ pagarHoyServer <- function(id, shared) {
 
       observeEvent(input[[paste0("confirm_ap_", emp)]], {
         if (!puede_o_avisa(shared, "can_confirm_payments")) return()
+        if (!credencial_fresca(session, "confirmar_pagos", paste0("confirm_ap_", emp))) return()   # 12 h: fingerprint again (R/sesion_pase.R)
         s_emp <- staged() |> dplyr::filter(Empresa == emp, ledger == "AP")
         cur   <- moneda_sel(emp)
         s_cur <- s_emp |> dplyr::filter(Moneda == cur)
@@ -2358,6 +2363,7 @@ pagarHoyServer <- function(id, shared) {
 
       observeEvent(input[[paste0("do_confirm_ap_", emp)]], {
         if (!puede_o_avisa(shared, "can_confirm_payments")) return()
+        if (!credencial_fresca(session, "confirmar_pagos", paste0("do_confirm_ap_", emp))) return()
         s_emp    <- staged() |> dplyr::filter(Empresa == emp, ledger == "AP")
         cur      <- moneda_sel(emp)
         s_cur    <- s_emp |> dplyr::filter(Moneda == cur)
@@ -2383,6 +2389,7 @@ pagarHoyServer <- function(id, shared) {
       # ── Confirm AR ─────────────────────────────────────────────────────────
       observeEvent(input[[paste0("confirm_ar_", emp)]], {
         if (!puede_o_avisa(shared, "can_confirm_payments")) return()
+        if (!credencial_fresca(session, "confirmar_cobros", paste0("confirm_ar_", emp))) return()
         s_emp    <- staged() |> dplyr::filter(Empresa == emp, ledger == "AR")
         cur      <- moneda_sel(emp)
         s_cur    <- s_emp |> dplyr::filter(Moneda == cur)
@@ -2436,6 +2443,7 @@ pagarHoyServer <- function(id, shared) {
 
       observeEvent(input[[paste0("do_confirm_ar_", emp)]], {
         if (!puede_o_avisa(shared, "can_confirm_payments")) return()
+        if (!credencial_fresca(session, "confirmar_cobros", paste0("do_confirm_ar_", emp))) return()
         # T72-F: every write of this action leaves a staff-only "/parte" trace once
         # it worked; the client's one row stays the log_action below (and its
         # _incompleto), word for word.
@@ -3327,6 +3335,7 @@ pagarHoyServer <- function(id, shared) {
     })
     observeEvent(input$preview_all, {
       if (!puede_o_avisa(shared, "can_register_payments")) return()
+      if (!credencial_fresca(session, "archivo_ppl", "preview_all")) return()   # 12 h: fingerprint before the PPL
       s <- staged() |> dplyr::filter(ledger == "AP")
       if (!nrow(s)) {
         showNotification(tr("tablas.pagos.sin_pagos"), type = "warning"); return()
@@ -3402,6 +3411,7 @@ pagarHoyServer <- function(id, shared) {
         if (!puede_o_avisa(shared, "can_register_payments"))
           stop(permiso_denegado_texto(tryCatch(isolate(shared$usuario()), error = function(e) NULL),
                                       "can_register_payments"), call. = FALSE)   # T87-M5
+        if (!credencial_fresca_vigente(session)) stop(tr("sesion.fresca.ppl_bloqueado"), call. = FALSE)
         s <- staged() |> dplyr::filter(ledger == "AP")
         if (!nrow(s)) { writeLines("", file); return() }
         tmpdir <- tempfile(); dir.create(tmpdir)
