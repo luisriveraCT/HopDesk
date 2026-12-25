@@ -34,10 +34,14 @@ notes_handlers <- function(input, output, session, shared,
     .last_notes_refresh <<- now
   }
 
-  # ── Toggle ──────────────────────────────────────────────────────────────────
-  observeEvent(input$toggle_notes, {
-    notes_visible(!notes_visible())
-    if (notes_visible()) .ensure_notes_fresh()
+  # ── The side panel's state (R/panel_lateral.R) ─────────────────────────────
+  # Opened from the menu or the Calendar's header, hidden or closed from its
+  # own buttons: the browser says which. Its content is drawn while it is open
+  # or hidden (a hidden panel opens again as it was) and read fresh on opening.
+  observeEvent(input[[panel_lateral_input("notas")]], {
+    e <- input[[panel_lateral_input("notas")]]
+    notes_visible(e %in% c("abierto", "oculto"))
+    if (identical(e, "abierto")) .ensure_notes_fresh()
   }, ignoreInit = TRUE)
 
   # ── Opened from a Panorama aviso (T81): NOTA:<year>-<month> ────────────────
@@ -48,6 +52,7 @@ notes_handlers <- function(input, output, session, shared,
     shinyWidgets::updateAirDateInput(session, "month_sel", value = mes)
     .ensure_notes_fresh(forzar = TRUE)
     notes_visible(TRUE)
+    panel_lateral_abrir(session, "notas")
   }, ignoreInit = TRUE)
 
   # ── Month filter — all ledgers visible together ────────────────────────────
@@ -76,42 +81,15 @@ notes_handlers <- function(input, output, session, shared,
   output$notes_panel <- renderUI({
     if (!notes_visible()) return(NULL)
     tagList(
-      div(class = "notes-panel-wrapper",
-        div(class = "notes-resize-handle"),
-        div(class = "notes-panel-scroll",
-          div(class = "notes-panel-header",
-            tags$strong(class = "small text-primary",
-                        tr("tablas.notas.panel.titulo", mes = mes_es(input$month_sel %||% hoy_usuario()))),
-            actionButton("add_note", tagList(icon("plus"), " ", tr("tablas.notas.panel.agregar")),
-                         class = "btn btn-sm btn-primary")
-          ),
-          notes_panel_ui(.notes_month(),
-                         current_user(),
-                         shared$current_user_info()$account_code %||% "")
-        )
+      div(class = "notes-panel-header",
+        tags$strong(class = "small text-primary",
+                    tr("tablas.notas.panel.titulo", mes = mes_es(input$month_sel %||% hoy_usuario()))),
+        actionButton("add_note", tagList(icon("plus"), " ", tr("tablas.notas.panel.agregar")),
+                     class = "btn btn-sm btn-primary")
       ),
-      tags$script(HTML("
-        (function() {
-          var saved = sessionStorage.getItem('notesH');
-          if (saved) {
-            $('.notes-panel-wrapper').css({ height: saved + 'px', maxHeight: 'none' });
-          }
-          $(document).off('mousedown.notesResize').on('mousedown.notesResize', '.notes-resize-handle', function(e) {
-            e.preventDefault();
-            var $w = $('.notes-panel-wrapper');
-            var startY = e.clientY, startH = $w.outerHeight();
-            $(document).on('mousemove.notesResizeMove', function(e) {
-              var delta = startY - e.clientY;
-              var newH = Math.max(100, Math.min(window.innerHeight * 0.8, startH + delta));
-              $w.css({ height: newH + 'px', maxHeight: 'none' });
-            });
-            $(document).on('mouseup.notesResizeMove', function() {
-              sessionStorage.setItem('notesH', $('.notes-panel-wrapper').outerHeight());
-              $(document).off('mousemove.notesResizeMove mouseup.notesResizeMove');
-            });
-          });
-        })();
-      "))
+      notes_panel_ui(.notes_month(),
+                     current_user(),
+                     shared$current_user_info()$account_code %||% "")
     )
   })
 

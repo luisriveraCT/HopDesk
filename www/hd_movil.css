@@ -28,9 +28,9 @@
   }
   .cb-act { width: 44px !important; height: 44px !important; }
 
-  /* ── "Notas del mes" lives in ⋯, not floating over the content ─────── */
+  /* ── Phone-only entries (hd-solo-movil) ─────────────────────────────── */
   .hd-solo-movil { display: block !important; }
-  .notes-toggle-bar { display: none !important; }
+
 
   /* ── F2: the band keeps ☰ and ⋯; everything else is in the sheet ───── */
   /* The control bar shows only inside the sheet; in its place, one line.

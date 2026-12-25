@@ -41,9 +41,20 @@ ok("…and, only there, an opaque face (over the navy Clima card); open and hove
    length(cara) == 1L && grepl("^\\s*background:\\s*var\\(--bs-body-bg\\);\\s*$", cara))
 ok("no other rule of panorama.css reaches outside .hd-panorama",
    all(grepl("^(\\.hd-panorama|:root|from|to|@media)", sel) | sel %in% c(SEL, CARA)))
-ui <- paste(readLines("R/ui_components.R", warn = FALSE), collapse = "\n")
-ok("everywhere else the button is where it was (ui_components.R: fixed, bottom 16px, left 16px)",
-   grepl("\\.notes-toggle-bar \\{\\s*position: fixed;\\s*bottom: 16px; left: 16px;", ui))
+# Since the side panel (R/panel_lateral.R) the floating button is gone: what
+# sits at the bottom now are the bubbles of a hidden panel (#hd-burbujas,
+# bottom-right, above Shiny's notices: --hd-avisos-alto). The
+# rules above for .notes-toggle-bar no longer reach anything (panorama.css is
+# B's; its cleanup is asked for). The bubbles keep T49's rule: 16 px from the
+# bottom, above the Cinta by the same variable, 90 px with reduced motion
+# (always plus the notices' height).
+pl <- paste(readLines("R/panel_lateral.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+ok("the bubbles sit bottom-right, above the notices (panel_lateral.R: fixed, right 16px, bottom 16px + notices)",
+   grepl("#hd-burbujas{position:fixed;right:16px;bottom:calc(16px + var(--hd-avisos-alto));", pl, fixed = TRUE))
+ok("…above the Cinta of the active tab, by the same variable",
+   grepl("body:has(.tab-pane.active .hd-panorama .pan-cinta) #hd-burbujas{bottom:calc(var(--pan-cinta-alto) + 28px + var(--hd-avisos-alto))}", pl, fixed = TRUE))
+ok("…and with reduced motion, 90px",
+   grepl("@media (prefers-reduced-motion: reduce){body:has(.tab-pane.active .hd-panorama .pan-cinta) #hd-burbujas{bottom:calc(90px + var(--hd-avisos-alto))}}", pl, fixed = TRUE))
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

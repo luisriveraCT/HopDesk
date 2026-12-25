@@ -17,8 +17,8 @@
 #   7  the starting questions send their text
 #   8  the panel's screen (Luis, 2026-12-25): a plain protection line and
 #      never the coded question; the counterparty picker carries its
-#      choices and a label; «Nueva conversación» is a button; «Ocultar»
-#      and the small «Asesor» button; the small Enviar that sends through
+#      choices and a label; «Nueva conversación» is a button; the shared
+#      side panel (Ocultar, Cerrar) opened from the menu; the small Enviar that sends through
 #      hdAsesor.enviar() with the "thinking" template ready; an empty send
 #      calls nothing and redraws the footer
 # Run from project root:  Rscript tests/test_asesor_module.R
@@ -98,7 +98,7 @@ cat("\n== 3. Una pregunta de punta a punta ==\n")
 s3_memoria_reset(); api_reiniciar(); LOG <- list()
 correr_modulo({
   ok("3.1 boton y panel dibujados", grepl(tr("comun.asesor.boton"), html(output$boton$html), fixed = TRUE) &&
-       grepl(tr("comun.asesor.titulo"), html(output$panel$html), fixed = TRUE))
+       grepl("hd-asesor-msjs", html(output$panel$html), fixed = TRUE))
   API$cola <- list(resp_tools(bloque_tool("m1", "cartera_vencida", list(contraparte = ""))),
                    resp_texto("C0001 debe **210,000 MXN** vencidos."))
   pregunta_txt <- paste("¿Cuánto me debe", CONTRAPARTES$nombre[5], "?")
@@ -244,13 +244,18 @@ correr_modulo({
   ok("8.3 el selector trae sus opciones y una etiqueta que dice para que sirve",
      grepl(CONTRAPARTES$nombre[5], sel, fixed = TRUE) && grepl(tr("comun.asesor.contraparte_etiqueta"), sel, fixed = TRUE) &&
        grepl(tr("comun.asesor.contraparte_placeholder"), sel, fixed = TRUE))
+  ui <- gsub("&#39;", "'", as.character(asesorPanelUI("proxy1")), fixed = TRUE)
   ok("8.4 «Nueva conversación» es un boton con colores del tema, no un enlace",
-     grepl('id="proxy1-nueva"[^>]*class="[^"]*btn btn-outline-secondary', panel) ||
-       grepl('class="[^"]*btn btn-outline-secondary[^"]*"[^>]*id="proxy1-nueva"', panel))
-  ok("8.5 «Ocultar» grande en la cabecera y el boton chico para volver",
-     grepl("hdAsesor.ocultar('proxy1-')", panel, fixed = TRUE) && grepl(tr("comun.asesor.ocultar"), panel, fixed = TRUE) &&
-       grepl("hdAsesor.abrir('proxy1-')", sin_escape(output$mini$html), fixed = TRUE) &&
-       grepl(tr("comun.asesor.boton"), html(output$mini$html), fixed = TRUE))
+     grepl('id="proxy1-nueva"[^>]*class="[^"]*btn btn-outline-secondary', ui) ||
+       grepl('class="[^"]*btn btn-outline-secondary[^"]*"[^>]*id="proxy1-nueva"', ui))
+  ok("8.5 el panel lateral compartido: a la derecha, cerrado al entrar, con Ocultar y Cerrar",
+     grepl('id="proxy1-caja" class="hd-panel hd-panel-der" data-estado="cerrado"', ui, fixed = TRUE) &&
+       grepl("hdPanel.ocultar('proxy1-caja')", ui, fixed = TRUE) && grepl("hdPanel.cerrar('proxy1-caja')", ui, fixed = TRUE) &&
+       grepl(tr("comun.panel.ocultar"), ui, fixed = TRUE))
+  ok("8.5b la entrada del menu abre el panel (no hay boton flotante propio)",
+     grepl("hdPanel.abrir('proxy1-caja')", sin_escape(output$boton$html), fixed = TRUE) &&
+       grepl(tr("comun.asesor.boton"), html(output$boton$html), fixed = TRUE) &&
+       !grepl("output\\$mini", paste(deparse(asesorServer), collapse = "")))
   pie <- sin_escape(output$pie_estado$html)
   ok("8.6 Enviar chico, envia por hdAsesor.enviar, con la ayuda de Enter",
      grepl("hd-asesor-enviar", pie, fixed = TRUE) && grepl("hdAsesor.enviar('proxy1-')", pie, fixed = TRUE) &&

@@ -105,6 +105,7 @@ source("R/asesor_herramientas.R")
 source("R/asesor_consumo.R")
 source("R/asesor_api.R")
 source("R/asesor_module.R")
+source("R/panel_lateral.R")
 source("R/staging_browse_module.R")
 source("R/pasivos_engine.R")   # T109: the engine of the wizard, the Lista and the costs -- it relied on shinyapps' autoload, so arranque_app.R (T15) had none
 source("R/pasivos_table_pivot.R")
@@ -361,14 +362,11 @@ ui <- bslib::page_navbar(
         )
       )
     ),
-    # Notes bars + panels live here (top-level DOM) so position:fixed isn't
-    # clipped by bslib's tab-content overflow container.
-    div(id = "notes_bar", class = "notes-toggle-bar",
-      actionButton("toggle_notes",
-                   tagList(icon("sticky-note"), paste0(" ", tr("comun.movil.notas_mes"))),
-                   class = "notes-bar-btn")
-    ),
-    uiOutput("notes_panel"),
+    # The side panels live here (top-level DOM) so position:fixed isn't
+    # clipped by bslib's tab-content overflow container. Nothing shows until
+    # the user opens one from the menu (Luis, 2026-12-25; R/panel_lateral.R).
+    panel_lateral_base(),
+    panel_lateral("notas", "izq", tr("comun.movil.notas_mes"), "sticky-note", uiOutput("notes_panel")),
     asesorPanelUI("ase"),
     # MÓVIL F2: the ⋯ sheet's home (www/hd_barra_movil.js), outside any
     # uiOutput so a re-render never takes the moved nodes with it. Empty and
@@ -492,13 +490,11 @@ ui <- bslib::page_navbar(
     )
   ),
   bslib::nav_spacer(),
-  # MÓVIL F0: on a phone "Notas del mes" is a menu entry instead of the
-  # floating button (hidden there, www/hd_movil.css); it opens the same panel.
+  # "Notas del mes" is a menu entry on every screen (Luis, 2026-12-25: no
+  # floating button until it is opened); it opens the side panel.
   bslib::nav_item(
-    tags$a(class = "nav-link hd-solo-movil", href = "#", role = "button",
-           onclick = paste0("var c = document.querySelector('.navbar-collapse.show');",
-                            " if (c) bootstrap.Collapse.getOrCreateInstance(c).hide();",
-                            " document.getElementById('toggle_notes').click(); return false;"),
+    tags$a(id = "abrir_notas_menu", class = "nav-link", href = "#", role = "button",
+           onclick = panel_lateral_abrir_js("notas", menu = TRUE),
            icon("sticky-note"), " ", tr("comun.movil.notas_mes"))
   ),
   bslib::nav_item(asesorBotonUI("ase")),

@@ -8,8 +8,7 @@
 #      textarea, or another key do not
 #   3  nothing leaves when the text is blank or the footer has no Enviar
 #      (the advisor is busy)
-#   4  Ocultar collapses the panel to the small «Asesor» button; abrir and
-#      alternar bring it back
+# Opening, hiding and closing are the shared side panel's: test_panel_lateral_js.R.
 # Run from project root:  Rscript tests/test_asesor_js.R
 # =============================================================================
 cat("=== test_asesor_js ===\n\n")
@@ -38,14 +37,13 @@ correr_node <- function(lineas) {
     "    e.appendChild = function (h) { e.hijos.push(h); P.log.push('burbuja'); };",
     "    e.getAttribute = function (a) { return a in e.attrs ? e.attrs[a] : null; };",
     "    e.focus = function () {};",
-    "    e.closest = function (sel) { return sel === '.hd-asesor-caja' ? (e.enCaja ? P.porId['ase-caja'] : null) : (sel === '.hd-asesor-msjs' ? P.lista : null); };",
+    "    e.closest = function (sel) { return sel === '.hd-panel' ? (e.enCaja ? P.porId['ase-caja'] : P.porId['notas']) : (sel === '.hd-asesor-msjs' ? P.lista : null); };",
     "    if (id) P.porId[id] = e;",
     "    return e;",
     "  }",
-    "  var caja = el('ase-caja', 'DIV', 'hd-asesor-caja'); caja.attrs['data-ns'] = 'ase-';",
-    "  el('ase-mini_btn', 'BUTTON', 'hd-asesor-mini');",
+    "  var caja = el('ase-caja', 'DIV', 'hd-panel hd-panel-der'); el('notas', 'DIV', 'hd-panel hd-panel-izq');",
     "  var t = el('ase-pregunta', 'TEXTAREA'); t.enCaja = true;",
-    "  var otra = el('otra', 'TEXTAREA'); otra.enCaja = false;",
+    "  var otra = el('nota-pregunta', 'TEXTAREA'); otra.enCaja = false;",
     "  el('ase-mensajes'); P.lista = el(null);",
     "  var pie = el('ase-pie_estado'); pie.innerHTML = '<button id=\"ase-enviar\">';",
     "  var pl = el('ase-pensando_plantilla'); pl.innerHTML = '<div>PENSANDO</div>';",
@@ -90,12 +88,7 @@ if (!nzchar(node)) {
     # 3. nada sale
     "P = pagina(); P.t.value = '   '; P.A.enviar('ase-'); P.tecla(P.t, 'Enter'); r.v_n = P.enviados.length; r.v_pie = P.pie.innerHTML;",
     "P = pagina(false); P.t.value = 'hola'; P.A.enviar('ase-'); r.o_n = P.enviados.length; r.o_pie = P.pie.innerHTML;",
-    # 4. ocultar y abrir
-    "P = pagina(); P.A.abrir('ase-'); r.a_caja = P.caja.cls.has('abierto'); r.a_mini = P.porId['ase-mini_btn'].cls.has('visible');",
-    "P.A.ocultar('ase-'); r.o_caja = P.caja.cls.has('abierto'); r.o_mini = P.porId['ase-mini_btn'].cls.has('visible');",
-    "P.A.alternar('ase-'); r.t1 = P.caja.cls.has('abierto') && !P.porId['ase-mini_btn'].cls.has('visible');",
-    "P.A.alternar('ase-'); r.t2 = !P.caja.cls.has('abierto') && P.porId['ase-mini_btn'].cls.has('visible');",
-    "r.ret = P.A.ocultar('ase-') === false && P.A.abrir('ase-') === false;"))
+    "r.solo = Object.keys(P.A).sort().join(',');"))
 
   cat("== 1. Enviar ==\n")
   ok("1.1 una sola entrada enviar_txt, con el texto recortado y prioridad event",
@@ -107,17 +100,13 @@ if (!nzchar(node)) {
   ok("1.4 cada envío lleva un n nuevo", isTRUE(r$e_n2))
   cat("\n== 2. Teclas ==\n")
   ok("2.1 Enter envía y no salta línea", isTRUE(r$k_enter) && r$k_enter_n == 1L)
-  ok("2.2 Shift+Enter, Enter al componer, otro textarea u otra tecla: no envían ni se bloquean",
+  ok("2.2 Shift+Enter, Enter al componer, un textarea de otro panel u otra tecla: no envían ni se bloquean",
      identical(r$k_shift, FALSE) && identical(r$k_comp, FALSE) && identical(r$k_otra, FALSE) && identical(r$k_a, FALSE) && r$k_n == 1L)
   cat("\n== 3. Nada sale ==\n")
   ok("3.1 texto en blanco: no envía y el pie no cambia", r$v_n == 0L && identical(r$v_pie, "<button id=\"ase-enviar\">"))
   ok("3.2 sin el botón Enviar (el asesor está ocupado): no envía ni toca el pie",
      r$o_n == 0L && identical(r$o_pie, "<button id=\"ase-enviar\">"))
-  cat("\n== 4. Ocultar y abrir ==\n")
-  ok("4.1 abrir: panel abierto y sin el botón chico", isTRUE(r$a_caja) && identical(r$a_mini, FALSE))
-  ok("4.2 ocultar: panel cerrado y el botón chico visible", identical(r$o_caja, FALSE) && isTRUE(r$o_mini))
-  ok("4.3 alternar va y viene", isTRUE(r$t1) && isTRUE(r$t2))
-  ok("4.4 los clics devuelven false (no siguen el enlace)", isTRUE(r$ret))
+  ok("3.3 abrir y ocultar ya no son del asesor (son del panel lateral compartido)", identical(r$solo, "enviar"))
 }
 
 cat(sprintf("\n=== test_asesor_js: %d pass, %d fail ===\n", .pass, .fail))

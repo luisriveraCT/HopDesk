@@ -20,6 +20,7 @@ cat("=== test_t72g_notas ===\n\n")
 suppressPackageStartupMessages({ library(shiny); library(dplyr) })
 source("tests/helpers/s3_memoria.R")          # R/persistence.R + S3_KEYS
 source("R/i18n.R")
+source("R/panel_lateral.R")   # notes_handlers opens the side panel
 source("R/notes_handlers.R")
 .pass <- 0L; .fail <- 0L
 ok <- function(label, expr) {

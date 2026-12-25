@@ -1,9 +1,7 @@
 /* www/hd_asesor.js -- the advisor panel's own moves (R/asesor_module.R).
  *
- * Everything here happens in the browser at once, before any trip to the
- * server:
- *   - abrir / ocultar / alternar: the panel, and the small «Asesor» button
- *     it leaves when hidden;
+ * Opening, hiding and closing are the shared side panel's (www/panel_lateral.js).
+ * Here, in the browser at once, before any trip to the server:
  *   - enviar: the question goes as {texto, n} in input «enviar_txt»; the
  *     user's bubble and the "thinking" line appear right away (the server
  *     draws both again when it answers);
@@ -17,27 +15,6 @@
   function el(ns, id) { return document.getElementById(ns + id); }
 
   var A = window.hdAsesor = {
-    abierto: function (ns) {
-      var c = el(ns, 'caja');
-      return !!(c && c.classList.contains('abierto'));
-    },
-    abrir: function (ns) {
-      var c = el(ns, 'caja'), m = el(ns, 'mini_btn');
-      if (c) c.classList.add('abierto');
-      if (m) m.classList.remove('visible');
-      var t = el(ns, 'pregunta');
-      if (t) setTimeout(function () { t.focus(); }, 0);
-      return false;
-    },
-    ocultar: function (ns) {
-      var c = el(ns, 'caja'), m = el(ns, 'mini_btn');
-      if (c) c.classList.remove('abierto');
-      if (m) m.classList.add('visible');
-      return false;
-    },
-    alternar: function (ns) {
-      return A.abierto(ns) ? A.ocultar(ns) : A.abrir(ns);
-    },
     /* Only when the footer shows the send button (the advisor is ready). */
     enviar: function (ns) {
       var t = el(ns, 'pregunta'), pie = el(ns, 'pie_estado'), plantilla = el(ns, 'pensando_plantilla');
@@ -63,10 +40,11 @@
   document.addEventListener('keydown', function (e) {
     var t = e.target;
     if (!t || t.tagName !== 'TEXTAREA' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
-    var caja = t.closest ? t.closest('.hd-asesor-caja') : null;
-    if (!caja) return;
-    var ns = caja.getAttribute('data-ns') || '';
-    if (t.id !== ns + 'pregunta') return;
+    /* the advisor's own field: «<ns>pregunta» inside the panel «<ns>caja» */
+    if (!/pregunta$/.test(t.id || '')) return;
+    var ns = t.id.slice(0, -'pregunta'.length);
+    var caja = t.closest ? t.closest('.hd-panel') : null;
+    if (!caja || caja.id !== ns + 'caja') return;
     e.preventDefault();
     A.enviar(ns);
   });

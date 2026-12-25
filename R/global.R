@@ -1222,12 +1222,11 @@ calendar_html <- function(
     '</button>'
   )
 
-  # T56: "Notas del mes" in the header, next to the month: it clicks the
-  # app's one toggle_notes button (app.R), which floats on every other tab
-  # and is hidden on this one (R/ui_components.R).
+  # T56: "Notas del mes" in the header, next to the month: it opens the
+  # Notas side panel (R/panel_lateral.R), as its menu entry does.
   notes_btn_html <- paste0(
     '<button type="button" class="notes-bar-btn cal-notes-btn" ',
-    'onclick="var b=document.getElementById(\'toggle_notes\'); if(b) b.click();">',
+    'onclick="return hdPanel.alternar(\'notas\');">',
     as.character(shiny::icon("sticky-note")), ' ',
     htmltools::htmlEscape(tr("comun.calendario.notas")),
     '</button>'

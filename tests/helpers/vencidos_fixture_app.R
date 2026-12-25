@@ -153,9 +153,13 @@ ui <- bslib::page_navbar(
     div(class = "h-100 overflow-auto", vencidosUI("ven"),
         tags$pre(id = "registro", style = "font-size:.7rem; max-height:160px; overflow:auto;"))
   ),
-  # The app's fixed "Notas del mes" button, bottom left (app.R).
-  footer = div(id = "notes_bar", class = "notes-toggle-bar",
-               tags$button(class = "notes-bar-btn", "Notas del mes"))
+  # What floats at the bottom of the app: the bubbles a hidden side panel
+  # leaves (R/panel_lateral.R: fixed, 16 px from the bottom-right corner, a
+  # 36 px icon and a 24 px «x»). The floating "Notas del mes" is gone.
+  footer = div(id = "hd-burbujas", style = "position:fixed;right:16px;bottom:16px;z-index:1041;display:flex;flex-direction:column;align-items:flex-end;gap:6px",
+               div(class = "hd-burbuja-par", style = "display:flex;gap:4px",
+                   tags$button(class = "btn btn-primary hd-burbuja", style = "width:36px;height:36px;border-radius:50%;padding:0", "N"),
+                   tags$button(class = "btn btn-secondary hd-burbuja hd-burbuja-x", style = "width:24px;height:24px;border-radius:50%;padding:0;align-self:flex-end", "\u00d7")))
 )
 
 server <- function(input, output, session) {

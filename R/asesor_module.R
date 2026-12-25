@@ -92,12 +92,6 @@ asesorPanelUI <- function(id) {
   ns <- shiny::NS(id)
   shiny::tagList(
     shiny::tags$style(shiny::HTML(paste0(
-      ".hd-asesor-caja{display:none;position:fixed;top:56px;right:0;width:380px;max-width:100vw;",
-      "height:calc(100vh - 56px);z-index:1040;background:var(--hd-superficie);color:var(--hd-texto);",
-      "border-left:1px solid var(--hd-borde);box-shadow:var(--hd-sombra);flex-direction:column}",
-      ".hd-asesor-caja.abierto{display:flex}",
-      ".hd-asesor-cab{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--hd-borde)}",
-      ".hd-asesor-cab strong{flex:1}",
       ".hd-asesor-msjs{flex:1;overflow-y:auto;padding:10px}",
       ".hd-asesor-msj{margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:.86rem;line-height:1.35}",
       ".hd-asesor-msj.usuario{background:var(--hd-superficie-2);margin-left:36px;white-space:pre-wrap}",
@@ -113,18 +107,18 @@ asesorPanelUI <- function(id) {
       ".hd-asesor-acciones{display:flex;align-items:center;gap:8px}",
       ".hd-asesor-acciones .hd-asesor-ayuda{flex:1;font-size:.72rem;color:var(--hd-texto-tenue)}",
       ".hd-asesor-enviar{padding:2px 12px;font-size:.8rem}",
-      ".hd-asesor-ocultar{font-weight:600}",
-      ".hd-asesor-mini{display:none;position:fixed;right:16px;bottom:16px;z-index:1040;box-shadow:var(--hd-sombra)}",
-      ".hd-asesor-mini.visible{display:inline-block}",
       ".hd-asesor-arranque .btn{font-size:.78rem;margin:0 4px 4px 0;text-align:left}"))),
-    shiny::tags$script(src = "hd_asesor.js?v=1"),
-    shiny::div(id = ns("caja"), class = "hd-asesor-caja", `data-ns` = ns(""),
-               shiny::uiOutput(ns("panel"), style = "display:contents")),
-    shiny::uiOutput(ns("mini"), inline = TRUE))
+    shiny::tags$script(src = "hd_asesor.js?v=2"),
+    # The shared side panel (R/panel_lateral.R): right side, Ocultar/Cerrar,
+    # its bubbles when hidden. Opened only from the menu entry (output$boton).
+    panel_lateral(ns("caja"), "der", tr("comun.asesor.titulo"), "comments",
+                  shiny::uiOutput(ns("panel"), style = "display:contents"),
+                  cabecera = shiny::actionButton(ns("nueva"), tr("comun.asesor.nueva"),
+                                                 class = "btn btn-outline-secondary btn-sm")))
 }
 
-# Open, hide and send live in www/hd_asesor.js (window.hdAsesor), so the
-# panel reacts at once, before any trip to the server.
+# Sending and Enter live in www/hd_asesor.js (window.hdAsesor), so the panel
+# reacts at once, before any trip to the server.
 .asesor_js <- function(ns, accion) sprintf("return hdAsesor.%s('%s');", accion, ns(""))
 
 # ── Server ───────────────────────────────────────────────────────────────────
@@ -156,26 +150,14 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
 
     output$boton <- shiny::renderUI({
       if (!activo()) return(NULL)
-      shiny::tags$a(class = "nav-link", href = "#", role = "button", onclick = .asesor_js(ns, "alternar"),
+      shiny::tags$a(class = "nav-link", href = "#", role = "button", onclick = panel_lateral_abrir_js(ns("caja"), menu = TRUE),
                     shiny::icon("comments"), " ", tr("comun.asesor.boton"))
-    })
-
-    # Collapsed, the panel leaves this small button to open it again.
-    output$mini <- shiny::renderUI({
-      if (!activo()) return(NULL)
-      shiny::tags$button(type = "button", id = ns("mini_btn"), class = "btn btn-primary btn-sm hd-asesor-mini",
-                         onclick = .asesor_js(ns, "abrir"), shiny::icon("comments"), " ", tr("comun.asesor.boton"))
     })
 
     output$panel <- shiny::renderUI({
       if (!activo()) return(NULL)
       shiny::isolate(if (is.null(conv)) nueva())
       shiny::tagList(
-        shiny::div(class = "hd-asesor-cab",
-          shiny::tags$strong(tr("comun.asesor.titulo")),
-          shiny::actionButton(ns("nueva"), tr("comun.asesor.nueva"), class = "btn btn-outline-secondary btn-sm"),
-          shiny::tags$button(type = "button", class = "btn btn-secondary btn-sm hd-asesor-ocultar",
-                             onclick = .asesor_js(ns, "ocultar"), shiny::icon("chevron-right"), " ", tr("comun.asesor.ocultar"))),
         shiny::div(class = "hd-asesor-msjs", shiny::uiOutput(ns("mensajes"))),
         shiny::div(class = "hd-asesor-pie",
           shiny::uiOutput(ns("selector")),
