@@ -436,22 +436,23 @@ passkey_verificar_firma <- function(resp, tabla, cfg, proposito, usuario = NULL,
 
 # A signature bound to the signed-in person, for the purpose field `firmado`:
 # verify, read the account again, SPEND the challenge. TRUE / FALSE; a
-# refusal says `rotulo` and the reason, never the user or the context.
-.pk_confirmar_ligada <- function(usuario, respuesta, cfg, ahora, piezas, firmado, rotulo) {
+# refusal goes to `rechazo(motivo)`, never with the user or the context.
+.pk_confirmar_ligada <- function(usuario, respuesta, cfg, ahora, piezas, firmado, rechazo) {
   leer <- piezas$leer %||% .pk_tabla_leer
   modificar <- piezas$modificar %||% .pk_tabla_modificar
   if (is.null(cfg)) return(FALSE)
   tabla <- tryCatch(leer(), error = function(e) NULL)
   v <- passkey_verificar_firma(.pk_respuesta(respuesta), tabla, cfg, firmado, usuario, ahora)
-  if (!isTRUE(v$ok)) { message("[PASSKEY] ", rotulo, " refused: ", v$motivo); return(FALSE) }
-  if (is.null(.pk_cuenta(v$usuario, v$fila$alta, piezas))) { message("[PASSKEY] ", rotulo, " refused: cuenta"); return(FALSE) }
-  if (!isTRUE(.pk_gastar(v, cfg, ahora, modificar))) { message("[PASSKEY] ", rotulo, " refused: reto"); return(FALSE) }
+  if (!isTRUE(v$ok)) { rechazo(v$motivo); return(FALSE) }
+  if (is.null(.pk_cuenta(v$usuario, v$fila$alta, piezas))) { rechazo("cuenta"); return(FALSE) }
+  if (!isTRUE(.pk_gastar(v, cfg, ahora, modificar))) { rechazo("reto"); return(FALSE) }
   TRUE
 }
 
 # Unlocking Permisos with the passkey: TRUE / FALSE.
 passkey_confirmar <- function(usuario, respuesta, cfg = .pk_cfg(), ahora = Sys.time(), piezas = list())
-  .pk_confirmar_ligada(usuario, respuesta, cfg, ahora, piezas, "permisos", "Permisos")
+  .pk_confirmar_ligada(usuario, respuesta, cfg, ahora, piezas, "permisos",
+                       function(m) message("[PASSKEY] Permisos refused: ", m))
 
 # Approving one multifirma with the passkey: TRUE only for a challenge made for
 # this person and this exact `contexto`, still unspent (it is spent here). No
@@ -461,7 +462,8 @@ passkey_confirmar_multifirma <- function(usuario, respuesta, contexto, cfg = .pk
   if (!is.character(usuario) || length(usuario) != 1L || is.na(usuario) || !nzchar(trimws(usuario))) {
     message("[PASSKEY] Multifirma refused: usuario"); return(FALSE) }
   if (!.pk_contexto_ok(contexto)) { message("[PASSKEY] Multifirma refused: contexto"); return(FALSE) }
-  .pk_confirmar_ligada(usuario, respuesta, cfg, ahora, piezas, .pk_proposito_firmado("multifirma", contexto), "Multifirma")
+  .pk_confirmar_ligada(usuario, respuesta, cfg, ahora, piezas, .pk_proposito_firmado("multifirma", contexto),
+                       function(m) message("[PASSKEY] Multifirma refused: ", m))
 }
 
 # ── Entering (ui(): ?passkey_reto=entrar, then ?passkey=<answer>) ────────────
