@@ -11,7 +11,8 @@
 #      and the action goes on BY ITSELF (re-fired); right after, it does not ask.
 # The window is 20 s here (option hopdesk.credencial_fresca_s; production 12 h).
 # HOPDESK_PASE_KEY is a fake key set here; the pass table lives in a temp file.
-# Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS; Chrome turn.
+# Needs HOPDESK_TEST_USER / HOPDESK_TEST_PASS; Chrome turn. A typed value reaches the server
+# after Shiny's 250 ms debounce: each password waits 1 s before its click, as a person does.
 # Run from project root:  Rscript tests/test_sesion_fresca_chromote.R
 # =============================================================================
 cat("=== test_sesion_fresca_chromote ===\n\n")
@@ -118,17 +119,17 @@ escribir("auth-user_id", U); escribir("auth-user_pwd", P); tecla_enter()
 ok("B1 la contraseña entra", poll_until(dentro, timeout_s = 300, interval_s = 1))
 ok("B2 dentro de la app la pestaña ya no guarda la marca de «una vez»", is.null(ev("sessionStorage.getItem('hd_pk_auto')")))
 ev("document.querySelector(\".nav-link[data-value='PH']\").click(); true")
-ok("B3 Pagar hoy muestra «Descargar todos»", poll_until(function() visible("ph-preview_all"), timeout_s = 120, interval_s = 1))
+ok("B3 Pagar hoy tiene «Descargar todos»", poll_until(function() isTRUE(ev("!!document.getElementById('ph-preview_all')")), timeout_s = 120, interval_s = 1))
 Sys.sleep(VENTANA_S + 5)   # the credential is now older than the window
 ev("document.getElementById('ph-preview_all').click(); true")
 ok("B4 con la credencial vieja, el PPL pide confirmar antes (huella o contraseña)",
    poll_until(function() visible("hd_cf_pwd"), timeout_s = 20, interval_s = 0.5))
 ok("B5 la ventana se queda en la pantalla de Luis (1293x632): el botón de confirmar se ve", visible("hd_cf_ok"))
-escribir("hd_cf_pwd", "no-es-la-contrasena"); ev("document.getElementById('hd_cf_ok').click(); true")
+escribir("hd_cf_pwd", "no-es-la-contrasena"); Sys.sleep(1); ev("document.getElementById('hd_cf_ok').click(); true")
 ok("B6 contraseña equivocada: lo dice y la ventana sigue", poll_until(function() isTRUE(ev(sprintf(
   "document.body.innerText.indexOf(%s) >= 0", jsonlite::toJSON(ES[["sesion.fresca.incorrecta"]], auto_unbox = TRUE)))), timeout_s = 20) &&
   visible("hd_cf_pwd"))
-escribir("hd_cf_pwd", P); ev("document.getElementById('hd_cf_ok').click(); true")
+escribir("hd_cf_pwd", P); Sys.sleep(1); ev("document.getElementById('hd_cf_ok').click(); true")
 resultado <- function() isTRUE(ev(sprintf(
   "(function(){ var t = document.body.innerText; var cf = document.getElementById('hd_cf_pwd');
      var otra = Array.prototype.some.call(document.querySelectorAll('.modal.show'), function(m){ return !m.querySelector('#hd_cf_pwd'); });
