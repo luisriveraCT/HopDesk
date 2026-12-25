@@ -2,7 +2,8 @@
 # R/asesor_codigos.R -- the advisor's conversation codes (ASESOR_IA_paso1 §5)
 #
 # Nothing that identifies a third party leaves HopDesk: counterparties go out
-# as C0001, their RFC as R0001, liabilities as P001. The table code -> real
+# as C0001, their RFC as R0001, liabilities as P001; for the staff advisor,
+# HopDesk's clients as K001 and people (user names) as U001. The table code -> real
 # value lives ONLY in this session's memory, one per conversation: never in
 # S3, the log or the browser (the browser gets the text already translated).
 #
@@ -19,8 +20,8 @@
 #                                            code back to its real value
 # =============================================================================
 
-ASESOR_CODIGO_FORMATO <- c(C = "C%04d", R = "R%04d", P = "P%03d")
-ASESOR_CODIGO_PATRON  <- "\\b[CRP][0-9]{3,4}\\b"
+ASESOR_CODIGO_FORMATO <- c(C = "C%04d", R = "R%04d", P = "P%03d", K = "K%03d", U = "U%03d")
+ASESOR_CODIGO_PATRON  <- "\\b[CRPKU][0-9]{3,4}\\b"
 
 asesor_tabla_nueva <- function() {
   e <- new.env(parent = emptyenv())
@@ -41,8 +42,9 @@ asesor_normalizar <- function(x) {
   trimws(gsub(" +", " ", x))
 }
 
-# The code of `clave` (a counterparty's name, an RFC, a liability id) of
-# `tipo` "C", "R" or "P"; `ver` is what the person reads in its place (the
+# The code of `clave` (a counterparty's name, an RFC, a liability id, a
+# client_id, a user name) of `tipo` "C", "R", "P", "K" or "U"; `ver` is what
+# the person reads in its place (the
 # key itself when NULL). NA or empty: NA.
 asesor_codigo <- function(tabla, tipo, clave, ver = NULL) {
   clave <- as.character(clave)
@@ -50,7 +52,8 @@ asesor_codigo <- function(tabla, tipo, clave, ver = NULL) {
   ver <- if (is.null(ver)) clave else as.character(ver)
   out <- rep(NA_character_, length(clave))
   for (i in seq_along(clave)) {
-    k <- switch(tipo, P = trimws(clave[i]), C = asesor_llave_nombre(clave[i]), asesor_normalizar(clave[i]))
+    k <- switch(tipo, P = trimws(clave[i]), C = asesor_llave_nombre(clave[i]),
+                K = , U = tolower(trimws(clave[i])), asesor_normalizar(clave[i]))
     if (is.na(k) || !nzchar(k)) next
     llaves <- tabla[[paste0("llave_", tipo)]]
     if (k %in% names(llaves)) { out[i] <- llaves[[k]]; next }
