@@ -10,8 +10,10 @@
 #           bottom-right (icon reopens, «x» closes), left of an open right
 #           panel and always above Shiny's notices; Cerrar leaves nothing;
 #           the Calendar header's «Notas del mes» opens and closes Notas
-#   phone   a panel takes the whole width and only one is open: opening the
-#           other hides the first; while one is open the bubbles wait
+#   phone   Notas and the Asesor are entries of the ⋯ sheet, which closes when
+#           one is touched; a panel takes the whole width and only one is
+#           open: opening the other hides the first; while one is open the
+#           bubbles wait
 # The app gets a fake key (sk-ant-PRUEBA-NO-REAL) so the Asesor's entry shows;
 # no question is sent. Credentials: HOPDESK_TEST_CLIENTE_USER/_PASS (never
 # printed). Chrome takes its turn.
@@ -72,6 +74,13 @@ mostrar <- function(v) ev(sprintf("(function(){ var a = document.querySelector(\
   if (window.jQuery) jQuery(a).tab('show'); a.click(); return true; })()", v))
 n_burbujas <- function() ev("document.querySelectorAll('#hd-burbujas .hd-burbuja-par').length")
 NOTAS <- "#abrir_notas_menu"; ASESOR <- "#ase-boton a.nav-link"
+# On a phone those entries live in the ⋯ sheet (www/hd_barra_movil.js).
+HOJA_ABIERTA <- "document.documentElement.classList.contains('hd-hoja-abierta')"
+hoja <- function(sel) {
+  if (!isTRUE(ev(HOJA_ABIERTA))) { clic("#hd-band-mas"); espera(HOJA_ABIERTA, s = 10) }
+  espera(sprintf("(function(){ var e = document.querySelector(%s); return !!e && e.getBoundingClientRect().height > 0 && !!e.closest('.hd-hoja'); })()", js_str(sel)), s = 10)
+  clic(sel)
+}
 CARGA_JS <- "(function(){ var f = document.getElementById('auth-user_id');
   var o = document.getElementById('hopdesk-loading'), H = window._hld, se = H && H.salida;
   var tapada = !!o && o.style.display !== 'none' && !o.classList.contains('hld-fadeout');
@@ -134,8 +143,12 @@ tryCatch({
      espera("document.getElementById('ase-caja').getAttribute('data-estado') === 'oculto'") &&
        identical(ev("document.querySelectorAll('#hd-burbuja-ase-caja button').length"), 2L))
   bu <- caja("#hd-burbuja-ase-caja")
-  ok("L9 abajo a la derecha, a 16 px de las orillas, sin tocar el panel de Notas",
-     isTRUE(abs(bu$r - (1293 - 16)) <= 2) && isTRUE(abs(bu$b - (632 - 16)) <= 2) && isTRUE(bu$l > caja("#notas")$r))
+  # Panorama's Cinta lifts them above it (L18); otherwise 16 px from the bottom
+  cinta <- isTRUE(ev("!!document.querySelector('.tab-pane.active .hd-panorama .pan-cinta')"))
+  abajo <- ev("parseFloat(getComputedStyle(document.getElementById('hd-burbujas')).bottom)")
+  ok("L9 abajo a la derecha, a 16 px de las orillas (o encima de la Cinta), sin tocar el panel de Notas",
+     isTRUE(abs(bu$r - (1293 - 16)) <= 2) && isTRUE(abs(bu$b - (632 - abajo)) <= 2) && (cinta || isTRUE(abs(abajo - 16) <= 1)) &&
+       isTRUE(bu$l > caja("#notas")$r))
   foto("panel_laptop_burbujas")
   # Shiny's notices stack bottom-right: the bubbles stand above them.
   ev("Shiny.notifications.show({ id: 'tpl_aviso', html: 'Aviso de prueba', duration: null }); true")
@@ -178,11 +191,12 @@ tryCatch({
   # ── Phone, 390x844 ───────────────────────────────────────────────────────
   cat("\n== Teléfono 390x844 ==\n")
   entrar(390L, 844L, TRUE)
-  menu(NOTAS)
+  hoja(NOTAS)
   ok("T1 Notas abre a todo el ancho",
      espera("document.getElementById('notas').getAttribute('data-estado') === 'abierto'") && isTRUE(abs(caja("#notas")$w - 390) <= 1))
-  ok("T2 el ☰ se cerró al abrirlo", espera("!document.querySelector('nav.navbar.hd-menu-abierto')", s = 5))
-  menu(ASESOR)
+  ok("T2 la hoja ⋯ se cerró al abrirlo y la entrada volvió a su lugar",
+     espera(paste0("!", HOJA_ABIERTA), s = 5) && isTRUE(ev("!document.getElementById('abrir_notas_menu').closest('.hd-hoja')")))
+  hoja(ASESOR)
   ok("T3 abrir el Asesor oculta Notas: uno a la vez, a todo el ancho",
      espera("document.getElementById('ase-caja').getAttribute('data-estado') === 'abierto'") &&
        identical(estado("notas"), "oculto") && isTRUE(abs(caja("#ase-caja")$w - 390) <= 1))

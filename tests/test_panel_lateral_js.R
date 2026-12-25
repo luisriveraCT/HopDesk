@@ -15,6 +15,9 @@
 #   6  a right panel open moves the bubbles past its edge (CSS variable)
 #   7  the bubbles stand above Shiny's notices: their height (CSS variable),
 #      followed from the moment Shiny creates its notice panel
+#   8  Shiny is told when a panel shows or hides (jQuery «shown»/«hidden», or
+#      it never draws the Asesor's outputs); the question gets the focus even
+#      when Shiny draws it a moment after opening
 # Run from project root:  Rscript tests/test_panel_lateral_js.R
 # =============================================================================
 cat("=== test_panel_lateral_js ===\n\n")
@@ -53,11 +56,12 @@ correr_node <- function(lineas) {
     "  var notas = el('notas', 'hd-panel hd-panel-izq', { 'data-estado': 'cerrado', 'data-icono': '<i>N</i>', 'data-titulo': 'Notas' });",
     "  var borde = el(null, 'hd-panel-borde'); borde.parentNode = ase;",
     "  function todos() { return [ase, notas]; }",
-    "  P.mo = []; P.ro = [];",
+    "  P.mo = []; P.ro = []; P.jq = [];",
     "  var ctx = {",
     "    MutationObserver: function (f) { var o = { f: f, observe: function (n) { o.n = n; } }; P.mo.push(o); return o; },",
     "    ResizeObserver: function (f) { var o = { f: f, observe: function (n) { o.n = n; } }; P.ro.push(o); return o; },",
     "    setTimeout: function (f) { f(); },",
+    "    jQuery: function (n) { return { trigger: function (ev) { P.jq.push(n.id + ':' + ev); } }; },",
     "    innerWidth: ancho,",
     "    matchMedia: function () { return { matches: !!angosto }; },",
     "    localStorage: { getItem: function (k) { return k in P.guardado ? P.guardado[k] : null; }, setItem: function (k, v) { P.guardado[k] = v; } },",
@@ -142,7 +146,15 @@ if (!nzchar(node)) {
     "r.av_ro = P.ro.length === 1 && P.ro[0].n === np;",
     "np.appendChild(P.el('n1')); P.ro[0].f(); r.av_uno = P.raiz['--hd-avisos-alto'];",
     "np.removeChild(np.hijos[0]); np.children = np.hijos; P.ro[0].f(); r.av_fin = P.raiz['--hd-avisos-alto'];",
-    "P.mo[0].f(); r.av_una_vez = P.ro.length === 1;"))
+    "P.mo[0].f(); r.av_una_vez = P.ro.length === 1;",
+    # 8. shown / hidden and the focus
+    "P = pagina(1293, false); P.H.abrir('ase-caja'); P.H.ocultar('ase-caja'); P.H.abrir('ase-caja'); P.H.cerrar('ase-caja');",
+    "r.jq = P.jq.join(',');",
+    "P = pagina(1293, false); var n = 0, foc = 0; P.ase.querySelector = function () { return ++n < 3 ? null : { focus: function () { foc++; } }; };",
+    "P.H.abrir('ase-caja'); r.foco_tarde = foc === 1 && n === 3;",
+    "P = pagina(390, true); foc = 0; P.ase.querySelector = function () { return { focus: function () { foc++; } }; };",
+    "P.H.abrir('ase-caja'); r.foco_tel = foc === 0;",
+    "P = pagina(1293, false); n = 0; P.ase.querySelector = function () { n++; return null; }; P.H.abrir('ase-caja'); r.foco_tope = n === 40;"))
 
   cat("== 1. Estados ==\n")
   ok("1.1 al entrar: cerrado y sin burbujas", identical(r$ini, "cerrado") && r$ini_burbujas == 0L)
@@ -189,6 +201,11 @@ if (!nzchar(node)) {
   ok("7.3 con un aviso las burbujas suben su altura; sin avisos, vuelven",
      identical(r$av_uno, "120px") && identical(r$av_fin, "0px"))
   ok("7.4 el mismo panel no se engancha dos veces", isTRUE(r$av_una_vez))
+  cat("\n== 8. Shiny sabe cuando se ve; el foco ==\n")
+  ok("8.1 abrir = «shown»; ocultar y cerrar = «hidden»", identical(r$jq, "ase-caja:shown,ase-caja:hidden,ase-caja:shown,ase-caja:hidden"))
+  ok("8.2 la pregunta que llega despues de abrir recibe el foco", isTRUE(r$foco_tarde))
+  ok("8.3 en el telefono no se enfoca (no abre el teclado)", isTRUE(r$foco_tel))
+  ok("8.4 si nunca llega, deja de buscarla (40 intentos)", isTRUE(r$foco_tope))
 }
 
 cat(sprintf("\n=== test_panel_lateral_js: %d pass, %d fail ===\n", .pass, .fail))

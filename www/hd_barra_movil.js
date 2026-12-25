@@ -27,8 +27,10 @@
   function movil() { return !!(MQ && MQ.matches); }
   function t(k) { return window.hdT ? window.hdT(k) : k; }
 
-  // What moves into the sheet, in this order, and in which section.
-  var CUENTA = ['nav.navbar a.hd-solo-movil', '#navbar_user_badge', '#btn_logout'];
+  // What moves into the sheet, in this order, and in which section. Notas
+  // and the Asesor are ☰ entries on a laptop; on a phone they live here.
+  var CUENTA = ['nav.navbar a.hd-solo-movil', '#abrir_notas_menu', '#ase-boton', '#navbar_user_badge', '#btn_logout'];
+  var ABRE_PANEL = 'a.hd-solo-movil, #abrir_notas_menu, #ase-boton a';
 
   var hoja = null, boton = null, resumen = null, abierta = false, mudados = [], pend = false;
   var tel = null;   // the server's last word: {ocultas, opciones, todas, guarda}
@@ -86,7 +88,8 @@
     host.appendChild(hoja);
     hoja.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrar(); });
     // "Notas del mes" opens its own panel: the sheet gets out of the way.
-    hoja.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a.hd-solo-movil')) cerrar(); });
+    // an entry that opens a side panel: the sheet makes way for it
+    hoja.addEventListener('click', function (e) { if (e.target.closest && e.target.closest(ABRE_PANEL)) cerrar(); });
 
     // The summary line, where the control bar is.
     if (cb && cb.parentNode) {

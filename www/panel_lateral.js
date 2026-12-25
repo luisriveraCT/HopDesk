@@ -36,6 +36,9 @@
       var p = panel(id);
       if (!p) return false;
       p.setAttribute('data-estado', estado);
+      /* A closed panel is display:none and Shiny does not draw an output it
+         believes hidden: tell it, as Bootstrap's tabs do. */
+      if (window.jQuery) window.jQuery(p).trigger(estado === 'abierto' ? 'shown' : 'hidden');
       P.burbujas(id, estado === 'oculto');
       if (p.classList.contains('hd-panel-der')) P.anchoDer();
       if (window.Shiny && Shiny.setInputValue)
@@ -52,8 +55,15 @@
       }
       P.aplicarAncho(id);
       P.poner(id, 'abierto');
-      var foco = p.querySelector('textarea, input[type="text"]');
-      if (foco && !angosto()) setTimeout(function () { try { foco.focus(); } catch (e) {} }, 0);
+      /* the field may come a moment later, when Shiny draws the panel */
+      if (!angosto()) {
+        var intentos = 0, enfocar = function () {
+          var foco = p.querySelector('textarea, input[type="text"]');
+          if (foco) { try { foco.focus(); } catch (e) {} return; }
+          if (++intentos < 40 && p.getAttribute('data-estado') === 'abierto') setTimeout(enfocar, 150);
+        };
+        setTimeout(enfocar, 0);
+      }
       return false;
     },
     ocultar: function (id) { return P.poner(id, 'oculto'); },

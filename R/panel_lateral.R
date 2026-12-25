@@ -100,7 +100,7 @@ panel_lateral_base <- function() {
       "@media (max-width: 767.98px){.hd-panel{width:100vw !important;left:0;right:0}.hd-panel-borde{display:none}",
       "body:has(.hd-panel[data-estado='abierto']) #hd-burbujas{display:none}}",
       ":root{--hd-panel-der-ancho:", PANEL_LATERAL_ANCHO$inicial, "px;--hd-avisos-alto:0px}"))),
-    shiny::tags$script(src = "panel_lateral.js?v=1"),
+    shiny::tags$script(src = "panel_lateral.js?v=2"),
     shiny::div(id = "hd-burbujas", `aria-live` = "polite",
                `data-abrir` = tr("comun.panel.abrir"), `data-cerrar` = tr("comun.panel.cerrar"),
                `data-minimo` = PANEL_LATERAL_ANCHO$minimo, `data-maximo` = PANEL_LATERAL_ANCHO$maximo,
