@@ -26,6 +26,33 @@ ASESOR_PESTANA_ETIQUETA <- c(CAL = "comun.app.pestana.calendario", PAN = "panora
                              BNC = "comun.app.pestana.bancos", PSV = "comun.app.pestana.pasivos",
                              VEN = "comun.app.pestana.vencidos", FC = "comun.app.pestana.forecasting")
 
+# The suggested usage questions (Luis, 2026-12-25 PM): one shows above the
+# question box and changes every session. Each says which guide section it is
+# about; the text is comun.asesor.sugerencia.<id>. The browser picks the one
+# after the last it showed (www/hd_asesor.js, localStorage).
+ASESOR_SUGERENCIAS <- as.data.frame(matrix(c(
+  "panorama_avisos",         "PAN",
+  "calendario_agenda",       "CAL",
+  "calendario_mover",        "CAL",
+  "calendario_flujo",        "CAL",
+  "vencidos_antiguedad",     "VEN",
+  "agenda_archivo",          "PH",
+  "agenda_confirmar",        "PH",
+  "bancos_importar",         "BNC",
+  "bancos_deshacer",         "BNC",
+  "interco_plan",            "IC",
+  "pasivos_nuevo",           "PSV",
+  "requisicion_nueva",       "REQ",
+  "reporte_pdf",             "RPT",
+  "usuarios_alta",           "TIERS",
+  "notas_ocultar",           "general"),
+  ncol = 2, byrow = TRUE, dimnames = list(NULL, c("id", "pestana"))), stringsAsFactors = FALSE)
+
+# The suggestions `u` may see: only those of guide sections it may ask about.
+asesor_sugerencias <- function(u, secciones = asesor_ayuda_pestanas(u)) {
+  ASESOR_SUGERENCIAS$id[ASESOR_SUGERENCIAS$pestana %in% secciones]
+}
+
 asesor_activo <- function(u, cid, bucket = tryCatch(.s3_bucket(), error = function(e) NA_character_), con_llave = nzchar(Sys.getenv("ANTHROPIC_API_KEY"))) {
   if (is.null(u) || !is.character(bucket) || length(bucket) != 1L || is.na(bucket) ||
       !bucket %in% ASESOR_PILOTO$buckets) return(FALSE)
@@ -107,14 +134,32 @@ asesorPanelUI <- function(id) {
       ".hd-asesor-acciones{display:flex;align-items:center;gap:8px}",
       ".hd-asesor-acciones .hd-asesor-ayuda{flex:1;font-size:.72rem;color:var(--hd-texto-tenue)}",
       ".hd-asesor-enviar{padding:2px 12px;font-size:.8rem}",
-      ".hd-asesor-arranque .btn{font-size:.78rem;margin:0 4px 4px 0;text-align:left}"))),
-    shiny::tags$script(src = "hd_asesor.js?v=2"),
+      ".hd-asesor-arranque .btn{font-size:.78rem;margin:0 4px 4px 0;text-align:left}",
+      ".hd-asesor-sugerencia{font-size:.75rem;color:var(--hd-texto-tenue);margin:0 0 4px}",
+      ".hd-asesor-sugerencia .btn-link{font-size:.75rem;padding:0;vertical-align:baseline;text-align:left}"))),
+    shiny::tags$script(src = "hd_asesor.js?v=3"),
     # The shared side panel (R/panel_lateral.R): right side, Ocultar/Cerrar,
     # its bubbles when hidden. Opened only from the menu entry (output$boton).
     panel_lateral(ns("caja"), "der", tr("comun.asesor.titulo"), "comments",
                   shiny::uiOutput(ns("panel"), style = "display:contents"),
                   cabecera = shiny::actionButton(ns("nueva"), tr("comun.asesor.nueva"),
                                                  class = "btn btn-outline-secondary btn-sm")))
+}
+
+# «Prueba: ...»: every suggestion `ids` travels in data-hd-sugerencias; the
+# first one is drawn (no JavaScript, first visit) and hdAsesor.sugerencia()
+# shows the one that follows the last this browser showed. A click puts it in
+# the box and sends it like a typed question.
+asesor_sugerencia_ui <- function(ns, ids) {
+  if (!length(ids)) return(NULL)
+  lista <- lapply(ids, function(i) list(id = i, texto = tr(paste0("comun.asesor.sugerencia.", i))))
+  shiny::tagList(
+    shiny::div(id = ns("sugerencia"), class = "hd-asesor-sugerencia",
+               `data-hd-sugerencias` = as.character(jsonlite::toJSON(lista, auto_unbox = TRUE)),
+               tr("comun.asesor.sugerencia.prueba"), " ",
+               shiny::tags$button(type = "button", id = ns("sugerencia_txt"), class = "btn btn-link",
+                                  `data-id` = ids[1], onclick = .asesor_js(ns, "sugerir"), lista[[1]]$texto)),
+    shiny::tags$script(shiny::HTML(sprintf("window.hdAsesor && hdAsesor.sugerencia('%s');", ns("")))))
 }
 
 # Sending and Enter live in www/hd_asesor.js (window.hdAsesor), so the panel
@@ -143,7 +188,8 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
     sondeo   <- shiny::reactiveVal(FALSE)
     conv <- NULL; pend <- NULL; usd_mes <- NA_real_
     nueva <- function() {
-      conv <<- asesor_conversacion_nueva(asesor_herramientas_ofrecidas(shiny::isolate(usr())))
+      u <- shiny::isolate(usr())
+      conv <<- asesor_conversacion_nueva(asesor_herramientas_ofrecidas(u), asesor_ayuda_pestanas(u))
       version(version() + 1L)
     }
     tocar <- function() version(shiny::isolate(version()) + 1L)
@@ -160,6 +206,7 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
       shiny::tagList(
         shiny::div(class = "hd-asesor-msjs", shiny::uiOutput(ns("mensajes"))),
         shiny::div(class = "hd-asesor-pie",
+          asesor_sugerencia_ui(ns, asesor_sugerencias(shiny::isolate(usr()))),
           shiny::uiOutput(ns("selector")),
           shiny::textAreaInput(ns("pregunta"), label = NULL, rows = 2, width = "100%",
                                placeholder = tr("comun.asesor.placeholder")),

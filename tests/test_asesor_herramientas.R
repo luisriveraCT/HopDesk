@@ -29,10 +29,12 @@ for (t in niveles_todos()) {
     l <- ASESOR_HERRAMIENTAS$libro[i]
     isTRUE(vis[ASESOR_HERRAMIENTAS$pestana[i]]) && (is.na(l) || nivel_ve_libro(t, l))
   }, logical(1))]
-  ok(sprintf("1.%s ofrecidas = pestana visible y libro visto (%s)", t, paste(of, collapse = ",")), identical(of, esperadas))
+  # the usage guide comes after the data tools (tests/test_asesor_ayuda.R)
+  esperadas <- c(esperadas, ASESOR_AYUDA_ID)
+  ok(sprintf("1.%s ofrecidas = pestana visible y libro visto, mas la guia (%s)", t, paste(of, collapse = ",")), identical(of, esperadas))
 }
 uc <- usuario_de("compras", extra = "can_use_asesor")
-ok("1.compras con permiso suelto: solo lo de su pestana (hoy)", identical(asesor_herramientas_ofrecidas(uc), "hoy"))
+ok("1.compras con permiso suelto: solo lo de su pestana (hoy) y la guia", identical(asesor_herramientas_ofrecidas(uc), c("hoy", ASESOR_AYUDA_ID)))
 # Luis, 2026-12-25 PM: finance, admin and dev from the start (it replaced
 # "only Treasury"); a user's own override can still turn it off.
 ok("1.permiso por omision: hopdesk, dev, admin, finance y el principal; ni analysis ni compras",

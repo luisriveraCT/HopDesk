@@ -8,6 +8,10 @@
 #      textarea, or another key do not
 #   3  nothing leaves when the text is blank or the footer has no Enviar
 #      (the advisor is busy)
+#   4  the suggestion: the one after the last this browser showed (by id, in
+#      localStorage), wrapping around; the same within one page; a stored id
+#      no longer listed starts at the first; no list, no change; a click
+#      sends its text like a typed question, never while the advisor is busy
 # Opening, hiding and closing are the shared side panel's: test_panel_lateral_js.R.
 # Run from project root:  Rscript tests/test_asesor_js.R
 # =============================================================================
@@ -29,7 +33,7 @@ correr_node <- function(lineas) {
     sprintf("var CODIGO = fs.readFileSync(%s, 'utf8');", jsonlite::toJSON(ruta_js, auto_unbox = TRUE)),
     # a fake page: the panel's elements by id, a keydown listener, Shiny
     "function pagina(conEnviar) {",
-    "  var P = { porId: {}, teclas: null, enviados: [], log: [] };",
+    "  var P = { porId: {}, teclas: null, enviados: [], log: [], guardado: {} };",
     "  function el(id, tag, clases) {",
     "    var e = { id: id, tagName: tag || 'DIV', cls: new Set((clases || '').split(' ').filter(Boolean)), hijos: [], attrs: {},",
     "              innerHTML: '', value: '', textContent: '', scrollTop: 0, scrollHeight: 100 };",
@@ -48,8 +52,12 @@ correr_node <- function(lineas) {
     "  var pie = el('ase-pie_estado'); pie.innerHTML = '<button id=\"ase-enviar\">';",
     "  var pl = el('ase-pensando_plantilla'); pl.innerHTML = '<div>PENSANDO</div>';",
     "  if (conEnviar !== false) el('ase-enviar', 'BUTTON');",
+    "  var sug = el('ase-sugerencia'); var sb = el('ase-sugerencia_txt', 'BUTTON');",
+    "  sug.attrs['data-hd-sugerencias'] = JSON.stringify([{ id: 'a', texto: 'A?' }, { id: 'b', texto: 'B?' }, { id: 'c', texto: 'C?' }]);",
+    "  sb.textContent = 'A?'; sb.setAttribute = function (k, v) { sb.attrs[k] = v; };",
     "  var ctx = {",
     "    setTimeout: function (f) { f(); },",
+    "    localStorage: { getItem: function (k) { return k in P.guardado ? P.guardado[k] : null; }, setItem: function (k, v) { P.guardado[k] = String(v); } },",
     "    document: {",
     "      getElementById: function (id) { return P.porId[id] || null; },",
     "      createElement: function (tag) { return el(null, tag.toUpperCase()); },",
@@ -59,7 +67,7 @@ correr_node <- function(lineas) {
     "  };",
     "  ctx.window = ctx;",
     "  vm.createContext(ctx); vm.runInContext(CODIGO, ctx);",
-    "  P.A = ctx.hdAsesor; P.t = t; P.otra = otra; P.pie = pie; P.caja = caja;",
+    "  P.A = ctx.hdAsesor; P.t = t; P.otra = otra; P.pie = pie; P.caja = caja; P.sug = sug; P.sb = sb;",
     "  P.tecla = function (obj, key, extra) { var e = Object.assign({ target: obj, key: key, shiftKey: false, isComposing: false, def: false }, extra || {});",
     "    e.preventDefault = function () { e.def = true; }; P.teclas(e); return e.def; };",
     "  return P;",
@@ -88,7 +96,18 @@ if (!nzchar(node)) {
     # 3. nada sale
     "P = pagina(); P.t.value = '   '; P.A.enviar('ase-'); P.tecla(P.t, 'Enter'); r.v_n = P.enviados.length; r.v_pie = P.pie.innerHTML;",
     "P = pagina(false); P.t.value = 'hola'; P.A.enviar('ase-'); r.o_n = P.enviados.length; r.o_pie = P.pie.innerHTML;",
-    "r.solo = Object.keys(P.A).sort().join(',');"))
+    "r.solo = Object.keys(P.A).sort().join(',');",
+    # 4. la sugerencia
+    "P = pagina(); P.A.sugerencia('ase-'); r.s1 = P.sb.textContent + '/' + P.sb.attrs['data-id'] + '/' + P.guardado.hdAsesorSugerencia;",
+    "P.A.sugerencia('ase-'); r.s1_misma = P.sb.textContent;",
+    "var g = P.guardado; P = pagina(); P.guardado = g; P.A.sugerencia('ase-'); r.s2 = P.sb.textContent;",
+    "g = P.guardado; P = pagina(); P.guardado = g; P.A.sugerencia('ase-'); r.s3 = P.sb.textContent;",
+    "g = P.guardado; P = pagina(); P.guardado = g; P.A.sugerencia('ase-'); r.s4 = P.sb.textContent;",
+    "P = pagina(); P.guardado = { hdAsesorSugerencia: 'zz' }; P.A.sugerencia('ase-'); r.s_vieja = P.sb.textContent;",
+    "P = pagina(); P.sug.attrs['data-hd-sugerencias'] = '[]'; P.A.sugerencia('ase-'); r.s_vacia = P.sb.textContent;",
+    "P = pagina(); P.guardado = { hdAsesorSugerencia: 'a' }; P.A.sugerencia('ase-'); P.A.sugerir('ase-');",
+    "r.c_n = P.enviados.length; r.c_texto = P.enviados[0] && P.enviados[0].v.texto; r.c_burbuja = P.porId['ase-mensajes'].hijos.length;",
+    "P = pagina(false); P.A.sugerencia('ase-'); P.A.sugerir('ase-'); r.c_ocupado = P.enviados.length;"))
 
   cat("== 1. Enviar ==\n")
   ok("1.1 una sola entrada enviar_txt, con el texto recortado y prioridad event",
@@ -106,7 +125,16 @@ if (!nzchar(node)) {
   ok("3.1 texto en blanco: no envía y el pie no cambia", r$v_n == 0L && identical(r$v_pie, "<button id=\"ase-enviar\">"))
   ok("3.2 sin el botón Enviar (el asesor está ocupado): no envía ni toca el pie",
      r$o_n == 0L && identical(r$o_pie, "<button id=\"ase-enviar\">"))
-  ok("3.3 abrir y ocultar ya no son del asesor (son del panel lateral compartido)", identical(r$solo, "enviar"))
+  ok("3.3 abrir y ocultar ya no son del asesor (son del panel lateral compartido)", identical(r$solo, "enviar,sugerencia,sugerir"))
+  cat("\n== 4. La sugerencia ==\n")
+  ok("4.1 primera visita: la primera de la lista, y queda guardada", identical(r$s1, "A?/a/a"))
+  ok("4.2 en la misma pagina no cambia aunque el panel se dibuje otra vez", identical(r$s1_misma, "A?"))
+  ok("4.3 cada sesion la siguiente, y da la vuelta", identical(c(r$s2, r$s3, r$s4), c("B?", "C?", "A?")))
+  ok("4.4 la guardada ya no esta en la lista: empieza por la primera", identical(r$s_vieja, "A?"))
+  ok("4.5 sin lista no cambia nada", identical(r$s_vacia, "A?"))
+  ok("4.6 el clic la manda como pregunta escrita (burbuja y enviar_txt)",
+     r$c_n == 1L && identical(r$c_texto, "B?") && r$c_burbuja == 1L)
+  ok("4.7 con el asesor ocupado (sin Enviar) el clic no manda nada", r$c_ocupado == 0L)
 }
 
 cat(sprintf("\n=== test_asesor_js: %d pass, %d fail ===\n", .pass, .fail))
