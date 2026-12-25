@@ -429,6 +429,10 @@ ok("10d el JS de reenvío lleva id y valor como JSON",
    identical(.cf_reenviar_js("pg-confirm_ap_NRS", structure(3L, class = "shinyActionButtonValue")),
              "Shiny.setInputValue(\"pg-confirm_ap_NRS\",3,{priority:'event'});") &&
    identical(.cf_reenviar_js("hop", "r1:c2:x\"y"), "Shiny.setInputValue(\"hop\",\"r1:c2:x\\\"y\",{priority:'event'});"))
+ok("10o una acción de tabla (desbloquear) se reenvía entera: accion, ids y nonce", {
+  js <- .cf_reenviar_js("tb-tabla-accion", list(accion = "desbloquear", ids = list("beto"), nonce = 7))
+  v <- jsonlite::fromJSON(sub("^Shiny.setInputValue\\(\"tb-tabla-accion\",(.*),\\{priority:'event'\\}\\);$", "\\1", js))
+  identical(v$accion, "desbloquear") && identical(v$ids, "beto") && identical(v$nonce, 7L) })
 CF <- new.env(); CF$js <- character(); CF$log <- list(); CF$reaut <- 0L
 pz_cf <- list(reautenticar = function(u, p) { CF$reaut <- CF$reaut + 1L; identical(u, "ana") && identical(p, "buena") },
               firma = function(u, r) identical(r$id, "bien"), opciones = function(u) list(challenge = "c"),
@@ -476,7 +480,16 @@ ok("10l cada acción sensible pasa por credencial_fresca(), después de su permi
     grepl('"can_manage_bancos")) return()\n    if (!credencial_fresca(session, "cuenta_bancaria", "cuenta_delete"))', sc, fixed = TRUE) &&
     all(vapply(c('"crear_usuario", "btn_save_new_user"', '"borrar_usuario", "btn_confirm_delete"', '"editar_usuario", "btn_save_perms"',
                  '"invitar_usuario", "btn_send_invite"', '"aprobar_acceso", "hop_approve"', '"otorgar_acceso", "btn_direct_grant"',
-                 '"aprobar_cliente", "btn_approve_req"'), function(x) grepl(x, tm, fixed = TRUE), logical(1))) })
+                 '"aprobar_cliente", "btn_approve_req"', '"desbloquear_cuenta", "tabla-accion"'),
+               function(x) grepl(x, tm, fixed = TRUE), logical(1))) &&
+    grepl('if (!credencial_fresca(session, "cambiar_correo", "mandar")) return()', leer("R/mi_correo.R"), fixed = TRUE) })
+ok("10n el candado va DESPUÉS de la negativa (quien no puede recibe su «no» y su línea en el registro, no la huella)", {
+  tm <- paste(readLines("R/tiers_module.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  pos <- function(x) regexpr(x, tm, fixed = TRUE)[1]
+  pos('if (edicion_negada("borrar_usuario", uname))') < pos('"borrar_usuario", "btn_confirm_delete"') &&
+    pos('v <- .solic_revision("aprobacion_cliente")') < pos('"aprobar_cliente", "btn_approve_req"') &&
+    pos('if (edicion_negada("crear_usuario"') < pos('"crear_usuario", "btn_save_new_user"') &&
+    pos('if (edicion_negada("editar_usuario", selected_user())) return()') < pos('"editar_usuario", "btn_save_perms"') })
 ok("10m app.R: la ventana se conecta una vez y el momento sale del login_at", {
   a <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
   grepl("credencial_fresca_servidor(input, output, session,", a, fixed = TRUE) &&

@@ -181,6 +181,9 @@ mi_correo_server <- function(id, usuario, visitando = function() FALSE, senal = 
 
     observeEvent(input$mandar, {
       if (isTRUE(visitando())) return()
+      # The own e-mail (with «forgot my password») is how a stolen session keeps
+      # the account: 12 h, fingerprint again (R/sesion_pase.R).
+      if (!credencial_fresca(session, "cambiar_correo", "mandar")) return()
       info <- usuario()
       if (pedidos() >= MI_CORREO_CODIGOS) { paso1(input$correo, tr("cuentas.mi_correo.error.muchos")); return() }
       us <- tryCatch(auth_load_usuarios(client_id = info$client_id), error = function(e) NULL)

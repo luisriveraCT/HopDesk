@@ -57,6 +57,7 @@ for (caso in list(list("NULL", NULL), list("vacía", LOCKS[0, ])))
      { v <- .bloqueadas_filas(caso[[2]]); is.data.frame(v) && !nrow(v) && identical(names(v), COLS) })
 
 # ── 2-4. On the module ───────────────────────────────────────────────────────
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 correr <- function(principal, pasos) {
   avisos <- character(0); registro <<- character(0); caja <- new.env(); caja$filas <- "sin leer"
   shared <- list(current_user = function() "mouse", home_client_id = function() "hd-admin")

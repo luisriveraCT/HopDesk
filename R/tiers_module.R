@@ -718,6 +718,9 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
       req(identical(a$accion, "desbloquear"), isTRUE(permitido()))
       username <- tolower(trimws(a$ids[1] %||% ""))
       req(nzchar(username))
+      # Removing a lock gives the access back: 12 h, fingerprint again (R/sesion_pase.R).
+      # The table's row action is the input "tabla-accion": it is fired again as it came.
+      if (!credencial_fresca(session, "desbloquear_cuenta", "tabla-accion")) return()
       current_viewer <- shared$current_user() %||% "unknown"
       # T162: a sign-in wait row: its counter row goes (never the lock list).
       if (startsWith(username, "intentos:")) {
@@ -1932,9 +1935,9 @@ tiersServer <- function(id, shared) {
     observeEvent(input$btn_confirm_delete, {
       uname <- pending_del_user()
       req(!is.null(uname))
-      if (!credencial_fresca(session, "borrar_usuario", "btn_confirm_delete")) return()
       removeModal()
       if (edicion_negada("borrar_usuario", uname)) { pending_del_user(NULL); return() }   # T167
+      if (!credencial_fresca(session, "borrar_usuario", "btn_confirm_delete")) return()   # 12 h: fingerprint again (after the refusal)
 
       # The account named in the modal, wherever its row is now.
       usuarios <- usuarios_rv()
@@ -2915,9 +2918,9 @@ tiersServer <- function(id, shared) {
     }
 
     observeEvent(input$btn_approve_req, {
-      if (!credencial_fresca(session, "aprobar_cliente", "btn_approve_req")) return()   # 12 h: fingerprint again
-      v <- .solic_revision("aprobacion_cliente")
+      v <- .solic_revision("aprobacion_cliente")   # the permission and the request, refused and logged there
       if (is.null(v)) return()
+      if (!credencial_fresca(session, "aprobar_cliente", "btn_approve_req")) return()   # 12 h: fingerprint again
       row <- v$row; rid <- v$rid; reviewer <- v$quien
       cliente <- row$client_id_proposed
 
