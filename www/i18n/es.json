@@ -3497,6 +3497,7 @@
   "tablas.ajustes.mercado_series.error_guardar": "No se pudo guardar: {error}",
   "tablas.ajustes.hub.sincronizacion": "Sincronización",
   "tablas.ajustes.hub.admin": "Admin",
+  "tablas.ajustes.hub.mi_cuenta": "Mi cuenta",
   "tablas.ajustes.hub.titulo": "Configuración",
   "tablas.ajustes.hub.modulos": "Módulos",
   "tablas.ajustes.hub.intercompany": "Intercompany",

@@ -3497,6 +3497,7 @@
   "tablas.ajustes.mercado_series.error_guardar": "Could not save: {error}",
   "tablas.ajustes.hub.sincronizacion": "Sync",
   "tablas.ajustes.hub.admin": "Admin",
+  "tablas.ajustes.hub.mi_cuenta": "My account",
   "tablas.ajustes.hub.titulo": "Settings",
   "tablas.ajustes.hub.modulos": "Modules",
   "tablas.ajustes.hub.intercompany": "Intercompany",

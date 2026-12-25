@@ -29,6 +29,17 @@ show_settings_modal <- function(input, output, session, shared) {
     )
   } else NULL
 
+  # «Mi cuenta»: the person's own «Huella o Face ID» (R/passkeys_modulo.R),
+  # the same dialog as the ☰ line. Only with passkeys on; hd-passkey-boton
+  # hides it where the browser cannot do passkeys (www/passkeys.js).
+  cuenta_btn <- if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE)))
+    div(class = "hd-passkey-boton",
+      tags$hr(class = "my-1"),
+      tags$p(class = "text-muted small px-2 mb-1 text-uppercase fw-semibold", tr("tablas.ajustes.hub.mi_cuenta")),
+      actionButton("stg_btn_huella",
+        tagList(icon("fingerprint"), " ", tr("cuentas.passkey.boton")),
+        class = "btn btn-sm btn-outline-secondary text-start w-100"))
+
   # The table's window (T09): ✕ sends stg_close_btn, which checks for
   # unsaved changes before closing (so no Esc / click outside either).
   showModal(hd_modal(
@@ -55,7 +66,8 @@ show_settings_modal <- function(input, output, session, shared) {
         actionButton("stg_btn_policies",
           tagList(icon("calendar-check"), " ", tr("tablas.ajustes.hub.politicas")),
           class = "btn btn-sm btn-outline-secondary text-start w-100"),
-        sincro_btn
+        sincro_btn,
+        cuenta_btn
       ),
 
       # ── Content ──────────────────────────────────────────────────────────
@@ -291,12 +303,30 @@ settings_observers <- function(input, output, session, shared) {
     } else if (action == "companies") {
       show_settings_modal(input, output, session, shared)
       output$settings_panel <- renderUI({ .policies_merged_panel_ui("socios") })
+    } else if (action == "huella") {
+      .abrir_huella()
     }
   })
 
   observeEvent(input$ic_discard_cancel, {
     removeModal()
     ic_pending_nav(NULL)
+  })
+
+  # «Mi cuenta» › «Huella o Face ID»: the passkeys dialog takes the window's
+  # place (one modal at a time), so unsaved IC changes are asked about first.
+  .abrir_huella <- function() {
+    f <- shared$passkeys_abrir
+    if (is.function(f)) f()
+  }
+  observeEvent(input$stg_btn_huella, {
+    if (.ic_has_changes()) {
+      ic_pending_nav("huella")
+      showModal(.ic_unsaved_modal())
+      return()
+    }
+    ic_panel_active(FALSE)
+    .abrir_huella()
   })
 
   # Settings modal close button (replaces modalButton so we can guard it)
