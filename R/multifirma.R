@@ -259,20 +259,20 @@ multifirma_propuestas_leer <- function(cid, ahora = Sys.time()) {
 
 # ── Writes ───────────────────────────────────────────────────────────────────
 
-.mf_modificar_config <- function(cid, cambio, evento = NULL)
+modificar_multifirma_config <- function(cid, cambio, evento = NULL)
   modificar_tabla_completa(MULTIFIRMA_KEY, .mf_cid(cid), .schema_multifirma,
                            function(df) cambio(.mf_fila_a_config(df), df), evento = evento)
 
-.mf_modificar_propuestas <- function(cid, cambio, evento = NULL)
+modificar_multifirma_propuestas <- function(cid, cambio, evento = NULL)
   modificar_tabla_completa(MULTIFIRMA_PROPUESTAS_KEY, .mf_cid(cid), .schema_multifirma_propuestas, cambio, evento = evento)
 
 .mf_res <- function(ok, motivo = if (ok) "ok" else NA_character_, ...) c(list(ok = ok, motivo = motivo), list(...))
 
 # Arm it: apagada -> armando. Every signer then accepts within 7 days.
-multifirma_armar <- function(cid, firmantes, m, obligatorio = NA_character_, acciones = setdiff(MULTIFIRMA_ACCIONES, "multifirma"),
+modificar_multifirma_armar <- function(cid, firmantes, m, obligatorio = NA_character_, acciones = setdiff(MULTIFIRMA_ACCIONES, "multifirma"),
                              por, usuarios, ahora = Sys.time(), evento = NULL) {
   res <- NULL
-  .mf_modificar_config(cid, function(cfg, df) {
+  modificar_multifirma_config(cid, function(cfg, df) {
     if (!identical(cfg$estado, "apagada")) { res <<- .mf_res(FALSE, "no_apagada"); return(df) }
     u <- .mf_usuario(firmantes)
     nuevo <- multifirma_config_apagada()
@@ -291,10 +291,10 @@ multifirma_armar <- function(cid, firmantes, m, obligatorio = NA_character_, acc
 
 # A signer accepts by signing (huella or password typed now). When all
 # have, it is on. Past the 7 days, it goes back to apagada.
-multifirma_aceptar <- function(cid, usuario, metodo, contrasena_cambiada_en = NA, ahora = Sys.time(), evento = NULL) {
+modificar_multifirma_aceptar <- function(cid, usuario, metodo, contrasena_cambiada_en = NA, ahora = Sys.time(), evento = NULL) {
   res <- NULL
   u <- .mf_usuario(usuario)
-  .mf_modificar_config(cid, function(cfg, df) {
+  modificar_multifirma_config(cid, function(cfg, df) {
     if (!identical(cfg$estado, "armando")) { res <<- .mf_res(FALSE, "no_armando"); return(df) }
     if (.mf_utc(ahora) >= .mf_utc(cfg$armado_vence_en)) {
       res <<- .mf_res(FALSE, "armado_vencido")
@@ -317,9 +317,9 @@ multifirma_aceptar <- function(cid, usuario, metodo, contrasena_cambiada_en = NA
 }
 
 # Cancel while arming: closes, so no signature.
-multifirma_cancelar_armado <- function(cid, por, ahora = Sys.time(), evento = NULL) {
+modificar_multifirma_cancelar_armado <- function(cid, por, ahora = Sys.time(), evento = NULL) {
   res <- NULL
-  .mf_modificar_config(cid, function(cfg, df) {
+  modificar_multifirma_config(cid, function(cfg, df) {
     if (!identical(cfg$estado, "armando")) { res <<- .mf_res(FALSE, "no_armando"); return(df) }
     apagada <- multifirma_config_apagada(); apagada$cambiada_por <- .mf_usuario(por); apagada$cambiada_en <- .mf_utc(ahora)
     res <<- .mf_res(TRUE)
@@ -330,10 +330,10 @@ multifirma_cancelar_armado <- function(cid, por, ahora = Sys.time(), evento = NU
 
 # A signer suspends their own signature at once (it closes). It only comes
 # back through a signed change or an intervention.
-multifirma_suspender_firma <- function(cid, usuario, ahora = Sys.time(), evento = NULL) {
+modificar_multifirma_suspender_firma <- function(cid, usuario, ahora = Sys.time(), evento = NULL) {
   res <- NULL
   u <- .mf_usuario(usuario)
-  .mf_modificar_config(cid, function(cfg, df) {
+  modificar_multifirma_config(cid, function(cfg, df) {
     if (!identical(cfg$estado, "encendida")) { res <<- .mf_res(FALSE, "no_encendida"); return(df) }
     i <- match(u, .mf_usuario(cfg$firmantes$usuario))
     if (is.na(i)) { res <<- .mf_res(FALSE, "no_firmante"); return(df) }
@@ -350,7 +350,7 @@ multifirma_suspender_firma <- function(cid, usuario, ahora = Sys.time(), evento 
 # applied as read back from that JSON. For "multifirma", `cambio` is
 # list(config = <the new configuration>) and the target hash is computed
 # here. Returns list(ok, motivo, id, cambio_sha256).
-multifirma_proponer <- function(cid, accion, objetivo, cambio, objetivo_sha256 = NA_character_, por,
+modificar_multifirma_proponer <- function(cid, accion, objetivo, cambio, objetivo_sha256 = NA_character_, por,
                                 ahora = Sys.time(), usuarios = NULL, evento = NULL) {
   cfg <- multifirma_leer(cid)
   if (!multifirma_protege(cfg, accion)) return(.mf_res(FALSE, "no_protegida"))
@@ -371,7 +371,7 @@ multifirma_proponer <- function(cid, accion, objetivo, cambio, objetivo_sha256 =
                      vence_en = .mf_utc(ahora) + MULTIFIRMA_REGLAS$vence_horas * 3600,
                      firmas = .mf_a_json(.mf_firmas_vacias()), rechazada_por = NA_character_, motivo = NA_character_,
                      estado = "pendiente", cerrada_en = as.POSIXct(NA, tz = "UTC"), stringsAsFactors = FALSE)
-  .mf_modificar_propuestas(cid, function(df) .hd_admin_agregar(df, fila), evento = evento)
+  modificar_multifirma_propuestas(cid, function(df) .hd_admin_agregar(df, fila), evento = evento)
   .mf_res(TRUE, id = fila$id, cambio_sha256 = fila$cambio_sha256)
 }
 
@@ -399,11 +399,11 @@ multifirma_proponer <- function(cid, accion, objetivo, cambio, objetivo_sha256 =
 # Sign. The caller has already verified the passkey (contexto =
 # cambio_sha256) or the password typed now; `metodo` says which.
 # Returns list(ok, motivo, lista, faltan).
-multifirma_firmar <- function(cid, propuesta_id, usuario, metodo, contrasena_cambiada_en = NA, ahora = Sys.time(), evento = NULL) {
+modificar_multifirma_firmar <- function(cid, propuesta_id, usuario, metodo, contrasena_cambiada_en = NA, ahora = Sys.time(), evento = NULL) {
   force(propuesta_id); force(ahora)   # evaluated now, never inside the write
   cfg <- multifirma_leer(cid)
   res <- NULL
-  .mf_modificar_propuestas(cid, function(df) {
+  modificar_multifirma_propuestas(cid, function(df) {
     i <- .mf_fila_prop(df, propuesta_id)
     if (is.null(i)) { res <<- .mf_res(FALSE, "no_existe"); return(df) }
     motivo <- multifirma_motivo_firma(cfg, df[i, , drop = FALSE], usuario, metodo, contrasena_cambiada_en, ahora)
@@ -424,12 +424,12 @@ multifirma_firmar <- function(cid, propuesta_id, usuario, metodo, contrasena_cam
 }
 
 # Reject: any signer, suspended or not (it closes). Kills this proposal only.
-multifirma_rechazar <- function(cid, propuesta_id, usuario, motivo = NA_character_, ahora = Sys.time(), evento = NULL) {
+modificar_multifirma_rechazar <- function(cid, propuesta_id, usuario, motivo = NA_character_, ahora = Sys.time(), evento = NULL) {
   force(propuesta_id); force(ahora)   # evaluated now, never inside the write
   cfg <- multifirma_leer(cid)
   u <- .mf_usuario(usuario)
   res <- NULL
-  .mf_modificar_propuestas(cid, function(df) {
+  modificar_multifirma_propuestas(cid, function(df) {
     i <- .mf_fila_prop(df, propuesta_id)
     if (is.null(i)) { res <<- .mf_res(FALSE, "no_existe"); return(df) }
     if (!identical(df$estado[i], "pendiente")) { res <<- .mf_res(FALSE, "no_pendiente"); return(df) }
@@ -448,13 +448,13 @@ multifirma_rechazar <- function(cid, propuesta_id, usuario, motivo = NA_characte
 # are internal. Steps: claim (pendiente -> aplicando, If-Match: only one
 # session wins), check, apply, mark aplicada; a failed apply gives the
 # claim back. Returns list(ok, motivo).
-multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actual = NA_character_, aplicar = NULL,
+modificar_multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actual = NA_character_, aplicar = NULL,
                                ahora = Sys.time(), evento = NULL) {
   force(propuesta_id); force(ahora)   # evaluated now, never inside the write
   cfg <- multifirma_leer(cid)
   prop <- NULL; res <- NULL
   marcar <- function(df, i, estado) { df$estado[i] <- estado; df$cerrada_en[i] <- .mf_utc(ahora); df }
-  .mf_modificar_propuestas(cid, function(df) {
+  modificar_multifirma_propuestas(cid, function(df) {
     prop <<- NULL
     i <- .mf_fila_prop(df, propuesta_id)
     if (is.null(i)) { res <<- .mf_res(FALSE, "no_existe"); return(df) }
@@ -474,11 +474,11 @@ multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actual = NA_ch
   if (is.null(prop)) return(res)
   cambio <- jsonlite::fromJSON(prop$cambio, simplifyVector = TRUE)
   aplicado <- tryCatch({
-    if (identical(prop$accion, "multifirma")) .mf_aplicar_config(cid, prop, cambio, ahora) else aplicar(cambio)
+    if (identical(prop$accion, "multifirma")) modificar_multifirma_aplicar_config(cid, prop, cambio, ahora) else aplicar(cambio)
     TRUE
   }, error = function(e) { message("[multifirma] no se aplicó ", prop$id, ": ", conditionMessage(e)); FALSE })
   final <- if (isTRUE(aplicado)) "aplicada" else "pendiente"
-  .mf_modificar_propuestas(cid, function(df) {
+  modificar_multifirma_propuestas(cid, function(df) {
     i <- .mf_fila_prop(df, propuesta_id)
     if (is.null(i) || !identical(df$estado[i], "aplicando")) return(df)
     df$estado[i] <- final
@@ -490,9 +490,9 @@ multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actual = NA_ch
 
 # The configuration change itself, with If-Match: if the configuration moved
 # since the check, nothing is written and the caller's claim is given back.
-.mf_aplicar_config <- function(cid, prop, cambio, ahora) {
+modificar_multifirma_aplicar_config <- function(cid, prop, cambio, ahora) {
   nueva <- .mf_config_de_cambio(cambio)
-  .mf_modificar_config(cid, function(cfg, df) {
+  modificar_multifirma_config(cid, function(cfg, df) {
     if (!identical(multifirma_config_sha256(cfg), prop$objetivo_sha256))
       stop("la configuración cambió", call. = FALSE)
     if (identical(nueva$estado, "apagada")) nueva <- multifirma_config_apagada()

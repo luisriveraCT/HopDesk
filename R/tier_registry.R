@@ -50,7 +50,7 @@ TIER_REGISTRY <- list(
                    invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE,
                    pestanas = NULL,
                    permisos = c("can_view_tiers", "can_edit_accounts", "can_manage_empresas", "can_manage_invites",
-                                "can_view_payment_audit", "can_configure_erp", "can_download_updater",
+                                "can_view_payment_audit", "can_configure_erp", "can_download_updater", "can_manage_multifirma",
                                 "can_manage_interco", "can_manage_sync", "can_manage_group_branding",
                                 "can_view_requisiciones", "can_create_requisiciones",
                                 "can_edit_requisiciones", "can_trash_own_requisiciones",
@@ -68,7 +68,7 @@ TIER_REGISTRY <- list(
                    invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = FALSE,
                    pestanas = NULL,
                    permisos = c("can_manage_empresas", "can_view_payment_audit", "can_manage_sync",
-                                "can_manage_interco",
+                                "can_manage_interco", "can_manage_multifirma",
                                 "can_view_requisiciones", "can_create_requisiciones",
                                 "can_edit_requisiciones", "can_trash_own_requisiciones",
                                 "can_trash_others_requisiciones", "can_approve_requisiciones",
@@ -291,7 +291,8 @@ HD_PESTANA_ARCHIVOS <- list(
 HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores_module.R",
                              "audit_log_viewer_module.R", "settings_cuentas.R", "settings_bp.R",
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
-                             "settings_mercado.R", "settings_mercado_series.R", "actualizador.R")
+                             "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
+                             "settings_multifirma.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.

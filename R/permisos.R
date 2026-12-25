@@ -53,6 +53,11 @@ PERMISOS <- list(
   # default; per user for anyone else. Read by actualizador_server()
   # (R/actualizador.R), on the download itself.
   can_download_updater           = list(grupo = "grupo"),
+  # Multifirma: see the card in Ajustes, arm it and propose changes to its
+  # configuration (which then need the signers). Tier dev and admin by
+  # default. Never signs by itself: signing is being a signer. Read by
+  # R/settings/settings_multifirma.R (.mfc_puede_gestionar()).
+  can_manage_multifirma          = list(grupo = "grupo"),
   # The IC registry only: Admin edits it without the ERP connection's secrets.
   can_manage_interco             = list(grupo = "grupo"),
   can_manage_sync                = list(grupo = "grupo"),
