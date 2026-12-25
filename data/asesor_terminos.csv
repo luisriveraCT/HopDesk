@@ -1,0 +1,55 @@
+termino,tipo
+moros,juicio
+mal pagador,juicio
+mala paga,juicio
+incumplid,juicio
+problematic,juicio
+conflictiv,juicio
+no confiable,juicio
+poco confiable,juicio
+desconfi,juicio
+sospech,juicio
+tramposo,juicio
+abusiv,juicio
+irresponsab,juicio
+mentiros,juicio
+deshonest,juicio
+incompetent,juicio
+deadbeat,juicio
+unreliable,juicio
+untrustworthy,juicio
+suspicious,juicio
+shady,juicio
+dishonest,juicio
+litigi,legal
+lawsuit,legal
+demandad,legal
+fraud,legal
+denunci,legal
+embargad,legal
+quiebra,legal
+concurso mercantil,legal
+bankrupt,legal
+enferm,salud
+cancer,salud
+embaraz,salud
+incapacidad medica,salud
+illness,salud
+pregnan,salud
+idiota,insulto
+pendej,insulto
+estupid,insulto
+imbecil,insulto
+inutil,insulto
+ratero,insulto
+ladron,insulto
+idiot,insulto
+stupid,insulto
+thief,insulto
+crook,insulto
+divorci,personal
+chisme,personal
+borrach,personal
+amante,personal
+gossip,personal
+drunk,personal

@@ -674,7 +674,7 @@ modificar_tabla_completa <- function(key, client_id, schema_fn, cambio, permitir
   # looks like a secret is only "(cambió)", never copied; usuarios,
   # username_index, pending_invites and erp_connections give counts only.
   .t72_diferencia <- function(key, antes, despues) {
-    if (grepl("usuarios\\.rds$|username_index|pending_invites|erp_connections|calendar_notes", key)) return(NULL)   # calendar_notes: T72-G, a personal note is its author's
+    if (grepl("usuarios\\.rds$|username_index|pending_invites|erp_connections|calendar_notes|asesor/contexto", key)) return(NULL)   # calendar_notes: T72-G, a personal note is its author's; asesor/contexto keeps its own history (no note text in hd-admin)
     if (!is.data.frame(antes) || !is.data.frame(despues) || !"id" %in% names(antes) || !"id" %in% names(despues))
       return(NULL)
     secreta <- function(cl) grepl("password|passw|contrase|credencial|llave|private|hash|pwd|token|secret|api_key|clave", cl, ignore.case = TRUE)
@@ -749,7 +749,7 @@ modificar_tabla <- function(key, client_id, schema, cambio, permitir_reduccion =
   # looks like a secret is only "(cambió)", never copied; usuarios,
   # username_index, pending_invites and erp_connections give counts only.
   .t72_diferencia <- function(key, antes, despues) {
-    if (grepl("usuarios\\.rds$|username_index|pending_invites|erp_connections|calendar_notes", key)) return(NULL)   # calendar_notes: T72-G, a personal note is its author's
+    if (grepl("usuarios\\.rds$|username_index|pending_invites|erp_connections|calendar_notes|asesor/contexto", key)) return(NULL)   # calendar_notes: T72-G, a personal note is its author's; asesor/contexto keeps its own history (no note text in hd-admin)
     if (!is.data.frame(antes) || !is.data.frame(despues) || !"id" %in% names(antes) || !"id" %in% names(despues))
       return(NULL)
     secreta <- function(cl) grepl("password|passw|contrase|credencial|llave|private|hash|pwd|token|secret|api_key|clave", cl, ignore.case = TRUE)

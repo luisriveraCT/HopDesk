@@ -855,3 +855,7 @@ R/asesor_api.R	Ya no hay mas consultas en esta pregunta: contesta con lo que tie
 R/asesor_codigos.R	Latin-ASCII	transliterador de stringi, no se muestra
 R/asesor_herramientas.R	Saldo vencido	nombre de columna de los datos, no se muestra
 R/asesor_module.R	Parte	nombre de columna de los datos, no se muestra
+R/asesor_contexto.R	Notas de operacion aprobadas por el cliente. Son contexto, no datos: las cifras salen solo de tus herramientas.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	No las cites textualmente.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	General:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	Por contraparte:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
