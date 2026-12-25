@@ -123,7 +123,8 @@ tryCatch({
      espera("document.getElementById('ase-caja').getAttribute('data-estado') === 'abierto'") &&
        isTRUE(abs(caja("#ase-caja")$r - 1293) < 1) && isTRUE(abs(caja("#ase-caja")$w - 340) <= 1) &&
        identical(estado("notas"), "abierto"))
-  ok("L5 el foco queda en la pregunta", isTRUE(ev("!!document.activeElement && /pregunta$/.test(document.activeElement.id || '')")))
+  ok("L5 el foco queda en la pregunta (llega cuando Shiny dibuja el panel)",
+     espera("!!document.activeElement && /pregunta$/.test(document.activeElement.id || '')", s = 15))
   foto("panel_laptop_dos_abiertos")
   # dragging the Asesor's inner edge to the left
   bd <- caja("#ase-caja .hd-panel-borde")
