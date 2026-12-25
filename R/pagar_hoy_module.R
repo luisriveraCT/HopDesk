@@ -1750,6 +1750,7 @@ pagarHoyServer <- function(id, shared) {
       # ── PPL preview + download flow ──────────────────────────────────────
       # Step 1: user clicks "BanBajío (n)" → show match report modal
       observeEvent(input[[paste0("dl_preview_", emp)]], {
+        if (!puede_o_avisa(shared, "can_register_payments")) return()   # as "Descargar todos" (preview_all)
         s_emp   <- staged() |> dplyr::filter(Empresa == emp, ledger == "AP")
         cur_sel <- moneda_sel(emp)
         if (!ppl_moneda_soportada(cur_sel)) {
@@ -1925,6 +1926,10 @@ pagarHoyServer <- function(id, shared) {
                  format(hoy(), "%d%m%Y"), "_001.txt")
         },
         content = function(file) {
+          # No file at all without the permission, as the ZIP of every company.
+          if (!puede_o_avisa(shared, "can_register_payments"))
+            stop(permiso_denegado_texto(tryCatch(isolate(shared$usuario()), error = function(e) NULL),
+                                        "can_register_payments"), call. = FALSE)
           s_emp   <- staged() |> dplyr::filter(Empresa == emp, ledger == "AP")
           cur_sel <- moneda_sel(emp)
           s_cur   <- s_emp |> dplyr::filter(Moneda == cur_sel)
@@ -2775,20 +2780,13 @@ pagarHoyServer <- function(id, shared) {
     })    # end observe (per-empresa guard)
 
     # ── Supplier lookup & link modal ─────────────────────────────────────────
-    # ── TIER GATE ────────────────────────────────────────────────────────────
-    # Linking/unlinking suppliers to SAP Parte names is restricted to users
-    # with tier "dev" or "admin". Finance-tier users see suggestions read-only.
-    # TO CHANGE PERMISSIONS: edit the .can_link() helper below.
-    # Tiers currently in use: "dev", "finance". Add "admin" when needed.
+    # Linking/unlinking a supplier to a SAP Parte decides which bank account
+    # that vendor is paid to: can_manage_proveedores, like the Proveedores
+    # catalog. Without it the lookup is read-only (vincular_solo_admin note);
+    # the link/unlink/cycle observers ask again with puede_o_avisa().
     .can_link <- function() {
-      # ── PERMISSION CONTROL ───────────────────────────────────────────────────
-      # Currently open to ALL logged-in users.
-      # To restrict to specific tiers when needed, replace TRUE with:
-      #   tier <- tryCatch(shared$current_user_info()$tier, error = function(e) "finance")
-      #   tier %in% c("dev", "admin")
-      # Valid tiers in this app: "dev" (full access), "finance" (standard user)
-      # ────────────────────────────────────────────────────────────────────────
-      TRUE
+      isTRUE(tryCatch(puede(isolate(shared$usuario()), "can_manage_proveedores"),
+                      error = function(e) FALSE))
     }
 
     # Reactive: current search query for the lookup modal
@@ -3047,7 +3045,7 @@ pagarHoyServer <- function(id, shared) {
 
     # ── Link supplier observer ────────────────────────────────────────────────
     observeEvent(input$ph_link_supplier, {
-      req(.can_link())
+      if (!puede_o_avisa(shared, "can_manage_proveedores")) return()
       click  <- input$ph_link_supplier
       parte  <- trimws(click$parte %||% "")
       ali    <- trimws(click$alias %||% "")
@@ -3118,7 +3116,7 @@ pagarHoyServer <- function(id, shared) {
 
     # ── Unlink supplier observer ──────────────────────────────────────────────
     observeEvent(input$ph_unlink_supplier, {
-      req(.can_link())
+      if (!puede_o_avisa(shared, "can_manage_proveedores")) return()
       click <- input$ph_unlink_supplier
       parte <- trimws(click$parte %||% "")
       emp   <- trimws(click$emp   %||% "")
