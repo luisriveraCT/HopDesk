@@ -99,6 +99,7 @@ nuevo_shared <- function(u) list(
   company_map = reactive(CMAP), ctas_cuentas = reactiveVal(CTAS0),
   interco_v2 = reactiveVal(REG0), proveedores_db = reactiveVal(NULL), sap_data = function() list())
 
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 # Runs `clics` on a fresh session of `servidor` for user `u`; returns the
 # writes that reached S3 and the stored tables.
 correr <- function(u, servidor, clics) {

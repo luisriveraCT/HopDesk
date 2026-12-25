@@ -589,12 +589,15 @@ sesion_reautenticar <- function(usuario, password, verificar = NULL) {
 # pass -- the pass's own credential moment), then each confirmation here.
 # Missing or unreadable: not fresh (fail closed).
 CREDENCIAL_FRESCA_S <- 12 * 3600
+# The end-to-end test shortens it (options(hopdesk.credencial_fresca_s = 20)), as
+# hopdesk.pase_rotar_s does for the rotation; production never sets it.
+.credencial_fresca_s <- function() as.numeric(getOption("hopdesk.credencial_fresca_s", CREDENCIAL_FRESCA_S))
 
 credencial_fresca_vigente <- function(session, ahora = Sys.time()) {
   m <- tryCatch(session$userData$hd_credencial_at, error = function(e) NULL)
   if (!inherits(m, "POSIXct") || length(m) != 1L || is.na(m)) return(FALSE)
   edad <- as.numeric(difftime(ahora, m, units = "secs"))
-  edad >= -300 && edad <= CREDENCIAL_FRESCA_S
+  edad >= -300 && edad <= .credencial_fresca_s()
 }
 
 # The credential moment from the token's login_at (ISO UTC text).

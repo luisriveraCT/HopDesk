@@ -38,6 +38,7 @@ evento_parte_de <- function(accion, modulo = NULL, usuario = NULL, home = NULL)
 # ── Stubs: what the server would write ──────────────────────────────────────
 PUEDE <- TRUE
 puede_o_avisa <- function(shared, permiso, ...) PUEDE && identical(permiso, "can_confirm_payments")
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 puede <- function(usuario, permiso) PUEDE
 CONF <- list(); REG <- NULL; AVISOS <- character()
 .ph_confirmar_ap <- function(shared, emp, cur, rows, cuenta_sel, fecha_pago, .parte_ap, .ph_fallido, .link_counter, extra = NULL) {

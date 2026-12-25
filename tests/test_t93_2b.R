@@ -97,6 +97,7 @@ avisos_actividad <- function(...) invisible(NULL)
 bump_sync_version <- function(...) invisible(NULL)
 hd_numero_update <- function(...) invisible(NULL)
 puede_o_avisa <- function(...) TRUE
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 puede <- function(...) TRUE
 showModal <- function(ui, ...) ultimo_modal <<- as.character(ui)
 removeModal <- function(...) invisible(NULL)

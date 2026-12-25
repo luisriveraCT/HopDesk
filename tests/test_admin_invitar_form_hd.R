@@ -58,6 +58,7 @@ ok("tiersServer tiene el handler de Enviar, el aviso del modo de envío, el form
 ok("T58: ya no hay un observer de ↻ para la lista de clientes (no hay “Cliente destino”)",
    !any(vapply(piezas, function(x) grepl("^observeEvent\\(invites_refresh", deparse(x)[1]), logical(1))))
 
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 REG <- function(...) data.frame(client_id = c("acme", ...), display_name = c("Acme", toupper(c(...))),
                                 status = "active", stringsAsFactors = FALSE)
 # cid: the client being viewed; cfg: each client's group_config (T58).

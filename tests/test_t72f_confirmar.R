@@ -69,6 +69,7 @@ log_action <- function(user, module, action, description = "", target_id = NULL,
 avisos_actividad <- function(...) invisible(NULL)
 bump_sync_version <- function(...) invisible(NULL)
 puede_o_avisa <- function(...) TRUE
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 puede <- function(...) TRUE
 showModal <- function(...) invisible(NULL)
 removeModal <- function(...) invisible(NULL)
