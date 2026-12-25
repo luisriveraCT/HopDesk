@@ -855,3 +855,4 @@ R/asesor_api.R	Ya no hay mas consultas en esta pregunta: contesta con lo que tie
 R/asesor_codigos.R	Latin-ASCII	transliterador de stringi, no se muestra
 R/asesor_herramientas.R	Saldo vencido	nombre de columna de los datos, no se muestra
 R/asesor_module.R	Parte	nombre de columna de los datos, no se muestra
+R/hd_registro.R	Propuestas de multifirma	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
