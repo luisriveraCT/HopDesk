@@ -639,5 +639,79 @@ ok("20g el editor de Usuarios cuenta con .pk_conteo_memo() y la versión, sin le
      grepl("huellas_de <- function(usuario) huellas_conteo(usuario, huellas_version())", TIERS, fixed = TRUE) &&
      length(gregexpr("huellas_de <- ", TIERS, fixed = TRUE)[[1]]) == 1L)
 
+cat("-- 21. multifirma: firmar un contexto exacto --\n")
+reiniciar(); cuenta_normal(); MENSAJES <- character()
+ANA_MF <- credencial("ana"); BETO_MF <- credencial("beto")
+invisible(registrar(ANA_MF)); invisible(registrar(BETO_MF))
+CTX_A <- as.character(openssl::sha256("solicitud A")); CTX_B <- as.character(openssl::sha256("solicitud B"))
+op_mf <- function(u = "ana", ctx = CTX_A, ahora = T0 + 60)
+  passkey_opciones_firma("multifirma", u, contexto = ctx, CFG, .pk_completar(MEM$t), ahora)
+op_perm <- function(u = "ana", ahora = T0 + 60) passkey_opciones_firma("permisos", u, CFG, .pk_completar(MEM$t), ahora)
+campos <- function(op) { t <- rawToChar(.pk_unb64u(op$challenge))
+  list(texto = t, v = strsplit(rawToChar(.pk_unb64u(strsplit(t, ".", fixed = TRUE)[[1]][1])), "|", fixed = TRUE)[[1]]) }
+conf_mf <- function(resp, ctx = CTX_A, u = "ana", ahora = T0 + 60, pz = PZ)
+  .atrapar(passkey_confirmar_multifirma(u, resp, ctx, CFG, ahora, pz))
+ok("21a el reto va ligado a ana y al contexto, lista solo sus credenciales y cabe en 512", {
+  op <- op_mf(); c <- campos(op); ids <- vapply(op$allowCredentials, `[[`, "", "id")
+  identical(c$v[3], paste0("multifirma:", CTX_A)) && identical(c$v[4], .pk_huella("ana", CFG$llave)) &&
+    nchar(c$texto) <= 512L && identical(ids, .pk_b64u(ANA_MF$id)) && identical(op$userVerification, "required") })
+ok("21b firma con el contexto A, confirmar con A: TRUE", conf_mf(firmar(ANA_MF, op_mf())))
+ok("21c (d) el mismo reto dos veces: la segunda FALSE", {
+  r <- firmar(ANA_MF, op_mf()); a <- conf_mf(r); b <- conf_mf(r); a && !b })
+ok("21d (a) firmado para A, confirmado con B: FALSE y el reto sigue sin gastar", {
+  r <- firmar(ANA_MF, op_mf(ctx = CTX_A)); n <- nrow(MEM$t$usados)
+  no <- !conf_mf(r, ctx = CTX_B); no && nrow(MEM$t$usados) == n && conf_mf(r, ctx = CTX_A) })
+ok("21e (a) firmado para B, confirmado con A: FALSE", !conf_mf(firmar(ANA_MF, op_mf(ctx = CTX_B)), ctx = CTX_A))
+ok("21f (b) un reto de permisos no pasa como multifirma", !conf_mf(firmar(ANA_MF, op_perm())))
+ok("21g (b) un reto de multifirma no pasa como permisos", {
+  r <- firmar(ANA_MF, op_mf()); !.atrapar(passkey_confirmar("ana", r, CFG, T0 + 60, PZ)) && conf_mf(r) })
+ok("21h (b) un reto de entrar no pasa como multifirma", !conf_mf(firmar(ANA_MF, op_entrar())))
+ok("21i (c) el reto de beto, firmado por ana y confirmado como ana: FALSE", !conf_mf(firmar(ANA_MF, op_mf("beto"))))
+ok("21j (c) el reto de ana, confirmado como beto (con la firma de ana o la de beto): FALSE", {
+  op <- op_mf("ana"); !conf_mf(firmar(ANA_MF, op), u = "beto") && !conf_mf(firmar(BETO_MF, op), u = "beto") })
+ok("21k (c) el reto de ana firmado con la credencial de beto: FALSE (otra_persona)", {
+  op <- op_mf("ana")
+  identical(passkey_verificar_firma(.pk_respuesta(firmar(BETO_MF, op)), .pk_completar(MEM$t), CFG,
+                                    paste0("multifirma:", CTX_A), "ana", T0 + 60)$motivo, "otra_persona") &&
+    !conf_mf(firmar(BETO_MF, op)) })
+ok("21l (e) sin contexto o con uno malformado: opciones NULL", {
+  malos <- list(NULL, "", NA_character_, toupper(CTX_A), substr(CTX_A, 1, 63), paste0(CTX_A, "0"),
+                paste0(substr(CTX_A, 1, 63), "g"), c(CTX_A, CTX_B), 123, paste0(substr(CTX_A, 1, 62), "|x"))
+  all(vapply(malos, function(x) is.null(passkey_opciones_firma("multifirma", "ana", CFG, .pk_completar(MEM$t), T0 + 60, x)),
+             logical(1))) })
+ok("21m (e) sin usuario: opciones NULL, y passkey_reto tampoco lo firma",
+   is.null(op_mf(NULL)) && is.null(passkey_reto("multifirma", NULL, CFG, T0, CTX_A)) &&
+     is.null(passkey_reto("multifirma", "ana", CFG, T0)))
+ok("21n entrar y permisos no aceptan contexto", {
+  is.null(passkey_opciones_firma("entrar", NULL, CFG, NULL, T0 + 60, CTX_A)) &&
+    is.null(passkey_opciones_firma("permisos", "ana", CFG, NULL, T0 + 60, CTX_A)) &&
+    is.null(passkey_reto("registro", "ana", CFG, T0, CTX_A)) })
+ok("21o entrar, registro y permisos firman como antes", {
+  e <- campos(op_entrar()); p <- campos(op_perm())
+  rg <- campos(passkey_opciones_registro("ana", CFG, .pk_completar(MEM$t), T0 + 60))
+  identical(e$v[3:4], c("entrar", "-")) && identical(p$v[3:4], c("permisos", .pk_huella("ana", CFG$llave))) &&
+    identical(rg$v[3:4], c("registro", .pk_huella("ana", CFG$llave))) })
+ok("21p confirmar con un contexto malformado: FALSE sin leer la tabla", {
+  leidas <- 0L; pz <- PZ; pz$leer <- function() { leidas <<- leidas + 1L; leer_f() }
+  r <- firmar(ANA_MF, op_mf())
+  !conf_mf(r, ctx = toupper(CTX_A), pz = pz) && !conf_mf(r, ctx = NULL, pz = pz) && !conf_mf(r, ctx = NA, pz = pz) &&
+    !conf_mf(r, u = NULL, pz = pz) && !conf_mf(r, u = "  ", pz = pz) && leidas == 0L && conf_mf(r) })
+ok("21q reto vencido (121 s): FALSE", !conf_mf(firmar(ANA_MF, op_mf(ahora = T0)), ahora = T0 + 121))
+ok("21r la cuenta bloqueada: FALSE y el reto no se gasta", {
+  r <- firmar(ANA_MF, op_mf()); n <- nrow(MEM$t$usados)
+  CUENTA$lock <- data.frame(username = "ana"); no <- !conf_mf(r); cuenta_normal()
+  no && nrow(MEM$t$usados) == n })
+ok("21s la tabla ilegible o la escritura fallida: FALSE", {
+  MEM$falla_leer <- TRUE; a <- conf_mf(firmar(ANA_MF, op_mf())); MEM$falla_leer <- FALSE
+  MEM$falla_escribir <- TRUE; b <- conf_mf(firmar(ANA_MF, op_mf())); MEM$falla_escribir <- FALSE
+  !a && !b })
+ok("21t firma alterada: FALSE", !conf_mf(firmar(ANA_MF, op_mf(), alterar = "firma")))
+ok("21u apagado: FALSE", !.atrapar(passkey_confirmar_multifirma("ana", firmar(ANA_MF, op_mf()), CTX_A, NULL, T0 + 60, PZ)))
+ok("21v los rechazos dicen Multifirma y el motivo, sin el contexto ni el usuario", {
+  mf <- grep("Multifirma refused", MENSAJES, value = TRUE)
+  length(mf) >= 8L && all(grepl("^\\[(PASSKEY|PASE|AWS1)\\]", MENSAJES)) &&
+    !any(grepl(CTX_A, MENSAJES, fixed = TRUE)) && !any(grepl(CTX_B, MENSAJES, fixed = TRUE)) &&
+    !any(grepl("\\b(ana|beto)\\b", MENSAJES)) })
+
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
