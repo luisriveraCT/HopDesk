@@ -103,11 +103,13 @@ asesor_freno <- function(peor, ahora = Sys.time()) {
 
 # Adds one call (and, with pregunta = TRUE, one question) to the row of
 # (month, day, client, user). TRUE when written; FALSE (one line in stderr,
-# figures only) when not -- the caller turns the advisor off then.
+# figures only) when not -- the caller turns the advisor off then. The write
+# carries a system event (T72): one staff-only row in hd-admin's log.
 asesor_consumo_sumar <- function(cid, user, dia, uso, usd, pregunta = FALSE, llamada = TRUE, ahora = Sys.time()) {
   mes <- asesor_mes_utc(ahora)
   ok <- tryCatch({
-    modificar_hd_admin(ASESOR_CONSUMO_LLAVE, .schema_asesor_consumo, function(df) {
+    ev <- evento_sistema("asesor", "asesor_consumo", tr("comun.asesor.log.consumo", cliente = cid))
+    modificar_hd_admin(ASESOR_CONSUMO_LLAVE, .schema_asesor_consumo, evento = ev, function(df) {
       df <- as.data.frame(df, stringsAsFactors = FALSE)
       k <- which(df$mes %in% mes & df$dia %in% dia & df$client_id %in% cid & df$user %in% user)
       if (!length(k)) {

@@ -4626,6 +4626,7 @@
   "comun.asesor.enviar": "Send",
   "comun.asesor.max_conv": "This conversation reached its maximum number of questions. Start a new one with “New conversation”.",
   "comun.asesor.tope.staff": "Spent this month: {usd} USD of a {tope} USD cap.",
+  "comun.asesor.log.consumo": "AI advisor usage ({cliente})",
   "comun.asesor.log.descripcion": "Question to the AI advisor",
   "comun.asesor.tapado.correo": "[email]",
   "comun.asesor.tapado.folio": "[id]",

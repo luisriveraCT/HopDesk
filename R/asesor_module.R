@@ -90,19 +90,19 @@ asesorPanelUI <- function(id) {
   shiny::tagList(
     shiny::tags$style(shiny::HTML(paste0(
       ".hd-asesor-caja{display:none;position:fixed;top:56px;right:0;width:380px;max-width:100vw;",
-      "height:calc(100vh - 56px);z-index:1040;background:var(--hd-superficie,#fff);",
-      "border-left:1px solid var(--hd-borde,#dee2e6);box-shadow:-4px 0 16px rgba(0,0,0,.12);flex-direction:column}",
+      "height:calc(100vh - 56px);z-index:1040;background:var(--hd-superficie);color:var(--hd-texto);",
+      "border-left:1px solid var(--hd-borde);box-shadow:var(--hd-sombra);flex-direction:column}",
       ".hd-asesor-caja.abierto{display:flex}",
-      ".hd-asesor-cab{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--hd-borde,#dee2e6)}",
+      ".hd-asesor-cab{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--hd-borde)}",
       ".hd-asesor-cab strong{flex:1}",
       ".hd-asesor-msjs{flex:1;overflow-y:auto;padding:10px}",
       ".hd-asesor-msj{margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:.86rem;line-height:1.35}",
-      ".hd-asesor-msj.usuario{background:var(--hd-fondo-suave,#f1f3f5);margin-left:36px}",
-      ".hd-asesor-msj.asesor{border:1px solid var(--hd-borde,#dee2e6);margin-right:12px}",
-      ".hd-asesor-msj.aviso{background:#fff4e5;color:#7a4b00}",
-      ".hd-asesor-pie{padding:8px 10px;border-top:1px solid var(--hd-borde,#dee2e6)}",
+      ".hd-asesor-msj.usuario{background:var(--hd-superficie-2);margin-left:36px}",
+      ".hd-asesor-msj.asesor{border:1px solid var(--hd-borde);margin-right:12px}",
+      ".hd-asesor-msj.aviso{background:var(--hd-aviso-suave);color:var(--hd-aviso-texto)}",
+      ".hd-asesor-pie{padding:8px 10px;border-top:1px solid var(--hd-borde)}",
       ".hd-asesor-pie textarea{font-size:.86rem}",
-      ".hd-asesor-previa{font-size:.75rem;color:var(--hd-tinta-suave,#6c757d);margin:4px 0}",
+      ".hd-asesor-previa{font-size:.75rem;color:var(--hd-texto-tenue);margin:4px 0}",
       ".hd-asesor-arranque .btn{font-size:.78rem;margin:0 4px 4px 0;text-align:left}"))),
     shiny::div(id = ns("caja"), class = "hd-asesor-caja", shiny::uiOutput(ns("panel"), style = "display:contents")))
 }
@@ -112,13 +112,18 @@ asesorPanelUI <- function(id) {
 
 # ── Server ───────────────────────────────────────────────────────────────────
 
-asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = shiny::reactive(ZONA_OMISION)) {
+# `tz`: a reactive with the user's zone, for tests; by default the browser's
+# (zona_navegador(), R/zona.R).
+asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
     usr <- shiny::reactive(tryCatch(shared$usuario(), error = function(e) NULL))
     cid <- shiny::reactive(tryCatch(shared$effective_client_id(), error = function(e) NULL))
     activo <- shiny::reactive(asesor_activo(usr(), cid()))
-    zona <- shiny::reactive({ z <- tz(); if (is.character(z) && length(z) == 1L && z %in% OlsonNames()) z else ZONA_OMISION })
+    zona <- shiny::reactive({
+      z <- if (is.function(tz)) tz() else zona_navegador(session)
+      if (is.character(z) && length(z) == 1L && z %in% OlsonNames()) z else ZONA_OMISION
+    })
     hoy <- function() hoy_en(shiny::isolate(zona()))
 
     estado   <- shiny::reactiveVal("listo")   # listo | esperando | tope | limite_diario | no_disponible
@@ -304,7 +309,7 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = shiny::reac
         return(terminar("no_disponible"))
       }
       res <- asesor_procesar(conv, r, correr)
-      if (identical(res$accion, "llamar")) return(lanzar())
+      if (identical(res$paso, "llamar")) return(lanzar())
       terminar(res$resultado, res$texto)
     }
 
@@ -319,7 +324,8 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = shiny::reac
       if (!isTRUE(activo())) {
         if (!is.null(u) && !is.null(cid()))
           tryCatch(log_action(u$user, module = "asesor", action = "asesor_pregunta", description = tr("comun.asesor.log.descripcion"),
-                              metadata = list(resultado = "sin_permiso"), client_id = cid()),
+                              metadata = list(resultado = "sin_permiso"), client_id = cid(),
+                              viewer_home_client_id = tryCatch(shared$home_client_id(), error = function(e) cid())),
                    error = function(e) NULL)
         return()
       }

@@ -3841,9 +3841,7 @@ server <- function(input, output, session) {
                  ir_a   = function(tab) updateNavbarPage(session, "nav", selected = tab),
                  tz     = reactive(input$client_tz %||% "America/Mexico_City"))
   # The advisor reads the same `shared` as Panorama; it renders nothing outside the pilot.
-  asesorServer("ase", shared,
-               ir_a = function(tab) updateNavbarPage(session, "nav", selected = tab),
-               tz   = reactive(input$client_tz %||% "America/Mexico_City"))
+  asesorServer("ase", shared, ir_a = function(tab) updateNavbarPage(session, "nav", selected = tab))
   message(sprintf("[SERVER] ledger AP registered in %.2fs (session #%d)",
                   (proc.time() - t0_mod)[["elapsed"]], .sn))
   t0_mod <- proc.time()

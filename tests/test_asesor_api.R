@@ -43,7 +43,7 @@ pregunta <- function(conv, texto, cola, codificar = TRUE) {
   repeat {
     r <- .asesor_recoger(.asesor_pedir(asesor_cuerpo_json(conv)))
     res <- asesor_procesar(conv, r, correr)
-    if (!identical(res$accion, "llamar")) break
+    if (!identical(res$paso, "llamar")) break
   }
   q <- conv$pregunta
   if (identical(res$resultado, "ok")) conv$preguntas <- conv$preguntas + 1L else asesor_revertir(conv)

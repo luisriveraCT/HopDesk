@@ -185,7 +185,7 @@ asesor_error_resultado <- function(r) {
 }
 
 # Processes one call's result. `correr(nombre, entrada)` runs a tool and
-# returns list(ok, contenido). Returns list(accion = "llamar" | "fin",
+# returns list(ok, contenido). Returns list(paso = "llamar" | "fin",
 # resultado = "ok" | "rechazo" | "incompleta" | "error_api" | ..., texto,
 # respuesta = the parsed body or NULL).
 asesor_procesar <- function(conv, r, correr) {
@@ -193,7 +193,7 @@ asesor_procesar <- function(conv, r, correr) {
   q$llamadas <- q$llamadas + 1L
   if (!is.na(r$request_id %||% NA)) q$request_ids <- c(q$request_ids, r$request_id)
   conv$pregunta <- q
-  fin <- function(res, resp = NULL) list(accion = "fin", resultado = res, texto = NULL, respuesta = resp)
+  fin <- function(res, resp = NULL) list(paso = "fin", resultado = res, texto = NULL, respuesta = resp)
   if (!identical(r$estado, 200L) && !identical(r$estado, 200)) {
     if (!is.na(r$estado %||% NA))
       cat(sprintf("[ASESOR] %s estado=%s request_id=%s\n", if (r$estado %in% c(401L, 403L)) "autenticacion" else "respuesta",
@@ -221,7 +221,7 @@ asesor_procesar <- function(conv, r, correr) {
   conv$mensajes[[length(conv$mensajes) + 1L]] <- list(role = "assistant", content = contenido)
   if (identical(sr, "end_turn")) {
     textos <- vapply(Filter(function(b) identical(b$type, "text"), contenido), function(b) as.character(b$text %||% ""), "")
-    return(list(accion = "fin", resultado = "ok", texto = paste(textos, collapse = "\n\n"), respuesta = resp))
+    return(list(paso = "fin", resultado = "ok", texto = paste(textos, collapse = "\n\n"), respuesta = resp))
   }
   llamadas <- Filter(function(b) identical(b$type, "tool_use"), contenido)
   if (!length(llamadas)) return(fin("error_api", resp))
@@ -238,5 +238,5 @@ asesor_procesar <- function(conv, r, correr) {
   if (conv$pregunta$rondas >= ASESOR_MAX_RONDAS)
     resultados[[length(resultados) + 1L]] <- list(type = "text", text = ASESOR_CIERRE_RONDAS)
   conv$mensajes[[length(conv$mensajes) + 1L]] <- list(role = "user", content = resultados)
-  list(accion = "llamar", resultado = NULL, texto = NULL, respuesta = resp)
+  list(paso = "llamar", resultado = NULL, texto = NULL, respuesta = resp)
 }

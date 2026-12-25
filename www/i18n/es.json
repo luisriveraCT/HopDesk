@@ -4626,6 +4626,7 @@
   "comun.asesor.enviar": "Enviar",
   "comun.asesor.max_conv": "Esta conversación llegó al máximo de preguntas. Empieza una nueva con «Nueva conversación».",
   "comun.asesor.tope.staff": "Gasto del mes: {usd} USD de un tope de {tope} USD.",
+  "comun.asesor.log.consumo": "Consumo del asesor con IA ({cliente})",
   "comun.asesor.log.descripcion": "Pregunta al asesor con IA",
   "comun.asesor.tapado.correo": "[correo]",
   "comun.asesor.tapado.folio": "[folio]",
