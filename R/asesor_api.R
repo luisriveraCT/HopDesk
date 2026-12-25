@@ -131,14 +131,19 @@ asesor_cuerpo_json <- function(conv) asesor_json(asesor_cuerpo(conv))
 # Self-contained: callr runs it with the child's global environment, so it
 # calls nothing of HopDesk. `solo_peticion = TRUE` returns the built request
 # without sending it (tests: httr2's mocks skip its retry loop).
-.asesor_hijo <- function(cuerpo_json, url, version, beta, timeout, solo_peticion = FALSE) {
+# `var_llave`: the NAME of the key's variable (the profile's: the client
+# advisor's or the staff advisor's), never its value; any other name sends
+# no key at all.
+.asesor_hijo <- function(cuerpo_json, url, version, beta, timeout, solo_peticion = FALSE, var_llave = "ANTHROPIC_API_KEY") {
   limite_gasto <- function(r) {
     b <- tryCatch(httr2::resp_body_json(r), error = function(e) NULL)
     identical(b$error$details$error_code %||% NA_character_, "enforced_spend_limit_reached")
   }
   `%||%` <- function(a, b) if (is.null(a)) b else a
   req <- httr2::request(url)
-  req <- httr2::req_headers(req, `x-api-key` = Sys.getenv("ANTHROPIC_API_KEY"), `anthropic-version` = version,
+  llave <- if (is.character(var_llave) && length(var_llave) == 1L && var_llave %in% c("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_STAFF"))
+    Sys.getenv(var_llave) else ""
+  req <- httr2::req_headers(req, `x-api-key` = llave, `anthropic-version` = version,
                             `anthropic-beta` = beta, `content-type` = "application/json", .redact = "x-api-key")
   req <- httr2::req_body_raw(req, cuerpo_json, type = "application/json")
   req <- httr2::req_timeout(req, timeout)
@@ -155,12 +160,13 @@ asesor_cuerpo_json <- function(conv) asesor_json(asesor_cuerpo(conv))
 
 # Starts a request. Its own function so the tests replace it: they return
 # list(resultado = <what .asesor_hijo returns>) and nothing is started.
-.asesor_pedir <- function(cuerpo_json) {
+# `var_llave`: the profile's key variable NAME (asesor_perfil()$var_llave).
+.asesor_pedir <- function(cuerpo_json, var_llave = "ANTHROPIC_API_KEY") {
   env <- c(callr::rcmd_safe_env())
   if (exists(".mercado_renviron_vacio", mode = "function")) env <- c(env, R_ENVIRON_USER = .mercado_renviron_vacio())
   job <- callr::r_bg(.asesor_hijo,
                      args = list(cuerpo_json = cuerpo_json, url = ASESOR_URL, version = ASESOR_VERSION_API,
-                                 beta = ASESOR_BETA, timeout = ASESOR_TIMEOUT_SEG),
+                                 beta = ASESOR_BETA, timeout = ASESOR_TIMEOUT_SEG, var_llave = var_llave),
                      supervise = TRUE, env = env)
   list(job = job, t0 = Sys.time())
 }
