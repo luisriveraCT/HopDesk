@@ -38,6 +38,9 @@ log_action <- function(user, module, action, description, ..., metadata = NULL, 
   LOG[[length(LOG) + 1L]] <<- list(user = user, module = module, action = action, description = description,
                                    metadata = metadata, client_id = client_id, casa = viewer_home_client_id)
 assign("log_action", log_action, envir = globalenv())
+# The question's own row (its log; the conversation's bitacora save adds
+# rows of its own after it).
+ultima_pregunta <- function() { p <- Filter(function(l) identical(l$action, "asesor_pregunta"), LOG); if (length(p)) p[[length(p)]] else list() }
 
 cat("== 1. Candado del piloto ==\n")
 # can_use_asesor comes with finance, admin and dev (Luis, 2026-12-25 PM).
@@ -95,7 +98,7 @@ correr_modulo({
   ok("2.4 sin permiso tampoco hay boton", is.null(output$boton$html) || !nzchar(html(output$boton$html)))
   session$setInputs(enviar_txt = list(texto = "x", n = 1))
   ok("2.5 ni llamada; queda en el log como sin_permiso", API$llamadas == 0L &&
-       identical(LOG[[length(LOG)]]$metadata$resultado, "sin_permiso"))
+       identical(ultima_pregunta()$metadata$resultado, "sin_permiso"))
 }, shared = shared_de(u = usuario_de("analysis")))
 
 cat("\n== 3. Una pregunta de punta a punta ==\n")
@@ -140,7 +143,7 @@ correr_modulo({
   session$setInputs(enviar_txt = list(texto = "segunda", n = 2))
   ok("4.1 aviso de rechazo y la copia de la API sin la pregunta", identical(asesor_json(conv$mensajes), antes) &&
        identical(conv$pantalla[[length(conv$pantalla)]]$texto, tr("comun.asesor.estado.rechazo")) && conv$preguntas == 1L)
-  ok("4.2 log con resultado rechazo y el consumo contado", identical(LOG[[length(LOG)]]$metadata$resultado, "rechazo") && lee()$llamadas == 2)
+  ok("4.2 log con resultado rechazo y el consumo contado", identical(ultima_pregunta()$metadata$resultado, "rechazo") && lee()$llamadas == 2)
 })
 
 cat("\n== 5. Frenos y limites ==\n")
@@ -156,7 +159,7 @@ correr_modulo({
   ok("5.1 tope del mes: no llama, estado tope y su aviso", API$llamadas == 0L && identical(session$returned$estado(), "tope") &&
        grepl(substr(tr("comun.asesor.estado.tope"), 1, 30), html(output$pie_estado$html), fixed = TRUE))
   ok("5.2 el cliente no ve cifras del gasto", !grepl("USD", html(output$pie_estado$html), fixed = TRUE))
-  ok("5.3 log con resultado tope", identical(LOG[[length(LOG)]]$metadata$resultado, "tope"))
+  ok("5.3 log con resultado tope", identical(ultima_pregunta()$metadata$resultado, "tope"))
 })
 correr_modulo({
   session$setInputs(enviar_txt = list(texto = "x", n = 1))
@@ -214,7 +217,7 @@ correr_modulo({
   conv <- session$returned$conversacion()
   ok("6.2 Cancelar mata el hijo, avisa y vuelve a listo", muerto && identical(session$returned$estado(), "listo") &&
        identical(conv$pantalla[[length(conv$pantalla)]]$texto, tr("comun.asesor.estado.cancelada")) && !length(conv$mensajes))
-  ok("6.3 log con resultado cancelada", identical(LOG[[length(LOG)]]$metadata$resultado, "cancelada"))
+  ok("6.3 log con resultado cancelada", identical(ultima_pregunta()$metadata$resultado, "cancelada"))
 })
 assign(".asesor_pedir", pedir_orig, envir = globalenv())
 correr_modulo({
