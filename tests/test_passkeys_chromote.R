@@ -93,6 +93,10 @@ formulario <- function() visible("auth-user_id")
 dentro <- function() isTRUE(tryCatch(ev(
   "(function(){ var f = document.getElementById('auth-user_id');
      return (!f || f.offsetParent === null) && !!document.querySelector('.nav-link[data-value]'); })()"), error = function(e) FALSE))
+cargada <- function() dentro() && isTRUE(tryCatch(ev(
+  "(function(){ var o = document.getElementById('hopdesk-loading'); if (!o || !o.isConnected) return true;
+     var s = getComputedStyle(o); return s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) < 0.05; })()"),
+  error = function(e) FALSE))
 galleta <- function() { for (c in b$Network$getCookies(urls = list(BASE))$cookies) if (identical(c$name, "hd_pase")) return(c); NULL }
 filas_pk <- function() if (file.exists(T_PK)) nrow(readRDS(T_PK)$llaves) else 0L
 filas_pase <- function() if (file.exists(T_PASE)) nrow(readRDS(T_PASE)) else 0L
@@ -228,34 +232,58 @@ ok("6-0 el registro de 1 se anotó con el client_id de casa (client_id = viewer_
    length(CASA) == 3L && nzchar(CASA[2]) && identical(CASA[2], CASA[3]))
 escribir("auth-user_id", U); escribir("auth-user_pwd", P); tecla_enter()
 ok("7a entra con la contraseña", poll_until(dentro, timeout_s = 300, interval_s = 1))
+# Right after signing in the app is still loading (the overlay at 100%) and
+# answers no click: ask for Ajustes once the overlay is gone (a click sent
+# before waits in line and would reopen Ajustes over the passkeys dialog).
+ok("7b la carga termina (el overlay se va)", poll_until(cargada, timeout_s = 300, interval_s = 1))
 ev("Shiny.setInputValue('btn_settings', Math.random(), {priority: 'event'}); true")
-ok("7b Ajustes muestra «Mi cuenta» › «Huella o Face ID»", poll_until(function() visible("stg_btn_huella"), timeout_s = 30, interval_s = 0.5) &&
-   grepl("Mi cuenta", ev("document.querySelector('.settings-sidebar').innerText"), fixed = TRUE))
+ok("7c Ajustes muestra «Mi cuenta» › «Huella o Face ID»", poll_until(function() visible("stg_btn_huella"), timeout_s = 60, interval_s = 0.5) &&
+   grepl("mi cuenta", tolower(ev("document.querySelector('.settings-sidebar').innerText")), fixed = TRUE))
 foto("7_ajustes_mi_cuenta.png")
 ev("document.getElementById('stg_btn_huella').click(); true")
-ok("7c un clic abre el diálogo de huella (el mismo del ☰)",
-   poll_until(function() grepl("Dispositivos|dispositivos", modal_texto()) && isTRUE(ev("!!document.getElementById('pk-registrar')")),
-              timeout_s = 30, interval_s = 0.5))
+ok("7d un clic abre el diálogo de huella (el mismo del ☰), en lugar de Ajustes",
+   poll_until(function() grepl("Dispositivos|dispositivos", modal_texto()) && isTRUE(ev("!!document.getElementById('pk-registrar')")) &&
+                         !visible("stg_btn_huella"), timeout_s = 30, interval_s = 0.5))
 foto("7_ajustes_huella.png")
 ev("(function(){ var m = document.querySelector('.modal.show [data-bs-dismiss=\"modal\"], .modal.show [data-dismiss=\"modal\"]'); if (m) m.click(); return true; })()")
 Sys.sleep(1)
 
 # ── 6. staff visiting a client: the passkey is the person's ──────────────────
+# The dev test account is staff with no client to visit (no grants): the app
+# starts again with that account read as «principal» (ARR_FORZAR_NIVEL, this
+# process only, nothing written), which may visit any active client. The two
+# tables (temp files) and the device's passkey stay.
+ok("6-1 Salir", salir())
+stop_bg_app(app); Sys.sleep(2)   # the port is free again
+app <- tryCatch(start_bg_app(sub('Sys.setenv(ARR_MODO = "normal",',
+                                 'Sys.setenv(ARR_MODO = "normal", ARR_FORZAR_NIVEL = "principal", ARR_FORZAR_USUARIO = Sys.getenv("HOPDESK_TEST_USER"),',
+                                 codigo_app, fixed = TRUE), PORT, timeout_s = 300),
+                error = function(e) { message(conditionMessage(e)); NULL })
+ok("6-2 la app arranca otra vez, con la cuenta como principal", !is.null(app))
+invisible(b$Page$navigate(BASE, wait_ = TRUE))
+poll_until(formulario, timeout_s = 120); Sys.sleep(1.5)
+escribir("auth-user_id", U); escribir("auth-user_pwd", P); tecla_enter()
+ok("6-3 entra con la contraseña y la carga termina", poll_until(cargada, timeout_s = 300, interval_s = 1))
 if (!isTRUE(tryCatch(ev("!!document.getElementById('trs-btn_switch_ctx')"), error = function(e) FALSE))) {
-  cat("     NOT COVERED: la cuenta de prueba no es staff (no puede visitar un cliente)\n")
+  ok("6a la cuenta puede visitar un cliente (botón de contexto)", FALSE)
 } else {
   ev("Shiny.setInputValue('trs-btn_switch_ctx', Math.random(), {priority: 'event'}); true")
-  poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('trs-modal_ctx_select')"), error = function(e) FALSE)),
+  # selectize fills the options a moment after the select is drawn
+  poll_until(function() isTRUE(tryCatch(ev("(function(){ var s = document.getElementById('trs-modal_ctx_select');
+               return !!s && !!s.selectize && Object.keys(s.selectize.options).length > 1; })()"), error = function(e) FALSE)),
              timeout_s = 30, interval_s = 0.5)
   opciones <- ev("(function(){ var s = document.getElementById('trs-modal_ctx_select');
     return (s.selectize ? Object.keys(s.selectize.options) : Array.prototype.map.call(s.options, function(x){ return x.value; })).join('|'); })()")
-  CID <- setdiff(strsplit(opciones %||% "", "|", fixed = TRUE)[[1]], c("hd-admin", CASA[2], ""))[1]
+  OPC <- strsplit(opciones %||% "", "|", fixed = TRUE)[[1]]
+  cat(sprintf("     | el selector ofrece %d destinos; la casa %s está entre ellos\n", length(OPC), if (CASA[2] %in% OPC) "sí" else "no"))
+  CID <- setdiff(OPC, c(CASA[2], ""))[1]   # any destination that is not home is a visit (hd-admin too)
   if (!ok("6a hay un cliente que visitar", !is.na(CID) && nzchar(CID))) CID <- ""
   ev(sprintf("Shiny.setInputValue('trs-modal_ctx_select', %s, {priority: 'event'});
               Shiny.setInputValue('trs-modal_ctx_confirm', Math.random(), {priority: 'event'}); true", jsonlite::toJSON(CID, auto_unbox = TRUE)))
   ok("6b staff entra a visitar el cliente", nzchar(CID) &&
      poll_until(function() any(grepl(paste0("[CTX] context switched to: ", CID), registro(), fixed = TRUE)), timeout_s = 120, interval_s = 1))
   Sys.sleep(3)
+  if (nzchar(CID)) {
   ok("6c visitando, la línea «Huella o Face ID» del ☰ está", abrir_huellas())
   foto("6_visita_huellas.png")
   escribir("pk-dispositivo", "Chrome en visita")
@@ -274,6 +302,7 @@ if (!isTRUE(tryCatch(ev("!!document.getElementById('trs-btn_switch_ctx')"), erro
   ok("6g la huella registrada en la visita entra a la cuenta de la persona",
      poll_until(dentro, timeout_s = 300, interval_s = 1) &&
        sum(grepl("[PASSKEY] entered with a passkey", registro(), fixed = TRUE)) == n_entro + 1L)
+  }
 }
 
 l <- registro()
