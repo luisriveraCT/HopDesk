@@ -107,13 +107,14 @@ asesor_cuerpo <- function(conv) {
     messages = conv$mensajes)
 }
 
-# The system prompt: ASESOR_SISTEMA, byte for byte the same for everyone,
+# The system prompt: ASESOR_SISTEMA (the Staff advisor's conversation brings
+# its own, conv$sistema), byte for byte the same for everyone,
 # and the client's approved notes as a second block with its own cache point
 # (R/asesor_contexto.R, asesor_contexto_para_conversacion()), fixed for the
 # whole conversation. Three of the four cache points: these two and the
 # request's own.
 asesor_sistema_bloques <- function(conv) {
-  b <- list(list(type = "text", text = ASESOR_SISTEMA, cache_control = list(type = "ephemeral")))
+  b <- list(list(type = "text", text = conv$sistema %||% ASESOR_SISTEMA, cache_control = list(type = "ephemeral")))
   notas <- conv$notas_texto
   if (is.character(notas) && length(notas) == 1L && !is.na(notas) && nzchar(notas))
     b[[2]] <- list(type = "text", text = notas, cache_control = list(type = "ephemeral"))

@@ -138,7 +138,7 @@ asesor_staff_validar_entrada <- function(id, entrada) {
   if (inherits(x, "POSIXct")) return(x)
   x <- .ast_texto(x)
   out <- as.POSIXct(rep(NA_real_, length(x)), origin = "1970-01-01", tz = "UTC")
-  for (f in c("%Y-%m-%dT%H:%M:%OS", "%Y-%m-%d %H:%M:%OS", "%Y-%m-%d")) {
+  for (f in c("%Y-%m-%dT%H:%M:%OS", "%Y-%m-%d %T", "%Y-%m-%d")) {
     falta <- is.na(out) & nzchar(x)
     if (!any(falta)) break
     out[falta] <- suppressWarnings(as.POSIXct(x[falta], format = f, tz = "UTC"))

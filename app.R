@@ -108,6 +108,7 @@ source("R/asesor_staff_contexto.R")
 source("R/asesor_consumo.R")
 source("R/asesor_api.R")
 source("R/asesor_module.R")
+source("R/asesor_staff_module.R")
 source("R/asesor_bitacora.R")
 source("R/panel_lateral.R")
 source("R/staging_browse_module.R")
@@ -372,6 +373,9 @@ ui <- bslib::page_navbar(
     panel_lateral_base(),
     panel_lateral("notas", "izq", tr("comun.movil.notas_mes"), "sticky-note", uiOutput("notes_panel")),
     asesorPanelUI("ase"),
+    # The Staff advisor: its panel is drawn by the server only for staff with
+    # the permission (R/asesor_staff_module.R); it only hides, never closes.
+    asesorStaffUI("ase_staff"),
     # MÓVIL F2: the ⋯ sheet's home (www/hd_barra_movil.js), outside any
     # uiOutput so a re-render never takes the moved nodes with it. Empty and
     # hidden on a laptop.
@@ -3860,6 +3864,7 @@ server <- function(input, output, session) {
                  tz     = reactive(input$client_tz %||% "America/Mexico_City"))
   # The advisor reads the same `shared` as Panorama; it renders nothing outside the pilot.
   asesorServer("ase", shared, ir_a = function(tab) updateNavbarPage(session, "nav", selected = tab))
+  asesorStaffServer("ase_staff", shared)
   message(sprintf("[SERVER] ledger AP registered in %.2fs (session #%d)",
                   (proc.time() - t0_mod)[["elapsed"]], .sn))
   t0_mod <- proc.time()
