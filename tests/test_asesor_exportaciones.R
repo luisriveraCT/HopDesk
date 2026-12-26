@@ -359,6 +359,8 @@ ok("8.9 a la persona solo se le dice que no procedio, sin el motivo",
 ok("8.10 una rechazada ya no se rechaza ni se acorta",
    identical(codigo(asesor_export_rechazar(r$folio, "Otra vez el motivo", "mouse")), "no_recibida") &&
    identical(codigo(asesor_export_acortar(r$folio, 4, "Motivo suficiente", "mouse")), "no_recibida"))
+ok("8.11 una rechazada responde «no_recibida» antes de revisar las horas",
+   identical(codigo(asesor_export_acortar(r$folio, 2, "Motivo suficiente", "mouse")), "no_recibida"))
 
 cat("\n== 9. La revision en pantalla ==\n")
 reiniciar(); aut <- designar(); r <- q(subir(aut)); OBJS <- list()
