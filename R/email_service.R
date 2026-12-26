@@ -19,6 +19,9 @@
 # =============================================================================
 
 .RESEND_ENDPOINT <- "https://api.resend.com/emails"
+# Resend refuses an e-mail over 40 MB, attachments counted after their Base64
+# encoding: the JSON body is measured before it is posted.
+.RESEND_MAX_BYTES <- 40 * 1024^2
 
 # ── Configuration status ──────────────────────────────────────────────────────
 # Single source of truth for "is email actually live?". Used by send_email()
@@ -149,7 +152,8 @@ modificar_email_queue <- function(cambio) modificar_hd_admin("email_queue.rds", 
 # 422 "The `to` field must be a `string`" and NOTHING would have been
 # delivered in production. I() marks the vector as-is, giving {"to":["x@y.com"]},
 # which is what the API documents (string or array of strings).
-.resend_body <- function(from_header, to, subject, html) {
+# `adjuntos`: NULL, or a list of list(nombre, bytes = raw), sent as Base64.
+.resend_body <- function(from_header, to, subject, html, adjuntos = NULL) {
   payload <- list(
     from    = jsonlite::unbox(from_header),
     to      = I(to),
@@ -160,6 +164,9 @@ modificar_email_queue <- function(cambio) modificar_hd_admin("email_queue.rds", 
     # HTML so the two can never drift apart.
     text    = jsonlite::unbox(.html_to_text(html))
   )
+  if (length(adjuntos))
+    payload$attachments <- lapply(adjuntos, function(a)
+      list(filename = jsonlite::unbox(a$nombre), content = jsonlite::unbox(openssl::base64_encode(a$bytes))))
   # No reply_to key: see email_service_status() for why there is no Reply-To.
   jsonlite::toJSON(payload, auto_unbox = FALSE)
 }
@@ -204,7 +211,12 @@ modificar_email_queue <- function(cambio) modificar_hd_admin("email_queue.rds", 
 # 2026-09-30 an empty RESEND_API_KEY was silently treated as sandbox, so the
 # Invitaciones tab said "Invitación enviada" for a mail that was never sent
 # and never queued. Only the literal "sandbox" claims success now.
-send_email <- function(to, subject, html, queue_on_fail = TRUE) {
+#
+# `adjuntos` (list(nombre, bytes) each): an e-mail with files is NEVER queued
+# (the queue lives in S3, and a file must not), and one over Resend's 40 MB
+# is refused before it is posted.
+send_email <- function(to, subject, html, queue_on_fail = TRUE, adjuntos = NULL) {
+  if (length(adjuntos)) queue_on_fail <- FALSE
   status    <- email_service_status()
   api_key   <- trimws(Sys.getenv("RESEND_API_KEY"))
 
@@ -223,7 +235,8 @@ send_email <- function(to, subject, html, queue_on_fail = TRUE) {
 
   # Sandbox mode: log and return success without hitting the API
   if (identical(status$mode, "sandbox")) {
-    message("[EMAIL][SANDBOX] To: ", para, " | Subject: ", subject)
+    message("[EMAIL][SANDBOX] To: ", para, " | Subject: ", subject,
+            if (length(adjuntos)) paste0(" | ", length(adjuntos), " adjunto(s)") else "")
     return(TRUE)
   }
 
@@ -236,7 +249,11 @@ send_email <- function(to, subject, html, queue_on_fail = TRUE) {
     return(structure(FALSE, error = status$detail))
   }
 
-  body <- .resend_body(status$from_header, to, subject, html)
+  body <- .resend_body(status$from_header, to, subject, html, adjuntos)
+  if (nchar(body, type = "bytes") > .RESEND_MAX_BYTES) {
+    message("[EMAIL] Refused: over Resend's size limit: ", subject)
+    return(structure(FALSE, error = tr("niveles.correo.error.grande")))
+  }
 
   result <- tryCatch({
     resp <- httr::POST(

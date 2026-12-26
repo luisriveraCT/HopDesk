@@ -50,7 +50,8 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/multifirma_intervencion_staff.R", # ... and case B keeps the representative's PDF (MFI_PDF_PREFIJO, MFI_PDF_MAX)
   "R/adjuntos_almacen.R",          # ... in the attachments store (ADJ_ALMACENES, ADJ_ALMACEN_ACTUAL)
   "R/adjuntos_s3.R",               # the document viewer's file types (ADJ_TIPOS), for «Exportaciones del asesor»
-  "R/visor_documentos.R"           # the signed PDF shown to the top tier in «Exportaciones del asesor» (VISOR_*)
+  "R/visor_documentos.R",          # the signed PDF shown to the top tier in «Exportaciones del asesor» (VISOR_*)
+  "R/asesor_contexto.R"            # the context notes that sending an export puts in its package (ASESOR_CONTEXTO_LLAVE)
 )
 
 # Reached by the server, NOT loaded here, and why.

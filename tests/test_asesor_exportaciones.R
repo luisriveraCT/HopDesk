@@ -16,6 +16,12 @@
 #   6  the screen; 7 the permission (the top tier only at the start) and
 #      the tab. The PDF's key never reaches a log, a message or the
 #      browser (2.7-2.9, 4.5); two sessions at once get two folios (4.4)
+#   8  the wait, shortening it and rejecting; 9 the review on screen
+#   10 sending (part 3b): one e-mail to the person who signed, if still
+#      live, at the registered address read then, with the Excel attached
+#      (what the person read, notes with their history, every sheet headed
+#      with who, folio and date); over 25 MB nothing leaves; a failure
+#      goes back to waiting; a folio leaves once; 11 sending on screen
 # Run from project root:  Rscript tests/test_asesor_exportaciones.R
 # =============================================================================
 cat("=== test_asesor_exportaciones ===\n\n")
@@ -29,8 +35,11 @@ T0 <- as.POSIXct("2026-12-20 10:00:00", tz = "UTC")
 HOY <- as.Date("2026-12-20")
 
 CORREOS <- list()
-assign("send_email", function(to, subject, html, queue_on_fail = TRUE) {
-  CORREOS[[length(CORREOS) + 1L]] <<- list(to = to, asunto = subject, html = html, cola = queue_on_fail); TRUE }, envir = globalenv())
+.send_email_real <- send_email
+correo_ok <- function(to, subject, html, queue_on_fail = TRUE, adjuntos = NULL) {
+  CORREOS[[length(CORREOS) + 1L]] <<- list(to = to, asunto = subject, html = html, cola = queue_on_fail, adjuntos = adjuntos); TRUE }
+correo_falla <- function(to, subject, html, queue_on_fail = TRUE, adjuntos = NULL) structure(FALSE, error = "x")
+assign("send_email", correo_ok, envir = globalenv())
 assign("read_client_registry", function() data.frame(client_id = CID, display_name = "Networks SA", stringsAsFactors = FALSE),
        envir = globalenv())
 EVENTOS <- list()
@@ -181,11 +190,10 @@ reiniciar(); aut <- designar(); CORREOS <- list()
 r <- q(subir(aut, avisar = function(fila) FALSE))
 ok("5.1 la solicitud queda, sin la hora del aviso, y se dice", identical(r$avisada, FALSE) && nrow(tabla()) == 1L &&
    is.na(tabla()$avisada_en) && tabla()$estado == "recibida")
-assign("send_email", function(to, subject, html, queue_on_fail = TRUE) structure(FALSE, error = "x"), envir = globalenv())
+assign("send_email", correo_falla, envir = globalenv())
 ok("5.2 el correo de verdad falla: FALSE, y sigue sin hora", identical(q(asesor_export_reavisar(r$folio, "mouse", ahora = T0 + 60)), FALSE) &&
    is.na(tabla()$avisada_en))
-assign("send_email", function(to, subject, html, queue_on_fail = TRUE) {
-  CORREOS[[length(CORREOS) + 1L]] <<- list(to = to, asunto = subject, html = html, cola = queue_on_fail); TRUE }, envir = globalenv())
+assign("send_email", correo_ok, envir = globalenv())
 ok("5.3 reenviado: sale, y la hora es la de ahora (la espera cuenta desde ahi)",
    isTRUE(q(asesor_export_reavisar(r$folio, "mouse", ahora = T0 + 120))) &&
    identical(as.numeric(tabla()$avisada_en), as.numeric(T0 + 120)) && length(CORREOS) == 1L)
@@ -204,11 +212,12 @@ pdf_input <- function(bytes = PDF, size = length(bytes)) {
   data.frame(name = "solicitud.pdf", size = size, type = "application/pdf", datapath = tf, stringsAsFactors = FALSE)
 }
 OBJS <- list()
-pantalla <- function(pasos, puede = TRUE, activo = TRUE, fresca = TRUE, aprobar = FALSE) {
+pantalla <- function(pasos, puede = TRUE, activo = TRUE, fresca = TRUE, aprobar = FALSE, ahora = T0) {
+  ahora_v <- ahora
   later::with_temp_loop(testServer(asesor_exportaciones_server,
     args = list(puede = if (is.function(puede)) puede else reactive(puede), quien = reactive("mouse"), clientes = reactive(CLIENTES), activo = reactive(activo),
                 usuarios_de = function(cid) data.frame(username = c("ana", "beto"), deleted = FALSE),
-                hoy = function() HOY, ahora = function() T0, puede_aprobar = reactive(aprobar),
+                hoy = function() HOY, ahora = function() ahora_v, puede_aprobar = reactive(aprobar),
                 registrar_obj = function(nombre, datos, filtro) { OBJS[[nombre]] <<- datos; paste0("session/obj/", nombre) }), {
       session$userData$hd_credencial_at <- Sys.time() - if (fresca) 0 else 13 * 3600
       session$userData$hd_cf_pedir <- function(accion, id, valor) PEDIDOS[[length(PEDIDOS) + 1L]] <<- list(accion = accion, id = id, valor = valor)
@@ -264,13 +273,12 @@ q(pantalla(function(s) { llenar(s, aut, desde = "2025-01-01"); s$setInputs(regis
 ok("6.11 un periodo de mas de 12 meses: «periodo»", is.null(tabla()) && any(AVISOS == tr("niveles.asesor_export.error.periodo")))
 q(pantalla(function(s) { llenar(s, aut); s$setInputs(usuarios_modo = "algunos"); s$setInputs(registrar = 1) }))
 ok("6.12 «algunos» sin elegir a nadie: «usuarios»", is.null(tabla()) && any(AVISOS == tr("niveles.asesor_export.error.usuarios")))
-assign("send_email", function(to, subject, html, queue_on_fail = TRUE) structure(FALSE, error = "x"), envir = globalenv())
+assign("send_email", correo_falla, envir = globalenv())
 q(pantalla(function(s) {
   llenar(s, aut); s$setInputs(registrar = 1)
   ok("6.13 el aviso no salio: queda registrada y lo dice", nrow(tabla()) == 1L && is.na(tabla()$avisada_en) &&
      any(AVISOS == tr("niveles.asesor_export.hecho_sin_aviso", folio = "EXP-2026-0001")))
-  assign("send_email", function(to, subject, html, queue_on_fail = TRUE) {
-    CORREOS[[length(CORREOS) + 1L]] <<- list(to = to, asunto = subject, html = html, cola = queue_on_fail); TRUE }, envir = globalenv())
+  assign("send_email", correo_ok, envir = globalenv())
   s$setInputs(`tabla-sel` = "EXP-2026-0001")
   ok("6.14 elegida, ofrece reenviar el aviso", grepl("reavisar", html(s$output$acciones), fixed = TRUE))
   s$setInputs(reavisar = 1)
@@ -404,6 +412,195 @@ q(pantalla(function(s) {
   ok("9.8 un PDF que no coincide con su huella no se abre y lo dice", is.null(s$returned$revisando()) &&
      any(AVISOS == tr("niveles.asesor_export.error.pdf_alterado")))
 }, puede = FALSE, aprobar = TRUE))
+
+cat("\n== 10. El envio: el paquete y su unico correo ==\n")
+UUID <- function(i) sprintf("0000000%d-0000-4000-8000-00000000000%d", i, i)
+poner_pregunta <- function(conv, n, usuario, fin, pregunta, respuesta = paste("Respuesta", pregunta)) {
+  d <- .schema_asesor_bitacora()
+  d[1, "id"] <- paste0(conv, "-", n); d$conv_id <- conv; d$n <- as.integer(n); d$usuario <- usuario; d$casa <- CID
+  d$perfil <- "cliente"; d$cliente_salto <- ""; d$inicio <- as.POSIXct(fin, tz = "UTC") - 30; d$fin <- as.POSIXct(fin, tz = "UTC")
+  d$resultado <- "ok"; d$pregunta <- pregunta; d$respuesta <- respuesta
+  d$pregunta_codificada <- "CODIFICADO_SECRETO"; d$api_json <- "{\"CODIFICADO_SECRETO\":1}"; d$usd <- 1.23
+  mes <- format(min(d$inicio), "%Y-%m", tz = "UTC")
+  if (n > 1L) mes <- attr(conv, "mes") %||% mes
+  q(asesor_bitacora_guardar(CID, d, mes))
+}
+NOTA <- function(nota_id, version, texto, estado, creada) {
+  d <- .schema_asesor_contexto()
+  d[1, "id"] <- paste0(nota_id, "-", version); d$nota_id <- nota_id; d$version <- as.integer(version); d$tipo <- "general"
+  d$contraparte_llave <- ""; d$contraparte_ver <- ""; d$frecuencia <- ""; d$texto <- texto; d$estado <- estado
+  d$autor <- "ana"; d$creada_en <- as.POSIXct(creada, tz = "UTC"); d
+}
+sembrar <- function() {
+  ca <- UUID(1); attr(ca, "mes") <- "2026-05"
+  poner_pregunta(ca, 1L, "ana", "2026-05-30 15:00:00", "Pregunta fuera de mayo")
+  poner_pregunta(ca, 2L, "ana", "2026-06-02 15:00:00", "Pregunta A2 de junio")
+  poner_pregunta(UUID(2), 1L, "beto", "2026-08-10 15:00:00", "=HYPERLINK(\"http://x.test\")")
+  poner_pregunta(UUID(3), 1L, "ana", "2026-12-01 03:00:00", "Pregunta C de la noche del 30")
+  poner_pregunta(UUID(4), 1L, "ana", "2026-12-01 10:00:00", "Pregunta D ya de diciembre")
+  s3_memoria_escribir_otro(.s3_key(ASESOR_CONTEXTO_LLAVE, client_id = CID), rbind(
+    NOTA("n1", 1L, "Version uno de la nota", "reemplazada", "2026-06-05 12:00:00"),
+    NOTA("n1", 2L, "Version dos de la nota", "aprobada", "2026-07-05 12:00:00"),
+    NOTA("n2", 1L, "", "borrada", "2026-07-06 12:00:00"),
+    NOTA("n3", 1L, "Nota de diciembre", "aprobada", "2026-12-05 12:00:00")))
+}
+ENVIOS <- list()
+enviar_ok <- function(to, subject, html, queue_on_fail = TRUE, adjuntos = NULL) {
+  ENVIOS[[length(ENVIOS) + 1L]] <<- list(to = to, asunto = subject, html = html, cola = queue_on_fail, adjuntos = adjuntos); TRUE }
+libro <- function(bytes) {
+  a <- tempfile(fileext = ".xlsx"); on.exit(unlink(a)); writeBin(bytes, a)
+  hojas <- openxlsx::getSheetNames(a)
+  setNames(lapply(hojas, function(h) openxlsx::read.xlsx(a, sheet = h, colNames = FALSE, skipEmptyRows = FALSE)), hojas)
+}
+texto_de <- function(lb) paste(unlist(lapply(lb, function(h) unlist(h))), collapse = "\n")
+TL <- T0 + 25 * 3600
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut)); EVENTOS <- list(); ENVIOS <- list()
+ok("10.1 antes de que termine la espera: «en_espera», nada escrito ni enviado",
+   identical(codigo(asesor_export_enviar(r$folio, "mouse", ahora = T0 + 23 * 3600, enviar = enviar_ok)), "en_espera") &&
+   !length(ENVIOS) && !length(EVENTOS) && tabla()$estado == "recibida")
+res <- q(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok))
+f <- tabla(); e <- ENVIOS[[1]]; b <- e$adjuntos[[1]]$bytes
+ok("10.2 enviar: un solo correo, a la direccion registrada, nunca a la cola, con el Excel adjunto",
+   isTRUE(res$ok) && length(ENVIOS) == 1L && identical(e$to, "laura@cliente.test") && identical(e$cola, FALSE) &&
+   length(e$adjuntos) == 1L && identical(e$adjuntos[[1]]$nombre, paste0(r$folio, ".xlsx")) && is.raw(b) &&
+   grepl(r$folio, e$html, fixed = TRUE))
+ok("10.3 queda «enviada» con quien aprobo, cuando, la huella del archivo y lo que trae; eventos de clase S",
+   f$estado == "enviada" && f$aprobada_por == "mouse" && identical(as.numeric(f$enviada_en), as.numeric(TL)) &&
+   identical(f$archivo_sha256, sha_de(b)) && f$conversaciones_n == 3L && f$notas_n == 2L &&
+   identical(vapply(EVENTOS, function(x) x$accion, ""), c("asesor_export_aprobar", "asesor_export_enviar")) &&
+   all(vapply(EVENTOS, function(x) identical(x$home, .T87_CASA_STAFF), TRUE)) &&
+   all(vapply(c("asesor_export_aprobar", "asesor_export_enviar", "asesor_export_enviar_fallido"), t87_clase_accion, "") == "S"))
+lb <- libro(b); todo <- texto_de(lb)
+enc <- tr("niveles.asesor_export.excel.encabezado", nombre = "Laura <b>Gómez</b>", folio = r$folio, fecha = "")
+ok("10.4 tres hojas, y cada una empieza con para quien, el folio y la fecha",
+   identical(names(lb), c(tr("niveles.asesor_export.excel.hoja.portada"), tr("niveles.asesor_export.excel.hoja.conversaciones"),
+                          tr("niveles.asesor_export.excel.hoja.notas"))) &&
+   all(vapply(lb, function(h) startsWith(as.character(h[1, 1]), trimws(enc)), TRUE)))
+cv <- lb[[2]]
+ok("10.5 conversaciones: las del periodo en la zona (la noche del 30 entra, el 1 de dic y mayo no), la de un mes antes que sigue en junio",
+   grepl("Pregunta A2 de junio", todo, fixed = TRUE) && grepl("Pregunta C de la noche del 30", todo, fixed = TRUE) &&
+   !grepl("Pregunta fuera de mayo", todo, fixed = TRUE) && !grepl("Pregunta D ya de diciembre", todo, fixed = TRUE) &&
+   grepl("Respuesta Pregunta A2 de junio", todo, fixed = TRUE))
+ok("10.5b las horas van en la zona y la nombran: la del 1 de dic a las 03:00 UTC sale como 21:00 del 30",
+   grepl("21:00 America/Mexico_City", todo, fixed = TRUE) && !grepl(" 03:00", todo, fixed = TRUE))
+ok("10.6 nada de la copia codificada ni del costo; una formula queda como texto",
+   !grepl("CODIFICADO_SECRETO", todo, fixed = TRUE) && !grepl("1.23", todo, fixed = TRUE) &&
+   any(unlist(cv) %in% "'=HYPERLINK(\"http://x.test\")"))
+nt <- lb[[3]]
+ok("10.7 notas: todas sus versiones hasta el fin del periodo; la borrada sin texto; la de diciembre no",
+   grepl("Version uno de la nota", todo, fixed = TRUE) && grepl("Version dos de la nota", todo, fixed = TRUE) &&
+   any(unlist(nt) %in% "borrada") && !grepl("Nota de diciembre", todo, fixed = TRUE))
+ok("10.8 un folio sale una vez", identical(codigo(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok)), "no_recibida") &&
+   length(ENVIOS) == 1L)
+
+reiniciar(); aut <- designar(); sembrar()
+r <- q(subir(aut, pedido = asesor_export_pedido("conversaciones", "2026-06-01", "2026-11-30", usuarios = "beto", hoy = HOY)$pedido))
+ENVIOS <- list(); res <- q(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok)); lb <- libro(ENVIOS[[1]]$adjuntos[[1]]$bytes)
+ok("10.9 solo lo pedido: sin hoja de notas, y solo los usuarios nombrados",
+   length(lb) == 2L && !grepl("Pregunta A2 de junio", texto_de(lb), fixed = TRUE) && grepl("HYPERLINK", texto_de(lb), fixed = TRUE) &&
+   tabla()$notas_n == 0L && tabla()$conversaciones_n == 1L)
+
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut))
+q(modificar_asesor_autorizado_revocar(CID, aut, "ana")); otra <- designar("Otra Persona", "otra@cliente.test")
+EVENTOS <- list(); ENVIOS <- list()
+ok("10.10 si quien firmo ya no esta vigente: «no_vigente», nada sale (tampoco a quien la sustituyo)",
+   identical(codigo(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok)), "no_vigente") &&
+   !length(ENVIOS) && !length(EVENTOS) && tabla()$estado == "recibida")
+
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut)); EVENTOS <- list(); ENVIOS <- list()
+.max_orig <- .asesor_export_archivo_max
+assign(".asesor_export_archivo_max", function() 1000, envir = globalenv())
+cg <- codigo(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok))
+assign(".asesor_export_archivo_max", .max_orig, envir = globalenv())
+ok("10.11 un paquete mas grande que el tope: «archivo_grande», no sale nada y no se escribe nada",
+   identical(cg, "archivo_grande") && !length(ENVIOS) && !length(EVENTOS) && tabla()$estado == "recibida" &&
+   identical(.asesor_export_archivo_max(), 25 * 1024^2))
+
+falla <- function(...) structure(FALSE, error = "HTTP 500: caido")
+EVENTOS <- list()
+res <- q(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = falla)); f <- tabla()
+ok("10.12 si el correo no sale: vuelve a «recibida» sin aprobacion, con el motivo en el evento de clase S",
+   identical(res$ok, FALSE) && grepl("HTTP 500", res$error, fixed = TRUE) && f$estado == "recibida" && is.na(f$aprobada_por) &&
+   is.na(f$archivo_sha256) && identical(EVENTOS[[length(EVENTOS)]]$accion, "asesor_export_enviar_fallido") &&
+   grepl("HTTP 500", EVENTOS[[length(EVENTOS)]]$descripcion, fixed = TRUE))
+res <- q(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = function(...) stop("se cayo la red")))
+ok("10.13 un error al mandar cuenta igual que un correo que no salio",
+   identical(res$ok, FALSE) && grepl("se cayo la red", res$error, fixed = TRUE) && tabla()$estado == "recibida")
+ENVIOS <- list(); DENTRO <- NULL
+res <- q(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = function(...) {
+  DENTRO <<- codigo(asesor_export_enviar(r$folio, "otro", ahora = TL, enviar = enviar_ok)); enviar_ok(...) }))
+ok("10.14 dos clics a la vez: el segundo, mientras el primero manda, recibe «no_recibida» y no manda nada",
+   isTRUE(res$ok) && identical(DENTRO, "no_recibida") && length(ENVIOS) == 1L && tabla()$estado == "enviada" &&
+   tabla()$aprobada_por == "mouse")
+
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut)); ENVIOS <- list(); UNA <- TRUE
+# Another session approves between this one's read and its claim: the claim
+# gets a 412, reads again and finds it «aprobada».
+assign(".mem_antes_de_escribir", function(object) if (UNA && identical(object, KEY)) {
+  UNA <<- FALSE; t <- tabla(); t$estado <- "aprobada"; t$aprobada_por <- "otro"; s3_memoria_escribir_otro(KEY, t) }, envir = globalenv())
+cg <- codigo(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok))
+assign(".mem_antes_de_escribir", NULL, envir = globalenv())
+ok("10.14b otra sesion aprueba entre la lectura y la escritura: «no_recibida», nada sale, queda la aprobacion de la otra",
+   identical(cg, "no_recibida") && !length(ENVIOS) && tabla()$aprobada_por == "otro")
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut)); ENVIOS <- list()
+.mw <- .s3_write; N_W <- 0L
+assign(".s3_write", function(...) { a <- list(...); if (identical(a$evento$accion, "asesor_export_enviar")) stop("sin red"); .mw(...) },
+       envir = globalenv())
+cg <- codigo(asesor_export_enviar(r$folio, "mouse", ahora = TL, enviar = enviar_ok))
+assign(".s3_write", .mw, envir = globalenv())
+ok("10.15 si salio pero no se pudo registrar: «enviada_sin_registro» (no se vuelve a ofrecer como si nada)",
+   identical(cg, "enviada_sin_registro") && length(ENVIOS) == 1L && tabla()$estado == "aprobada")
+
+# The e-mail service: the attachment in Base64, never queued, refused over 40 MB.
+cuerpo <- jsonlite::fromJSON(as.character(.resend_body("H <n@m.app>", "a@b.com", "s", "<p>h</p>",
+                                                       list(list(nombre = "x.xlsx", bytes = as.raw(1:200))))))
+ok("10.16 el adjunto va con su nombre y su contenido en Base64",
+   identical(cuerpo$attachments$filename, "x.xlsx") && identical(openssl::base64_decode(cuerpo$attachments$content), as.raw(1:200)) &&
+   is.null(jsonlite::fromJSON(as.character(.resend_body("H <n@m.app>", "a@b.com", "s", "<p>h</p>")))$attachments))
+COLA <- list()
+.st <- email_service_status; .ep <- .RESEND_ENDPOINT; .eq <- .enqueue_email; .key <- Sys.getenv("RESEND_API_KEY")
+assign(".enqueue_email", function(...) { COLA[[length(COLA) + 1L]] <<- list(...); invisible(NULL) }, envir = globalenv())
+assign("email_service_status", function() list(mode = "sin_llave", detail = "sin llave", from_header = "H <n@m.app>"), envir = globalenv())
+r1 <- q(.send_email_real("a@b.com", "s", "<p>h</p>", queue_on_fail = TRUE, adjuntos = list(list(nombre = "x.xlsx", bytes = as.raw(1:9)))))
+assign("email_service_status", function() list(mode = "live", detail = "", from_header = "H <n@m.app>"), envir = globalenv())
+assign(".RESEND_ENDPOINT", "http://127.0.0.1:9/", envir = globalenv()); Sys.setenv(RESEND_API_KEY = "re_prueba_sintetica")
+r2 <- q(.send_email_real("a@b.com", "s", "<p>h</p>", adjuntos = list(list(nombre = "x.xlsx", bytes = raw(31 * 1024^2)))))
+assign("email_service_status", .st, envir = globalenv()); assign(".RESEND_ENDPOINT", .ep, envir = globalenv())
+assign(".enqueue_email", .eq, envir = globalenv()); Sys.setenv(RESEND_API_KEY = .key)
+ok("10.17 un correo con adjunto nunca va a la cola; uno de mas de 40 MB se rechaza sin mandarlo",
+   identical(as.logical(r1), FALSE) && !length(COLA) &&
+   identical(as.logical(r2), FALSE) && identical(attr(r2, "error"), tr("niveles.correo.error.grande")))
+
+cat("\n== 11. Enviar desde la pantalla ==\n")
+boton_enviar <- function(s) grepl('-enviar"', html(s$output$revision), fixed = TRUE)
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut)); CORREOS <- list(); PEDIDOS <- list()
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  ok("11.1 antes de que termine la espera no hay «Enviar»", !boton_enviar(s) && grepl('-acortar"', html(s$output$revision), fixed = TRUE))
+}, puede = FALSE, aprobar = TRUE))
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  ok("11.2 terminada la espera, «Enviar» en lugar de «Acortar»", boton_enviar(s) && !grepl('-acortar"', html(s$output$revision), fixed = TRUE))
+  s$setInputs(enviar = 1)
+  ok("11.3 la confirmacion dice a quien y a que direccion, la registrada ahora",
+     grepl(tr("niveles.asesor_export.enviar_a", nombre = "Laura &lt;b&gt;Gómez&lt;/b&gt;", correo = "laura@cliente.test"),
+           html(s$output$panel_ui), fixed = TRUE))
+  s$setInputs(enviar_si = 1)
+  ok("11.4 aprobar y enviar: sale el correo con el adjunto y la revision se cierra",
+     tabla()$estado == "enviada" && length(CORREOS) == 1L && length(CORREOS[[1]]$adjuntos) == 1L && is.null(s$returned$revisando()))
+}, puede = FALSE, aprobar = TRUE, ahora = TL))
+reiniciar(); aut <- designar(); sembrar(); r <- q(subir(aut)); CORREOS <- list(); PEDIDOS <- list()
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1); s$setInputs(enviar = 1); s$setInputs(enviar_si = 1)
+  ok("11.5 con la credencial de hace 13 h: pide la huella y no sale nada",
+     length(PEDIDOS) == 1L && identical(PEDIDOS[[1]]$accion, "enviar_export_asesor") && !length(CORREOS) && tabla()$estado == "recibida")
+}, puede = FALSE, aprobar = TRUE, fresca = FALSE, ahora = TL))
+q(modificar_asesor_autorizado_revocar(CID, aut, "ana"))
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  ok("11.6 con la persona revocada no hay «Enviar», y el clic a mano no manda nada",
+     !boton_enviar(s) && { s$setInputs(enviar = 1); s$setInputs(enviar_si = 1); !length(CORREOS) })
+}, puede = FALSE, aprobar = TRUE, ahora = TL))
 
 assign(".s3_write", .w_orig, envir = globalenv())
 terminar_prueba("test_asesor_exportaciones")

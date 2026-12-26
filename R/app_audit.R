@@ -494,6 +494,10 @@ ACCIONES_STAFF <- list(
   # Part 3a: the top tier shortening the wait (hours and reason) and rejecting.
   asesor_export_acortar_espera = list(clase = "S"),
   asesor_export_rechazar  = list(clase = "S"),
+  # Part 3b: approving, the one e-mail with the package, and when it did not leave.
+  asesor_export_aprobar   = list(clase = "S"),
+  asesor_export_enviar    = list(clase = "S"),
+  asesor_export_enviar_fallido = list(clase = "S"),
   # T179: the system filling the e-mail fingerprints of the global user-name
   # index (hd-admin/username_index.rds) while it answers a password reset.
   reset_indice_huellas    = list(clase = "S"),

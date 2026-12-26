@@ -335,3 +335,215 @@ asesor_export_rechazar <- function(folio, motivo, por, ahora = Sys.time(), avisa
                    home = .T87_CASA_STAFF))
   isTRUE(avisar(d[d$folio %in% folio, , drop = FALSE]))
 }
+
+# ---- Part 3b: the package and its one e-mail --------------------------------
+# Sending is approving: only after the wait, only by a top-tier staff member
+# with can_approve_asesor_export (the screen asks for a fresh credential).
+# The package is one Excel file built in memory and attached to ONE e-mail
+# to the authorized person who signed, at the address in the register read
+# at that moment (Luis, 2026-12-25: no file in S3, no download; only its
+# SHA-256 is kept). If the file is over 25 MB nothing leaves (never half a
+# package): Resend takes 40 MB per e-mail counting the Base64 encoding.
+
+.asesor_export_archivo_max <- function() 25 * 1024^2
+
+# The person a request goes to: the one who signed, if still live in the
+# client's register now (strict read). "no_vigente" otherwise, also when
+# someone else holds the designation.
+asesor_export_destinatario <- function(cid, autorizado_id) {
+  v <- asesor_autorizados_vigentes(asesor_autorizados_leer(cid))
+  p <- v[v$id %in% autorizado_id, , drop = FALSE]
+  if (nrow(p) != 1L || is.na(p$correo) || !nzchar(p$correo)) .aex_error("no_vigente")
+  p
+}
+
+# A moment in `zona`, with the zone named (the package is read far from the
+# screen that made it).
+.aex_hora <- function(t, zona) {
+  t <- as.POSIXct(t, tz = "UTC")
+  attr(t, "tzone") <- zona
+  out <- character(length(t))
+  ok <- !is.na(t)
+  if (any(ok)) out[ok] <- paste(col_fecha_hora("t")$valores(t[ok])$mostrar, zona)
+  out
+}
+.aex_dia <- function(t, zona) as.Date(format(as.POSIXct(t, tz = "UTC"), "%Y-%m-%d", tz = zona))
+
+# What the people of the request read from the advisor in the period, day by
+# day in `zona`: the question and the answer as shown, never the coded copy
+# sent to the API, its tools or its cost. A conversation lives in the UTC
+# month it began: the month before `desde` is read too, and the one of the
+# day after `hasta` (late on the last day in Mexico is already the next day
+# in UTC). Strict reads.
+asesor_export_conversaciones <- function(cid, desde, hasta, usuarios, zona = ZONA_OMISION) {
+  desde <- as.Date(desde); hasta <- as.Date(hasta); tope <- hasta + 1L
+  n <- (as.integer(format(tope, "%Y")) - as.integer(format(desde, "%Y"))) * 12L +
+    as.integer(format(tope, "%m")) - as.integer(format(desde, "%m")) + 2L
+  meses <- asesor_bitacora_meses(as.POSIXct(paste(tope, "12:00:00"), tz = "UTC"), n)
+  quien <- if (identical(usuarios, "*")) NULL else strsplit(usuarios, ",", fixed = TRUE)[[1]]
+  vacia <- data.frame(conversacion = character(), n = integer(), usuario = character(),
+                      inicio = as.POSIXct(character(), tz = "UTC"), fin = as.POSIXct(character(), tz = "UTC"),
+                      resultado = character(), pregunta = character(), respuesta = character(), stringsAsFactors = FALSE)
+  partes <- list(vacia)
+  for (mes in rev(meses)) {
+    ix <- asesor_bitacora_indice_leer(cid, mes)
+    dia <- .aex_dia(ix$fin, zona)
+    ix <- ix[!is.na(dia) & dia >= desde & dia <= hasta & (is.null(quien) | ix$usuario %in% quien), , drop = FALSE]
+    for (cv in unique(ix$conv_id)) {
+      c1 <- asesor_bitacora_conversacion_leer(cid, mes, cv)
+      c1 <- c1[c1$id %in% ix$id, , drop = FALSE]
+      if (nrow(c1)) partes[[length(partes) + 1L]] <- data.frame(
+        conversacion = c1$conv_id, n = as.integer(c1$n), usuario = c1$usuario, inicio = c1$inicio, fin = c1$fin,
+        resultado = c1$resultado, pregunta = c1$pregunta, respuesta = c1$respuesta, stringsAsFactors = FALSE)
+    }
+  }
+  d <- do.call(rbind, partes)
+  d <- d[order(d$fin, d$conversacion, d$n), , drop = FALSE]
+  rownames(d) <- NULL
+  d
+}
+
+# The client's context notes as of the end of the period, every version
+# (the history): a deleted note keeps its row, without its text (the store
+# already blanked it). Strict read.
+asesor_export_notas <- function(cid, hasta, zona = ZONA_OMISION) {
+  d <- asesor_contexto_leer(cid)
+  d <- d[!is.na(d$creada_en) & .aex_dia(d$creada_en, zona) <= as.Date(hasta), , drop = FALSE]
+  d <- d[order(d$nota_id, d$version), c("nota_id", "version", "tipo", "contraparte_ver", "frecuencia", "texto", "estado",
+                                        "autor", "creada_en", "aprobador", "aprobada_en", "vigente_hasta",
+                                        "retirada_por", "retirada_en", "motivo"), drop = FALSE]
+  rownames(d) <- NULL
+  d
+}
+
+# The Excel file, as raw bytes (a temporary file, deleted at once). Every
+# sheet starts with who it was prepared for, the folio and the date; cells
+# that a spreadsheet would run as a formula are neutralized.
+asesor_export_excel <- function(fila, destinatario, conv, notas, zona = ZONA_OMISION, ahora = Sys.time(), idioma = NULL) {
+  idioma <- idioma %||% hd_idioma()
+  t <- function(k, ...) tr(paste0("niveles.asesor_export.excel.", k), idioma = idioma, ...)
+  encabezado <- t("encabezado", nombre = destinatario$nombre, folio = fila$folio, fecha = .aex_hora(ahora, zona))
+  wb <- openxlsx::createWorkbook()
+  negrita <- openxlsx::createStyle(textDecoration = "bold")
+  hoja <- function(nombre, datos) {
+    openxlsx::addWorksheet(wb, nombre)
+    openxlsx::writeData(wb, nombre, encabezado, startRow = 1L, startCol = 1L)
+    openxlsx::addStyle(wb, nombre, negrita, rows = 1L, cols = 1L)
+    openxlsx::writeData(wb, nombre, neutralizar_celdas(datos), startRow = 3L, headerStyle = negrita)
+  }
+  con_c <- fila$que %in% c("conversaciones", "ambas"); con_n <- fila$que %in% c("notas", "ambas")
+  portada <- data.frame(dato = c(t("p.folio"), t("p.empresa"), t("p.persona"), t("p.que"), t("p.periodo"),
+                                 t("p.usuarios"), t("p.zona"), t("p.conversaciones"), t("p.notas"), t("p.nota")),
+                        valor = c(fila$folio, .aex_nombre_cliente(fila$client_id), destinatario$nombre,
+                                  asesor_export_que_texto(fila$que, idioma),
+                                  paste(format(as.Date(fila$desde)), "-", format(as.Date(fila$hasta))),
+                                  if (identical(fila$usuarios, "*")) t("p.todos") else gsub(",", ", ", fila$usuarios, fixed = TRUE),
+                                  zona,
+                                  if (con_c) as.character(length(unique(conv$conversacion))) else "-",
+                                  if (con_n) as.character(length(unique(notas$nota_id))) else "-",
+                                  t("p.nota_texto")),
+                        stringsAsFactors = FALSE)
+  names(portada) <- c(t("p.col_dato"), t("p.col_valor"))
+  hoja(t("hoja.portada"), portada)
+  if (con_c) {
+    v <- data.frame(conv$conversacion, conv$n, conv$usuario, .aex_hora(conv$inicio, zona), .aex_hora(conv$fin, zona),
+                    conv$resultado, conv$pregunta, conv$respuesta, stringsAsFactors = FALSE)
+    names(v) <- vapply(paste0("c.", c("conversacion", "n", "usuario", "inicio", "fin", "resultado", "pregunta", "respuesta")), t, "")
+    hoja(t("hoja.conversaciones"), v)
+  }
+  if (con_n) {
+    h <- function(x) .aex_hora(x, zona)
+    v <- data.frame(notas$nota_id, notas$version, notas$tipo, notas$contraparte_ver, notas$frecuencia, notas$texto,
+                    notas$estado, notas$autor, h(notas$creada_en), notas$aprobador, h(notas$aprobada_en),
+                    h(notas$vigente_hasta), notas$retirada_por, h(notas$retirada_en), notas$motivo, stringsAsFactors = FALSE)
+    names(v) <- vapply(paste0("n.", c("nota", "version", "tipo", "contraparte", "frecuencia", "texto", "estado", "autor",
+                                 "creada_en", "aprobador", "aprobada_en", "vigente_hasta", "retirada_por", "retirada_en", "motivo")), t, "")
+    hoja(t("hoja.notas"), v)
+  }
+  arch <- tempfile(fileext = ".xlsx")
+  on.exit(unlink(arch), add = TRUE)
+  openxlsx::saveWorkbook(wb, arch, overwrite = TRUE)
+  readBin(arch, "raw", file.info(arch)$size)
+}
+
+# The e-mail that carries the package. list(asunto, html).
+asesor_export_correo_envio_html <- function(fila, destinatario, empresa, idioma = NULL) {
+  idioma <- idioma %||% hd_idioma()
+  t <- function(k) tr(paste0("niveles.asesor_export.correo_envio.", k), idioma = idioma, empresa = empresa,
+                      nombre = destinatario$nombre, folio = fila$folio, que = asesor_export_que_texto(fila$que, idioma),
+                      desde = format(as.Date(fila$desde)), hasta = format(as.Date(fila$hasta)))
+  cuerpo <- paste0(sprintf('<p style="margin:0 0 10px;">%s</p>', .email_esc(c(t("saludo"), t("texto"), t("adjunto")))),
+                   collapse = "")
+  cuerpo <- paste0(cuerpo, sprintf('<p style="margin:0;">%s</p>', .email_esc(t("no_fue"))))
+  list(asunto = t("asunto"),
+       html = .email_shell(cuerpo, idioma = idioma, titulo = .email_esc(t("titulo")), preheader = t("texto"),
+                           footer = .email_footer_default("", idioma)))
+}
+
+# Approves and sends a received request whose wait is over. In order:
+#   1. the request is «recibida», its notice left and its wait is over;
+#   2. the person who signed is still live (register read now; their
+#      address from it);
+#   3. the package is built; over 25 MB: "archivo_grande", nothing written,
+#      nothing sent;
+#   4. If-Match: «recibida» -> «aprobada» (who, when; asesor_export_aprobar).
+#      Two clicks at once: the second gets "no_recibida", so a folio leaves
+#      once;
+#   5. ONE e-mail with the file attached, never queued;
+#   6. it left: «enviada» with the moment, the file's SHA-256 and what it
+#      holds (asesor_export_enviar). It did not: back to «recibida», with the
+#      reason logged (asesor_export_enviar_fallido), so it can be tried again.
+# Returns list(ok, error): error is the e-mail service's reason when it did
+# not leave. If it left but step 6 could not be written: "enviada_sin_registro".
+asesor_export_enviar <- function(folio, por, ahora = Sys.time(), zona = ZONA_OMISION, enviar = send_email, idioma = NULL) {
+  if (length(por) != 1L || is.na(por) || !nzchar(por)) .aex_error("sin_autor")
+  f <- .aex_fila_recibida(folio)
+  if (is.na(f$avisada_en)) .aex_error("sin_aviso")
+  lista <- function(r) { l <- asesor_export_listo_en(r); !is.na(l) && as.POSIXct(ahora, tz = "UTC") >= l }
+  if (!lista(f)) .aex_error("en_espera")
+  dest <- asesor_export_destinatario(f$client_id, f$autorizado_id)
+  con_c <- f$que %in% c("conversaciones", "ambas"); con_n <- f$que %in% c("notas", "ambas")
+  conv  <- if (con_c) asesor_export_conversaciones(f$client_id, f$desde, f$hasta, f$usuarios, zona) else NULL
+  notas <- if (con_n) asesor_export_notas(f$client_id, f$hasta, zona) else NULL
+  bytes <- asesor_export_excel(f, dest, conv, notas, zona = zona, ahora = ahora, idioma = idioma)
+  if (length(bytes) > .asesor_export_archivo_max()) .aex_error("archivo_grande")
+  sha <- unclass(as.character(openssl::sha256(bytes)))
+  n_c <- if (con_c) length(unique(conv$conversacion)) else 0L
+  n_n <- if (con_n) length(unique(notas$nota_id)) else 0L
+
+  ev <- function(accion, desc) list(usuario = por, modulo = "asesor_export", accion = accion, target_id = folio,
+                                    descripcion = desc, home = .T87_CASA_STAFF)
+  modificar_hd_admin(.asesor_export_llave(), .schema_asesor_exportaciones, function(a) {
+    i <- which(a$folio %in% folio)
+    if (length(i) != 1L || !identical(a$estado[i], "recibida")) .aex_error("no_recibida")
+    if (!lista(a[i, , drop = FALSE])) .aex_error("en_espera")
+    a$estado[i] <- "aprobada"; a$aprobada_por[i] <- por; a$aprobada_en[i] <- as.POSIXct(ahora, tz = "UTC")
+    a
+  }, evento = ev("asesor_export_aprobar", tr("niveles.asesor_export.log.aprobar", folio = folio, idioma = "es")))
+
+  m <- asesor_export_correo_envio_html(f, dest, .aex_nombre_cliente(f$client_id), idioma = idioma)
+  r <- tryCatch(enviar(dest$correo, m$asunto, m$html, queue_on_fail = FALSE,
+                       adjuntos = list(list(nombre = paste0(folio, ".xlsx"), bytes = bytes))),
+                error = function(e) structure(FALSE, error = .aex_sin_llave(conditionMessage(e))))
+  if (!isTRUE(r)) {
+    motivo <- email_error_of(r)
+    modificar_hd_admin(.asesor_export_llave(), .schema_asesor_exportaciones, function(a) {
+      i <- which(a$folio %in% folio & a$estado %in% "aprobada")
+      a$estado[i] <- "recibida"; a$aprobada_por[i] <- NA_character_; a$aprobada_en[i] <- as.POSIXct(NA, tz = "UTC")
+      a
+    }, evento = ev("asesor_export_enviar_fallido",
+                   tr("niveles.asesor_export.log.enviar_fallido", folio = folio, error = motivo, idioma = "es")))
+    return(list(ok = FALSE, error = motivo))
+  }
+  hecho <- tryCatch({
+    modificar_hd_admin(.asesor_export_llave(), .schema_asesor_exportaciones, function(a) {
+      i <- which(a$folio %in% folio)
+      a$estado[i] <- "enviada"; a$enviada_en[i] <- as.POSIXct(ahora, tz = "UTC"); a$archivo_sha256[i] <- sha
+      a$conversaciones_n[i] <- as.integer(n_c); a$notas_n[i] <- as.integer(n_n)
+      a
+    }, evento = ev("asesor_export_enviar", tr("niveles.asesor_export.log.enviar", folio = folio, sha = sha, idioma = "es")))
+    TRUE
+  }, error = function(e) { message("[asesor_export] enviada sin registro: ", .aex_sin_llave(conditionMessage(e))); FALSE })
+  if (!hecho) .aex_error("enviada_sin_registro")
+  list(ok = TRUE, error = NULL)
+}
