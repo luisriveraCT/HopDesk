@@ -30,6 +30,7 @@ for (e in parse("R/tiers_module.R", keep.source = FALSE))
       as.character(e[[2]]) %in% c(".bloqueadas_filas", "tiers_bloqueadas_ui", "tiers_bloqueadas_server"))
     eval(e, envir = globalenv())
 registro <- character(0)
+multifirma_cliente_de_cuenta <- function(usuario) NULL   # no client's multifirma here: tests/test_multifirma_ganchos.R
 log_action <- function(user, module, action, ...) registro <<- c(registro, action)
 showNotification <- function(ui, ...) { registro <<- c(registro, paste("aviso:", ui)); invisible("id") }
 

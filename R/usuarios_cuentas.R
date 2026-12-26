@@ -606,7 +606,7 @@ usuarios_aplicar_firmado <- function(cid, cambio, evento = NULL) {
 
 multifirma_resumen_usuarios <- function(cambio, objetivo) {
   criticos <- as.character(unlist(cambio$criticos %||% character()))
-  perm <- if (length(criticos)) paste(vapply(criticos, function(k) tr(paste0("permisos.", k)), character(1)), collapse = ", ")
+  perm <- if (length(criticos)) paste(vapply(criticos, permiso_nombre, character(1)), collapse = ", ")
           else tr("tablas.ajustes.multifirma.resumen.sin_permisos")
   switch(as.character(cambio$tipo %||% ""),
     crear  = tr("tablas.ajustes.multifirma.resumen.usuario_crear", usuario = cambio$fila$username %||% objetivo,
