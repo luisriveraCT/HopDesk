@@ -103,6 +103,7 @@ source("R/panorama_module.R")
 # Asesor con IA (ASESOR_IA_paso1): pilot only, dev bucket; nothing shows elsewhere.
 source("R/asesor_codigos.R")
 source("R/asesor_contexto.R")
+source("R/asesor_autorizados.R")
 source("R/asesor_herramientas.R")
 source("R/asesor_staff_herramientas.R")
 source("R/asesor_staff_contexto.R")
