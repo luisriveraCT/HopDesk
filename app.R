@@ -747,6 +747,12 @@ secured_ui <- shinymanager::secure_app(
     /* Tighten the card's top padding */
     .panel-auth .panel-body { padding-top: 4px !important; padding-bottom: 14px !important; }
 
+    /* Phone: 16 px on each side for the whole sign-in block (fields, buttons,
+       links), which otherwise runs to the screen's edges. Computer: unchanged. */
+    @media (max-width: 768px) {
+      .panel-auth .panel-body { padding-left: 16px !important; padding-right: 16px !important; }
+    }
+
     /* Form labels */
     .panel-auth label {
       font-size: 0.7rem !important;

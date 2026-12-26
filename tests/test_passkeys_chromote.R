@@ -131,11 +131,13 @@ credenciales_dispositivo <- function() length(b$WebAuthn$getCredentials(authenti
 invisible(b$Page$navigate(BASE, wait_ = TRUE))
 ok("1a el formulario de entrada", poll_until(formulario, timeout_s = 120))
 ok("1b el botón «Entrar con huella o Face ID» se ve (el navegador puede)", poll_until(function() visible("hd-passkey-entrar"), timeout_s = 10, interval_s = 0.5))
-ok("1b2 el «?» está junto al botón, en el mismo renglón, y los pasos empiezan ocultos",
+ok("1b2 el «?» es chico y discreto, pegado al botón en el mismo renglón, y los pasos empiezan ocultos",
    visible("hd-passkey-ayuda-boton") && !visible("hd-passkey-ayuda") && isTRUE(ev(
      "(function(){ var a = document.getElementById('hd-passkey-entrar').getBoundingClientRect(),
-                       q = document.getElementById('hd-passkey-ayuda-boton').getBoundingClientRect();
-        return Math.abs(a.top - q.top) < 2 && q.left >= a.right && Math.abs(a.height - q.height) < 2; })()")))
+                       e = document.getElementById('hd-passkey-ayuda-boton'), q = e.getBoundingClientRect();
+        return Math.abs((a.top + a.height / 2) - (q.top + q.height / 2)) < 2 && q.left >= a.right && q.left - a.right <= 8 &&
+          q.width >= 24 && q.width <= 26 && q.height <= 26 && q.height < a.height * 0.75 &&
+          parseFloat(getComputedStyle(e).opacity) < 0.8 && parseInt(getComputedStyle(e).fontWeight) < 600; })()")))
 foto("1_entrada.png")
 ev("document.getElementById('hd-passkey-ayuda-boton').click(); true")
 ok("1b3 un clic en «?» muestra los cuatro pasos y la línea de cada dispositivo, dentro de la tarjeta",

@@ -89,11 +89,15 @@ passkeys_fila_entrada <- function(boton) {
   abrir <- tr("cuentas.passkey.ayuda.abrir")
   tags$div(class = "hd-passkey-fila",
     tags$style(HTML(paste0(
-      ".hd-passkey-fila{display:none;flex-wrap:wrap;align-items:stretch;gap:8px;margin-top:10px}",
+      ".hd-passkey-fila{display:none;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}",
       "html.hd-passkey-si .hd-passkey-fila{display:flex}",
       ".hd-passkey-fila #hd-passkey-entrar{flex:1 1 0;min-width:0}",
-      "#hd-passkey-ayuda-boton{flex:0 0 auto;width:38px;padding:0;background:transparent;",
-      "border:1px solid var(--hd-acceso-oro);color:var(--hd-acceso-oro);font-weight:700}",
+      # Used once in a lifetime: small and quiet, next to the button (24 px,
+      # the smallest target WCAG 2.2 asks for), brighter on hover or focus.
+      "#hd-passkey-ayuda-boton{flex:0 0 auto;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;",
+      "background:transparent;border:1px solid var(--hd-acceso-texto-2);color:var(--hd-acceso-texto-2);",
+      "font-size:0.72rem;font-weight:400;line-height:1;opacity:0.55}",
+      "#hd-passkey-ayuda-boton:hover,#hd-passkey-ayuda-boton:focus-visible,#hd-passkey-ayuda-boton[aria-expanded=true]{opacity:1}",
       "#hd-passkey-ayuda{flex:1 0 100%;font-size:0.8rem;line-height:1.45;color:var(--hd-acceso-texto-2);",
       "border-left:2px solid var(--hd-acceso-oro);padding:4px 0 4px 10px;scroll-margin-bottom:16px}",
       "#hd-passkey-ayuda p{margin:0 0 4px}#hd-passkey-ayuda ol{margin:0 0 4px;padding-left:1.2em}"))),
