@@ -179,7 +179,7 @@ multifirma_intervencion_avisar <- function(fila, tipo, staff = NULL, usuarios = 
     cambio <- tryCatch(jsonlite::fromJSON(fila$cambio, simplifyVector = TRUE), error = function(e) NULL)
     resumen <- if (is.null(cambio)) "" else .mfc_resumen_config(.mf_config_de_cambio(cambio))
     empresa <- .mfc_nombre_cliente(cid)
-    respaldo <- tr(paste0("tablas.ajustes.multifirma.intervencion.caso.", fila$caso))
+    respaldo <- tr(paste0("tablas.ajustes.multifirma.intervencion.caso.", tolower(fila$caso)))
     if (identical(tipo, "int_pedida"))
       append_hd_notification(type = "multifirma_intervencion", client_id = .HD_ADMIN_CID,
         message_text = tr("tablas.ajustes.multifirma.intervencion.aviso_hd", idioma = "es", empresa = empresa, folio = fila$folio),
@@ -321,7 +321,7 @@ multifirma_intervencion_filas <- function(df) {
     if (is.null(c)) "" else .mfc_resumen_config(.mf_config_de_cambio(c))
   }, character(1), USE.NAMES = FALSE)
   data.frame(id = df$id, folio = df$folio, resumen = resumen,
-             caso_txt = vapply(df$caso, function(k) tr(paste0("tablas.ajustes.multifirma.intervencion.caso.", k)), character(1), USE.NAMES = FALSE),
+             caso_txt = vapply(df$caso, function(k) tr(paste0("tablas.ajustes.multifirma.intervencion.caso.", tolower(k))), character(1), USE.NAMES = FALSE),
              pedida_en = df$pedida_en, aviso_hasta = df$aviso_hasta, estado = df$estado, stringsAsFactors = FALSE)
 }
 
@@ -839,7 +839,7 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     }
     pendiente(list(tipo = "objetar", id = p$id, folio = p$folio))
     showModal(hd_modal(titulo = tr("tablas.ajustes.multifirma.intervencion.objetar.titulo"), easyClose = FALSE, cerrar_id = "mfc_firma_cancelar",
-      tags$p(tr(paste0("tablas.ajustes.multifirma.intervencion.objetar.texto_", p$caso), folio = p$folio)),
+      tags$p(tr(paste0("tablas.ajustes.multifirma.intervencion.objetar.texto_", tolower(p$caso)), folio = p$folio)),
       div(class = "d-flex gap-2 justify-content-end mt-2",
         actionButton("mfc_firma_cancelar", tr("comun.cancelar"), class = "btn btn-sm btn-outline-secondary"),
         actionButton("mfc_objetar_ok", tr("tablas.ajustes.multifirma.boton.objetar"), class = "btn btn-sm btn-danger"))))

@@ -45,7 +45,10 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/actualizador.R",              # actualizador local: Usuarios' download card (ACTUALIZADOR_DIR, _PLANTILLA, _PS1, _CODIGO_HORAS)
   "R/multifirma.R",                # multifirma: Usuarios' hooks (MULTIFIRMA_ACCIONES, MULTIFIRMA_PERMISOS_CRITICOS, MULTIFIRMA_REGLAS)
   "R/asesor_bitacora.R",           # «Bitácora del asesor» in Usuarios reads the advisor's log (ASESOR_BITACORA_CARPETA)
-  "R/asesor_accesos.R"             # Accesos lists, grants and revokes temporary access to that log (ASESOR_ACCESOS_LLAVE, _HORAS)
+  "R/asesor_accesos.R",            # Accesos lists, grants and revokes temporary access to that log (ASESOR_ACCESOS_LLAVE, _HORAS)
+  "R/multifirma_intervencion.R",   # Accesos de Salto lists the HopDesk interventions (MULTIFIRMA_INTERVENCION_KEY, _REGLAS, _ABIERTAS)
+  "R/multifirma_intervencion_staff.R", # ... and case B keeps the representative's PDF (MFI_PDF_PREFIJO, MFI_PDF_MAX)
+  "R/adjuntos_almacen.R"           # ... in the attachments store (ADJ_ALMACENES, ADJ_ALMACEN_ACTUAL)
 )
 
 # Reached by the server, NOT loaded here, and why.
