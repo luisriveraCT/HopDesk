@@ -302,7 +302,7 @@ HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores
                              "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
                              "settings_multifirma.R",
                              "settings_asesor_contexto.R", "asesor_bitacora_visor.R",
-                             "multifirma_intervencion_staff.R")
+                             "multifirma_intervencion_staff.R", "asesor_exportaciones_pantalla.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.
@@ -346,6 +346,8 @@ HD_ARCHIVOS_PERMISO <- list(
   # The HopDesk interventions in Niveles › Solicitudes (staff only; the top
   # tier holds every key).
   "multifirma_intervencion_staff.R" = "can_apply_multifirma_intervencion",
+  # Asesor: the signed export requests (Usuarios › Exportaciones del asesor).
+  "asesor_exportaciones_pantalla.R" = "can_prepare_asesor_export",
   # Actualizador FASE 2: the computers table of the local updater's card (in
   # Usuarios); only a session that may download the updater receives it.
   "actualizador.R"            = "can_download_updater")

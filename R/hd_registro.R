@@ -201,6 +201,12 @@ hd_registro <- list(
   asesor_bitacora_indice = list(nombre = "Asesor: bitácora de conversaciones (Usuarios)", clase = "D", archivo = "asesor_bitacora_visor.R",
     agregar = character(), quitar = c("copiar_celda", "excel"),
     notas = character()),
+  # The advisor's signed export requests (Usuarios › Exportaciones del
+  # asesor): the authorized person's name and e-mail, so no export and no
+  # cell copy.
+  asesor_exportaciones = list(nombre = "Asesor: solicitudes de exportación (Usuarios)", clase = "D", archivo = "asesor_exportaciones_pantalla.R",
+    agregar = character(), quitar = c("copiar_celda", "excel"),
+    notas = character()),
   lista_pasivos = list(nombre = "Lista de pasivos", clase = "D", archivo = "pasivos_list_module.R",
     agregar = character(), quitar = character(),
     notas = character()),

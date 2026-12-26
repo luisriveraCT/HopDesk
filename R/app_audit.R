@@ -487,6 +487,10 @@ ACCIONES_STAFF <- list(
   asesor_acceso_revocar   = list(clase = "S"),
   asesor_acceso_resumen   = list(clase = "S"),
   asesor_acceso_contar    = list(clase = "S"),
+  # Export paso 1, part 2 (R/asesor_exportaciones.R): a signed request
+  # registered, and its notice to the authorized person. Only in hd-admin.
+  asesor_export_subir     = list(clase = "S"),
+  asesor_export_avisar    = list(clase = "S"),
   # T179: the system filling the e-mail fingerprints of the global user-name
   # index (hd-admin/username_index.rds) while it answers a password reset.
   reset_indice_huellas    = list(clase = "S"),
