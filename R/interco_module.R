@@ -59,6 +59,9 @@ intercoUI <- function(id) {
 
 intercoServer <- function(id, shared) {
   moduleServer(id, function(input, output, session) {
+    # Who may send invoices to the Agenda sees ＋ and «Agregar selección».
+    .ic_puede_agregar <- reactive(isTRUE(tryCatch(puede(shared$usuario(), "can_register_payments"),
+                                                  error = function(e) FALSE)))
     ns         <- session$ns
     inv_map_rv <- reactive({
       cmap <- shared$company_map()
@@ -446,7 +449,11 @@ intercoServer <- function(id, shared) {
                        class = "btn btn-sm btn-outline-secondary ms-auto",
                        title = tr("tablas.interco.cerrar_detalle"))
         ),
-        hd_table_ui(ns("detalle_t"))
+        # Without can_register_payments, no ＋ and no «Agregar selección»: the
+        # bar hides here and the rows carry no action (.detalle_tabla). The
+        # server (.ic_send_rows) keeps its own check.
+        tags$style(HTML(".ic-solo-lectura .hdt-acciones { display: none !important; }")),
+        div(class = if (!isTRUE(.ic_puede_agregar())) "ic-solo-lectura", hd_table_ui(ns("detalle_t")))
       )
     })
 
@@ -555,7 +562,7 @@ intercoServer <- function(id, shared) {
         Tramo       = tramo,
         Dias        = dias,
         .bloqueada  = pagada,
-        .acciones   = ifelse(pagada, "", "agregar"),
+        .acciones   = ifelse(pagada | !isTRUE(.ic_puede_agregar()), "", "agregar"),
         stringsAsFactors = FALSE
       )
     })
