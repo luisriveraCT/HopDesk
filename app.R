@@ -113,6 +113,7 @@ source("R/asesor_module.R")
 source("R/asesor_staff_module.R")
 source("R/asesor_bitacora.R")
 source("R/asesor_bitacora_visor.R")
+source("R/asesor_accesos.R")
 source("R/panel_lateral.R")
 source("R/staging_browse_module.R")
 source("R/pasivos_engine.R")   # T109: the engine of the wizard, the Lista and the costs -- it relied on shinyapps' autoload, so arranque_app.R (T15) had none
