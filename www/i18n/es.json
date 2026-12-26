@@ -3713,6 +3713,8 @@
   "niveles.asesor_bitacora.log.entrar": "Entró a la bitácora del asesor.",
   "niveles.asesor_bitacora.log.salir": "Salió de la bitácora del asesor ({segundos} s).",
   "niveles.asesor_bitacora.log.abrir": "Abrió una conversación del asesor ({preguntas} preguntas).",
+  "niveles.asesor_bitacora.log.copiar": "Copió {caracteres} caracteres de la bitácora del asesor.",
+  "niveles.asesor_bitacora.firma_copia": "Copiado por {cuenta} el {fecha} de la bitácora del asesor de HopDesk.",
   "niveles.pestana.config": "Config. de Tiers",
   "niveles.usuarios.cuentas": "Cuentas del sistema",
   "niveles.usuarios.alta.nombre": "Nombre para mostrar",

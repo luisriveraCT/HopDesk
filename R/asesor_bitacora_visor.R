@@ -14,13 +14,25 @@
 #
 # Every entry and exit (with its duration) and every conversation opened is
 # logged as class S with home hd-admin: the client sees none of it (Luis,
-# 2026-12-25 PM). Temporary access for other staff, the watermark, the
-# signature on copied text and blocked printing come in their own parts.
+# 2026-12-25 PM).
+#
+# Part 2b-2 (paso 0 §3.3): a faint watermark over the whole screen, «account
+# · client · date time» (the account and client from the server, the time
+# from the browser, every minute; it takes no clicks and prints too), and a
+# signature line added to any text copied from the screen
+# (www/asesor_bitacora.js). Each copy is logged (class S) with how many
+# characters and from which question, never the text, against the
+# conversation the SERVER has open. Temporary access for other staff and
+# blocked printing come in their own part.
 # =============================================================================
 
 asesor_bitacora_visor_ui <- function(id) {
   ns <- shiny::NS(id)
-  shiny::div(class = "mt-3", shiny::uiOutput(ns("cuerpo")))
+  shiny::tagList(
+    htmltools::singleton(htmltools::tags$head(
+      htmltools::tags$link(rel = "stylesheet", href = "asesor_bitacora.css?v=1"),
+      htmltools::tags$script(src = "asesor_bitacora.js?v=1"))),
+    shiny::div(class = "mt-3", shiny::uiOutput(ns("cuerpo"))))
 }
 
 # What the advisor writes as a question's result (R/asesor_module.R) and how
@@ -58,7 +70,7 @@ asesor_bitacora_visor_ui <- function(id) {
   meta <- paste(format(f$fin, "%Y-%m-%d %H:%M", tz = "UTC"), "UTC", "·", f$usuario, "·", f$resultado,
                 if (nzchar(f$herramientas %||% "")) paste("·", f$herramientas) else "",
                 "·", sprintf("%.4f USD", f$usd %||% 0))
-  shiny::tags$div(class = "border rounded p-2 mb-2",
+  shiny::tags$div(class = "border rounded p-2 mb-2", `data-n` = f$n,
     shiny::tags$div(class = "small text-muted mb-1", sprintf("%d · %s", f$n, meta)),
     bslib::navset_underline(
       bslib::nav_panel(tr("niveles.asesor_bitacora.vista_persona"),
@@ -100,7 +112,12 @@ asesor_bitacora_visor_server <- function(id, puede_leer, quien, clientes, activo
       if (!permitido())
         return(shiny::tags$div(class = "text-muted small mt-2", tr("niveles.asesor_bitacora.requiere_permiso")))
       op <- opciones()
-      shiny::tagList(
+      # The zone the watermark covers and whose copies are signed: the
+      # signature with the account; {fecha} is the browser's date and time.
+      shiny::tags$div(class = "abv-zona",
+        `data-firma` = tr("niveles.asesor_bitacora.firma_copia", cuenta = shiny::isolate(quien()) %||% ""),
+        `data-input` = ns("copia"),
+        shiny::uiOutput(ns("marca")),
         shiny::tags$h6(class = "fw-semibold mb-2", tr("niveles.asesor_bitacora.titulo")),
         shiny::tags$div(class = "d-flex flex-wrap gap-2 align-items-end",
           shiny::selectInput(ns("cliente"), tr("niveles.asesor_bitacora.cliente"), choices = op, selected = op[[1]]),
@@ -108,6 +125,14 @@ asesor_bitacora_visor_server <- function(id, puede_leer, quien, clientes, activo
         shiny::uiOutput(ns("estado")),
         hd_table_ui(ns("indice_t"), alto = "30vh"),
         shiny::uiOutput(ns("conversacion")))
+    })
+    # The watermark's account and client; the browser adds the time.
+    output$marca <- shiny::renderUI({
+      cid <- cliente()
+      if (!permitido() || is.null(cid)) return(NULL)
+      op <- opciones()
+      shiny::tags$div(class = "abv-marca", `aria-hidden` = "true",
+                      `data-texto` = paste(quien() %||% "", names(op)[match(cid, op)], sep = " · "))
     })
 
     # The month's index. NULL: nothing chosen; "fallo": the read failed.
@@ -167,10 +192,29 @@ asesor_bitacora_visor_server <- function(id, puede_leer, quien, clientes, activo
         NULL
       })
       if (is.null(d)) { abierta("fallo"); return() }
-      abierta(list(d = d, n = f$n[i[1]]))
+      abierta(list(d = d, n = f$n[i[1]], cid = cid, mes = m, conv_id = conv_id))
       .abv_log(quien(), "asesor_bitacora_abrir", cid, tr("niveles.asesor_bitacora.log.abrir", preguntas = nrow(d)),
                target_id = conv_id, metadata = list(mes = m, pregunta = f$n[i[1]], preguntas = nrow(d)))
     }, ignoreInit = TRUE)
+
+    # ── A copy from the screen (the browser signed it) ───────────────────────
+    # Only how many characters and from which question; the conversation is
+    # the one open here, whatever the browser says.
+    shiny::observeEvent(input$copia, {
+      if (!permitido()) return()
+      x <- input$copia
+      car <- suppressWarnings(as.integer(x$caracteres))
+      if (length(car) != 1L || is.na(car) || car < 1L) return()
+      car <- min(car, 10000000L)
+      a <- abierta(); conv <- if (is.list(a)) a
+      cid <- if (!is.null(conv)) conv$cid else cliente()
+      if (is.null(cid)) return()
+      n <- suppressWarnings(as.integer(x$n))
+      n <- if (!is.null(conv) && length(n) == 1L && !is.na(n) && n %in% conv$d$n) n else NA_integer_
+      .abv_log(quien(), "asesor_bitacora_copiar", cid, tr("niveles.asesor_bitacora.log.copiar", caracteres = car),
+               target_id = if (is.null(conv)) NA_character_ else conv$conv_id,
+               metadata = list(caracteres = car, mes = if (!is.null(conv)) conv$mes else mes(), pregunta = n))
+    })
 
     output$conversacion <- shiny::renderUI({
       a <- abierta()

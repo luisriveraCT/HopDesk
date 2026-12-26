@@ -13,6 +13,10 @@
 #   4  the log: entering, leaving (with its seconds) and each conversation
 #      opened, class S with home hd-admin; losing the key closes the visit
 #   5  failed reads: said on screen, never an empty month
+#   6  part 2b-2: the watermark (account and client from the server, time
+#      from the browser) and the signature on copied text; each copy is
+#      logged (class S) with its size, never its text, against the
+#      conversation the server has open
 # Run from project root:  Rscript tests/test_asesor_bitacora_visor.R
 # =============================================================================
 cat("=== test_asesor_bitacora_visor ===\n\n")
@@ -186,5 +190,63 @@ correr({
      !length(acciones("asesor_bitacora_abrir")))
   assign(".mem_falla", character(), envir = globalenv())
 })
+
+cat("\n== 6. Marca de agua y firma en lo copiado ==\n")
+ok("6.1 copiar es de clase S", identical(ACCIONES_STAFF$asesor_bitacora_copiar$clase, "S"))
+ui <- html(asesor_bitacora_visor_ui("abv"))
+ok("6.2 la pantalla trae su hoja de estilos y su script", grepl("asesor_bitacora.js", ui, fixed = TRUE) &&
+   grepl("asesor_bitacora.css", ui, fixed = TRUE))
+copias <- function() acciones("asesor_bitacora_copiar")
+LOG <- list()
+correr({
+  session$setInputs(cliente = "networks", mes = MES)
+  h <- html(output$cuerpo$html); mk <- html(output$marca$html)
+  ok("6.3 la zona lleva la firma con la cuenta y el hueco de la fecha, y a donde avisar",
+     grepl("abv-zona", h, fixed = TRUE) && grepl("data-firma", h, fixed = TRUE) &&
+     grepl(tr("niveles.asesor_bitacora.firma_copia", cuenta = "mouse"), h, fixed = TRUE) && grepl("{fecha}", h, fixed = TRUE) &&
+     grepl(session$ns("copia"), h, fixed = TRUE))
+  ok("6.4 la marca de agua: cuenta y cliente, sin clics y fuera del lector de pantalla",
+     grepl("abv-marca", mk, fixed = TRUE) && grepl("mouse · Networks", mk, fixed = TRUE) && grepl("aria-hidden", mk, fixed = TRUE))
+  session$setInputs(copia = list(caracteres = 12, n = NULL, t = 1))
+  cp <- copias()
+  ok("6.5 copiar sin conversacion abierta: se registra con su cliente y sin conversacion",
+     length(cp) == 1L && cp[[1]]$client_id == "networks" && is.na(cp[[1]]$target_id) &&
+     identical(cp[[1]]$casa, .T87_CASA_STAFF) && identical(as.integer(cp[[1]]$metadata$caracteres), 12L))
+  session$setInputs(`indice_t-sel` = S$a1$id)
+  ok("6.6 cada pregunta dice su numero", grepl('data-n="2"', html(output$conversacion$html), fixed = TRUE))
+  session$setInputs(copia = list(caracteres = 40, n = 2, conv = S$b1$conv_id, t = 2))
+  cp <- copias()
+  ok("6.7 copiar de una conversacion: la del servidor (no la que diga el navegador), la pregunta y cuantos caracteres, sin el texto",
+     length(cp) == 2L && identical(cp[[2]]$target_id, S$a1$conv_id) && identical(as.integer(cp[[2]]$metadata$pregunta), 2L) &&
+     identical(as.integer(cp[[2]]$metadata$caracteres), 40L) && identical(cp[[2]]$metadata$mes, MES) &&
+     !grepl("Pregunta", paste(unlist(cp[[2]]), collapse = " ")))
+  session$setInputs(copia = list(caracteres = 5, n = 99, t = 3))
+  ok("6.8 una pregunta que no es de la conversacion no se registra como suya",
+     length(copias()) == 3L && is.na(copias()[[3]]$metadata$pregunta))
+  session$setInputs(copia = list(caracteres = "x", n = 1, t = 4)); session$setInputs(copia = list(caracteres = 0, t = 5))
+  session$setInputs(copia = list(caracteres = c(3, 4), t = 6))
+  ok("6.9 una copia sin caracteres validos no se registra", length(copias()) == 3L)
+  session$setInputs(cliente = .T87_CASA_STAFF)
+  ok("6.10 la marca de agua sigue al cliente elegido",
+     grepl(paste("mouse ·", tr("niveles.asesor_bitacora.cliente_interno")), html(output$marca$html), fixed = TRUE))
+  PUEDE(FALSE); session$flushReact()
+  session$setInputs(copia = list(caracteres = 9, t = 7))
+  ok("6.11 sin el permiso no se registra nada ni queda marca", length(copias()) == 3L && !nzchar(html(output$marca$html)))
+})
+
+# The key lost with nothing reactive to say so, a conversation open: the copy
+# asks again (otherwise it would be logged against the open conversation).
+LOG <- list(); LLAVE_VIVA <- TRUE
+later::with_temp_loop(shiny::testServer(asesor_bitacora_visor_server, args = list(
+  puede_leer = function() LLAVE_VIVA, quien = shiny::reactive("mouse"),
+  clientes = shiny::reactive(c(Networks = "networks")), activo = shiny::reactive(TRUE)), {
+  session$flushReact()
+  session$setInputs(cliente = "networks", mes = MES)
+  session$setInputs(`indice_t-sel` = S$a1$id)
+  LLAVE_VIVA <<- FALSE
+  session$setInputs(copia = list(caracteres = 9, n = 1, t = 8))
+  ok("6.12 sin el permiso en el servidor, con una conversacion abierta: copiar no se registra",
+     is.list(session$returned$abierta()) && !length(copias()))
+}))
 
 terminar_prueba("test_asesor_bitacora_visor")
