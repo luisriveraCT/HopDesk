@@ -201,12 +201,17 @@ todo <- utils::capture.output(utils::capture.output(
   pregunta(conv, "¿Cómo viene el flujo?", list(resp_tools(bloque_tool("k1", "flujo_semanas")), resp_error(401L))), type = "message"))
 ok("8.1 la llave no esta en ningun cuerpo ni en lo impreso", !any(grepl(ASESOR_LLAVE_FALSA, c(API$cuerpos, todo), fixed = TRUE)))
 fuentes <- unlist(lapply(list.files("R", "^asesor_.*[.]R$", full.names = TRUE), function(f) paste(basename(f), readLines(f, encoding = "UTF-8"))))
-usos <- grep("ANTHROPIC_API_KEY", fuentes, value = TRUE)
-usos <- usos[!grepl("^\\S+ +#", usos)]
-ok("8.2 la llave solo se lee en el hijo (con .redact) y se pregunta con nzchar en el candado",
-   length(usos) == 2L && any(grepl("asesor_api.R .*`x-api-key` = Sys.getenv\\(\"ANTHROPIC_API_KEY\"\\)", usos)) &&
-     any(grepl('.redact = "x-api-key"', fuentes, fixed = TRUE)) &&
-     any(grepl("asesor_module.R .*nzchar\\(Sys.getenv\\(\"ANTHROPIC_API_KEY\"\\)\\)", usos)), paste(usos, collapse = "\n"))
+# Each advisor's profile names its key's variable (asesor_perfil()); the value
+# is read only in the child, into the redacted header, and everywhere else
+# only asked for with nzchar().
+sin_coment <- fuentes[!grepl("^\\S+ +#", fuentes)]
+gets <- grep("Sys.getenv\\(", sin_coment, value = TRUE)
+ok("8.2 la llave solo se lee en el hijo (con .redact) y se pregunta con nzchar en los candados",
+   length(gets) >= 3L && all(grepl("nzchar\\(Sys.getenv\\(", gets) | grepl("^asesor_api.R .*Sys.getenv\\(var_llave\\)", gets)) &&
+     sum(grepl("Sys.getenv\\(var_llave\\)", gets)) == 1L &&
+     any(grepl("asesor_api.R .*`x-api-key` = llave,", sin_coment)) && any(grepl('.redact = "x-api-key"', sin_coment, fixed = TRUE)) &&
+     any(grepl("asesor_module.R .*nzchar\\(Sys.getenv\\(\"ANTHROPIC_API_KEY\"\\)\\)", gets)) &&
+     any(grepl("asesor_staff_contexto.R .*nzchar\\(Sys.getenv\\(ASESOR_STAFF_VAR_LLAVE\\)\\)", gets)), paste(gets, collapse = "\n"))
 ok("8.3 la URL de la API solo la usa .asesor_pedir", sum(grepl("ASESOR_URL", fuentes)) == 2L)
 ok("8.4 nada en R/asesor_*.R imprime un cuerpo o una peticion",
    !any(grepl("(print|cat|message)\\((cuerpo_json|req|cuerpo)\\b", fuentes)))

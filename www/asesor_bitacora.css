@@ -1,0 +1,20 @@
+/* «Bitácora del asesor» (R/asesor_bitacora_visor.R, part 2b-2): the
+   watermark. Tiles «account · client · date time» over the whole screen,
+   faint, above the content but taking no clicks. The text is in ::after,
+   so it is never part of a selection, a copy or the page's text. It also
+   prints (the top tier may print; blocked printing for other staff comes
+   with temporary access). */
+.abv-zona { position: relative; }
+.abv-marca {
+  position: absolute; inset: 0; z-index: 4; overflow: hidden;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+  display: flex; flex-wrap: wrap; align-content: flex-start;
+  color: var(--bs-body-color); opacity: .1;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.abv-marca > span {
+  flex: 0 0 auto; width: 288px; height: 96px;
+  display: flex; align-items: center; justify-content: center;
+  transform: rotate(-20deg); white-space: nowrap; font-size: .8rem;
+}
+.abv-marca > span::after { content: attr(data-t); }

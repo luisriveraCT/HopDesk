@@ -107,13 +107,14 @@ asesor_cuerpo <- function(conv) {
     messages = conv$mensajes)
 }
 
-# The system prompt: ASESOR_SISTEMA, byte for byte the same for everyone,
+# The system prompt: ASESOR_SISTEMA (the Staff advisor's conversation brings
+# its own, conv$sistema), byte for byte the same for everyone,
 # and the client's approved notes as a second block with its own cache point
 # (R/asesor_contexto.R, asesor_contexto_para_conversacion()), fixed for the
 # whole conversation. Three of the four cache points: these two and the
 # request's own.
 asesor_sistema_bloques <- function(conv) {
-  b <- list(list(type = "text", text = ASESOR_SISTEMA, cache_control = list(type = "ephemeral")))
+  b <- list(list(type = "text", text = conv$sistema %||% ASESOR_SISTEMA, cache_control = list(type = "ephemeral")))
   notas <- conv$notas_texto
   if (is.character(notas) && length(notas) == 1L && !is.na(notas) && nzchar(notas))
     b[[2]] <- list(type = "text", text = notas, cache_control = list(type = "ephemeral"))
@@ -131,14 +132,19 @@ asesor_cuerpo_json <- function(conv) asesor_json(asesor_cuerpo(conv))
 # Self-contained: callr runs it with the child's global environment, so it
 # calls nothing of HopDesk. `solo_peticion = TRUE` returns the built request
 # without sending it (tests: httr2's mocks skip its retry loop).
-.asesor_hijo <- function(cuerpo_json, url, version, beta, timeout, solo_peticion = FALSE) {
+# `var_llave`: the NAME of the key's variable (the profile's: the client
+# advisor's or the staff advisor's), never its value; any other name sends
+# no key at all.
+.asesor_hijo <- function(cuerpo_json, url, version, beta, timeout, solo_peticion = FALSE, var_llave = "ANTHROPIC_API_KEY") {
   limite_gasto <- function(r) {
     b <- tryCatch(httr2::resp_body_json(r), error = function(e) NULL)
     identical(b$error$details$error_code %||% NA_character_, "enforced_spend_limit_reached")
   }
   `%||%` <- function(a, b) if (is.null(a)) b else a
   req <- httr2::request(url)
-  req <- httr2::req_headers(req, `x-api-key` = Sys.getenv("ANTHROPIC_API_KEY"), `anthropic-version` = version,
+  llave <- if (is.character(var_llave) && length(var_llave) == 1L && var_llave %in% c("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_STAFF"))
+    Sys.getenv(var_llave) else ""
+  req <- httr2::req_headers(req, `x-api-key` = llave, `anthropic-version` = version,
                             `anthropic-beta` = beta, `content-type` = "application/json", .redact = "x-api-key")
   req <- httr2::req_body_raw(req, cuerpo_json, type = "application/json")
   req <- httr2::req_timeout(req, timeout)
@@ -155,12 +161,13 @@ asesor_cuerpo_json <- function(conv) asesor_json(asesor_cuerpo(conv))
 
 # Starts a request. Its own function so the tests replace it: they return
 # list(resultado = <what .asesor_hijo returns>) and nothing is started.
-.asesor_pedir <- function(cuerpo_json) {
+# `var_llave`: the profile's key variable NAME (asesor_perfil()$var_llave).
+.asesor_pedir <- function(cuerpo_json, var_llave = "ANTHROPIC_API_KEY") {
   env <- c(callr::rcmd_safe_env())
   if (exists(".mercado_renviron_vacio", mode = "function")) env <- c(env, R_ENVIRON_USER = .mercado_renviron_vacio())
   job <- callr::r_bg(.asesor_hijo,
                      args = list(cuerpo_json = cuerpo_json, url = ASESOR_URL, version = ASESOR_VERSION_API,
-                                 beta = ASESOR_BETA, timeout = ASESOR_TIMEOUT_SEG),
+                                 beta = ASESOR_BETA, timeout = ASESOR_TIMEOUT_SEG, var_llave = var_llave),
                      supervise = TRUE, env = env)
   list(job = job, t0 = Sys.time())
 }

@@ -18,6 +18,9 @@
 #   8  Shiny is told when a panel shows or hides (jQuery «shown»/«hidden», or
 #      it never draws the Asesor's outputs); the question gets the focus even
 #      when Shiny draws it a moment after opening
+#   9  a panel that can't be closed (cerrar = FALSE, the staff advisor): no
+#      Cerrar in its header; hidden with its bubble from the start, first in
+#      the dock, no «x»; cerrar, alternar and the server's «cerrar» hide it
 # Run from project root:  Rscript tests/test_panel_lateral_js.R
 # =============================================================================
 cat("=== test_panel_lateral_js ===\n\n")
@@ -36,7 +39,7 @@ correr_node <- function(lineas) {
   writeLines(c(
     "var vm = require('vm'), fs = require('fs');",
     sprintf("var CODIGO = fs.readFileSync(%s, 'utf8');", jsonlite::toJSON(ruta_js, auto_unbox = TRUE)),
-    "function pagina(ancho, angosto) {",
+    "function pagina(ancho, angosto, conStaff) {",
     "  var P = { porId: {}, enviados: [], oyentes: {}, handlers: {}, guardado: {}, raiz: {} };",
     "  function el(id, clases, attrs) {",
     "    var e = { id: id, cls: new Set((clases || '').split(' ').filter(Boolean)), attrs: attrs || {}, hijos: [], style: {}, parentNode: null, ancho: 340 };",
@@ -47,6 +50,8 @@ correr_node <- function(lineas) {
     "    e.removeChild = function (h) { e.hijos = e.hijos.filter(function (x) { return x !== h; }); h.parentNode = null; delete P.porId[h.id]; };",
     "    e.querySelector = function () { return null; };",
     "    e.getBoundingClientRect = function () { return { width: e.style.width ? parseFloat(e.style.width) : e.ancho, height: e.alto || 0 }; };",
+    "    e.insertBefore = function (h, ref) { h.parentNode = e; var i = e.hijos.indexOf(ref); e.hijos.splice(i < 0 ? 0 : i, 0, h); if (h.id) P.porId[h.id] = h; };",
+    "    Object.defineProperty(e, 'firstChild', { get: function () { return e.hijos[0] || null; } });",
     "    e.children = e.hijos;",
     "    if (id) P.porId[id] = e;",
     "    return e;",
@@ -55,7 +60,8 @@ correr_node <- function(lineas) {
     "  var ase = el('ase-caja', 'hd-panel hd-panel-der', { 'data-estado': 'cerrado', 'data-icono': '<i>A</i>', 'data-titulo': 'Asesor' });",
     "  var notas = el('notas', 'hd-panel hd-panel-izq', { 'data-estado': 'cerrado', 'data-icono': '<i>N</i>', 'data-titulo': 'Notas' });",
     "  var borde = el(null, 'hd-panel-borde'); borde.parentNode = ase;",
-    "  function todos() { return [ase, notas]; }",
+    "  var staff = conStaff ? el('staff-caja', 'hd-panel hd-panel-der', { 'data-estado': 'oculto', 'data-cerrable': '0', 'data-icono': '<i>S</i>', 'data-titulo': 'Staff' }) : null;",
+    "  function todos() { return staff ? [ase, notas, staff] : [ase, notas]; }",
     "  P.mo = []; P.ro = []; P.jq = [];",
     "  var ctx = {",
     "    MutationObserver: function (f) { var o = { f: f, observe: function (n) { o.n = n; } }; P.mo.push(o); return o; },",
@@ -81,7 +87,7 @@ correr_node <- function(lineas) {
     "  };",
     "  ctx.window = ctx;",
     "  vm.createContext(ctx); vm.runInContext(CODIGO, ctx);",
-    "  P.H = ctx.hdPanel; P.ase = ase; P.notas = notas; P.dock = dock; P.borde = borde; P.ctx = ctx; P.el = el;",
+    "  P.H = ctx.hdPanel; P.staff = staff; P.ase = ase; P.notas = notas; P.dock = dock; P.borde = borde; P.ctx = ctx; P.el = el;",
     "  P.estado = function (p) { return p.attrs['data-estado']; };",
     "  P.par = function (id) { return P.porId['hd-burbuja-' + id] || null; };",
     "  return P;",
@@ -154,7 +160,20 @@ if (!nzchar(node)) {
     "P.H.abrir('ase-caja'); r.foco_tarde = foc === 1 && n === 3;",
     "P = pagina(390, true); foc = 0; P.ase.querySelector = function () { return { focus: function () { foc++; } }; };",
     "P.H.abrir('ase-caja'); r.foco_tel = foc === 0;",
-    "P = pagina(1293, false); n = 0; P.ase.querySelector = function () { n++; return null; }; P.H.abrir('ase-caja'); r.foco_tope = n === 40;"))
+    "P = pagina(1293, false); n = 0; P.ase.querySelector = function () { n++; return null; }; P.H.abrir('ase-caja'); r.foco_tope = n === 40;",
+    # 9. a panel that can't be closed
+    "P = pagina(1293, false, true); var ps = P.par('staff-caja');",
+    "r.s_ini = P.estado(P.staff); r.s_par = !!ps; r.s_botones = ps ? ps.hijos.length : -1; r.s_envio = P.enviados.indexOf('hdpanel_staff_caja=oculto') >= 0;",
+    "P.H.abrir('ase-caja'); P.H.ocultar('ase-caja'); r.s_primero = P.dock.hijos[0] === P.par('staff-caja') && P.dock.hijos.length === 2;",
+    "P.H.abrir('staff-caja'); P.H.ocultar('staff-caja'); r.s_primero2 = P.dock.hijos[0] === P.par('staff-caja') && P.dock.hijos.length === 2;",
+    "P.H.abrir('staff-caja'); r.s_abre = P.estado(P.staff) + ',' + !!P.par('staff-caja');",
+    "P.H.cerrar('staff-caja'); r.s_cerrar = P.estado(P.staff) + ',' + !!P.par('staff-caja');",
+    "P.H.abrir('staff-caja'); P.H.alternar('staff-caja'); r.s_alternar = P.estado(P.staff);",
+    "P.handlers['hd-panel']({ id: 'staff-caja', paso: 'cerrar' }); r.s_srv = P.estado(P.staff);",
+    "var antes = P.enviados.length; P.H.iniciar(); r.s_una = P.dock.hijos.filter(function (h) { return h.id === 'hd-burbuja-staff-caja'; }).length;",
+    "r.s_sin_reenvio = P.enviados.length === antes;",
+    "P.H.cerrar('ase-caja'); r.s_otro_cierra = P.estado(P.ase);",
+    "r.s_cerrable = [P.H.cerrable('staff-caja'), P.H.cerrable('ase-caja'), P.H.cerrable('no-existe')];"))
 
   cat("== 1. Estados ==\n")
   ok("1.1 al entrar: cerrado y sin burbujas", identical(r$ini, "cerrado") && r$ini_burbujas == 0L)
@@ -206,7 +225,28 @@ if (!nzchar(node)) {
   ok("8.2 la pregunta que llega despues de abrir recibe el foco", isTRUE(r$foco_tarde))
   ok("8.3 en el telefono no se enfoca (no abre el teclado)", isTRUE(r$foco_tel))
   ok("8.4 si nunca llega, deja de buscarla (40 intentos)", isTRUE(r$foco_tope))
+  cat("\n== 9. Panel que no se cierra (asesor de Staff) ==\n")
+  ok("9.1 al cargar: oculto, con su burbuja y sin «x», y el servidor lo sabe",
+     identical(r$s_ini, "oculto") && isTRUE(r$s_par) && r$s_botones == 1L && isTRUE(r$s_envio))
+  ok("9.2 su burbuja va primero aunque otra funcion se oculte despues, y tambien al ocultarla despues de otra",
+     isTRUE(r$s_primero) && isTRUE(r$s_primero2))
+  ok("9.3 abrir: abierto y sin burbuja", identical(r$s_abre, "abierto,false"))
+  ok("9.4 cerrar lo oculta y deja su burbuja", identical(r$s_cerrar, "oculto,true"))
+  ok("9.5 alternar abierto -> oculto; el «cerrar» del servidor tambien oculta",
+     identical(r$s_alternar, "oculto") && identical(r$s_srv, "oculto"))
+  ok("9.6 iniciar otra vez no duplica la burbuja ni vuelve a avisar al servidor", r$s_una == 1L && isTRUE(r$s_sin_reenvio))
+  ok("9.7 los demas paneles se siguen cerrando", identical(r$s_otro_cierra, "cerrado"))
+  ok("9.8 cerrable(): no / si / si (uno que no existe no cambia nada)", identical(unlist(r$s_cerrable), c(FALSE, TRUE, TRUE)))
 }
+
+if (!exists("tr", mode = "function")) tr <- function(k, ...) k
+h_si <- as.character(panel_lateral("p1", "der", "Uno", "robot", "cuerpo"))
+h_no <- as.character(panel_lateral("p2", "der", "Dos", "user-shield", "cuerpo", cerrar = FALSE))
+ok("9.9 R: por omision trae Cerrar, empieza cerrado y sin data-cerrable",
+   grepl("hd-panel-cerrar", h_si, fixed = TRUE) && grepl('data-estado="cerrado"', h_si, fixed = TRUE) && !grepl("data-cerrable", h_si, fixed = TRUE))
+ok("9.10 R: cerrar = FALSE no trae Cerrar, empieza oculto y lleva data-cerrable=\"0\"; Ocultar sigue",
+   !grepl("hd-panel-cerrar", h_no, fixed = TRUE) && grepl('data-estado="oculto"', h_no, fixed = TRUE) &&
+     grepl('data-cerrable="0"', h_no, fixed = TRUE) && grepl("hd-panel-ocultar", h_no, fixed = TRUE))
 
 cat(sprintf("\n=== test_panel_lateral_js: %d pass, %d fail ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)

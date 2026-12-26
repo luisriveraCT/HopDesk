@@ -8,12 +8,12 @@
 
 TIERS_TAB_KEYS <- c(
   "usuarios", "actividad", "security", "clients",
-  "invites", "hop_perms", "notifications", "global_audit", "tier_config"
+  "invites", "hop_perms", "notifications", "global_audit", "asesor_bitacora", "tier_config"
 )
 
 # Hopdesk-internal tools — a client session must never see that these exist,
 # not just be blocked from using them.
-TIERS_STAFF_ONLY_TABS <- c("security", "clients", "hop_perms", "notifications", "global_audit")
+TIERS_STAFF_ONLY_TABS <- c("security", "clients", "hop_perms", "notifications", "global_audit", "asesor_bitacora")
 
 tiers_visible_tab_keys <- function(is_staff) {
   if (isTRUE(is_staff)) TIERS_TAB_KEYS else setdiff(TIERS_TAB_KEYS, TIERS_STAFF_ONLY_TABS)

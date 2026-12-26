@@ -183,6 +183,12 @@ hd_registro <- list(
   asesor_contexto = list(nombre = "Asesor: notas de contexto (Ajustes)", clase = "D", archivo = "settings_asesor_contexto.R",
     agregar = character(), quitar = character(),
     notas = character()),
+  # The advisor's conversation log (Usuarios › Bitácora del asesor): no
+  # export and no cell copy -- a copy goes through the screen's own signed
+  # path (E2 paso 0 §3.3).
+  asesor_bitacora_indice = list(nombre = "Asesor: bitácora de conversaciones (Usuarios)", clase = "D", archivo = "asesor_bitacora_visor.R",
+    agregar = character(), quitar = c("copiar_celda", "excel"),
+    notas = character()),
   lista_pasivos = list(nombre = "Lista de pasivos", clase = "D", archivo = "pasivos_list_module.R",
     agregar = character(), quitar = character(),
     notas = character()),

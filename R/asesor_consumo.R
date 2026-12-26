@@ -41,6 +41,16 @@ ASESOR_TARIFAS <- data.frame(
 
 asesor_mes_utc <- function(ahora = Sys.time()) format(ahora, "%Y-%m", tz = "UTC")
 
+# The two advisors' profiles: the key's variable NAME, the cap, the brake and
+# the spending table (reportes/VEL_asesor_staff_paso0.md §2). A function, so
+# the staff constants (R/asesor_staff_*.R) may load after this file.
+asesor_perfil <- function(nombre = "cliente") switch(nombre,
+  cliente = list(nombre = "cliente", var_llave = "ANTHROPIC_API_KEY", tope_usd = ASESOR_TOPE_USD,
+                 apagado_usd = ASESOR_APAGADO_USD, consumo = ASESOR_CONSUMO_LLAVE),
+  staff   = list(nombre = "staff", var_llave = ASESOR_STAFF_VAR_LLAVE, tope_usd = ASESOR_STAFF_TOPE_USD,
+                 apagado_usd = ASESOR_STAFF_APAGADO_USD, consumo = ASESOR_STAFF_CONSUMO_LLAVE),
+  stop("asesor_perfil: perfil desconocido", call. = FALSE))
+
 # The four token counts of a response's usage (0 when absent).
 asesor_uso <- function(resp) {
   u <- resp$usage %||% list()
@@ -76,7 +86,7 @@ asesor_peor_caso <- function(cuerpo_json, max_tokens = ASESOR_MAX_TOKENS) {
 }
 
 # The month's table, strict: a failed read stop()s.
-asesor_consumo_leer <- function() leer_hd_admin(ASESOR_CONSUMO_LLAVE, .schema_asesor_consumo)
+asesor_consumo_leer <- function(perfil = asesor_perfil("cliente")) leer_hd_admin(perfil$consumo, .schema_asesor_consumo)
 
 asesor_usd_mes <- function(df, mes = asesor_mes_utc()) {
   if (!is.data.frame(df) || !nrow(df)) return(0)
@@ -90,14 +100,14 @@ asesor_preguntas_dia <- function(df, cid, user, dia) {
 
 # May a call of `peor` USD be made now? list(ok, motivo = "lectura" | "tope",
 # usd = the month so far, df = the table read).
-asesor_freno <- function(peor, ahora = Sys.time()) {
-  df <- tryCatch(asesor_consumo_leer(), error = function(e) e)
+asesor_freno <- function(peor, ahora = Sys.time(), perfil = asesor_perfil("cliente")) {
+  df <- tryCatch(asesor_consumo_leer(perfil), error = function(e) e)
   if (inherits(df, "error")) {
     cat("[ASESOR] consumo ilegible: el asesor se apaga en esta sesion\n", file = stderr())
     return(list(ok = FALSE, motivo = "lectura", usd = NA_real_, df = NULL))
   }
   usd <- asesor_usd_mes(df, asesor_mes_utc(ahora))
-  if (usd + peor > ASESOR_APAGADO_USD) return(list(ok = FALSE, motivo = "tope", usd = usd, df = df))
+  if (usd + peor > perfil$apagado_usd) return(list(ok = FALSE, motivo = "tope", usd = usd, df = df))
   list(ok = TRUE, motivo = NULL, usd = usd, df = df)
 }
 
@@ -105,11 +115,12 @@ asesor_freno <- function(peor, ahora = Sys.time()) {
 # (month, day, client, user). TRUE when written; FALSE (one line in stderr,
 # figures only) when not -- the caller turns the advisor off then. The write
 # carries a system event (T72): one staff-only row in hd-admin's log.
-asesor_consumo_sumar <- function(cid, user, dia, uso, usd, pregunta = FALSE, llamada = TRUE, ahora = Sys.time()) {
+asesor_consumo_sumar <- function(cid, user, dia, uso, usd, pregunta = FALSE, llamada = TRUE, ahora = Sys.time(),
+                                 perfil = asesor_perfil("cliente")) {
   mes <- asesor_mes_utc(ahora)
   ok <- tryCatch({
     ev <- evento_sistema("asesor", "asesor_consumo", tr("comun.asesor.log.consumo", cliente = cid))
-    modificar_hd_admin(ASESOR_CONSUMO_LLAVE, .schema_asesor_consumo, evento = ev, function(df) {
+    modificar_hd_admin(perfil$consumo, .schema_asesor_consumo, evento = ev, function(df) {
       df <- as.data.frame(df, stringsAsFactors = FALSE)
       k <- which(df$mes %in% mes & df$dia %in% dia & df$client_id %in% cid & df$user %in% user)
       if (!length(k)) {

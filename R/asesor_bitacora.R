@@ -117,3 +117,44 @@ asesor_bitacora_guardar <- function(cid, fila, mes) {
     evento = evento_parte_de("asesor_bitacora_guardar", modulo = "asesor", usuario = fila$usuario, home = .T87_CASA_STAFF))
   invisible(TRUE)
 }
+
+# ── Reading (the viewer, R/asesor_bitacora_visor.R) ─────────────────────────
+
+# The months a viewer offers, newest first: this one (UTC) and the 11 before
+# it, the 12 months the log is kept.
+asesor_bitacora_meses <- function(ahora = Sys.time(), n = 12L) {
+  p <- as.POSIXlt(ahora, tz = "UTC")
+  k <- ((p$year + 1900L) * 12L + p$mon) - seq_len(n) + 1L
+  sprintf("%04d-%02d", k %/% 12L, k %% 12L + 1L)
+}
+
+# A month or a conversation id that came from the browser is checked before
+# it becomes part of a key: nothing but AAAA-MM and a UUID.
+.asesor_bitacora_valida <- function(mes, conv_id = NULL) {
+  ok <- is.character(mes) && length(mes) == 1L && !is.na(mes) && grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", mes) &&
+    (is.null(conv_id) || (is.character(conv_id) && length(conv_id) == 1L && !is.na(conv_id) &&
+                          grepl("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", conv_id)))
+  if (!ok) stop("asesor_bitacora: mes o conversacion no validos", call. = FALSE)
+  invisible(TRUE)
+}
+
+# The month's index, newest first. Strict: a failed read stop()s (never an
+# empty month); a month with no question yet is an empty index.
+asesor_bitacora_indice_leer <- function(cid, mes) {
+  if (is.null(cid) || !nzchar(cid)) stop("asesor_bitacora_indice_leer: sin client_id", call. = FALSE)
+  .asesor_bitacora_valida(mes)
+  d <- leer_tabla_para_escribir(asesor_bitacora_indice_llave(mes), cid, .schema_asesor_bitacora_indice)
+  d <- d[order(d$fin, decreasing = TRUE), , drop = FALSE]
+  rownames(d) <- NULL
+  d
+}
+
+# One conversation, its questions in order. Strict, as the index.
+asesor_bitacora_conversacion_leer <- function(cid, mes, conv_id) {
+  if (is.null(cid) || !nzchar(cid)) stop("asesor_bitacora_conversacion_leer: sin client_id", call. = FALSE)
+  .asesor_bitacora_valida(mes, conv_id)
+  d <- leer_tabla_para_escribir(asesor_bitacora_llave(mes, conv_id), cid, .schema_asesor_bitacora)
+  d <- d[order(d$n), , drop = FALSE]
+  rownames(d) <- NULL
+  d
+}
