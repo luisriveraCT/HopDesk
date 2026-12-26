@@ -66,7 +66,7 @@ actividad_de <- function(cid) {
     viejoejemplo = r("x", "auth", "login", 24 * 300),
     NULL)
 }
-ESTADO <- list(falla = character())
+ESTADO <- list(falla = character(), ocultos = character())
 fuente <- function(nombre, valor) function(...) if (nombre %in% ESTADO$falla) stop("fuente caida") else valor
 CONSUMO_CLI <- data.frame(mes = c("2026-12", "2026-12", "2026-11"), dia = "2026-12-20",
                           client_id = c("norteficticio", "puertoinventado", "norteficticio"), user = "ana.ficticia",
@@ -79,6 +79,7 @@ ctx_staff <- function() list(
   registro = fuente("registro", REGISTRO), usuarios = fuente("usuarios", USUARIOS),
   invitaciones = fuente("invitaciones", INVITACIONES), huellas = fuente("huellas", HUELLAS),
   bloqueos = fuente("bloqueos", BLOQUEOS),
+  visible = function(cid) if ("visible" %in% ESTADO$falla) stop("caida") else !(tolower(cid) %in% ESTADO$ocultos),
   actividad = function(cid) if ("actividad" %in% ESTADO$falla || paste0("actividad_", cid) %in% ESTADO$falla) stop("caida") else actividad_de(cid),
   solicitudes_cliente = fuente("solicitudes_cliente", data.frame(status = c("pending", "approved", "pending"),
                                 notes = "Cliente referido por Transportes Norte Ficticio", stringsAsFactors = FALSE)),
@@ -263,6 +264,17 @@ ASESOR_STAFF_FUNCIONES$staff_pendientes <- function(...) stop("boom")
 r7 <- q(correr("staff_pendientes"))
 ok("7.7 una herramienta que truena: no_disponible con error_interno, ok", isTRUE(r7$ok) && identical(J(r7$contenido)$motivo, "error_interno"))
 ASESOR_STAFF_FUNCIONES$staff_pendientes <- orig
+tb7 <- asesor_tabla_nueva(); k7 <- asesor_codigo(tb7, "K", "norteficticio")
+ESTADO$ocultos <- "norteficticio"
+ok("7.8 un K que si conoce pero de un cliente que este staff no ve: cliente_desconocido en actividad y en usuarios",
+   identical(e(correr("staff_actividad_cliente", list(cliente = k7), tabla = tb7)), "cliente_desconocido") &&
+     identical(e(correr("staff_usuarios", list(cliente = k7), tabla = tb7)), "cliente_desconocido"))
+ESTADO$ocultos <- character(); ESTADO$falla <- "visible"
+ok("7.9 si no se puede saber si lo ve: no_disponible (ni datos ni «desconocido»)",
+   identical(J(correr("staff_actividad_cliente", list(cliente = k7), tabla = tb7)$contenido)$estado, "no_disponible") &&
+     identical(J(correr("staff_usuarios", list(cliente = k7), tabla = tb7)$contenido)$estado, "no_disponible"))
+ESTADO$falla <- character()
+ok("7.10 y si lo ve, responde", identical(J(correr("staff_actividad_cliente", list(cliente = k7), tabla = tb7)$contenido)$estado %||% "ok", "ok"))
 
 cat("\n== 8. Guardian: el archivo no lee ni escribe por su cuenta ==\n")
 llamadas <- local({

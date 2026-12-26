@@ -3426,6 +3426,7 @@
   "comun.asesor_staff.resumen_pregunta": "Resume el estado de este cliente: actividad, pendientes de la semana, faltantes del plan y lo que dicen sus notas.",
   "comun.asesor_staff.inicio": "Pregunta por los clientes de HopDesk, sus usuarios, los pendientes de administración o el consumo de los asesores. Dentro de un cliente también puedes preguntar por su tesorería.",
   "comun.asesor_staff.cambio_cliente": "Nueva conversación: cambiaste de cliente.",
+  "comun.asesor_staff.sin_registro": "No pude leer la lista de clientes de HopDesk: la pregunta no se mandó. Intenta de nuevo.",
   "comun.asesor_staff.log.descripcion": "Pregunta al asesor de Staff",
   "comun.asesor_staff.log.tope": "El asesor de Staff llegó a su tope del mes",
   "comun.asesor_staff.herramienta.staff_clientes": "Clientes",

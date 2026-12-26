@@ -16,6 +16,10 @@
 #   9  asesor_staff_activo(): staff session, dev bucket, the STAFF key (the
 #      client advisor's key never stands in), can_use_asesor_staff (only the
 #      top tier by default)
+#  10  who asks bounds what is read: the top tier every client; any other
+#      staff member only their allowed_clients and live grants -- the other
+#      clients' usuarios.rds are never read, their invitations, consumption
+#      and activity never reach the ctx; without a person, nothing is read
 # Run from project root:  Rscript tests/test_asesor_staff_contexto.R
 # =============================================================================
 cat("=== test_asesor_staff_contexto ===\n\n")
@@ -81,10 +85,12 @@ REALES <- unique(c(REALES, "norteficticio", "puertoinventado", "viejoejemplo", "
                    "Telefono de Ana", "hashfalso"))
 assign("REALES", REALES, envir = globalenv())
 
+# Who asks: the top tier (every client).
+PRINC_P <- list(usuario = "mouse", principal = TRUE, permitidos = character())
 sembrar()
 escrituras0 <- .mem_escrituras
 memo <- new.env(parent = emptyenv())
-ctx <- asesor_staff_contexto("mouse", memo = memo, ahora = AHORA)
+ctx <- asesor_staff_contexto(PRINC_P, memo = memo, ahora = AHORA)
 
 cat("== 1. Fuentes y columnas ==\n")
 reg <- ctx$registro()
@@ -98,7 +104,7 @@ ok("1.3 invitaciones: sin token, correo ni nombre", identical(names(inv), c("cli
 ok("1.4 solicitudes de cliente: solo status (sin notas ni nombre)", identical(names(ctx$solicitudes_cliente()), "status"))
 ok("1.5 correos: solo status (sin destinatario, asunto ni HTML)", identical(names(ctx$correos()), "status"))
 ok("1.6 avisos: solo read_by (sin mensaje)", identical(names(ctx$avisos()), "read_by"))
-ok("1.7 accesos: vencimiento y revocado", identical(names(ctx$accesos()), c("expires_at", "revoked")))
+ok("1.7 accesos: a quien, de que cliente, vencimiento y revocado (para saber que ve cada quien)", identical(names(ctx$accesos()), c("grantee", "client_id", "expires_at", "revoked")))
 ok("1.8 consumo de clientes: mes, cliente, preguntas y usd", identical(names(ctx$consumo_clientes()), c("mes", "client_id", "preguntas", "usd")))
 todo <- paste(capture.output(str(list(reg[, -2], us, inv, ctx$solicitudes_cliente(), ctx$correos(), ctx$avisos(), ctx$huellas(),
                                       ctx$actividad("norteficticio")))), collapse = "\n")
@@ -110,13 +116,13 @@ ok("2.1 un objeto que no existe es una tabla vacia: emergencia y consumo de staf
    nrow(ctx$emergencia()) == 0L && nrow(ctx$consumo_staff()) == 0L)
 ok("2.2 solicitudes de salto inexistentes: tabla vacia con status", identical(names(ctx$solicitudes_salto()), "status"))
 assign(".mem_falla", c(.mem_falla, HD("hop_grants.rds")), envir = globalenv())
-ctx2 <- asesor_staff_contexto("mouse", ahora = AHORA)
+ctx2 <- asesor_staff_contexto(PRINC_P, ahora = AHORA)
 ok("2.3 una lectura fallida se detiene (nunca una tabla vacia)", inherits(tryCatch(ctx2$accesos(), error = function(e) e), "error"))
 assign(".mem_falla", setdiff(.mem_falla, HD("hop_grants.rds")), envir = globalenv())
 ok("2.4 la falla no se guardo: al volver S3, la misma sesion lee", nrow(ctx2$accesos()) == 1L)
 r_nd <- J(asesor_staff_correr_herramienta("staff_pendientes", list(), "staff_pendientes",
                                           usuario_de("finance", user = "mouse", is_staff = TRUE),
-                                          { m <- asesor_staff_contexto("mouse", ahora = AHORA)
+                                          { m <- asesor_staff_contexto(PRINC_P, ahora = AHORA)
                                             assign(".mem_falla", c(.mem_falla, HD("email_queue.rds")), envir = globalenv()); m },
                                           asesor_tabla_nueva())$contenido)
 assign(".mem_falla", setdiff(.mem_falla, HD("email_queue.rds")), envir = globalenv())
@@ -126,10 +132,10 @@ cat("\n== 3. Memo ==\n")
 invisible(ctx$registro())
 assign(".mem_falla", c(.mem_falla, HD("client_registry.rds")), envir = globalenv())
 ok("3.1 dentro de los 10 minutos no vuelve a S3 (S3 caido y aun responde)", nrow(ctx$registro()) == 3L)
-ctx_tarde <- asesor_staff_contexto("mouse", memo = memo, ahora = AHORA + ASESOR_STAFF_MEMO_S + 1)
+ctx_tarde <- asesor_staff_contexto(PRINC_P, memo = memo, ahora = AHORA + ASESOR_STAFF_MEMO_S + 1)
 ok("3.2 pasado el tiempo vuelve a leer (y S3 caido lo dice)", inherits(tryCatch(ctx_tarde$registro(), error = function(e) e), "error"))
 assign(".mem_falla", setdiff(.mem_falla, HD("client_registry.rds")), envir = globalenv())
-ctx_antes <- asesor_staff_contexto("mouse", memo = memo, ahora = AHORA - 5)
+ctx_antes <- asesor_staff_contexto(PRINC_P, memo = memo, ahora = AHORA - 5)
 assign(".mem_falla", c(.mem_falla, HD("client_registry.rds")), envir = globalenv())
 ok("3.3 un reloj que va hacia atras no usa el memo", inherits(tryCatch(ctx_antes$registro(), error = function(e) e), "error"))
 assign(".mem_falla", setdiff(.mem_falla, HD("client_registry.rds")), envir = globalenv())
@@ -142,20 +148,20 @@ cat("\n== 4. Usuarios por carpeta de cliente ==\n")
 ok("4.1 solo de los clientes activos (la carpeta del archivado, que falla, no se lee)",
    nrow(us) == 3L && setequal(us$client_id, c("norteficticio", "puertoinventado")))
 assign(".mem_falla", c(.mem_falla, "puertoinventado/usuarios.rds"), envir = globalenv())
-ctx4 <- asesor_staff_contexto("mouse", ahora = AHORA)
+ctx4 <- asesor_staff_contexto(PRINC_P, ahora = AHORA)
 ok("4.2 una carpeta que no se lee deja toda la fuente sin leer", inherits(tryCatch(ctx4$usuarios(), error = function(e) e), "error"))
 assign(".mem_falla", setdiff(.mem_falla, "puertoinventado/usuarios.rds"), envir = globalenv())
 rm("puertoinventado/usuarios.rds", envir = .mem)
 ok("4.3 un cliente activo sin archivo de usuarios: cero filas suyas, sin error",
-   setequal(asesor_staff_contexto("mouse", ahora = AHORA)$usuarios()$client_id, "norteficticio"))
+   setequal(asesor_staff_contexto(PRINC_P, ahora = AHORA)$usuarios()$client_id, "norteficticio"))
 sembrar()
 
 cat("\n== 5. Huellas ==\n")
-ctx5 <- asesor_staff_contexto("mouse", ahora = AHORA)
+ctx5 <- asesor_staff_contexto(PRINC_P, ahora = AHORA)
 ok("5.1 Ana tiene huella; Beto y Carla no", identical(ctx5$huellas()$username, "ana.ficticia"))
 viejo <- Sys.getenv("HOPDESK_PASSKEY_RP"); Sys.unsetenv("HOPDESK_PASSKEY_RP")
 ok("5.2 sin passkeys configuradas: la fuente no se lee (nunca «nadie tiene huella»)",
-   inherits(tryCatch(asesor_staff_contexto("mouse", ahora = AHORA)$huellas(), error = function(e) e), "error"))
+   inherits(tryCatch(asesor_staff_contexto(PRINC_P, ahora = AHORA)$huellas(), error = function(e) e), "error"))
 Sys.setenv(HOPDESK_PASSKEY_RP = viejo)
 
 cat("\n== 6. Actividad ==\n")
@@ -163,7 +169,7 @@ a <- ctx5$actividad("norteficticio")
 ok("6.1 solo ts, usuario, modulo y accion", identical(names(a), c("ts", "user", "module", "action")) && nrow(a) == 1L)
 ok("6.2 un cliente sin bloque vivo: tabla vacia", nrow(ctx5$actividad("puertoinventado")) == 0L)
 assign(".mem_falla", c(.mem_falla, "norteficticio/app_audit.rds"), envir = globalenv())
-ok("6.3 un bloque que no se lee se detiene", inherits(tryCatch(asesor_staff_contexto("mouse", ahora = AHORA)$actividad("norteficticio"),
+ok("6.3 un bloque que no se lee se detiene", inherits(tryCatch(asesor_staff_contexto(PRINC_P, ahora = AHORA)$actividad("norteficticio"),
                                                               error = function(e) e), "error"))
 assign(".mem_falla", setdiff(.mem_falla, "norteficticio/app_audit.rds"), envir = globalenv())
 
@@ -173,7 +179,7 @@ ok("7.1 ninguna escritura a S3 en toda la prueba", .mem_escrituras == 0L)
 cat("\n== 8. Las herramientas sobre este ctx ==\n")
 STAFF <- usuario_de("finance", extra = c("can_approve_clients", "can_view_client_audit_logs", "can_manage_hopdesk_perms"),
                     user = "mouse", is_staff = TRUE)
-tb <- asesor_tabla_nueva(); ctx8 <- asesor_staff_contexto("mouse", ahora = AHORA)
+tb <- asesor_tabla_nueva(); ctx8 <- asesor_staff_contexto(PRINC_P, ahora = AHORA)
 ofr <- asesor_staff_herramientas_ofrecidas(STAFF)
 corre <- function(id, e = stats::setNames(list(), character())) asesor_staff_correr_herramienta(id, e, ofr, STAFF, ctx8, tb)
 c1 <- corre("staff_clientes", list(estado = "todos"))
@@ -212,5 +218,48 @@ ok("9.8 staff de nivel hopdesk sin el permiso: no; con el permiso suelto: si",
      isTRUE(asesor_staff_activo(usuario_de("hopdesk", extra = "can_use_asesor_staff", is_staff = TRUE), DEV, con_llave = TRUE)))
 ok("9.9 NULL: no", !asesor_staff_activo(NULL, DEV, con_llave = TRUE))
 ok("9.10 el permiso es interno", isTRUE(PERMISOS$can_use_asesor_staff$interno))
+
+cat("\n== 10. Quien pregunta acota lo que se lee ==\n")
+info_de <- function(tier, user = "luis", permitidos = "[]", is_staff = TRUE)
+  list(user = user, tier = tier, is_staff = is_staff, allowed_clients = permitidos)
+ok("10.1 la persona: el nivel principal ve todo; otro staff con sus allowed_clients; un cliente o sin usuario: NULL",
+   isTRUE(asesor_staff_persona(info_de(nivel_tope(), "Mouse"))$principal) &&
+     identical(asesor_staff_persona(info_de(nivel_tope(), "Mouse"))$usuario, "mouse") &&
+     identical(asesor_staff_persona(info_de("hopdesk", permitidos = "[\"PuertoInventado\"]"))$permitidos, "puertoinventado") &&
+     isFALSE(asesor_staff_persona(info_de("hopdesk"))$principal) &&
+     is.null(asesor_staff_persona(info_de(nivel_tope(), is_staff = FALSE))) && is.null(asesor_staff_persona(info_de("hopdesk", user = ""))) &&
+     is.null(asesor_staff_persona(NULL)) && identical(asesor_staff_persona(info_de("hopdesk", permitidos = "no es json"))$permitidos, character()))
+sembrar()
+# luis (hopdesk): puertoinventado by allowed_clients; norteficticio by a live grant.
+LUIS <- asesor_staff_persona(info_de("hopdesk", permitidos = "[\"puertoinventado\"]"))
+cl <- asesor_staff_contexto(LUIS, ahora = AHORA)
+ok("10.2 con su permiso y su acceso vigente ve los dos clientes activos", setequal(cl$registro()$client_id, c("norteficticio", "puertoinventado")))
+SOLO <- asesor_staff_persona(info_de("hopdesk", user = "otra", permitidos = "[\"puertoinventado\"]"))
+cs <- asesor_staff_contexto(SOLO, ahora = AHORA)
+ok("10.3 sin acceso vigente, solo su cliente permitido", identical(cs$registro()$client_id, "puertoinventado"))
+# norteficticio's folder must not be read for «otra»: make its read fail.
+assign(".mem_falla", c(.mem_falla, "norteficticio/usuarios.rds"), envir = globalenv())
+u3 <- tryCatch(cs$usuarios(), error = function(e) e)
+ok("10.4 usuarios(): solo la carpeta de su cliente (la de otro, que falla, ni se lee)",
+   is.data.frame(u3) && setequal(u3$client_id, "puertoinventado") && identical(u3$username, "carla.ejemplo"))
+ok("10.5 el nivel principal sí lee todas: la carpeta que falla lo detiene",
+   inherits(tryCatch(asesor_staff_contexto(PRINC_P, ahora = AHORA)$usuarios(), error = function(e) e), "error"))
+assign(".mem_falla", setdiff(.mem_falla, "norteficticio/usuarios.rds"), envir = globalenv())
+ok("10.6 invitaciones y consumo: solo de sus clientes", nrow(cs$invitaciones()) == 0L && nrow(cs$consumo_clientes()) == 0L &&
+     nrow(cl$invitaciones()) == 1L && nrow(cl$consumo_clientes()) == 1L)
+ok("10.7 la actividad de un cliente que no ve se detiene sin leerse; visible() lo dice",
+   inherits(tryCatch(cs$actividad("norteficticio"), error = function(e) e), "error") && !cs$visible("norteficticio") &&
+     isTRUE(cs$visible("PuertoInventado")) && isTRUE(cl$visible("norteficticio")))
+ok("10.8 un acceso vencido o revocado no cuenta", {
+  sembrar()
+  poner(HD("hop_grants.rds"), data.frame(id = c("g1", "g2"), request_id = "r", grantee = "otra", client_id = c("norteficticio", "viejoejemplo"),
+    granted_by = "mouse", granted_at = AHORA - 60, expires_at = c(AHORA - 1, AHORA + 3600), revoked = c(FALSE, TRUE), stringsAsFactors = FALSE))
+  identical(asesor_staff_contexto(SOLO, ahora = AHORA)$registro()$client_id, "puertoinventado") })
+ok("10.9 los nombres para codificar son los de todo el registro (solo client_id y nombre)", {
+  n <- cs$nombres_clientes(); setequal(n$client_id, c("norteficticio", "puertoinventado", "viejoejemplo")) &&
+    identical(names(n), c("client_id", "display_name")) })
+ok("10.10 sin persona no hay ctx", inherits(tryCatch(asesor_staff_contexto(NULL), error = function(e) e), "error") &&
+     inherits(tryCatch(asesor_staff_contexto("mouse"), error = function(e) e), "error"))
+ok("10.11 nada se escribio", .mem_escrituras == 0L)
 
 terminar_prueba("test_asesor_staff_contexto")

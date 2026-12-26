@@ -19,6 +19,9 @@
 #      client advisor's alone; the daily limit of 40; a failed read
 #   6  guardians: no jump assignment, no client key, no Sys.getenv, the new
 #      actions classified S
+#   7  client names and client_ids typed by hand go out as K (the jumped
+#      client keeps its K001) and come back as names; without the registry
+#      nothing is sent; the Staff tools get the person who asks
 # Run from project root:  Rscript tests/test_asesor_staff_module.R
 # =============================================================================
 cat("=== test_asesor_staff_module ===\n\n")
@@ -68,7 +71,9 @@ r_ <- function(x) shiny::reactive(x)
 SALTO <- NULL
 shared_de <- function(u = STAFF, salto = NULL) {
   SALTO <<- shiny::reactiveVal(salto)
-  list(usuario = r_(u), effective_client_id = shiny::reactive(SALTO() %||% "hd-staff"),
+  list(usuario = r_(u), current_user_info = r_(list(user = u$user, name = u$user, tier = u$tier_real %||% u$tier,
+                                                    is_staff = u$is_staff, allowed_clients = "[]", client_id = "hd-staff")),
+       effective_client_id = shiny::reactive(SALTO() %||% "hd-staff"),
        home_client_id = r_("hd-staff"), jump_client_id = SALTO, tier_efectivo = r_(u$tier),
        moneda_base_cliente = r_(list(moneda = "MXN")), company_map = r_(CMAP), empresas_db = r_(EMPRESAS),
        df_combined_AR = r_(DF_AR), df_combined_AP = r_(DF_AP), pagar_hoy_db = r_(AGENDA),
@@ -266,5 +271,73 @@ ok("6.3 las acciones nuevas son de clase S", identical(ACCIONES_STAFF$asesor_sta
 ok("6.4 el system de Staff no lleva fecha, usuario ni cliente", !grepl("[0-9]{4}-[0-9]{2}", ASESOR_STAFF_SISTEMA) &&
      !grepl("networks|mouse|hd-admin", ASESOR_STAFF_SISTEMA))
 ok("6.5 el system del cliente no cambió", identical(asesor_sistema_bloques(asesor_conversacion_nueva(character()))[[1]]$text, ASESOR_SISTEMA))
+
+cat("\n== 7. Nombres de cliente escritos a mano ==\n")
+REG_K <- data.frame(client_id = c("networks", "norteficticio", "puertoinventado"),
+                    display_name = c("Networks Ficticia SA", "Transportes Norte Ficticio", "Puerto Inventado Logistica"),
+                    status = "active", stringsAsFactors = FALSE)
+s3_memoria_reset(); assign("hd-admin/client_registry.rds", REG_K, envir = .mem)
+reiniciar(list(resp_texto("K002 va mejor que K003."), resp_texto("Listo.")))
+correr_modulo({
+  output$panel
+  SALTO("networks"); session$flushReact()
+  session$setInputs(enviar_txt = list(texto = "¿Cómo va transportes norte ficticio contra PuertoInventado y Networks?", n = 1))
+  m <- cuerpo(1)$messages[[1]]$content[[1]]$text
+  ok("7.1 los nombres y client_ids escritos salen como K; el del salto sigue siendo K001",
+     grepl("K002 contra K003 y K001?", m, fixed = TRUE) && grepl("Estas dentro del cliente K001.", m, fixed = TRUE), m)
+  ok("7.2 ningún nombre ni client_id en lo que se mandó",
+     !any(grepl("norte ficticio|puertoinventado|networks|puerto inventado", API$cuerpos[1], ignore.case = TRUE)))
+  ok("7.3 la persona sigue viendo lo que escribió", grepl("transportes norte ficticio contra PuertoInventado", html(output$mensajes$html), fixed = TRUE))
+  ok("7.4 la respuesta vuelve con los nombres", grepl("Transportes Norte Ficticio va mejor que Puerto Inventado Logistica",
+                                                      html(output$mensajes$html), fixed = TRUE))
+})
+# A failed registry read (never memoized): a fresh session where it fails.
+s3_memoria_reset(); assign("hd-admin/client_registry.rds", REG_K, envir = .mem)
+assign(".mem_falla", c(.mem_falla, "hd-admin/client_registry.rds"), envir = globalenv())
+reiniciar(list(resp_texto("No debió llamarse.")))
+correr_modulo({
+  output$panel
+  SALTO("networks"); session$flushReact()
+  n0 <- API$llamadas
+  session$setInputs(enviar_txt = list(texto = "¿Y Networks?", n = 2))
+  ok("7.5 sin poder leer el registro: no se manda y lo dice", API$llamadas == n0 &&
+       grepl(tr("comun.asesor_staff.sin_registro"), html(output$mensajes$html), fixed = TRUE) &&
+       identical(session$returned$conversacion()$pantalla[[length(session$returned$conversacion()$pantalla)]]$rol, "aviso"))
+  session$setInputs(resumen_clic = 1)
+  ok("7.6 tampoco con el botón de resumen, y el aviso se ve otra vez", API$llamadas == n0 &&
+       lengths(regmatches(html(output$mensajes$html), gregexpr(tr("comun.asesor_staff.sin_registro"), html(output$mensajes$html), fixed = TRUE))) == 2L)
+  assign(".mem_falla", setdiff(.mem_falla, "hd-admin/client_registry.rds"), envir = globalenv())
+})
+s3_memoria_reset(); reiniciar(list(resp_tools(bloque_tool("s1", "staff_pendientes")), resp_texto("Ok.")))
+CTX_VISTO <- list()
+correr_modulo({
+  output$panel
+  session$setInputs(enviar_txt = list(texto = "¿Pendientes?", n = 1))
+  ok("7.7 la herramienta de Staff recibe a quien pregunta, con su nivel real (principal: ve todo)",
+     length(CTX_VISTO) == 1L && identical(CTX_VISTO[[1]]$usuario, "mouse") && is.function(CTX_VISTO[[1]]$visible) &&
+       isTRUE(CTX_VISTO[[1]]$visible("cualquiera")))
+})
+cod <- function(texto, reg) { tb <- asesor_tabla_nueva(); list(t = asesor_staff_codificar_clientes(texto, tb, reg), tb = tb) }
+REG_X <- data.frame(client_id = c("norte", "nortesur", "ab", "puntos"),
+                    display_name = c("Norte", "Norte Sur SA", "AB", "P.U. (Ficticia) \\E SA"), stringsAsFactors = FALSE)
+x1 <- cod("Norte Sur SA y Norte, nortesur; nortes, subnorte y norteño no; AB tampoco", REG_X)
+ok("7.9 lo más largo primero, palabra completa, sin mayúsculas; menos de 3 letras se queda",
+   identical(x1$t, "K001 y K002, K001; nortes, subnorte y norteño no; AB tampoco"), x1$t)
+ok("7.10 el código guarda el nombre: la respuesta lo traduce", identical(asesor_traducir("K001 y K002", x1$tb), "Norte Sur SA y Norte"))
+x2 <- cod("¿Y P.U. (Ficticia) \\E SA? ¿y PxU?", REG_X)
+ok("7.11 los signos del nombre se buscan tal cual", identical(x2$t, "¿Y K001? ¿y PxU?"), x2$t)
+ok("7.12 sin registro, vacío o texto vacío: el texto igual", identical(cod("Norte", NULL)$t, "Norte") &&
+     identical(cod("Norte", REG_X[0, ])$t, "Norte") && identical(cod("", REG_X)$t, ""))
+SIN_PERM <- usuario_de("hopdesk", extra = "can_use_asesor_staff", user = "luis", is_staff = TRUE)
+s3_memoria_reset(); assign("hd-admin/client_registry.rds", REG_K, envir = .mem)
+reiniciar(list(resp_tools(bloque_tool("s1", "staff_pendientes")), resp_texto("Ok.")))
+CTX_VISTO <- list()
+correr_modulo({
+  output$panel
+  session$setInputs(enviar_txt = list(texto = "¿Pendientes?", n = 1))
+  ok("7.8 otro nivel de Staff sin clientes permitidos: su ctx no ve ninguno",
+     length(CTX_VISTO) == 1L && identical(CTX_VISTO[[1]]$usuario, "luis") && !CTX_VISTO[[1]]$visible("networks") &&
+       nrow(CTX_VISTO[[1]]$registro()) == 0L)
+}, shared = shared_de(u = SIN_PERM))
 
 terminar_prueba("test_asesor_staff_module")

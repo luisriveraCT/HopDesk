@@ -3426,6 +3426,7 @@
   "comun.asesor_staff.resumen_pregunta": "Summarize this client's status: activity, this week's pending items, gaps in the plan and what its notes say.",
   "comun.asesor_staff.inicio": "Ask about HopDesk's clients, their users, pending admin items or the advisors' usage. Inside a client you can also ask about its treasury.",
   "comun.asesor_staff.cambio_cliente": "New conversation: you changed client.",
+  "comun.asesor_staff.sin_registro": "I couldn't read HopDesk's client list: the question was not sent. Try again.",
   "comun.asesor_staff.log.descripcion": "Question to the staff advisor",
   "comun.asesor_staff.log.tope": "The staff advisor reached its monthly cap",
   "comun.asesor_staff.herramienta.staff_clientes": "Clients",

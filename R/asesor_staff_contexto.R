@@ -2,7 +2,7 @@
 # R/asesor_staff_contexto.R -- what the staff advisor's tools read
 # (reportes/VEL_asesor_staff_paso0.md §3.1)
 #
-# asesor_staff_contexto(usuario, memo) builds the `ctx` that
+# asesor_staff_contexto(persona, memo) builds the `ctx` that
 # R/asesor_staff_herramientas.R reads. Every source:
 #   - is read only when a tool asks for it, and kept in `memo` (one per
 #     session, session$userData) for ASESOR_STAFF_MEMO_S: a conversation
@@ -18,6 +18,15 @@
 # whole source unreadable (never a count without that client).
 # Passkeys are kept by fingerprint (.pk_huella()); huellas() answers which of
 # those users have one, computing their fingerprints here.
+#
+# Who asks (asesor_staff_persona()) bounds what is read: the top tier sees
+# every client; any other staff member only the clients the context switcher
+# offers them (their allowed_clients plus the clients of their live visit
+# grants), so registro(), usuarios() -- only those folders are read --,
+# invitaciones(), consumo_clientes() and actividad() keep to those clients.
+# The HopDesk-wide counts (requests, grants, e-mail queue, locks, notices)
+# stay whole: they carry no client's data. nombres_clientes() is the whole
+# registry's names, only to code what the person typed (never shown).
 # =============================================================================
 
 ASESOR_STAFF_MEMO_S <- 600
@@ -39,6 +48,31 @@ asesor_staff_activo <- function(u, bucket = tryCatch(.s3_bucket(), error = funct
   if (!isTRUE(con_llave)) return(FALSE)
   if (!isTRUE(puede(u, "can_use_asesor_staff"))) return(FALSE)
   length(asesor_staff_herramientas_ofrecidas(u)) > 0L
+}
+
+# Who asks, from the session's current_user_info() (the REAL tier, never
+# «ver como»): list(usuario, principal, permitidos) or NULL when it is not a
+# staff session.
+asesor_staff_persona <- function(info) {
+  if (!is.list(info) || !isTRUE(info$is_staff)) return(NULL)
+  u <- tolower(trimws(as.character(info$user %||% "")[1]))
+  if (is.na(u) || !nzchar(u)) return(NULL)
+  per <- tryCatch(jsonlite::fromJSON(as.character(info$allowed_clients %||% "[]")[1]), error = function(e) character())
+  per <- tolower(trimws(as.character(unlist(per))))
+  list(usuario = u, principal = isTRUE(nivel_es_tope(info$tier)), permitidos = unique(per[!is.na(per) & nzchar(per)]))
+}
+
+# The clients `persona` may see: NULL (every one, the top tier) or their
+# allowed_clients plus the clients of their live visit grants (`accesos`:
+# grantee, client_id, expires_at, revoked), as the context switcher offers.
+.asc_visibles <- function(persona, accesos, ahora) {
+  if (isTRUE(persona$principal)) return(NULL)
+  a <- accesos
+  ok <- tolower(trimws(as.character(a$grantee))) %in% persona$usuario & !(a$revoked %in% TRUE)
+  vence <- .ast_momento(a$expires_at)
+  ok <- ok & (is.na(vence) | vence > ahora)
+  dados <- tolower(trimws(as.character(a$client_id[ok])))
+  unique(c(persona$permitidos, dados[!is.na(dados) & nzchar(dados)]))
 }
 
 # A strict read of `key` in `cid`'s folder: the object, NULL when S3 says it
@@ -71,8 +105,10 @@ asesor_staff_activo <- function(u, bucket = tryCatch(.s3_bucket(), error = funct
   as.data.frame(x[, c("ts", "user", "module", "action"), drop = FALSE], stringsAsFactors = FALSE)
 }
 
-asesor_staff_contexto <- function(usuario, memo = new.env(parent = emptyenv()), ahora = Sys.time(),
+asesor_staff_contexto <- function(persona, memo = new.env(parent = emptyenv()), ahora = Sys.time(),
                                   memo_s = ASESOR_STAFF_MEMO_S) {
+  if (!is.list(persona) || !is.character(persona$usuario) || !nzchar(persona$usuario))
+    stop("[asesor_staff] no staff person for the ctx", call. = FALSE)
   ahora_num <- as.numeric(ahora)
   # The source `nombre`, from memo while fresh; a failure is never kept.
   fuente <- function(nombre, leer) function(...) {
@@ -83,26 +119,39 @@ asesor_staff_contexto <- function(usuario, memo = new.env(parent = emptyenv()), 
     v
   }
   hd <- function(key, schema_fn, columnas) function() .asc_tabla(key, .HD_ADMIN_CID, schema_fn, columnas)
-  registro <- fuente("registro", hd("client_registry.rds", .schema_client_registry,
-                                    c("client_id", "display_name", "max_users", "current_users", "status", "created_at")))
-  usuarios <- fuente("usuarios", function() {
+  registro_todo <- fuente("registro", hd("client_registry.rds", .schema_client_registry,
+                                         c("client_id", "display_name", "max_users", "current_users", "status", "created_at")))
+  accesos <- fuente("accesos", hd("hop_grants.rds", .schema_hop_grants, c("grantee", "client_id", "expires_at", "revoked")))
+  visibles <- function() .asc_visibles(persona, if (isTRUE(persona$principal)) NULL else accesos(), ahora)
+  # Keeps the rows of the clients this person may see (all for the top tier).
+  propios <- function(df) {
+    v <- visibles()
+    if (is.null(v)) df else df[tolower(trimws(as.character(df$client_id))) %in% v, , drop = FALSE]
+  }
+  registro <- function() propios(registro_todo())
+  usuarios <- function() {
     reg <- registro()
-    cids <- unique(tolower(trimws(as.character(reg$client_id[!reg$status %in% "archived"]))))
+    cids <- sort(unique(tolower(trimws(as.character(reg$client_id[!reg$status %in% "archived"])))))
     cids <- cids[!is.na(cids) & nzchar(cids)]
-    cols <- c("username", "tier", "client_id", "last_login", "activo", "deleted")
-    partes <- lapply(cids, function(cid) {
-      df <- .asc_tabla("usuarios.rds", cid, .schema_usuarios_init, cols)
-      df$client_id <- rep(cid, nrow(df))
-      df
-    })
-    if (!length(partes)) return(.asc_tabla("usuarios.rds", .HD_ADMIN_CID, .schema_usuarios_init, cols)[0, , drop = FALSE])
-    do.call(rbind, partes)
-  })
+    fuente(paste0("usuarios:", paste(cids, collapse = ",")), function() {
+      cols <- c("username", "tier", "client_id", "last_login", "activo", "deleted")
+      partes <- lapply(cids, function(cid) {
+        df <- .asc_tabla("usuarios.rds", cid, .schema_usuarios_init, cols)
+        df$client_id <- rep(cid, nrow(df))
+        df
+      })
+      if (!length(partes)) return(.asc_tabla("usuarios.rds", .HD_ADMIN_CID, .schema_usuarios_init, cols)[0, , drop = FALSE])
+      do.call(rbind, partes)
+    })()
+  }
   list(
-    ahora = ahora, usuario = tolower(trimws(as.character(usuario %||% ""))),
+    ahora = ahora, usuario = persona$usuario,
     registro = registro,
     usuarios = usuarios,
-    invitaciones = fuente("invitaciones", hd("pending_invites.rds", .schema_pending_invites, c("client_id", "status", "expires_at"))),
+    visible = function(cid) { v <- visibles(); is.null(v) || tolower(trimws(as.character(cid))) %in% v },
+    nombres_clientes = function() registro_todo()[, c("client_id", "display_name"), drop = FALSE],
+    invitaciones = function() propios(fuente("invitaciones", hd("pending_invites.rds", .schema_pending_invites,
+                                                                 c("client_id", "status", "expires_at")))()),
     huellas = fuente("huellas", function() {
       cfg <- .pk_cfg()
       if (is.null(cfg)) stop("[asesor_staff] passkeys are off", call. = FALSE)
@@ -116,15 +165,18 @@ asesor_staff_contexto <- function(usuario, memo = new.env(parent = emptyenv()), 
     bloqueos = fuente("bloqueos", hd(LOGIN_INTENTOS_KEY, .login_intentos_schema, c("bloqueado_hasta"))),
     actividad = function(cid) {
       cid <- tolower(trimws(as.character(cid)))
+      v <- visibles()
+      if (!is.null(v) && !cid %in% v) stop("[asesor_staff] that client is not visible to this person", call. = FALSE)
       fuente(paste0("actividad:", cid), function() .asc_actividad(cid))()
     },
     solicitudes_cliente = fuente("solicitudes_cliente", hd("client_requests.rds", .schema_client_requests, c("status"))),
     solicitudes_salto = fuente("solicitudes_salto", hd("hop_requests.rds", .schema_hop_requests, c("status"))),
-    accesos = fuente("accesos", hd("hop_grants.rds", .schema_hop_grants, c("expires_at", "revoked"))),
+    accesos = accesos,
     correos = fuente("correos", hd("email_queue.rds", .schema_email_queue, c("status"))),
     emergencia = fuente("emergencia", hd("emergency_lock.rds", .schema_emergency_lock, c("username"))),
     avisos = fuente("avisos", hd("notifications.rds", .schema_notifications, c("read_by"))),
-    consumo_clientes = fuente("consumo_clientes", hd(ASESOR_CONSUMO_LLAVE, .schema_asesor_consumo, c("mes", "client_id", "preguntas", "usd"))),
+    consumo_clientes = function() propios(fuente("consumo_clientes", hd(ASESOR_CONSUMO_LLAVE, .schema_asesor_consumo,
+                                                                         c("mes", "client_id", "preguntas", "usd")))()),
     consumo_staff = fuente("consumo_staff", hd(ASESOR_STAFF_CONSUMO_LLAVE, .schema_asesor_consumo, c("mes", "client_id", "preguntas", "usd"))))
 }
 

@@ -154,6 +154,16 @@ asesor_staff_validar_entrada <- function(id, entrada) {
   cid <- asesor_valor(tabla, k, "orig")
   if (is.null(cid) || !nzchar(cid)) NULL else tolower(cid)
 }
+# The client behind a K, only when the person asking may see it: the
+# client_id, NULL (a K this conversation does not know, or a client this
+# person may not see) or NA (who may see it could not be read).
+.ast_cliente_visible <- function(ctx, tabla, k) {
+  cid <- .ast_cliente_de(tabla, k)
+  if (is.null(cid)) return(NULL)
+  v <- tryCatch(isTRUE(ctx$visible(cid)), error = function(e) NA)
+  if (is.na(v)) return(NA)
+  if (v) cid else NULL
+}
 .ast_k <- function(tabla, cid, registro) {
   ver <- registro$display_name[match(cid, tolower(.ast_texto(registro$client_id)))]
   asesor_codigo(tabla, "K", cid, ver)
@@ -201,7 +211,8 @@ asesor_staff_validar_entrada <- function(id, entrada) {
 
 .ast_staff_actividad_cliente <- function(ctx, tabla, entrada) {
   id <- "staff_actividad_cliente"
-  cid <- .ast_cliente_de(tabla, entrada$cliente)
+  cid <- .ast_cliente_visible(ctx, tabla, entrada$cliente)
+  if (identical(cid, NA)) return(.ast_no_disponible(id))
   if (is.null(cid)) return(list(herramienta = id, estado = "error", motivo = "cliente_desconocido"))
   a <- .ast_leer(ctx$actividad, cid)
   if (is.null(a)) return(.ast_no_disponible(id))
@@ -229,7 +240,8 @@ asesor_staff_validar_entrada <- function(id, entrada) {
   id <- "staff_usuarios"
   us <- .ast_leer(ctx$usuarios)
   if (is.null(us)) return(.ast_no_disponible(id))
-  cid_sel <- if (nzchar(entrada$cliente)) .ast_cliente_de(tabla, entrada$cliente) else NULL
+  cid_sel <- if (nzchar(entrada$cliente)) .ast_cliente_visible(ctx, tabla, entrada$cliente) else NULL
+  if (identical(cid_sel, NA)) return(.ast_no_disponible(id))
   if (nzchar(entrada$cliente) && is.null(cid_sel)) return(list(herramienta = id, estado = "error", motivo = "cliente_desconocido"))
   vivo <- !.ast_si(.ast_col(us, "deleted")) & !(.ast_col(us, "activo") %in% FALSE)
   us <- us[vivo, , drop = FALSE]

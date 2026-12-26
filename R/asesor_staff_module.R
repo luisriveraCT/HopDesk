@@ -71,6 +71,29 @@ asesor_staff_conversacion_nueva <- function(u, salto = NULL, ayuda = asesor_ayud
 .asesor_staff_herramienta_txt <- function(h)
   tr(if (h %in% names(ASESOR_STAFF_HERRAMIENTAS)) paste0("comun.asesor_staff.herramienta.", h) else paste0("comun.asesor.herramienta.", h))
 
+# The client names and client_ids the person typed, as K codes of this
+# conversation (`registro`: client_id, display_name of the WHOLE registry):
+# longest first, whole words, any case. Shorter than 3 characters: left as
+# typed. The person reads the name again in the answer (asesor_traducir()).
+asesor_staff_codificar_clientes <- function(texto, tabla, registro) {
+  if (!is.character(texto) || length(texto) != 1L || !nzchar(texto) || !is.data.frame(registro) || !nrow(registro))
+    return(texto)
+  cid <- tolower(trimws(as.character(registro$client_id)))
+  ver <- trimws(as.character(registro$display_name))
+  cand <- data.frame(t = c(ver, cid), cid = c(cid, cid), stringsAsFactors = FALSE)
+  cand <- cand[!is.na(cand$t) & !is.na(cand$cid) & nzchar(cand$cid) & nchar(cand$t) >= 3L, , drop = FALSE]
+  cand <- cand[order(-nchar(cand$t)), , drop = FALSE]
+  cand <- cand[!duplicated(tolower(cand$t)), , drop = FALSE]
+  for (i in seq_len(nrow(cand))) {
+    pat <- paste0("(*UCP)(?<!\\w)", gsub("([][{}()+*^$|\\\\?.#-])", "\\\\\\1", cand$t[i], perl = TRUE), "(?!\\w)")
+    if (!grepl(pat, texto, perl = TRUE, ignore.case = TRUE)) next
+    v <- ver[match(cand$cid[i], cid)]
+    k <- asesor_codigo(tabla, "K", cand$cid[i], if (is.na(v) || !nzchar(v)) NULL else v)
+    texto <- gsub(pat, k, texto, perl = TRUE, ignore.case = TRUE)
+  }
+  texto
+}
+
 # ── UI ───────────────────────────────────────────────────────────────────────
 
 # In app.R's main UI, outside any tab: the panel is drawn by the server only
@@ -103,6 +126,9 @@ asesorStaffServer <- function(id, shared, tz = NULL) {
     })
     hoy <- function() hoy_en(shiny::isolate(zona()))
     memo <- new.env(parent = emptyenv())   # the Staff tools' reads, per session
+    # Who asks (their real tier and allowed clients) bounds what the tools read.
+    ctx_staff <- function() asesor_staff_contexto(
+      asesor_staff_persona(tryCatch(shiny::isolate(shared$current_user_info()), error = function(e) NULL)), memo)
 
     estado   <- shiny::reactiveVal("listo")   # listo | esperando | tope | limite_diario | no_disponible
     version  <- shiny::reactiveVal(0L)
@@ -280,7 +306,7 @@ asesorStaffServer <- function(id, shared, tz = NULL) {
       if (nombre %in% conv$herramientas_staff) {
         conv$pregunta$herramientas <- unique(c(conv$pregunta$herramientas, nombre))
         return(shiny::isolate(asesor_staff_correr_herramienta(nombre, entrada, conv$herramientas_staff, usr(),
-                                                              asesor_staff_contexto(usr()$user, memo), conv$tabla)))
+                                                              ctx_staff(), conv$tabla)))
       }
       shiny::isolate(asesor_correr_herramienta(nombre, entrada, conv$herramientas, usr(),
                                                asesor_contexto(shared, hoy()), conv$tabla))
@@ -327,7 +353,14 @@ asesorStaffServer <- function(id, shared, tz = NULL) {
         if (notas %in% c("fallo", "omitidas"))
           conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "aviso", texto = tr(paste0("comun.asesor.notas.", notas), n = conv$notas_omitidas), tabs = NULL)
       }
-      cod <- asesor_codificar_pregunta(texto, conv$tabla, catalogo)
+      # The client names typed by hand go out as K; without the registry the
+      # question does not go out at all.
+      nombres <- tryCatch(ctx_staff()$nombres_clientes(), error = function(e) NULL)
+      if (!is.data.frame(nombres)) {
+        conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "aviso", texto = tr("comun.asesor_staff.sin_registro"), tabs = NULL)
+        tocar(); return()
+      }
+      cod <- asesor_codificar_pregunta(asesor_staff_codificar_clientes(texto, conv$tabla, nombres), conv$tabla, catalogo)
       enviado <- if (nzchar(conv$salto)) paste0(.asesor_staff_linea_salto(conv$salto_k), "\n", cod$texto) else cod$texto
       conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "usuario", texto = texto, tabs = NULL)
       asesor_abrir_pregunta(conv, enviado, hoy(), shiny::isolate(zona()))
