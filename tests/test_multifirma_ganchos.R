@@ -170,12 +170,12 @@ casos <- function() {
   g1 <- q(multifirma_gancho(shared_de("hd1", staff = TRUE), "cuentas_bancarias", "c7", nueva, session = sesion()))
   g2 <- q(multifirma_gancho(shared_de("dani", visita = "otro"), "cuentas_bancarias", "c7", nueva, session = sesion()))
   ok("2.8 Staff o una visita: se niega, sin propuesta", identical(g1, "error") && identical(g2, "error") && nrow(props()) == n &&
-       all(.avisos == tr("multifirma.motivo.solo_cliente")))
+       all(.avisos == tr("tablas.ajustes.multifirma.motivo.solo_cliente")))
   .mem_falla <<- c(.mem_falla, .s3_key(MULTIFIRMA_KEY, client_id = CID)); .avisos <<- character()
   g <- q(multifirma_gancho(shared_de("dani"), "cuentas_bancarias", "c7", nueva, session = sesion()))
   .mem_falla <<- character()
   ok("2.9 la multifirma no se lee: se niega y lo dice", identical(g, "error") && nrow(props()) == n &&
-       identical(.avisos, tr("multifirma.lectura_fallida")))
+       identical(.avisos, tr("tablas.ajustes.multifirma.lectura_fallida")))
   ok("2.10 acción no protegida por el cliente: libre", { encender(setdiff(MULTIFIRMA_ACCIONES, "cuentas_bancarias"))
      identical(q(multifirma_gancho(shared_de("dani"), "cuentas_bancarias", "c6", nueva, session = sesion())), "libre") })
 
@@ -300,17 +300,17 @@ casos <- function() {
        list.files("R", "[.]R$", recursive = TRUE, full.names = TRUE), readLines, warn = FALSE)), fixed = TRUE)), logical(1))))
   for (id in c("es", "en"))
     ok(sprintf("6.5 [%s] los textos de los ganchos existen", id), all(vapply(c(
-      "multifirma.resumen.cuenta_nueva", "multifirma.resumen.cuenta_cambio", "multifirma.resumen.usuario_crear",
-      "multifirma.resumen.usuario_editar", "multifirma.resumen.usuario_borrar", "multifirma.resumen.usuario_nivel",
-      "multifirma.resumen.desbloqueo", "multifirma.motivo.solo_cliente", "multifirma.aviso.propuesta_faltan",
-      "multifirma.invitacion.enviar", "multifirma.invitacion.activar"), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
+      "tablas.ajustes.multifirma.resumen.cuenta_nueva", "tablas.ajustes.multifirma.resumen.cuenta_cambio", "tablas.ajustes.multifirma.resumen.usuario_crear",
+      "tablas.ajustes.multifirma.resumen.usuario_editar", "tablas.ajustes.multifirma.resumen.usuario_borrar", "tablas.ajustes.multifirma.resumen.usuario_nivel",
+      "tablas.ajustes.multifirma.resumen.desbloqueo", "tablas.ajustes.multifirma.motivo.solo_cliente", "tablas.ajustes.multifirma.aviso.propuesta_faltan",
+      "tablas.ajustes.multifirma.invitacion.enviar", "tablas.ajustes.multifirma.invitacion.activar"), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
 }
 suppressMessages(casos())
 
 # ── Mutants ──────────────────────────────────────────────────────────────────
 MUTANTES <- list(
   "Staff propone"                 = c("R/settings/settings_multifirma.R", "if (!isTRUE(staff) && !.mfc_sesion_propia(shared))", "if (FALSE)"),
-  "lectura fallida = libre"       = c("R/settings/settings_multifirma.R", 'if (!identical(est, "protegida")) return(nota(tr("multifirma.lectura_fallida")))',
+  "lectura fallida = libre"       = c("R/settings/settings_multifirma.R", 'if (!identical(est, "protegida")) return(nota(tr("tablas.ajustes.multifirma.lectura_fallida")))',
                                       'if (!identical(est, "protegida")) return("libre")'),
   "CLABE sin revisar"             = c("R/settings/settings_cuentas.R", 'campos <- c("banco_id", "cuenta", "clabe_interbancaria")', 'campos <- c("banco_id", "cuenta")'),
   "número completo en el resumen" = c("R/settings/settings_cuentas.R", 'cuenta = if (nchar(num) > 4)', 'cuenta = if (FALSE)'),

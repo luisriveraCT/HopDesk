@@ -746,7 +746,7 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
       # the principal tier proposes it there, and that client's signers sign.
       dueno <- tryCatch(list(v = multifirma_cliente_de_cuenta(username)), error = function(e) NULL)
       if (is.null(dueno)) {
-        showNotification(tr("multifirma.lectura_fallida"), type = "warning", duration = 6)
+        showNotification(tr("tablas.ajustes.multifirma.lectura_fallida"), type = "warning", duration = 6)
         return(invisible(NULL))
       }
       if (!is.null(dueno$v)) {
@@ -3837,7 +3837,7 @@ tiersServer <- function(id, shared) {
       if (!isFALSE(bloq)) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1",
-                 tr(if (is.na(bloq)) "multifirma.lectura_fallida" else "multifirma.invitacion.enviar")))
+                 tr(if (is.na(bloq)) "tablas.ajustes.multifirma.lectura_fallida" else "tablas.ajustes.multifirma.invitacion.enviar")))
         return()
       }
 

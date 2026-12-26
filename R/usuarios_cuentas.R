@@ -282,7 +282,7 @@ activar_invitacion <- function(invite, campos) {
   # (R/multifirma.R; a failed read stop()s).
   bloqueada <- get0("multifirma_invitacion_bloqueada", mode = "function")
   if (is.function(bloqueada) && isTRUE(bloqueada(cid, invite$tier)))
-    return(list(ok = FALSE, errores = list(invitacion = "multifirma.invitacion.activar")))
+    return(list(ok = FALSE, errores = list(invitacion = "tablas.ajustes.multifirma.invitacion.activar")))
   usuarios <- auth_load_usuarios(client_id = cid)   # stop()s on a failed read
   ahora <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   fila <- data.frame(
@@ -568,15 +568,15 @@ usuarios_aplicar_firmado <- function(cid, cambio, evento = NULL) {
 multifirma_resumen_usuarios <- function(cambio, objetivo) {
   criticos <- as.character(unlist(cambio$criticos %||% character()))
   perm <- if (length(criticos)) paste(vapply(criticos, function(k) tr(paste0("permisos.", k)), character(1)), collapse = ", ")
-          else tr("multifirma.resumen.sin_permisos")
+          else tr("tablas.ajustes.multifirma.resumen.sin_permisos")
   switch(as.character(cambio$tipo %||% ""),
-    crear  = tr("multifirma.resumen.usuario_crear", usuario = cambio$fila$username %||% objetivo,
+    crear  = tr("tablas.ajustes.multifirma.resumen.usuario_crear", usuario = cambio$fila$username %||% objetivo,
                 nivel = nivel_nombre(cambio$fila$tier %||% ""), permisos = perm),
-    editar = tr("multifirma.resumen.usuario_editar", usuario = objetivo, nivel = nivel_nombre(cambio$tier %||% ""),
-                estado = tr(if (isTRUE(as.logical(cambio$activo))) "multifirma.resumen.activa" else "multifirma.resumen.inactiva"),
+    editar = tr("tablas.ajustes.multifirma.resumen.usuario_editar", usuario = objetivo, nivel = nivel_nombre(cambio$tier %||% ""),
+                estado = tr(if (isTRUE(as.logical(cambio$activo))) "tablas.ajustes.multifirma.resumen.activa" else "tablas.ajustes.multifirma.resumen.inactiva"),
                 permisos = perm),
-    borrar = tr("multifirma.resumen.usuario_borrar", usuario = objetivo),
-    nivel  = tr("multifirma.resumen.usuario_nivel", nivel = nivel_nombre(cambio$nivel %||% ""), permisos = perm),
+    borrar = tr("tablas.ajustes.multifirma.resumen.usuario_borrar", usuario = objetivo),
+    nivel  = tr("tablas.ajustes.multifirma.resumen.usuario_nivel", nivel = nivel_nombre(cambio$nivel %||% ""), permisos = perm),
     NULL)
 }
 
@@ -598,7 +598,7 @@ multifirma_aplicador_desbloqueo <- function() list(
     invisible(TRUE)
   })
 
-multifirma_resumen_desbloqueo <- function(cambio, objetivo) tr("multifirma.resumen.desbloqueo", usuario = objetivo)
+multifirma_resumen_desbloqueo <- function(cambio, objetivo) tr("tablas.ajustes.multifirma.resumen.desbloqueo", usuario = objetivo)
 
 # The client whose signers sign an account's unlock: its live row in the
 # user-name index. NULL: a HopDesk account, or not found. A failed read stops.

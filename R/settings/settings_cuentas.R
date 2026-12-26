@@ -76,7 +76,7 @@ multifirma_aplicador_cuentas_bancarias <- function() list(
 multifirma_resumen_cuentas_bancarias <- function(cambio, objetivo) {
   f <- .cuenta_fila_de_cambio(cambio)
   num <- gsub("\\s", "", f$cuenta %||% "")
-  tr(if (isTRUE(cambio$nueva)) "multifirma.resumen.cuenta_nueva" else "multifirma.resumen.cuenta_cambio",
+  tr(if (isTRUE(cambio$nueva)) "tablas.ajustes.multifirma.resumen.cuenta_nueva" else "tablas.ajustes.multifirma.resumen.cuenta_cambio",
      cuenta = if (nchar(num) > 4) paste0("••••", substr(num, nchar(num) - 3, nchar(num))) else num,
      moneda = f$Moneda, empresa = f$Empresa)
 }
