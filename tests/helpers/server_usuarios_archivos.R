@@ -42,7 +42,8 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/passkeys.R",                  # passkeys: Permisos con huella and «Quitar huellas» (PASSKEY_TABLA_KEY, PASSKEY_* limits)
   "R/zona.R",                      # T162: the wait's "until" hour in the browser's zone (ZONA_OMISION)
   "R/correos_pendientes.R",        # Correo del usuario (2): the editor delivers the account's queue (CORREOS_PENDIENTES_KEY)
-  "R/actualizador.R"               # actualizador local: Usuarios' download card (ACTUALIZADOR_DIR, _PLANTILLA, _PS1, _CODIGO_HORAS)
+  "R/actualizador.R",              # actualizador local: Usuarios' download card (ACTUALIZADOR_DIR, _PLANTILLA, _PS1, _CODIGO_HORAS)
+  "R/asesor_bitacora.R"            # «Bitácora del asesor» in Usuarios reads the advisor's log (ASESOR_BITACORA_CARPETA)
 )
 
 # Reached by the server, NOT loaded here, and why.

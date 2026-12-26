@@ -67,7 +67,9 @@ asesor_bitacora_visor_ui <- function(id) {
 # plain text node (escaped), shown with its line breaks.
 .abv_pregunta_ui <- function(f) {
   txt <- function(x) shiny::tags$div(class = "abv-texto", style = "white-space: pre-wrap;", as.character(x %||% ""))
-  meta <- paste(format(f$fin, "%Y-%m-%d %H:%M", tz = "UTC"), "UTC", "·", f$usuario, "·", f$resultado,
+  # No time here: the index row it was opened from shows it, in the browser's
+  # zone (col_fecha_hora; tests/test_zona_horaria.R).
+  meta <- paste(f$usuario, "·", f$resultado,
                 if (nzchar(f$herramientas %||% "")) paste("·", f$herramientas) else "",
                 "·", sprintf("%.4f USD", f$usd %||% 0))
   shiny::tags$div(class = "border rounded p-2 mb-2", `data-n` = f$n,

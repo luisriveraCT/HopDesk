@@ -113,6 +113,9 @@ tiers.archivos_pago.detalle	Detalle del archivo de pagos	modal	tiers.archivos_pa
 tiers.archivos_pago.pdf	Archivos de pago en PDF	pdf	tiers.archivos_pago	R/pagos_audit_viewer_module.R	descarga:pagos_export_pdf				pendiente	
 tiers.archivos_pago.btr	Subir reporte de BajíoNet	modal	tiers.archivos_pago	R/bancos_respuesta.R	modal:.btr_servidor@input$btr_subir		can_confirm_payments		pendiente	T93
 tiers.archivos_pago.btr.vista	Reporte de BajíoNet: qué se confirma	modal	tiers.archivos_pago.btr	R/bancos_respuesta.R	modal:.btr_servidor@input$btr_archivo		can_confirm_payments	respuesta_banco	pendiente	T93
+tiers.asesor_bitacora	Bitácora del asesor	subpestana	tiers	R/tiers_module.R	nav:asesor_bitacora		can_read_asesor_bitacora	asesor_bitacora_indice	pendiente	Solo Staff con can_read_asesor_bitacora; conversaciones del asesor de un cliente o de HopDesk (interno), con marca de agua y firma en lo copiado
+tiers.asesor_bitacora.codificada	Bitácora del asesor › Copia codificada	subpestana	tiers.asesor_bitacora	R/asesor_bitacora_visor.R	nav:niveles.asesor_bitacora.vista_codificada				pendiente	La pregunta codificada y lo que salió hacia la API, como texto
+tiers.asesor_bitacora.persona	Bitácora del asesor › Como la vio la persona	subpestana	tiers.asesor_bitacora	R/asesor_bitacora_visor.R	nav:niveles.asesor_bitacora.vista_persona				pendiente	La pregunta y la respuesta tal como las vio quien preguntó
 tiers.bitacora_global	Bitácora Global	subpestana	tiers	R/tiers_module.R	nav:global_audit				pendiente	
 tiers.cambiar_cliente	Cambiar contexto de cliente	modal	tiers	R/tiers_module.R	modal:tiersServer@input$btn_switch_ctx				pendiente	
 tiers.clientes	Clientes	subpestana	tiers	R/tiers_module.R	nav:clients			clientes;solicitudes	pendiente	
