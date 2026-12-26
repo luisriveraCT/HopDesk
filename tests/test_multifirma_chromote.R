@@ -17,7 +17,11 @@
 #       propuesta, ve el resumen (sin el número completo), firma, y el cambio
 #       se aplica en dev; la propuesta de F1 sigue pendiente;
 #   F3  cambiar solo el alias de una cuenta se guarda en seguida, sin propuesta;
-#   G   sin llaves crudas ni scroll horizontal, y sin errores en el registro.
+#   G   sin llaves crudas ni scroll horizontal, y sin errores en el registro;
+#       la CLABE completa no sale en ningún aviso, ni en el registro de la app,
+#       ni en ningún archivo que la prueba haya cambiado en networks/ (bitácora
+#       de acciones incluida) salvo la cuenta misma y la propuesta, que la
+#       guarda tal cual para firmarla.
 # Credenciales: las de entorno_pruebas.R (nunca se imprimen). Sin ellas: SKIP,
 # estado 2. Correr con cwd = este checkout:
 #   Rscript --vanilla -e 'source("C:/Users/luisr/hopdesk_coord/tablas/scripts/entorno_pruebas.R"); source("tests/test_multifirma_chromote.R")'
@@ -101,6 +105,18 @@ A <- vivas$id[1]; B <- vivas$id[2]; C <- vivas$id[3]
 SELLO <- format(Sys.time(), "%m%d%H%M%S")
 CLABE_A <- paste0("01218000", SELLO); CLABE_B <- paste0("01218001", SELLO)   # 18 dígitos
 ALIAS_C <- paste0("E2E ", substr(SELLO, 5, 10))
+avisos_vistos <- character()   # cada aviso que la prueba alcanza a leer
+# Lo que la prueba cambió o creó en networks/, como texto, salvo la cuenta y la propuesta.
+cambiados_texto <- function() {
+  ahora <- listar()
+  ks <- names(ahora)[is.na(respaldo_etags[names(ahora)]) | ahora != respaldo_etags[names(ahora)]]
+  ks <- setdiff(ks, paste0(CID, c("/ctas_cuentas.rds", "/multifirma_propuestas.rds")))
+  stats::setNames(vapply(ks, function(k) {
+    r <- callado(get_object(k, bucket = DEV))
+    x <- tryCatch(readRDS(gzcon(rawConnection(r))), error = function(e) tryCatch(rawToChar(r), error = function(e2) ""))
+    paste(tryCatch(as.character(jsonlite::toJSON(x, force = TRUE, auto_unbox = TRUE)), error = function(e) utils::capture.output(str(x))), collapse = " ")
+  }, character(1)), ks)
+}
 cat(sprintf("siembra: multifirma 2 de %d en %s; cuentas A, B y C de %s\n", length(FIRMANTES), CID, paste(unique(vivas$Empresa[1:3]), collapse = "/")))
 cta_dev <- function(id) { x <- leer_dev("ctas_cuentas.rds"); x[x$id %in% id, , drop = FALSE] }
 props_dev <- function() { x <- leer_dev("multifirma_propuestas.rds"); if (is.data.frame(x)) x else data.frame(objetivo = character(), estado = character(), firmas = character()) }
@@ -131,7 +147,8 @@ raton <- function(tipo, p, botones = 0L) b$Input$dispatchMouseEvent(type = tipo,
 clic <- function(js_el) { p <- centro(js_el); raton("mouseMoved", p); raton("mousePressed", p, 1L); raton("mouseReleased", p); pausa(0.4) }
 existe <- function(css) isTRUE(ev(sprintf("!!document.querySelector(%s)", jsonlite::toJSON(css, auto_unbox = TRUE))))
 texto <- function(id) ev(sprintf("(document.getElementById('%s')||{innerText:''}).innerText", id))
-notas <- function() ev("(document.getElementById('shiny-notification-panel')||{innerText:''}).innerText")
+notas <- function() { n <- ev("(document.getElementById('shiny-notification-panel')||{innerText:''}).innerText")
+  if (exists("avisos_vistos")) avisos_vistos <<- c(avisos_vistos, n); n }
 sin_scroll_h <- function() ev("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 llaves_crudas <- function() ev("(function(){ var m = document.querySelector('.modal.show') || document.body; return (m.innerText.match(/tablas[.][a-z_.]+/g) || []); })()")
 ES <- jsonlite::fromJSON("www/i18n/es.json")
@@ -257,6 +274,15 @@ guardar_cuenta <- function() { ev("document.getElementById('cuenta_save').click(
   foto("mf_3_alias.png")
 
   # ── G ────────────────────────────────────────────────────────────────────
+  pausa(5)   # la bitácora de acciones se escribe en lotes, unos 2 s después
+  ok("G ningún aviso trajo una CLABE completa", !any(grepl(CLABE_A, avisos_vistos, fixed = TRUE) | grepl(CLABE_B, avisos_vistos, fixed = TRUE)))
+  ok("G el registro de la app no trae una CLABE completa", !any(grepl(CLABE_A, registro(), fixed = TRUE) | grepl(CLABE_B, registro(), fixed = TRUE)))
+  ct <- cambiados_texto()
+  cat("    archivos cambiados en networks/ (sin la cuenta ni la propuesta):", paste(basename(names(ct)), collapse = ", "), "\n")
+  con_clabe <- names(ct)[grepl(CLABE_A, ct, fixed = TRUE) | grepl(CLABE_B, ct, fixed = TRUE)]
+  if (length(con_clabe)) cat("    con la CLABE:", paste(basename(con_clabe), collapse = ", "), "\n")
+  ok("G la bitácora de acciones de networks/ se escribió (lo que se revisa no está vacío)", any(grepl("/app_audit", names(ct), fixed = TRUE)))
+  ok("G ningún otro archivo de networks/ (bitácora incluida) guarda una CLABE completa", !length(con_clabe))
   e <- errores()
   if (length(e)) cat(paste0("    ", utils::tail(e, 5), collapse = "\n"), "\n")
   ok("G sin errores en el registro de la app", !length(e))
