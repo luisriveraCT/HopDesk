@@ -5094,9 +5094,9 @@ tiersServer <- function(id, shared) {
           div(
             class = "alert alert-info border-0 small mb-3",
             icon("circle-info"),
-            " Aquí defines los permisos que cada tier tiene ",
-            tags$strong("por defecto"),
-            ". Los overrides individuales por usuario se aplican encima."
+            " ", tr("niveles.config.ayuda.inicio"), " ",
+            tags$strong(tr("niveles.config.ayuda.por_defecto")),
+            tr("niveles.config.ayuda.fin")
           ),
           div(
             class = "card border-0 shadow",
@@ -5115,7 +5115,7 @@ tiersServer <- function(id, shared) {
                 class = "d-flex flex-column align-items-center px-2",
                 tags$span(
                   style = "font-size:.65rem; opacity:.7; text-transform:uppercase; letter-spacing:.8px;",
-                  "Tier"
+                  tr("niveles.usuarios.nivel")
                 ),
                 tags$span(class = "fw-bold fs-6", TIER_META[[sel_tier]])
               ),
@@ -5134,22 +5134,21 @@ tiersServer <- function(id, shared) {
                 class = "text-muted small fst-italic",
                 style = "line-height:2;",
                 icon("lock"),
-                " Haz clic en «Editar configuración» para habilitar cambios."
+                " ", tr("niveles.config.ayuda_bloqueada", boton = tr("niveles.config.editar"))
               )
             else if (!locked)
               actionButton(ns("btn_save_tier_config"),
-                           tagList(icon("floppy-disk"), " Guardar"),
+                           tagList(icon("floppy-disk"), " ", tr("comun.guardar")),
                            class = "btn btn-primary btn-sm fw-semibold")
           )
         )
       }, error = function(e) {
         div(class = "alert alert-danger mt-3",
             icon("triangle-exclamation"),
-            " Error al renderizar la configuración de tiers: ",
+            " ", tr("niveles.config.error_dibujar"), " ",
             tags$code(conditionMessage(e)),
             tags$br(),
-            tags$small(class = "text-muted",
-                       "Intenta recargar la página. Si persiste, puede haber un problema con tiers_config.rds en S3."))
+            tags$small(class = "text-muted", tr("niveles.config.error_dibujar_ayuda")))
       })
     })
 
