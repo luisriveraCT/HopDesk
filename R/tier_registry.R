@@ -47,7 +47,8 @@ TIER_REGISTRY <- list(
                                 "can_confirm_payments", "can_manage_pasivos",
                                 "can_manage_bancos", "can_manage_policies",
                                 "can_refresh_forecasting", "can_refresh_forecasting_all", "can_edit_forecasting_subscriptions", "can_use_asesor",
-                                "can_publish_panorama", "can_receive_email_job_notices", "can_moderate_panorama"),
+                                "can_publish_panorama", "can_receive_email_job_notices", "can_moderate_panorama",
+                                "can_apply_multifirma_intervencion"),
                    bloqueados = character()),
   dev       = list(rango = 50L, interno = FALSE, color = "#0d1b3e",
                    invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE, firmas = TRUE,
@@ -300,7 +301,8 @@ HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
                              "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
                              "settings_multifirma.R",
-                             "settings_asesor_contexto.R", "asesor_bitacora_visor.R")
+                             "settings_asesor_contexto.R", "asesor_bitacora_visor.R",
+                             "multifirma_intervencion_staff.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.
@@ -341,6 +343,9 @@ HD_ARCHIVOS_PERMISO <- list(
   "settings_asesor_contexto.R" = "can_edit_asesor_contexto",
   # Asesor: the conversation log's index (Usuarios › Bitácora del asesor).
   "asesor_bitacora_visor.R"   = "can_read_asesor_bitacora",
+  # The HopDesk interventions in Niveles › Solicitudes (staff only; the top
+  # tier holds every key).
+  "multifirma_intervencion_staff.R" = "can_apply_multifirma_intervencion",
   # Actualizador FASE 2: the computers table of the local updater's card (in
   # Usuarios); only a session that may download the updater receives it.
   "actualizador.R"            = "can_download_updater")

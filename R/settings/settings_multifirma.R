@@ -264,6 +264,28 @@ multifirma_intervencion_filas <- function(df) {
              pedida_en = df$pedida_en, aviso_hasta = df$aviso_hasta, estado = df$estado, stringsAsFactors = FALSE)
 }
 
+# The accounts that may sign, named "Name (user)" for the form's choices.
+multifirma_elegibles_nombrados <- function(usuarios) {
+  u <- multifirma_elegibles(usuarios)
+  if (!length(u)) return(character())
+  nombres <- as.character(usuarios[["display_name"]] %||% rep(NA, nrow(usuarios)))[match(u, .mf_usuario(usuarios$username))]
+  stats::setNames(u, ifelse(is.na(nombres) | !nzchar(nombres), u, sprintf("%s (%s)", nombres, u)))
+}
+
+# The form's values as a configuration (the change of a proposal or an
+# intervention). `previos`: the current signers, whose acceptance and
+# suspension carry over.
+multifirma_config_del_form <- function(firmantes, m, obligatorio, acciones, quien, apagar, previos) {
+  u <- .mf_usuario(firmantes %||% character())
+  list(estado = if (isTRUE(apagar)) "apagada" else "encendida",
+       m = as.integer(m %||% NA), acciones = as.character(acciones %||% character()),
+       quien_cambia = as.character(quien),
+       firmantes = data.frame(usuario = u, obligatorio = u %in% .mf_usuario(obligatorio %||% ""),
+                              acepto_en = previos$acepto_en[match(u, .mf_usuario(previos$usuario))],
+                              suspendido_en = previos$suspendido_en[match(u, .mf_usuario(previos$usuario))],
+                              stringsAsFactors = FALSE))
+}
+
 multifirma_filas <- function(props, cfg) {
   vacia <- data.frame(id = character(), resumen = character(), accion_nombre = character(), propuesta_por = character(),
                       firmas_txt = character(), vence_en = as.POSIXct(character(), tz = "UTC"), estado = character(),
@@ -291,27 +313,29 @@ multifirma_filas <- function(props, cfg) {
   uiOutput("mfc_intervenciones_bloque")
 )
 
-.mfc_form_config <- function(elegibles, cfg = NULL, con_quien = FALSE) {
+# The configuration form. `ns`: the input ids' namespace (the staff screen's
+# case B upload uses this same form inside its module).
+.mfc_form_config <- function(elegibles, cfg = NULL, con_quien = FALSE, ns = function(x) x) {
   sel <- if (is.null(cfg)) character() else cfg$firmantes$usuario
   oblig <- if (is.null(cfg)) "" else (cfg$firmantes$usuario[cfg$firmantes$obligatorio %in% TRUE][1] %||% "")
   acciones <- setdiff(MULTIFIRMA_ACCIONES, "multifirma")
   tagList(
-    selectizeInput("mfc_firmantes", tr("tablas.ajustes.multifirma.form.firmantes"), choices = elegibles, selected = sel,
+    selectizeInput(ns("mfc_firmantes"), tr("tablas.ajustes.multifirma.form.firmantes"), choices = elegibles, selected = sel,
                    multiple = TRUE, width = "100%", options = list(maxItems = MULTIFIRMA_REGLAS$max_firmantes)),
     div(class = "d-flex flex-wrap gap-2",
-      selectInput("mfc_m", tr("tablas.ajustes.multifirma.form.m"), choices = seq(MULTIFIRMA_REGLAS$min_m, MULTIFIRMA_REGLAS$max_firmantes - 1L),
+      selectInput(ns("mfc_m"), tr("tablas.ajustes.multifirma.form.m"), choices = seq(MULTIFIRMA_REGLAS$min_m, MULTIFIRMA_REGLAS$max_firmantes - 1L),
                   selected = if (is.null(cfg) || is.na(cfg$m)) MULTIFIRMA_REGLAS$min_m else cfg$m, width = "160px"),
-      selectInput("mfc_obligatorio", tr("tablas.ajustes.multifirma.form.obligatorio"),
+      selectInput(ns("mfc_obligatorio"), tr("tablas.ajustes.multifirma.form.obligatorio"),
                   choices = c(stats::setNames("", tr("tablas.ajustes.multifirma.form.sin_obligatorio")), elegibles),
                   selected = oblig, width = "240px")),
-    checkboxGroupInput("mfc_acciones", tr("tablas.ajustes.multifirma.form.acciones"),
+    checkboxGroupInput(ns("mfc_acciones"), tr("tablas.ajustes.multifirma.form.acciones"),
                        choices = stats::setNames(acciones, vapply(acciones, .mfc_nombre_accion, character(1))),
                        selected = if (is.null(cfg)) acciones else intersect(cfg$acciones, acciones)),
-    if (con_quien) radioButtons("mfc_quien", tr("tablas.ajustes.multifirma.form.quien"),
+    if (con_quien) radioButtons(ns("mfc_quien"), tr("tablas.ajustes.multifirma.form.quien"),
                                 choices = stats::setNames(MULTIFIRMA_QUIEN_CAMBIA, vapply(MULTIFIRMA_QUIEN_CAMBIA,
                                   function(q) tr(paste0("tablas.ajustes.multifirma.quien.", q)), character(1))),
                                 selected = cfg$quien_cambia %||% "firmantes"),
-    if (con_quien) checkboxInput("mfc_apagar", tr("tablas.ajustes.multifirma.form.apagar"), value = FALSE),
+    if (con_quien) checkboxInput(ns("mfc_apagar"), tr("tablas.ajustes.multifirma.form.apagar"), value = FALSE),
     tags$p(class = "small text-muted mb-0", tr("tablas.ajustes.multifirma.form.regla",
                                                min = MULTIFIRMA_REGLAS$min_firmantes, max = MULTIFIRMA_REGLAS$max_firmantes))
   )
@@ -358,12 +382,7 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     isTRUE(ok)
   }
   usuarios_de <- function() tryCatch(auth_load_usuarios(client_id = cid_de()), error = function(e) NULL)
-  elegibles <- function(usuarios) {
-    u <- multifirma_elegibles(usuarios)
-    if (!length(u)) return(character())
-    nombres <- as.character(usuarios[["display_name"]] %||% rep(NA, nrow(usuarios)))[match(u, .mf_usuario(usuarios$username))]
-    stats::setNames(u, ifelse(is.na(nombres) | !nzchar(nombres), u, sprintf("%s (%s)", nombres, u)))
-  }
+  elegibles <- function(usuarios) multifirma_elegibles_nombrados(usuarios)
   firmantes_de <- function(cfg) .mf_usuario(cfg$firmantes$usuario)
 
   props <- reactive({
@@ -784,15 +803,8 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     actual <- tryCatch(multifirma_leer(cid), error = function(e) NULL)
     usuarios <- usuarios_de()
     if (is.null(actual) || is.null(usuarios)) { avisar(.mf_res(FALSE, "error_leer")); return() }
-    u <- .mf_usuario(input$mfc_firmantes %||% character())
-    previos <- actual$firmantes
-    nueva <- list(estado = if (isTRUE(input$mfc_apagar)) "apagada" else "encendida",
-                  m = as.integer(input$mfc_m %||% NA), acciones = as.character(input$mfc_acciones %||% character()),
-                  quien_cambia = as.character(input$mfc_quien %||% actual$quien_cambia),
-                  firmantes = data.frame(usuario = u, obligatorio = u %in% .mf_usuario(input$mfc_obligatorio %||% ""),
-                                         acepto_en = previos$acepto_en[match(u, .mf_usuario(previos$usuario))],
-                                         suspendido_en = previos$suspendido_en[match(u, .mf_usuario(previos$usuario))],
-                                         stringsAsFactors = FALSE))
+    nueva <- multifirma_config_del_form(input$mfc_firmantes, input$mfc_m, input$mfc_obligatorio, input$mfc_acciones,
+                                        input$mfc_quien %||% actual$quien_cambia, input$mfc_apagar, actual$firmantes)
     resumen <- .mfc_resumen_config(.mf_config_de_cambio(list(config = nueva)))
     r <- tryCatch(modificar_multifirma_proponer(cid, accion, NA, list(config = nueva), por = login_de(), usuarios = usuarios,
                     evento = evento("multifirma_proponer", tr("tablas.ajustes.multifirma.log.proponer", idioma = "es", resumen = resumen),

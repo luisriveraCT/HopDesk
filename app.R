@@ -73,6 +73,7 @@ source("R/passkeys.R")         # passkeys (huella o Face ID): WebAuthn on top of
 source("R/passkeys_modulo.R")  # passkeys: «Huella o Face ID» in the ☰ panel (register, list, remove)
 source("R/multifirma.R")       # multi-signature core: configuration, proposals, signatures, apply
 source("R/multifirma_intervencion.R")   # the HopDesk intervention in a multifirma (requests, key, notice, apply)
+source("R/multifirma_intervencion_staff.R")   # its screen for HopDesk, in Niveles › Solicitudes
 source("R/actualizador.R")     # Luis 2026-12-22: local updater for a client whose ERP is behind a VPN
 source("R/tiers_module.R")
 source("R/empresas_module.R")

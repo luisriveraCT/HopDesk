@@ -138,6 +138,12 @@ PERMISOS <- list(
   # Market series by code (YAHOO_paso0.md, piece 3): add a series to
   # hd-admin/mercado/catalogo_extra.rds. Read by R/settings/settings_mercado_series.R.
   can_manage_market_series       = list(grupo = "interno", interno = TRUE),
+  # The HopDesk intervention in a client's multifirma (INT_multifirma_paso0b.md
+  # §6): upload case B (the legal representative's signed PDF) and, holding
+  # the key, apply it once. Authorizing stays with the top tier and
+  # can_manage_hopdesk_perms. Read by tiersServer for
+  # R/multifirma_intervencion_staff.R.
+  can_apply_multifirma_intervencion = list(grupo = "interno", interno = TRUE),
   # The staff advisor (reportes/VEL_asesor_staff_paso0.md §8): only the top
   # tier at first ("*"). Read by asesor_staff_activo() (R/asesor_staff_contexto.R).
   can_use_asesor_staff           = list(grupo = "interno", interno = TRUE)

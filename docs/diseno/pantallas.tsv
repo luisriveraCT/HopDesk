@@ -130,6 +130,13 @@ tiers.invitaciones	Invitaciones	subpestana	tiers	R/tiers_module.R	nav:invites			
 tiers.invitaciones.enviada	Invitación enviada	modal	tiers.invitaciones	R/tiers_module.R	modal:tiersServer@input$btn_send_invite				pendiente	
 tiers.notificaciones	Notificaciones	subpestana	tiers	R/tiers_module.R	nav:notifications			cola_correos	pendiente	
 tiers.salto	Accesos de Salto	subpestana	tiers	R/tiers_module.R	nav:hop_perms			accesos_salto	pendiente	
+tiers.salto.intervenciones	Intervenciones de multifirma	panel	tiers.salto	R/multifirma_intervencion_staff.R	fn:multifirma_intervencion_staff_ui		can_apply_multifirma_intervencion	multifirma_intervenciones_staff	pendiente	Staff: el nivel principal autoriza, niega, revoca y reanuda; quien tiene el permiso sube el caso B y aplica con su llave. Sin datos del cliente
+tiers.salto.intervenciones.autorizar	tablas.ajustes.multifirma.intervencion.staff.autorizar	modal	tiers.salto.intervenciones	R/multifirma_intervencion_staff.R	modal:multifirma_intervencion_staff_server@input$autorizar		can_manage_hopdesk_perms		pendiente	Elige al Staff que aplica; luego el paso de firma
+tiers.salto.intervenciones.firma	Firmar la intervención	modal	tiers.salto.intervenciones	R/multifirma_intervencion_staff.R	modal:modal_firma				pendiente	Contraseña escrita en ese momento o huella atada al cambio; autorizar y aplicar
+tiers.salto.intervenciones.motivo	Negar o reanudar con motivo	modal	tiers.salto.intervenciones	R/multifirma_intervencion_staff.R	modal:con_motivo		can_manage_hopdesk_perms		pendiente	El motivo es obligatorio
+tiers.salto.intervenciones.revocar	tablas.ajustes.multifirma.intervencion.staff.revocar	modal	tiers.salto.intervenciones	R/multifirma_intervencion_staff.R	modal:multifirma_intervencion_staff_server@input$revocar		can_manage_hopdesk_perms		pendiente	
+tiers.salto.intervenciones.subir_b	tablas.ajustes.multifirma.intervencion.staff.subir_b	modal	tiers.salto.intervenciones	R/multifirma_intervencion_staff.R	modal:multifirma_intervencion_staff_server@input$subir_b		can_apply_multifirma_intervencion		pendiente	Caso B: el cliente, el PDF firmado, su folio y el cambio completo
+tiers.salto.intervenciones.pdf	Formato firmado del representante legal	descarga	tiers.salto.intervenciones	R/multifirma_intervencion_staff.R	descarga:pdf		can_manage_hopdesk_perms		pendiente	El PDF del caso B tal cual se subió; solo el nivel principal
 tiers.seguridad	Seguridad	subpestana	tiers	R/tiers_module.R	nav:security			cuentas_bloqueadas	pendiente	
 tiers.usuarios	Usuarios	subpestana	tiers	R/tiers_module.R	nav:usuarios			usuarios	pendiente	
 tiers.usuarios.eliminar	Eliminar cuenta	modal	tiers.usuarios	R/tiers_module.R	modal:tiersServer@usuarios_t$eliminar()				pendiente	

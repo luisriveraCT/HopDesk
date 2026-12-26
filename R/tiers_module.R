@@ -4298,8 +4298,11 @@ tiersServer <- function(id, shared) {
         tiers_accesos_ui(ns("accesos")))
       # Principal: requests and the direct grant first, the accesses last;
       # staff: its accesses first, then its request form and history.
-      if (isTRUE(is_principal())) tagList(header_row, uiOutput(ns("hop_dinamico")), tags$hr(), tabla)
-      else tagList(header_row, tabla, uiOutput(ns("hop_dinamico")))
+      # The HopDesk interventions in a client's multifirma (its own module:
+      # R/multifirma_intervencion_staff.R) close the tab for every role.
+      intervenciones <- multifirma_intervencion_staff_ui(ns("mf_intervenciones"))
+      if (isTRUE(is_principal())) tagList(header_row, uiOutput(ns("hop_dinamico")), tags$hr(), tabla, intervenciones)
+      else tagList(header_row, tabla, uiOutput(ns("hop_dinamico")), intervenciones)
     })
 
     output$hop_dinamico <- renderUI({
@@ -5185,6 +5188,21 @@ tiersServer <- function(id, shared) {
     global_audit_include_staff <- reactive({
       isTRUE(.audit_viewer_resolve_perms(shared)$can_view_staff_audit_log)
     })
+
+    # The HopDesk interventions (R/multifirma_intervencion_staff.R): the top
+    # tier authorizes with can_manage_hopdesk_perms; who holds
+    # can_apply_multifirma_intervencion uploads case B and applies. Always
+    # the session's OWN staff permissions, never "ver como".
+    multifirma_intervencion_staff_server("mf_intervenciones",
+      quien = reactive(tryCatch(shared$current_user_info()$user, error = function(e) NULL)),
+      es_principal = reactive(isTRUE(is_principal()) && puede(list(permisos = staff_perms()), "can_manage_hopdesk_perms")),
+      puede_aplicar = reactive(isTRUE(is_staff_tier(current_tier())) &&
+                                 puede(list(permisos = staff_perms()), "can_apply_multifirma_intervencion")),
+      clientes = reactive({ cl <- global_audit_allowed_ids(); cl[cl != .HD_ADMIN_CID] }),
+      evento = function(accion, descripcion, metadata = list())
+        list(usuario = tryCatch(shared$current_user_info()$user, error = function(e) NA_character_), modulo = "multifirma",
+             accion = accion, descripcion = descripcion, metadata = metadata,
+             home = tryCatch(shared$home_client_id(), error = function(e) NULL)))
 
     # The advisor's conversation log (R/asesor_bitacora_visor.R): judged on
     # the session's OWN staff permissions, never "ver como"; it asks again
