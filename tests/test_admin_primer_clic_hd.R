@@ -82,6 +82,7 @@ correr <- function(clic, rol = "principal") {
     # What the observers reach in tiersServer, stubbed and recorded.
     principal <- identical(rol, "principal")
     is_principal <- reactive(principal); is_hopdesk <- reactive(FALSE); is_dev <- reactive(!principal)
+    puede_invitar <- reactive(TRUE); puede_o_avisa <- function(...) TRUE   # can_manage_invites: both hold it by default
     viewer_is_staff <- reactive(principal); current_client_id <- reactive(if (principal) "hd-admin" else "acme")
     requests_refresh <- reactiveVal(0L); invites_refresh <- reactiveVal(0L); activity_refresh <- reactiveVal(0L)
     shared <- list(current_user = function() "mouse", home_client_id = function() "hd-admin")

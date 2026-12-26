@@ -24,6 +24,12 @@
 #     active client; the emergency lock; the password change, T133);
 #   - lifetime: 12 h since its last use (sliding) and 24 h since the password
 #     was typed (absolute). PASE_DESLIZANTE_S / PASE_ABSOLUTO_S;
+#   - a pass born of a passkey (R/passkeys.R) lives 7 days since its last use
+#     and 30 days since that passkey (PASE_HUELLA_*; Luis, 2026-12-25,
+#     reportes/VEL_sesion_telefono_paso0.md). Its origin travels SIGNED, as
+#     a sixth field "h"; a pass of five fields is a password's (the format
+#     passes had before, so a browser holding one keeps it). Rotating keeps
+#     the origin and the credential moment: it never stretches the 30 days;
 #   - rotation: a use of a pass older than PASE_ROTAR_S issues a new jti
 #     and marks the old one replaced (its sucesor). A replaced jti that
 #     comes back after PASE_GRACIA_S (two tabs opening at once get that
@@ -56,6 +62,11 @@ PASE_COOKIE       <- "hd_pase"
 PASE_TABLA_KEY    <- "sesion_pases.rds"
 PASE_DESLIZANTE_S <- 12 * 3600
 PASE_ABSOLUTO_S   <- 24 * 3600
+PASE_HUELLA_DESLIZANTE_S <- 7 * 86400
+PASE_HUELLA_ABSOLUTO_S   <- 30 * 86400
+# A table row is kept while a pass of it could still verify: the longest
+# sliding life of either origin (a row is re-born at each rotation).
+PASE_GUARDAR_S    <- max(PASE_ABSOLUTO_S, PASE_HUELLA_DESLIZANTE_S)
 PASE_GRACIA_S     <- 120
 PASE_CODIGO_S     <- 60
 # A pass younger than this is not rotated on use (E2, 2026-12-22, point 3):
@@ -98,9 +109,11 @@ sesion_pase_activo <- function() !is.null(.pase_llave())
 }
 
 # ── The pass itself ──────────────────────────────────────────────────────────
-# campos: list(u, casa, jti, pwd_at, emitido) -- all text, the times ISO UTC.
+# campos: list(u, casa, jti, pwd_at, emitido[, org]) -- all text, the times
+# ISO UTC. org "h": born of a passkey; absent: of the password.
 pase_firmar <- function(campos, llave) {
   cuerpo <- paste(campos$u, campos$casa, campos$jti, campos$pwd_at, campos$emitido, sep = "|")
+  if (identical(campos$org, "h")) cuerpo <- paste(cuerpo, "h", sep = "|")
   datos  <- .pase_b64(cuerpo)
   paste0(datos, ".", .pase_hmac(datos, llave))
 }
@@ -116,18 +129,30 @@ pase_verificar <- function(texto, llave, ahora = Sys.time()) tryCatch({
   a <- utf8ToInt(esperada); b <- utf8ToInt(partes[2])
   if (length(a) != length(b) || sum(bitwXor(a, b)) != 0L) return(NULL)
   v <- strsplit(.pase_unb64(partes[1]), "|", fixed = TRUE)[[1]]
-  if (length(v) != 5L) return(NULL)
+  if (!length(v) %in% c(5L, 6L) || (length(v) == 6L && !identical(v[6], "h"))) return(NULL)
   campos <- list(u = v[1], casa = v[2], jti = v[3], pwd_at = v[4], emitido = v[5])
+  if (length(v) == 6L) campos$org <- "h"
+  vida <- .pase_vida(campos)
   pwd <- .pase_leer_utc(campos$pwd_at); emi <- .pase_leer_utc(campos$emitido)
   if (is.na(pwd) || is.na(emi) || !nzchar(campos$u) || !nzchar(campos$jti)) return(NULL)
   ahora <- as.POSIXct(ahora, tz = "UTC")
-  if (as.numeric(difftime(ahora, pwd, units = "secs")) > PASE_ABSOLUTO_S) return(NULL)
-  if (as.numeric(difftime(ahora, emi, units = "secs")) > PASE_DESLIZANTE_S) return(NULL)
+  if (as.numeric(difftime(ahora, pwd, units = "secs")) > vida[["absoluto"]]) return(NULL)
+  if (as.numeric(difftime(ahora, emi, units = "secs")) > vida[["deslizante"]]) return(NULL)
   if (emi > ahora + 300) return(NULL)   # issued "in the future": not ours
   campos
 }, error = function(e) NULL)
 
 .pase_jti <- function() paste(as.character(openssl::rand_bytes(16)), collapse = "")
+
+# The two lifetimes of a pass, by its origin.
+.pase_vida <- function(campos) {
+  if (identical(campos$org, "h")) c(deslizante = PASE_HUELLA_DESLIZANTE_S, absoluto = PASE_HUELLA_ABSOLUTO_S)
+  else c(deslizante = PASE_DESLIZANTE_S, absoluto = PASE_ABSOLUTO_S)
+}
+# The cookie's Max-Age: what is left of the absolute life at `ahora`.
+.pase_restante <- function(campos, ahora) {
+  .pase_vida(campos)[["absoluto"]] - as.numeric(difftime(ahora, .pase_leer_utc(campos$pwd_at), units = "secs"))
+}
 
 # SameSite=Lax, not Strict (Integrador, 2026-12-18): with Strict, a link
 # from another site (the weekly email) reaches ui() without the cookie and
@@ -200,7 +225,7 @@ pase_de_cookie <- function(cabecera) {
 # Rows of jtis issued more than the absolute lifetime ago go away.
 .pase_limpiar <- function(tabla, ahora) {
   emi <- as.POSIXct(tabla$emitido, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-  tabla[!is.na(emi) & as.numeric(difftime(ahora, emi, units = "secs")) <= PASE_ABSOLUTO_S, , drop = FALSE]
+  tabla[!is.na(emi) & as.numeric(difftime(ahora, emi, units = "secs")) <= PASE_GUARDAR_S, , drop = FALSE]
 }
 
 # The table as S3 has it now, or NULL when the read failed (fail closed). A
@@ -311,7 +336,7 @@ sesion_pase_emitir <- function(codigo, request, ahora = Sys.time(), modificar = 
   h <- .pase_huella(campos$u, llave)
   ok <- modificar(function(t) rbind(.pase_limpiar(t, ahora), .pase_fila(h, campos$jti, campos$emitido)))
   if (!isTRUE(ok)) return(nada)
-  restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(pwd_at), units = "secs"))
+  restante <- .pase_restante(campos, ahora)
   message("[PASE] issued after a sign-in with the password")
   shiny::httpResponse(204L, content_type = "text/plain", content = "",
                       headers = list(`Set-Cookie` = pase_cookie_valor(pase_firmar(campos, llave), restante, ruta),
@@ -449,7 +474,7 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
   info$hd_via_pase <- TRUE
   token <- registro$generate(info$user)
   registro$add(token, info)
-  restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(d$campos$pwd_at), units = "secs"))
+  restante <- .pase_restante(d$campos, ahora)
   tryCatch(log_action(user = info$user, module = "acceso", action = "entrar_con_pase",
                       description = "Entró con la sesión guardada en este dispositivo",
                       client_id = info$client_id, viewer_home_client_id = info$client_id),
@@ -533,7 +558,7 @@ sesion_pase_renovar <- function(request, ahora = Sys.time(), piezas = list()) {
     return(shiny::httpResponse(204L, content_type = "text/plain", content = "",
                                headers = list(`Set-Cookie` = pase_cookie_borrar(ruta), `Cache-Control` = "no-store")))
   if (!identical(d$estado, "ok")) return(nada)
-  restante <- PASE_ABSOLUTO_S - as.numeric(difftime(ahora, .pase_leer_utc(d$campos$pwd_at), units = "secs"))
+  restante <- .pase_restante(d$campos, ahora)
   shiny::httpResponse(204L, content_type = "text/plain", content = "",
                       headers = list(`Set-Cookie` = pase_cookie_valor(pase_firmar(d$nuevo, .pase_llave()), restante, ruta),
                                      `Cache-Control` = "no-store"))
@@ -549,4 +574,142 @@ sesion_reautenticar <- function(usuario, password, verificar = NULL) {
   if (is.null(verificar)) verificar <- auth_check_credentials()
   r <- tryCatch(verificar(usuario, password), error = function(e) list(result = FALSE))
   isTRUE(r$result) && identical(tolower(trimws(as.character(r$user_info$user %||% ""))), tolower(trimws(usuario)))
+}
+
+# ── A fresh credential for what moves money or access (Luis, 2026-12-25) ─────
+# A session may come in by a pass whose credential (password or passkey) is
+# days old (a pass born of a passkey lives 30 days). Confirming payments, the
+# PPL file, bank accounts and users, tiers, permissions and access grants
+# then ask for the fingerprint (or the password) again when that credential
+# is older than CREDENCIAL_FRESCA_S. A confirmation counts for this session
+# for the next CREDENCIAL_FRESCA_S (reportes/VEL_sesion_telefono_paso0.md §2).
+#
+# The credential moment is session$userData$hd_credencial_at (POSIXct): the
+# token's login_at at sign-in (the password, the passkey, or -- entering by
+# pass -- the pass's own credential moment), then each confirmation here.
+# Missing or unreadable: not fresh (fail closed).
+CREDENCIAL_FRESCA_S <- 12 * 3600
+# The end-to-end test shortens it (options(hopdesk.credencial_fresca_s = 20)), as
+# hopdesk.pase_rotar_s does for the rotation; production never sets it.
+.credencial_fresca_s <- function() as.numeric(getOption("hopdesk.credencial_fresca_s", CREDENCIAL_FRESCA_S))
+
+credencial_fresca_vigente <- function(session, ahora = Sys.time()) {
+  m <- tryCatch(session$userData$hd_credencial_at, error = function(e) NULL)
+  if (!inherits(m, "POSIXct") || length(m) != 1L || is.na(m)) return(FALSE)
+  edad <- as.numeric(difftime(ahora, m, units = "secs"))
+  edad >= -300 && edad <= .credencial_fresca_s()
+}
+
+# The credential moment from the token's login_at (ISO UTC text).
+credencial_momento_de <- function(login_at) {
+  m <- .pase_leer_utc(as.character(login_at %||% NA_character_)[1])
+  if (length(m) != 1L || is.na(m)) NULL else m
+}
+
+# At the top of an action's observer, after its permission check:
+#   if (!credencial_fresca(session, "confirmar_pagos", "boton")) return()
+# TRUE: go on. FALSE: the action stops; a window asks for the fingerprint or
+# the password and, once confirmed, fires the input `input_id` (of the
+# calling module's session) again with the value it had, so the action runs
+# from its start -- now fresh. Without the window wired (credencial_fresca_
+# servidor() not run for this session): FALSE and a notice, never TRUE.
+credencial_fresca <- function(session, accion, input_id, ahora = Sys.time()) {
+  if (credencial_fresca_vigente(session, ahora)) return(TRUE)
+  pedir <- tryCatch(session$userData$hd_cf_pedir, error = function(e) NULL)
+  if (!is.function(pedir)) {
+    tryCatch(shiny::showNotification(tr("sesion.fresca.no_disponible"), type = "error", duration = 8, session = session),
+             error = function(e) NULL)
+    return(FALSE)
+  }
+  valor <- tryCatch(shiny::isolate(session$input[[input_id]]), error = function(e) NULL)
+  pedir(accion, session$ns(input_id), valor)
+  FALSE
+}
+
+# The JavaScript that fires an input again: id and value as JSON (never
+# pasted text). An action button's value goes back as the plain number.
+.cf_reenviar_js <- function(id, valor) {
+  v <- if (is.null(valor)) 1L else unclass(valor)
+  sprintf("Shiny.setInputValue(%s,%s,{priority:'event'});",
+          jsonlite::toJSON(id, auto_unbox = TRUE),
+          jsonlite::toJSON(v, auto_unbox = TRUE, null = "null", na = "null", digits = NA))
+}
+
+# Once per session, in server() (app.R): the window, its checks and the log.
+# usuario(): the signed-in person (the login's, never a visit's); cliente()
+# and casa(): for log_action. `piezas` lets the tests replace the checks and
+# the JavaScript: reautenticar(usuario, pwd), firma(usuario, respuesta),
+# opciones(usuario), huella(usuario), runjs(js), log(...).
+credencial_fresca_servidor <- function(input, output, session, usuario, cliente = function() NULL,
+                                       casa = function() NULL, piezas = list()) {
+  reautenticar <- piezas$reautenticar %||% function(u, p) sesion_reautenticar(u, p)
+  firma        <- piezas$firma %||% function(u, r) passkey_confirmar(u, r)
+  opciones     <- piezas$opciones %||% function(u) {
+    t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
+    if (is.null(t)) NULL else passkey_opciones_firma("permisos", u, tabla = t)
+  }
+  huella       <- piezas$huella %||% function(u) {
+    if (!isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) return(FALSE)
+    t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
+    !is.null(t) && nrow(passkey_listar(u, t)) > 0L
+  }
+  runjs        <- piezas$runjs %||% shinyjs::runjs
+  registrar    <- piezas$log %||% log_action
+  ud <- session$userData
+  pendiente <- NULL
+  error <- shiny::reactiveVal(FALSE)
+  quien <- function() tryCatch(as.character(usuario() %||% "")[1], error = function(e) "")
+
+  ud$hd_cf_pedir <- function(accion, id, valor) {
+    pendiente <<- list(accion = accion, id = id, valor = valor)
+    error(FALSE)
+    con_huella <- isTRUE(tryCatch(huella(quien()), error = function(e) FALSE))
+    shiny::showModal(shiny::modalDialog(
+      title = tr("sesion.fresca.titulo"),
+      shiny::tags$p(tr("sesion.fresca.texto")),
+      if (con_huella)
+        shiny::tags$div(class = "mb-3", shiny::actionButton("hd_cf_huella",
+          shiny::tagList(shiny::icon("fingerprint"), " ", tr("sesion.fresca.huella")),
+          class = "btn btn-primary hd-passkey-boton")),
+      shiny::passwordInput("hd_cf_pwd", tr("sesion.fresca.campo"), width = "100%"),
+      shiny::uiOutput("hd_cf_error"),
+      footer = shiny::tagList(shiny::modalButton(tr("sesion.fresca.cancelar")),
+                              shiny::actionButton("hd_cf_ok", tr("sesion.fresca.confirmar"), class = "btn btn-outline-primary")),
+      easyClose = TRUE), session = session)
+  }
+  output$hd_cf_error <- shiny::renderUI({
+    e <- error()
+    if (identical(e, "huella")) shiny::tags$div(class = "text-danger small mt-2", tr("sesion.fresca.huella_mal"))
+    else if (isTRUE(e)) shiny::tags$div(class = "text-danger small mt-2", tr("sesion.fresca.incorrecta"))
+  })
+  exito <- function(via) {
+    p <- pendiente; pendiente <<- NULL
+    ud$hd_credencial_at <- Sys.time()
+    error(FALSE)
+    shiny::removeModal(session = session)
+    tryCatch(registrar(user = quien(), module = "seguridad", action = "credencial_fresca",
+                       description = tr("sesion.fresca.log", accion = (p$accion %||% "-"),
+                                        via = tr(paste0("sesion.fresca.via.", via))),
+                       client_id = tryCatch(cliente(), error = function(e) NULL),
+                       viewer_home_client_id = tryCatch(casa(), error = function(e) NULL)),
+             error = function(e) message("[SESION] log_action failed"))
+    if (!is.null(p) && is.character(p$id) && length(p$id) == 1L && grepl("^[A-Za-z0-9_.-]+$", p$id))
+      runjs(.cf_reenviar_js(p$id, p$valor))
+  }
+  shiny::observeEvent(input$hd_cf_huella, {
+    op <- tryCatch(opciones(quien()), error = function(e) NULL)
+    if (is.null(op)) { error("huella"); return() }
+    session$sendCustomMessage("hdPasskeyFirmar", list(opciones = op, input = "hd_cf_firma"))
+  }, ignoreInit = TRUE)
+  shiny::observeEvent(input$hd_cf_firma, {
+    r <- input$hd_cf_firma
+    if (!is.null(r$error)) { if (!identical(r$error, "NotAllowedError")) error("huella"); return() }
+    if (isTRUE(tryCatch(firma(quien(), r), error = function(e) FALSE))) exito("huella") else error("huella")
+  }, ignoreInit = TRUE)
+  shiny::observeEvent(input$hd_cf_ok, {
+    pwd <- shiny::isolate(input$hd_cf_pwd) %||% ""
+    shiny::updateTextInput(session, "hd_cf_pwd", value = "")
+    if (isTRUE(tryCatch(reautenticar(quien(), pwd), error = function(e) FALSE))) exito("contrasena") else error(TRUE)
+  }, ignoreInit = TRUE)
+  invisible(NULL)
 }

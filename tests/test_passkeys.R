@@ -69,6 +69,9 @@ mod_f <- function(cambio) {
 # ── Fake pass table ──
 PASE <- new.env(); PASE$t <- .pase_tabla_schema(); PASE$falla <- FALSE
 mod_pase_f <- function(cambio) { if (PASE$falla) return(FALSE); PASE$t <- cambio(.pase_completar(PASE$t)); TRUE }
+# «Quitar» revokes the user's passes too (passkey_quitar(revocar =)): on the
+# fake pass table, never S3's.
+sesion_pase_revocar <- local({ real <- sesion_pase_revocar; function(usuario) real(usuario, modificar = mod_pase_f) })
 
 # ── Fake accounts ──
 fila_de <- function(u, ...) {
@@ -175,6 +178,19 @@ ok("2d el token: hd_via_pase, login_at = ahora, sin contraseña", {
 ok("2e log_action entrar_con_huella", identical(LOG[[length(LOG)]]$action, "entrar_con_huella"))
 ok("2f ultimo_uso anotado", !is.na(MEM$t$llaves$ultimo_uso[MEM$t$llaves$id_credencial == .pk_b64u(ANA$id)]))
 ok("2g entrada con RS256", entrar(firmar(ANA_RSA, op_entrar()))$dentro)
+# Luis, 2026-12-25 (reportes/VEL_sesion_telefono_paso0.md): the pass born of a
+# passkey is "h" -- 7 days unused, 30 days since the passkey.
+txt2 <- sub(";.*$", "", sub("^hd_pase=", "", e$r$headers$`Set-Cookie`))
+ok("2h el pase nace con origen huella (sexto campo firmado «h»)", {
+  p <- pase_verificar(txt2, CFG$llave, T0 + 61)
+  v <- strsplit(.pase_unb64(strsplit(txt2, ".", fixed = TRUE)[[1]][1]), "|", fixed = TRUE)[[1]]
+  identical(p$org, "h") && length(v) == 6L && identical(v[6], "h") })
+ok("2i Max-Age = 30 días (lo que queda del tope de la huella)",
+   grepl(sprintf("Max-Age=%d;?", as.integer(PASE_HUELLA_ABSOLUTO_S)), e$r$headers$`Set-Cookie`) ||
+     grepl(sprintf("Max-Age=%d$", as.integer(PASE_HUELLA_ABSOLUTO_S)), e$r$headers$`Set-Cookie`))
+ok("2j vive 6 días 23 h sin uso y no 7 días 1 h; nunca pasa de 30 días", {
+  !is.null(pase_verificar(txt2, CFG$llave, T0 + 60 + PASE_HUELLA_DESLIZANTE_S - 3600)) &&
+    is.null(pase_verificar(txt2, CFG$llave, T0 + 60 + PASE_HUELLA_DESLIZANTE_S + 3600)) })
 
 cat("-- 3. retos --\n")
 ok("3a reto vencido (121 s): no", motivo(firmar(ANA, op_entrar(T0)), ahora = T0 + 121) == "reto")
@@ -328,6 +344,22 @@ ok("13d quitar todas las de beto (Usuarios): beto ya no entra", {
   .atrapar(passkey_quitar("beto", NULL, CFG, mod_f, T0 + 60)); !any(MEM$t$llaves$huella == .pk_huella("beto", CFG$llave)) &&
     !entrar(firmar(BETO, op_entrar()))$dentro })
 ok("13e quitar con la escritura fallida: FALSE", { MEM$falla_escribir <- TRUE; x <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f)); MEM$falla_escribir <- FALSE; !x })
+# Luis, 2026-12-25: removing a passkey shuts out every device holding a pass.
+fila_pase <- function(u, jti) .pase_fila(.pase_huella(u, CFG$llave), jti, .pase_utc(T0))
+ok("13f quitar una passkey revoca TODOS los pases de esa persona, y solo los suyos", {
+  PASE$t <- rbind(.pase_tabla_schema(), fila_pase("ana", "a1"), fila_pase("ana", "a2"), fila_pase("beto", "b1"))
+  x <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f, T0 + 60))
+  isTRUE(x) && !any(PASE$t$huella == .pase_huella("ana", CFG$llave)) && sum(PASE$t$huella == .pase_huella("beto", CFG$llave)) == 1L })
+ok("13g la revocación falla: FALSE (intentar de nuevo la termina)", {
+  PASE$t <- rbind(.pase_tabla_schema(), fila_pase("ana", "a3")); PASE$falla <- TRUE
+  x <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f, T0 + 60)); PASE$falla <- FALSE
+  y <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f, T0 + 60))
+  !isTRUE(x) && isTRUE(y) && !any(PASE$t$huella == .pase_huella("ana", CFG$llave)) })
+ok("13h la passkey no se revoca si su propia escritura falló (no se toca el pase)", {
+  PASE$t <- rbind(.pase_tabla_schema(), fila_pase("ana", "a4")); MEM$falla_escribir <- TRUE
+  x <- .atrapar(passkey_quitar("ana", NULL, CFG, mod_f, T0 + 60)); MEM$falla_escribir <- FALSE
+  !isTRUE(x) && nrow(PASE$t) == 1L })
+PASE$t <- .pase_tabla_schema()
 
 cat("-- 15. el módulo de ☰ (R/passkeys_modulo.R) --\n")
 source("R/passkeys_modulo.R")

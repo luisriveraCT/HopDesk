@@ -28,9 +28,9 @@
   }
   .cb-act { width: 44px !important; height: 44px !important; }
 
-  /* ── "Notas del mes" lives in ⋯, not floating over the content ─────── */
+  /* ── Phone-only entries (hd-solo-movil) ─────────────────────────────── */
   .hd-solo-movil { display: block !important; }
-  .notes-toggle-bar { display: none !important; }
+
 
   /* ── F2: the band keeps ☰ and ⋯; everything else is in the sheet ───── */
   /* The control bar shows only inside the sheet; in its place, one line.
@@ -102,8 +102,9 @@
   .hd-hoja .emp-strip .d-flex { flex-wrap: wrap; gap: 8px !important; }
   .hd-hoja .cb-zone-controls { display: flex; flex-wrap: wrap; gap: 8px; }
   .hd-hoja .cb-zone-controls > * { flex: 1 1 100%; }
-  .hd-hoja .hd-solo-movil, .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { display: flex !important; align-items: center; }
-  .hd-hoja .hd-solo-movil { color: var(--hd-encabezado); padding: 0; min-height: 44px; }
+  .hd-hoja .hd-solo-movil, .hd-hoja #abrir_notas_menu, .hd-hoja #ase-boton a,
+  .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { display: flex !important; align-items: center; }
+  .hd-hoja .hd-solo-movil, .hd-hoja #abrir_notas_menu, .hd-hoja #ase-boton a { color: var(--hd-encabezado); padding: 0; min-height: 44px; }
   /* Drawn for the blue band (light text): on the sheet's white, the band's
      text colour becomes the ink. */
   .hd-hoja #navbar_user_badge, .hd-hoja #btn_logout { --hd-barra-texto: var(--hd-encabezado); }

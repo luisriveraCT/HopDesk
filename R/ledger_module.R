@@ -516,10 +516,9 @@ ledgerModuleServer <- function(id, config, shared) {
         }, error = function(e) -1L)
 
         reason <- if (sap_rows == 0L && comb_rows == 0L) {
-          "Sin datos SAP cargados — reinicia la app o verifica tu conexión."
+          tr("comun.calendario.sin_datos.sin_sap")
         } else if (comb_rows == 0L && sap_rows > 0L) {
-          paste0("Datos SAP cargados (", sap_rows, " facturas) pero el filtro de empresa",
-                 " las ocultó. Verifica los botones de empresa en el encabezado.")
+          tr("comun.calendario.sin_datos.filtro", n = sap_rows)
         } else if (comb_rows > 0L) {
           # Data exists in df_combined but not in df_calendar (confirmed or wrong currency)
           all_curs <- tryCatch({
@@ -528,22 +527,19 @@ ledgerModuleServer <- function(id, config, shared) {
           }, error = function(e) character())
           other_curs <- setdiff(toupper(all_curs), toupper(cur))
           if (length(other_curs)) {
-            paste0("Sin facturas en ", cur, " para este mes.",
-                   " Hay datos en: ", paste(other_curs, collapse = ", "), ".")
+            tr("comun.calendario.sin_datos.otras_monedas", moneda = cur, otras = paste(other_curs, collapse = ", "))
           } else {
-            paste0("Todas las facturas en ", cur, " están confirmadas o no vencen en ",
-                   format(mstart, "%B %Y"), ".")
+            tr("comun.calendario.sin_datos.confirmadas", moneda = cur, mes = format(mstart, "%B %Y"))
           }
         } else {
-          paste0("Sin facturas en ", cur, " para ", format(mstart, "%B %Y"), ".")
+          tr("comun.calendario.sin_datos.sin_facturas", moneda = cur, mes = format(mstart, "%B %Y"))
         }
 
         div(class = "alert alert-secondary py-2 px-3 mt-2",
             style = "font-size:0.82em; border-radius:6px;",
-            tags$strong("Sin datos: "), reason,
+            tags$strong(tr("comun.calendario.sin_datos.titulo")), reason,
             tags$span(class = "text-muted ms-2",
-                      paste0("(SAP: ", sap_rows, " | combinado: ",
-                             max(comb_rows, 0L), ")")))
+                      tr("comun.calendario.sin_datos.conteo", sap = sap_rows, combinado = max(comb_rows, 0L))))
       } else {
         NULL
       }

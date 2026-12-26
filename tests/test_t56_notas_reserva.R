@@ -44,22 +44,16 @@ ok("the Calendar keeps its height and gets no room (its last week already ends c
    !".calendar-container" %in% cajas &&
      grepl("\\.calendar-container \\{[^}]*height: calc\\(100vh - var\\(--hd-barra-alto\\) - 72px\\);\\s*min-height: 500px;", css))
 
-# On the Calendar, "Notas del mes" lives in its header (calendar_html(),
-# R/global.R) and the floating one hides -- but not with the Flujo slid in.
-OCULTA <- "body:has(.tab-pane.active .cf-slide-wrapper:not(.cf-preview-active)) .notes-toggle-bar"
-ok("one rule hides the floating button only on the Calendar without the Flujo preview, and only hides it",
-   sum(sel == OCULTA) == 1L && grepl("^\\s*display:\\s*none;\\s*$", body[sel == OCULTA][1]))
-# [CAMBIA REPORTE] (Luis, 2026-12-21) the Reporte hides it too: a full-screen
-# document with its own buttons. Exactly these two rules, nothing else.
-OCULTA_RPT <- 'body:has(.tab-pane.active[data-value=\\"RPT\\"]) .notes-toggle-bar'
-ok("only the Calendar's and the Reporte's rules hide the floating button",
-   sum(grepl("notes-toggle-bar", sel, fixed = TRUE) & grepl("display:\\s*none", body)) == 2L &&
-     sum(sel == OCULTA_RPT) == 1L && grepl("^\\s*display:\\s*none;\\s*$", body[sel == OCULTA_RPT][1]))
+# On the Calendar, "Notas del mes" also lives in its header (calendar_html(),
+# R/global.R). Since the side panel (R/panel_lateral.R) there is no floating
+# button left to hide: no rule of ui_components.R names .notes-toggle-bar.
+ok("no floating button left: no rule names .notes-toggle-bar (it used to hide on the Calendar and the Reporte)",
+   !any(grepl("notes-toggle-bar", sel, fixed = TRUE)))
 g <- leer("R/global.R")
 cal <- regmatches(g, regexpr("(?s)calendar_html <- function.*?\n}\n", g, perl = TRUE))
-ok("calendar_html() builds the header button: the floating one's look, a click on the app's one #toggle_notes (guarded)",
+ok("calendar_html() builds the header button: the old button's look, opening (or, open, closing) the left panel \"notas\"",
    grepl("class=\"notes-bar-btn cal-notes-btn\"", cal, fixed = TRUE) &&
-     grepl("onclick=\"var b=document.getElementById(\\'toggle_notes\\'); if(b) b.click();\"", cal, fixed = TRUE))
+     grepl("onclick=\"return hdPanel.alternar(\\'notas\\');\"", cal, fixed = TRUE))
 ok("…its text from the dictionary (comun.calendario.notas), escaped",
    grepl("htmltools::htmlEscape(tr(\"comun.calendario.notas\"))", cal, fixed = TRUE))
 ok("…and it sits in the header's left group, after the Flujo arrow",
@@ -72,8 +66,8 @@ ok("the Spanish text is the floating button's: \"Notas del mes\"",
    identical(jsonlite::fromJSON("www/i18n/es.json")[["comun.calendario.notas"]], "Notas del mes"))
 ok("only a Panorama showing its Cinta stays out (the Cinta lifts the button, T49); without it Panorama gets the room",
    any(grepl(":not\\(:has\\(\\.pan-cinta\\)\\)", cajas)) && !any(grepl("hd-panorama", cajas, fixed = TRUE)))
-ok("the button itself did not move (fixed, bottom 16px, left 16px)",
-   grepl("\\.notes-toggle-bar \\{\\s*position: fixed;\\s*bottom: 16px; left: 16px;", ui))
+ok("what sits at the bottom now, the bubbles of a hidden panel, keeps 16px from the edges (fixed, right 16px, bottom 16px + notices): the room still serves",
+   grepl("#hd-burbujas{position:fixed;right:16px;bottom:calc(16px + var(--hd-avisos-alto));", leer("R/panel_lateral.R"), fixed = TRUE))
 # T65: one source. The engine reads --hd-notas-reserva at each sizing, 56
 # only when the page lacks it; no second copy of the number is used.
 js <- leer("www/hdtable.js")

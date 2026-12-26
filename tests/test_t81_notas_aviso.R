@@ -17,6 +17,7 @@
 suppressPackageStartupMessages({ library(shiny); library(dplyr); library(tibble) })
 `%||%` <- function(a, b) if (is.null(a) || length(a) == 0L) b else a
 source("R/i18n.R")
+source("R/panel_lateral.R")   # notes_handlers opens the side panel
 source("R/tier_registry.R")
 source("R/permisos.R")
 source("R/avisos.R")

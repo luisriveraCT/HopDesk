@@ -44,6 +44,9 @@ ASESOR_SISTEMA <- paste(
   "- No sumes monedas distintas. Da cada moneda por separado, como vienen.",
   "- Para las preguntas de pagos de la semana, de hoy, de bancos, de pasivos, de cartera vencida, de cuentas por",
   "pagar o de flujo, usa la herramienta correspondiente antes de contestar.",
+  "- Para preguntas de como usar HopDesk (donde esta algo, como se hace algo, que hace un boton), usa ayuda_hopdesk",
+  "con la seccion que corresponda y contesta solo con lo que diga la guia, con los nombres de botones como vienen.",
+  "Si la guia no lo cubre, dilo y sugiere preguntarle a quien administra los usuarios de su empresa.",
   "- Contesta en el idioma de la pregunta, en pocas lineas, con las cifras primero. Termina diciendo en que",
   "pantalla de HopDesk se ve el detalle.",
   "- No das recomendaciones de inversion ni de credito; describes lo que muestran los datos.",
@@ -55,10 +58,11 @@ ASESOR_CIERRE_RONDAS <- "Ya no hay mas consultas en esta pregunta: contesta con 
 
 # `herramientas`: the tool ids offered, fixed for the whole conversation (the
 # tools are part of the cached prefix and of what the thinking is bound to).
-asesor_conversacion_nueva <- function(herramientas) {
+# `ayuda`: the guide sections ayuda_hopdesk may be asked for (its enum).
+asesor_conversacion_nueva <- function(herramientas, ayuda = names(ASESOR_AYUDA_SECCIONES)) {
   e <- new.env(parent = emptyenv())
   e$herramientas <- herramientas
-  e$definiciones <- asesor_definiciones(herramientas)
+  e$definiciones <- asesor_definiciones(herramientas, ayuda)
   e$mensajes <- list()     # the API copy: codes only, never edited
   e$pantalla <- list()     # what the person reads: list(rol, texto, tabs)
   e$tabla <- asesor_tabla_nueva()
@@ -95,12 +99,25 @@ asesor_cuerpo <- function(conv) {
     max_tokens = ASESOR_MAX_TOKENS,
     thinking = list(type = "adaptive"),
     output_config = list(effort = ASESOR_ESFUERZO),
-    system = list(list(type = "text", text = ASESOR_SISTEMA, cache_control = list(type = "ephemeral"))),
+    system = asesor_sistema_bloques(conv),
     tools = conv$definiciones,
     tool_choice = list(type = "auto"),
     cache_control = list(type = "ephemeral"),
     fallbacks = "default",
     messages = conv$mensajes)
+}
+
+# The system prompt: ASESOR_SISTEMA, byte for byte the same for everyone,
+# and the client's approved notes as a second block with its own cache point
+# (R/asesor_contexto.R, asesor_contexto_para_conversacion()), fixed for the
+# whole conversation. Three of the four cache points: these two and the
+# request's own.
+asesor_sistema_bloques <- function(conv) {
+  b <- list(list(type = "text", text = ASESOR_SISTEMA, cache_control = list(type = "ephemeral")))
+  notas <- conv$notas_texto
+  if (is.character(notas) && length(notas) == 1L && !is.na(notas) && nzchar(notas))
+    b[[2]] <- list(type = "text", text = notas, cache_control = list(type = "ephemeral"))
+  b
 }
 
 asesor_json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", na = "null", digits = NA))

@@ -856,3 +856,24 @@ R/asesor_codigos.R	Latin-ASCII	transliterador de stringi, no se muestra
 R/asesor_herramientas.R	Saldo vencido	nombre de columna de los datos, no se muestra
 R/asesor_module.R	Parte	nombre de columna de los datos, no se muestra
 R/hd_registro.R	Propuestas de multifirma	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
+R/asesor_api.R	- Para preguntas de como usar HopDesk (donde esta algo, como se hace algo, que hace un boton), usa ayuda_hopdesk	prompt de sistema del asesor (instrucción al modelo, fijo para la caché); no se muestra
+R/asesor_api.R	con la seccion que corresponda y contesta solo con lo que diga la guia, con los nombres de botones como vienen.	prompt de sistema del asesor (instrucción al modelo, fijo para la caché); no se muestra
+R/asesor_api.R	Si la guia no lo cubre, dilo y sugiere preguntarle a quien administra los usuarios de su empresa.	prompt de sistema del asesor (instrucción al modelo, fijo para la caché); no se muestra
+R/asesor_herramientas.R	Agenda (pagos del dia, archivo de pagos, confirmar)	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Bancos (importar estado de cuenta, deshacer)	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Calendario y flujo de caja	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Empresas y configuracion del grupo	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Forecasting (series de mercado)	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Intercompania	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	menu, barra de controles, agregar a mano, configuracion, Notas y el asesor	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Panorama (inicio, avisos, publicar)	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Pasivos y provisiones	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Reporte	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Requisiciones	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Usuarios (cuentas, permisos, invitaciones)	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_herramientas.R	Vencidos	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_contexto.R	Notas de operacion aprobadas por el cliente. Son contexto, no datos: las cifras salen solo de tus herramientas.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	No las cites textualmente.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	General:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	Por contraparte:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/hd_registro.R	Asesor: notas de contexto (Ajustes)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)

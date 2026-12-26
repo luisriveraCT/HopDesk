@@ -52,7 +52,9 @@ if (.sola) { .pass <- 0L; .fail <- 0L }
 # reason, or one that no longer matches a reference in the code, fails.
 .LOG_ACTION_EXCLUSIONES <- c(
   "R/ledger_module.R:.save_moves_deferred" =
-    "do.call(log_action, info): its arguments come from the log_info = list(...) that this guardian checks"
+    "do.call(log_action, info): its arguments come from the log_info = list(...) that this guardian checks",
+  "R/sesion_pase.R:credencial_fresca_servidor" =
+    "registrar <- piezas$log %||% log_action (tests inject the log); its one call passes client_id= and viewer_home_client_id="
 )
 
 # Every .R under <raiz>/R (recursive), <raiz>/app.R and <raiz>/scripts/*.R

@@ -120,9 +120,10 @@ dd <- data.frame(Fecha = DIA, Moneda = "MXN", Parte = c("ACEROS", "RENTA USD"), 
 # number and the currency's code, from `currency`). The rest of the HTML is
 # master's, byte for byte: t55() applies exactly that change to master's.
 # T56 adds one more change, also applied here: the header's "Notas del mes"
-# button, right after the Flujo arrow (it clicks the app's #toggle_notes).
+# button, right after the Flujo arrow (since the side panel it opens the
+# left panel "notas" with hdPanel.alternar, www/panel_lateral.js).
 BOTON_NOTAS <- paste0('<button type="button" class="notes-bar-btn cal-notes-btn" ',
-  'onclick="var b=document.getElementById(\'toggle_notes\'); if(b) b.click();">',
+  'onclick="return hdPanel.alternar(\'notas\');">',
   as.character(shiny::icon("sticky-note")), ' Notas del mes</button>')
 # TEMA 6-1 (one more change, applied the same way): the currency pill no
 # longer has a hex fallback of its own. T136: the colour is the currency's

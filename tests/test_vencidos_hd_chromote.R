@@ -333,19 +333,20 @@ ok("M7: 'Ver datos SAP' opens the raw SAP viewer with the overdue rows (all of t
 
 # ── Height: the footer always shows whole (smoke test, 2026-10-31) ─────────
 # With the app's bar above the table (here a 140 px band) the footer ended
-# below the window, under the fixed "Notas del mes" button.
+# below the window, under the fixed "Notas del mes" button (since the side
+# panel: under the bubbles of a hidden panel, #hd-burbujas, bottom-right).
 ok("fixture app restarted with 3,500 more overdue invoices", arrancar(extra = 3500L) && abrir())
 invisible(ev(sprintf("var w = document.querySelector('.vencidos-wrap'); var d = document.createElement('div'); d.style.height = '140px'; d.textContent = 'barra de la app'; w.parentNode.insertBefore(d, w);", A)))
 pie_visible <- function() ev(sprintf("(function(){ var p = document.querySelector('#%s .hdt-pie').getBoundingClientRect(),
-  n = document.querySelector('.notes-bar-btn').getBoundingClientRect();
+  n = document.getElementById('hd-burbujas').getBoundingClientRect();
   return { pie: p.bottom, notas: n.top, ventana: innerHeight, alto: document.querySelector('#%s .hdt-scroll').getBoundingClientRect().height }; })()", A, A))
 for (alto in c(900L, 1080L)) {
   invisible(b$Emulation$setDeviceMetricsOverride(width = 1400L, height = alto, deviceScaleFactor = 1, mobile = FALSE))
   invisible(ev("window.dispatchEvent(new Event('resize'))")); Sys.sleep(0.8)
   m <- pie_visible()
-  cat(sprintf("  1400x%d: table %.0f px, footer ends at %.0f, the notes button starts at %.0f
+  cat(sprintf("  1400x%d: table %.0f px, footer ends at %.0f, the bubbles start at %.0f
 ", alto, m$alto, m$pie, m$notas))
-  ok(sprintf("1400x%d: the footer shows whole, above the 'Notas del mes' button", alto),
+  ok(sprintf("1400x%d: the footer shows whole, above the bubbles", alto),
      m$pie <= m$notas && m$pie <= m$ventana)
 }
 invisible(b$Emulation$setDeviceMetricsOverride(width = 1400L, height = 1000L, deviceScaleFactor = 1, mobile = FALSE))

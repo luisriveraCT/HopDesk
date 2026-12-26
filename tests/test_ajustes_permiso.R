@@ -44,7 +44,7 @@ for (e in parse("R/ui_components.R", keep.source = FALSE, encoding = "UTF-8"))  
     eval(e, globalenv())
 for (f in c("R/i18n.R", "R/monedas.R", "R/ppl_generator.R", "R/pagos_layouts.R", "R/tier_registry.R", "R/permisos.R",
             "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
-            "R/settings/settings_cuentas.R", "R/settings/settings_bp.R", "R/mercado.R", "R/settings/settings_mercado.R", "R/catalogo_mercado.R", "R/mercado_series.R", "R/settings/settings_mercado_series.R", "R/multifirma.R", "R/settings/settings_multifirma.R", "R/settings/settings_hub.R"))
+            "R/settings/settings_cuentas.R", "R/settings/settings_bp.R", "R/mercado.R", "R/settings/settings_mercado.R", "R/catalogo_mercado.R", "R/mercado_series.R", "R/settings/settings_mercado_series.R", "R/multifirma.R", "R/settings/settings_multifirma.R", "R/settings/settings_asesor_contexto.R", "R/settings/settings_hub.R"))
   suppressMessages(source(f))
 
 # Recorders and stand-ins (after the sources, so they win). puede() and
@@ -99,6 +99,7 @@ nuevo_shared <- function(u) list(
   company_map = reactive(CMAP), ctas_cuentas = reactiveVal(CTAS0),
   interco_v2 = reactiveVal(REG0), proveedores_db = reactiveVal(NULL), sap_data = function() list())
 
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 # Runs `clics` on a fresh session of `servidor` for user `u`; returns the
 # writes that reached S3 and the stored tables.
 correr <- function(u, servidor, clics) {

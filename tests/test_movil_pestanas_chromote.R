@@ -82,7 +82,9 @@ ir <- function(v) {
 # every VISIBLE element's box and the styles that size it.
 FOTO_JS <- "(function(){
   var out = [];
-  ['nav.navbar', '.control-bar', '#notes_bar'].forEach(function (s) {
+  // #notes_bar left with the side panel (R/panel_lateral.R): the floating
+  // «Notas del mes» is gone by design, so only the band and the bar compare.
+  ['nav.navbar', '.control-bar'].forEach(function (s) {
     var r = document.querySelector(s); if (!r) { out.push(s + '|ausente'); return; }
     [r].concat(Array.from(r.querySelectorAll('*'))).forEach(function (e) {
       var b = e.getBoundingClientRect(); if (!b.width || !b.height) return;

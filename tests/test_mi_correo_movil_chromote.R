@@ -3,9 +3,12 @@
 # Correo del usuario (4) on the phone. In the REAL app (tests/helpers/
 # arranque_app.R: dev bucket, every S3 write voided), in a real headless
 # Chrome at 390x844, signed in as the test client user:
-#   1  the ⋯ sheet holds «Mi correo» (it moves #navbar_user_badge into Cuenta)
-#   2  tapping it opens the «Mi correo» dialog with its e-mail field, and the
-#      sheet gets out of the way
+#   0  «Mi correo» rides in the user's bar only while the account has no
+#      confirmed address (then as the yellow call to register one)
+#   1  without one, the ⋯ sheet holds it (it moves #navbar_user_badge into
+#      Cuenta); with one, the sheet does not, and Ajustes › «Mi cuenta» does
+#   2  either way opens the «Mi correo» dialog with its e-mail field (from
+#      Ajustes, with today's address in it), and the sheet gets out of the way
 #   3  the dialog fits the screen (no sideways scroll)
 #   4  no R error in the app's output
 # Screenshots: tests/out/mi_correo_movil_*.png
@@ -66,12 +69,19 @@ tryCatch({
   ev("document.getElementById('auth-go_auth').click(); true")
   poll_until(function() cargada() || length(errores()) > 0L, timeout_s = 300, interval_s = 1)
   ok("entró y terminó de cargar", cargada())
-  # The badge is drawn once the user's data is in (it carries «Mi correo»).
-  poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('mic-abrir_boton')"), error = function(e) FALSE)),
+  # The badge is drawn once the user's data is in. «Mi correo» rides in it
+  # only while the account has no confirmed address (Luis: «ya no tiene
+  # función ahí»); with one, it is changed from Ajustes › «Mi cuenta».
+  poll_until(function() isTRUE(tryCatch(ev("!!document.querySelector('#navbar_user_badge .fa-user-circle, #navbar_user_badge svg')"), error = function(e) FALSE)),
              timeout_s = 120, interval_s = 1)
-  ok("el botón «Mi correo» existe en la barra del usuario", isTRUE(ev("!!document.querySelector('#navbar_user_badge #mic-abrir_boton')")))
-  texto <- ev("(document.getElementById('mic-abrir_boton')||{}).textContent || ''")
-  cat("  botón:", if (grepl("@", texto)) "con correo (Correo: ...)" else trimws(texto), "\n")
+  Sys.sleep(2)   # the account's address comes in its own read
+  correo <- tryCatch(ev("(function(){ var b = document.getElementById('navbar_user_badge'); return b ? b.textContent : ''; })()"), error = function(e) "")
+  con_boton <- isTRUE(ev("!!document.getElementById('mic-abrir_boton')"))
+  cat("  cuenta:", if (con_boton) "sin correo confirmado (línea amarilla)" else "con correo confirmado (sin línea)", "\n")
+  ok("0 [MI CORREO EN AJUSTES] la barra del usuario no muestra el correo en texto",
+     !grepl("@", correo, fixed = TRUE))
+  if (con_boton)
+    ok("0b sin correo: la línea es la invitación amarilla", isTRUE(ev("document.getElementById('mic-abrir_boton').classList.contains('btn-warning')")))
   foto("1_panorama")
 
   poll_until(function() isTRUE(tryCatch(ev("!!document.getElementById('hd-band-mas') && document.getElementById('hd-band-mas').offsetParent !== null"),
@@ -80,19 +90,37 @@ tryCatch({
   ev("document.getElementById('hd-band-mas').click(); true")
   poll_until(function() isTRUE(tryCatch(ev("!document.getElementById('hd-hoja').hidden"), error = function(e) FALSE)), timeout_s = 10, interval_s = 0.3)
   Sys.sleep(0.5)
-  ok("1b la hoja ⋯ trae «Mi correo», visible y dentro de la pantalla",
-     isTRUE(ev("(function(){ var x = document.getElementById('mic-abrir_boton'); if (!x || !x.closest('#hd-hoja') || x.offsetParent === null) return false;
-       var r = x.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= window.innerWidth + 1; })()")))
+  if (con_boton) {
+    ok("1b la hoja ⋯ trae «Mi correo», visible y dentro de la pantalla",
+       isTRUE(ev("(function(){ var x = document.getElementById('mic-abrir_boton'); if (!x || !x.closest('#hd-hoja') || x.offsetParent === null) return false;
+         var r = x.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= window.innerWidth + 1; })()")))
+  } else {
+    ok("1b con correo confirmado, la hoja ⋯ ya no trae «Mi correo»", isTRUE(ev("!document.querySelector('#hd-hoja #mic-abrir_boton')")))
+  }
   foto("2_hoja")
 
-  ev("document.getElementById('mic-abrir_boton').click(); true")
-  poll_until(function() isTRUE(tryCatch(ev("!!document.querySelector('.modal.show input[type=email], .modal.show input#mic-correo, .modal.show input')"),
+  if (con_boton) {
+    ev("document.getElementById('mic-abrir_boton').click(); true")
+  } else {
+    # Ajustes › «Mi cuenta» › «Mi correo»
+    ev("(function(){ var s = document.getElementById('btn_settings');
+         if (s && s.offsetParent !== null) s.click(); else Shiny.setInputValue('btn_settings', Date.now(), {priority: 'event'}); return true; })()")
+    poll_until(function() isTRUE(tryCatch(ev("!!document.querySelector('.modal.show #stg_btn_correo')"), error = function(e) FALSE)),
+               timeout_s = 20, interval_s = 0.5)
+    ok("1c Ajustes › «Mi cuenta» trae «Mi correo»", isTRUE(ev("!!document.querySelector('.modal.show #stg_btn_correo')")))
+    foto("2b_ajustes")
+    ev("document.querySelector('.modal.show #stg_btn_correo').click(); true")
+  }
+  poll_until(function() isTRUE(tryCatch(ev("!!document.querySelector('.modal.show input#mic-correo')"),
                                         error = function(e) FALSE)), timeout_s = 20, interval_s = 0.5)
   Sys.sleep(0.8)
-  ok("2a tocarlo abre el diálogo «Mi correo» con su campo",
-     isTRUE(ev("!!document.querySelector('.modal.show input')")))
+  ok("2a se abre el diálogo «Mi correo» con su campo", isTRUE(ev("!!document.querySelector('.modal.show input#mic-correo')")))
+  if (!con_boton)
+    ok("2a' desde Ajustes, el campo trae el correo de hoy para cambiarlo",
+       isTRUE(ev("(document.querySelector('.modal.show input#mic-correo')||{}).value.indexOf('@') > 0")))
   ok("2b la hoja ⋯ se quita de en medio", isTRUE(ev("document.getElementById('hd-hoja').hidden")))
-  ok("2c «Mi correo» volvió a la barra del usuario", isTRUE(ev("!document.getElementById('mic-abrir_boton').closest('#hd-hoja')")))
+  if (con_boton)
+    ok("2c «Mi correo» volvió a la barra del usuario", isTRUE(ev("!document.getElementById('mic-abrir_boton').closest('#hd-hoja')")))
   ok("3 el diálogo cabe en la pantalla (sin desplazamiento lateral)",
      isTRUE(ev("(function(){ var d = document.querySelector('.modal.show .modal-dialog'); if (!d) return false; var r = d.getBoundingClientRect();
        return r.left >= 0 && r.right <= window.innerWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1; })()")))

@@ -16,7 +16,8 @@ source("tests/helpers/s3_memoria.R")
 for (f in c("R/bancos_persistence.R", "R/pasivos_schemas.R", "R/pasivos_persistence.R",
             "R/settings/settings_helpers.R", "R/requisiciones_persistence.R",
             "R/i18n.R", "R/hd_registro.R", "R/hd_piezas.R", "R/hd_columnas.R", "R/hd_table.R",
-            "R/monedas.R", "R/zona.R", "R/empresas_module.R"))
+            "R/monedas.R", "R/zona.R", "R/tier_registry.R", "R/permisos.R",   # puede_o_avisa() (its puede() is this test's stub)
+            "R/empresas_module.R"))
   suppressMessages(source(f, encoding = "UTF-8"))
 
 .pass <- 0L; .fail <- 0L

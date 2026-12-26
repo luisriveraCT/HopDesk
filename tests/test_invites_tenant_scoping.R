@@ -73,18 +73,26 @@ for (t in c(niveles_todos(), ""))
 
 send_h <- .inside("observeEvent(input$btn_send_invite, {")
 .chk(nzchar(send_h), TRUE, "se localizó el handler de btn_send_invite")
-.chk(grepl("is_dev()", send_h, fixed = TRUE), TRUE,
-     "el handler admite is_dev() -- ESTE era el botón que no hacía nada")
+# The gate is the permission can_manage_invites, never the tier: by default
+# staff and the client's IT tier hold it (dev is no longer left out), and a
+# per-user switch now counts.
+.chk(grepl('puede_o_avisa(shared, "can_manage_invites")', send_h, fixed = TRUE), TRUE,
+     "el handler pide can_manage_invites (y avisa) -- ESTE era el botón que no hacía nada")
 .chk(grepl("req(isTRUE(is_hopdesk()) || isTRUE(is_principal()))", send_h, fixed = TRUE),
      FALSE, "ya no queda el gate viejo que excluía a dev")
 
 ui_gate <- .inside("can_invite <- ", 160)
-for (who in c("is_hopdesk()", "is_principal()", "is_dev()")) {
-  .chk(grepl(who, ui_gate, fixed = TRUE), TRUE,
-       sprintf("la UI admite %s", who))
-  .chk(grepl(who, send_h, fixed = TRUE), TRUE,
-       sprintf("el servidor admite %s (los dos gates coinciden)", who))
-}
+.chk(grepl("puede_invitar()", ui_gate, fixed = TRUE), TRUE,
+     "la UI pregunta puede_invitar() (el mismo permiso que el servidor)")
+gate <- .inside("puede_invitar     <- reactive(", 200)
+.chk(grepl('puede(shared$usuario(), "can_manage_invites")', gate, fixed = TRUE), TRUE,
+     "puede_invitar() es puede(..., \"can_manage_invites\"), no un nivel")
+for (who in c("is_hopdesk()", "is_principal()", "is_dev()"))
+  .chk(grepl(who, paste(ui_gate, send_h), fixed = TRUE), FALSE,
+       sprintf("ningún gate de Invitaciones pregunta %s", who))
+for (t in c(nivel_ti(), nivel_tope()))
+  .chk(isTRUE(tryCatch(puede(list(tier = t, permisos = permisos_resueltos(t)), "can_manage_invites"), error = function(e) FALSE)),
+       TRUE, sprintf("de inicio '%s' tiene can_manage_invites (nada cambia para él)", t))
 
 # ── C. El cliente destino se decide en el servidor ───────────────────────────
 
@@ -112,8 +120,8 @@ vs <- .inside("viewer_is_staff <- reactive(", 260)
 # ── E. Revocar y reintentar están acotados ───────────────────────────────────
 
 rev_h <- .inside("observeEvent(invitaciones_t$revocar(), {", 1400)   # T28: ⊘ comes from the table
-.chk(grepl("is_dev()", rev_h, fixed = TRUE), TRUE,
-     "revocar: tiene gate de tier")
+.chk(grepl('puede_o_avisa(shared, "can_manage_invites")', rev_h, fixed = TRUE), TRUE,
+     "revocar: pide can_manage_invites")
 .chk(grepl("identical(inv_client, current_client_id())", rev_h, fixed = TRUE), TRUE,
      "revocar: un cliente no puede revocar la invitación de otro tenant")
 

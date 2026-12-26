@@ -1,9 +1,10 @@
 # =============================================================================
 # tests/test_t59_notas_abiertas_chromote.R
-# T59 (2): "Notas del mes" looks open while its panel is open, on both
-# buttons (the floating one and the Calendar header's, T56), with CSS only:
-# body:has(#notes_panel .notes-panel-wrapper). The old JS marked ids that no
-# longer exist (#toggle_notes_ar/_ap), so nothing was ever marked; it is gone.
+# T59 (2): "Notas del mes" in the Calendar's header looks open while the
+# Notas side panel is open, with CSS only: body:has(#notas[data-estado=
+# "abierto"]) (R/panel_lateral.R). The floating button is gone since the side
+# panel; Notas also opens from its ☰ entry. The old JS that marked ids that
+# no longer exist (#toggle_notes_ar/_ap) stays gone.
 # Static part first; then the real app against dev, as staff, at 1293x632.
 #
 # Run from project root:  Rscript tests/test_t59_notas_abiertas_chromote.R
@@ -16,9 +17,8 @@ ok <- function(label, cond) {
 }
 ui <- paste(readLines("R/ui_components.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 ok("static: the dead JS for #toggle_notes_ar/_ap is gone", !grepl("toggle_notes_ar", ui, fixed = TRUE))
-ok("static: one rule marks both buttons open while #notes_panel holds the panel",
-   grepl("body:has(#notes_panel .notes-panel-wrapper) #toggle_notes,", ui, fixed = TRUE) &&
-     grepl("body:has(#notes_panel .notes-panel-wrapper) .cal-notes-btn {", ui, fixed = TRUE))
+ok("static: one rule marks the header's button open while the Notas panel is open",
+   grepl('body:has(#notas[data-estado=\\"abierto\\"]) .cal-notes-btn {', ui, fixed = TRUE))
 ok("static: no class-based .notes-open rule is left in ui_components.R", !grepl(".notes-bar-btn.notes-open", ui, fixed = TRUE))
 
 renv <- Sys.getenv("T59_RENVIRON", ".Renviron.local"); if (file.exists(renv)) readRenviron(renv); source("tests/helpers/credenciales_prueba.R"); credenciales_prueba()
@@ -60,7 +60,7 @@ mostrar <- function(v) ev(sprintf("(function(){ var a = document.querySelector(\
 fondo <- function(sel) ev(sprintf("(function(){ var e = document.querySelector(%s); return e ? getComputedStyle(e).backgroundColor : null; })()",
   jsonlite::toJSON(sel, auto_unbox = TRUE)))
 ABIERTO <- "rgb(74, 111, 165)"   # #4a6fa5
-PANEL <- "!!document.querySelector('#notes_panel .notes-panel-wrapper')"
+PANEL <- "document.getElementById('notas').getAttribute('data-estado') === 'abierto'"
 HEADER <- ".tab-pane.active .cal-title-bar .cal-notes-btn"
 
 tryCatch({
@@ -78,27 +78,21 @@ tryCatch({
     return !!u && u.textContent.trim().length > 0; })()"), error = function(e) FALSE)), timeout_s = 300, interval_s = 2)
   Sys.sleep(5)
 
-  mostrar("VEN"); Sys.sleep(3)
-  ok("Vencidos, panel closed: the floating button does not look open", !identical(fondo("#toggle_notes"), ABIERTO) && !isTRUE(ev(PANEL)))
-  clic("#toggle_notes")
-  ok("the floating button opens the panel…", espera(PANEL))
-  ok("…and looks open", espera(sprintf("getComputedStyle(document.getElementById('toggle_notes')).backgroundColor === '%s'", ABIERTO)))
   mostrar("CAL")
-  ok("Calendar, panel still open: the header's button looks open too",
+  ok("Calendar, panel closed: the header's button does not look open",
+     espera(sprintf("!!document.querySelector('%s')", HEADER)) && !identical(fondo(HEADER), ABIERTO) && !isTRUE(ev(PANEL)))
+  menu_notas <- ev("(function(){ var e = document.getElementById('abrir_notas_menu'); if (!e) return false; e.click(); return true; })()")
+  ok("the ☰ entry opens the panel…", isTRUE(menu_notas) && espera(PANEL))
+  ok("…and the header's button looks open",
      espera(sprintf("(function(){ var e = document.querySelector('%s'); return !!e && getComputedStyle(e).backgroundColor === '%s'; })()", HEADER, ABIERTO)))
   clic(HEADER)
-  ok("the header's button closes the panel…", espera(sprintf("!%s", PANEL)))
-  ok("…and neither looks open any more",
-     espera(sprintf("(function(){ var e = document.querySelector('%s'); return !!e && getComputedStyle(e).backgroundColor !== '%s' &&
-       getComputedStyle(document.getElementById('toggle_notes')).backgroundColor !== '%s'; })()", HEADER, ABIERTO, ABIERTO)))
-  # Panorama with its Cinta (T49 gives the button an opaque face there): open still wins.
-  mostrar("PAN"); Sys.sleep(4)
-  if (isTRUE(ev("!!document.querySelector('.tab-pane.active .hd-panorama .pan-cinta')"))) {
-    clic("#toggle_notes")
-    ok("Panorama with its Cinta: open, the button looks open over T49's opaque face",
-       espera(PANEL) && espera(sprintf("getComputedStyle(document.getElementById('toggle_notes')).backgroundColor === '%s'", ABIERTO)))
-    clic("#toggle_notes"); espera(sprintf("!%s", PANEL))
-  } else cat(" (Panorama shows no Cinta on dev now: that case is not checked)\n")
+  ok("the header's button closes the panel…", espera(sprintf("!(%s)", PANEL)))
+  ok("…and no longer looks open",
+     espera(sprintf("(function(){ var e = document.querySelector('%s'); return !!e && getComputedStyle(e).backgroundColor !== '%s'; })()", HEADER, ABIERTO)))
+  clic(HEADER)
+  ok("the header's button opens it again, looking open",
+     espera(PANEL) && espera(sprintf("getComputedStyle(document.querySelector('%s')).backgroundColor === '%s'", HEADER, ABIERTO)))
+  ev("hdPanel.cerrar('notas'); true")
 }, error = function(e) ok(paste("no error running the checks:", conditionMessage(e)), FALSE))
 limpiar()
 

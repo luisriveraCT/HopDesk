@@ -148,10 +148,10 @@ reporteUI <- function(id) {
 
         div(class = "d-flex gap-2",
           downloadButton(ns("dl_html"),
-                         label = tagList(icon("code"), " HTML"),
+                         label = tagList(icon("code"), " ", tr("tablas.reporte.formato.html")),
                          class = "btn btn-sm btn-outline-secondary flex-fill"),
           downloadButton(ns("dl_pdf"),
-                         label = tagList(icon("file-pdf"), " PDF"),
+                         label = tagList(icon("file-pdf"), " ", tr("tablas.reporte.formato.pdf")),
                          class = "btn btn-sm btn-outline-secondary flex-fill")
         ),
 

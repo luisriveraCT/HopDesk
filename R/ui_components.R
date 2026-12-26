@@ -511,15 +511,11 @@ app_styles <- function() {
       overflow-y: auto;
     }
 
-    /* ── Notes toggle button floating ───────────────────────────────────── */
-    .notes-toggle-bar {
-      position: fixed;
-      bottom: 16px; left: 16px;
-      z-index: 1000;
-    }
-    /* T56: the button floats over the bottom-left corner of every tab, so
+    /* ── Room for the side panels' bubbles (R/panel_lateral.R) ─────────── */
+    /* T56: the bubbles a hidden side panel leaves float over the bottom
+       corner of every tab (as the old floating «Notas del mes» did), so
        each scrolling box that reaches the window's bottom ends with room for
-       it: scrolled to the end, its last row always shows above the button.
+       them: scrolled to the end, its last row always shows above them.
        At rest nothing moves and no height is lost. 56px = 16 of margin + the
        button's ~27 + air. The table engine reads this same variable for its
        room below a table (www/hdtable.js, T65): one source, keep its name.
@@ -563,21 +559,8 @@ app_styles <- function() {
     .hdt-scroll {
       overscroll-behavior-y: none;
     }
-    /* T56: on the Calendar the button lives in its header, next to the month
-       (calendar_html(), R/global.R: .cal-notes-btn clicks #toggle_notes), and
-       the floating one hides -- except with the Flujo preview slid in, where
-       that header is out of view. The Calendar keeps its height: scrolled to
-       the end its last week already ended clear (measured at 1293x632). */
-    body:has(.tab-pane.active .cf-slide-wrapper:not(.cf-preview-active)) .notes-toggle-bar {
-      display: none;
-    }
-    /* The Reporte (Luis, 2026-12-21, D2 at the laptop): a full-screen
-       document with its own buttons bottom-right; the floating Notas button
-       sat over its ground and has nothing to do there. Hidden on its tab
-       (nav_panel value RPT in app.R). */
-    body:has(.tab-pane.active[data-value=\"RPT\"]) .notes-toggle-bar {
-      display: none;
-    }
+    /* T56: on the Calendar «Notas» also lives in its header, next to the
+       month (calendar_html(), R/global.R), and opens the same side panel. */
     .cal-notes-btn { margin-left: 8px; flex: none; }
     /* An opaque face in every theme (Luis, 2026-12-21): the button floats
        over whatever is under it -- with the hamburger menu open, its dark foot,
@@ -604,55 +587,16 @@ app_styles <- function() {
       border-color: var(--hd-leg-encabezado-hover-4a6fa5);
       color: var(--hd-leg-encabezado-1a3a6b);
     }
-    /* T59: \"open\" while the notes panel is there (the server draws it into
-       #notes_panel), on both buttons: the floating one and the Calendar
-       header's, which is redrawn often and could not keep a class. No JS.
-       #toggle_notes by id, so it outweighs panorama.css's opaque face (T49). */
-    body:has(#notes_panel .notes-panel-wrapper) #toggle_notes,
-    body:has(#notes_panel .notes-panel-wrapper) .cal-notes-btn {
+    /* T59: \"open\" while the Notas side panel is open, on the Calendar
+       header's button, which is redrawn often and could not keep a class.
+       No JS: the panel's own data-estado (R/panel_lateral.R). */
+    body:has(#notas[data-estado=\"abierto\"]) .cal-notes-btn {
       background: var(--hd-leg-encabezado-hover-4a6fa5);
       border-color: var(--hd-leg-encabezado-hover-4a6fa5);
       color: var(--hd-encabezado-texto);
     }
 
-    /* ── Notes panel — resizable, slides up from bottom ─────────────────── */
-    .notes-panel-wrapper {
-      position: fixed;
-      bottom: 0; left: 0; right: 0;
-      height: 300px;
-      max-height: 80vh;
-      min-height: 100px;
-      background: var(--hd-superficie);
-      border-top: 2px solid var(--hd-leg-encabezado-hover-4a6fa5);
-      box-shadow: 0 -4px 16px color-mix(in srgb, var(--hd-leg-encabezado-hover-4a6fa5) 12%, transparent);
-      z-index: 999;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .notes-resize-handle {
-      flex-shrink: 0;
-      height: 8px;
-      background: var(--hd-superficie-2);
-      border-bottom: 1px solid var(--hd-leg-borde-dde4f0);
-      cursor: ns-resize;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      user-select: none;
-    }
-    .notes-resize-handle::after {
-      content: '';
-      width: 36px;
-      height: 3px;
-      background: var(--hd-leg-borde-fuerte-c5d0e6);
-      border-radius: 2px;
-    }
-    .notes-panel-scroll {
-      flex: 1;
-      overflow-y: auto;
-      min-height: 0;
-    }
+    /* ── Notes panel content (inside the Notas side panel) ────────────── */
     .notes-panel-header {
       position: sticky;
       top: 0;

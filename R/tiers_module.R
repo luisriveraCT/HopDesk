@@ -718,6 +718,9 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
       req(identical(a$accion, "desbloquear"), isTRUE(permitido()))
       username <- tolower(trimws(a$ids[1] %||% ""))
       req(nzchar(username))
+      # Removing a lock gives the access back: 12 h, fingerprint again (R/sesion_pase.R).
+      # The table's row action is the input "tabla-accion": it is fired again as it came.
+      if (!credencial_fresca(session, "desbloquear_cuenta", "tabla-accion")) return()
       current_viewer <- shared$current_user() %||% "unknown"
       # T162: a sign-in wait row: its counter row goes (never the lock list).
       if (startsWith(username, "intentos:")) {
@@ -1227,6 +1230,11 @@ tiersServer <- function(id, shared) {
     is_principal      <- reactive({ nivel_es_tope(current_tier()) })
     is_hopdesk        <- reactive({ is_staff_tier(current_tier()) && !is_principal() })
     is_dev            <- reactive({ nivel_es_ti(current_tier()) })
+    # Invitaciones: the permission, never the tier (it used to be "staff or
+    # the client's IT tier", whatever can_manage_invites said). By default
+    # the same people hold it (R/tier_registry.R); now a per-user switch counts.
+    puede_invitar     <- reactive(isTRUE(tryCatch(puede(shared$usuario(), "can_manage_invites"),
+                                                  error = function(e) FALSE)))
     # Staff's own permissions (home usuarios.rds), never "Ver como": internal
     # actions are judged on who you are, not on the tier you are viewing as.
     staff_perms       <- reactive({
@@ -1740,6 +1748,7 @@ tiersServer <- function(id, shared) {
 
     alta_guardar <- function(confirmado = NULL) {
       if (edicion_negada("crear_usuario", tolower(trimws(input$new_username %||% "")))) return()   # T167
+      if (!credencial_fresca(session, "crear_usuario", "btn_save_new_user")) return()   # 12 h: fingerprint again (R/sesion_pase.R)
       display_name <- trimws(input$new_display_name %||% "")
       username     <- tolower(trimws(input$new_username %||% ""))
       password     <- input$new_password  %||% ""
@@ -1958,6 +1967,7 @@ tiersServer <- function(id, shared) {
       req(!is.null(uname))
       removeModal()
       if (edicion_negada("borrar_usuario", uname)) { pending_del_user(NULL); return() }   # T167
+      if (!credencial_fresca(session, "borrar_usuario", "btn_confirm_delete")) return()   # 12 h: fingerprint again (after the refusal)
 
       # The account named in the modal, wherever its row is now.
       usuarios <- usuarios_rv()
@@ -2126,6 +2136,7 @@ tiersServer <- function(id, shared) {
       # writes nothing here, whatever its browser sends. T167: nor one that
       # may only look (can_edit_accounts off): refused with a warning and logged.
       if (edicion_negada("editar_usuario", selected_user())) return()
+      if (!credencial_fresca(session, "editar_usuario", "btn_save_perms")) return()   # 12 h: fingerprint again
       usuarios <- usuarios_rv()
       idx      <- .fila_usuario(usuarios, selected_user())
       if (is.null(idx)) {
@@ -2967,8 +2978,9 @@ tiersServer <- function(id, shared) {
     }
 
     observeEvent(input$btn_approve_req, {
-      v <- .solic_revision("aprobacion_cliente")
+      v <- .solic_revision("aprobacion_cliente")   # the permission and the request, refused and logged there
       if (is.null(v)) return()
+      if (!credencial_fresca(session, "aprobar_cliente", "btn_approve_req")) return()   # 12 h: fingerprint again
       row <- v$row; rid <- v$rid; reviewer <- v$quien
       cliente <- row$client_id_proposed
 
@@ -3656,7 +3668,7 @@ tiersServer <- function(id, shared) {
     output$invites_section <- renderUI({
       # dev can invite its own client's teammates — a client's own IT dept
       # doesn't need to ask Hopdesk to onboard their own team (Stage 2 Part C).
-      can_invite <- isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev())
+      can_invite <- isTRUE(puede_invitar())
       if (!can_invite) {
         return(div(class = "alert alert-warning mt-3",
                    icon("lock"), " ", tr("niveles.invitaciones.sin_permiso")))
@@ -3796,7 +3808,8 @@ tiersServer <- function(id, shared) {
       # pero este gate sólo admitía hopdesk/principal: req() abortaba en
       # silencio y el botón "Enviar" NO HACÍA NADA para ese usuario, sin un
       # solo mensaje de error. Los dos gates tienen que decir lo mismo.
-      req(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))
+      if (!puede_o_avisa(shared, "can_manage_invites")) return()
+      if (!credencial_fresca(session, "invitar_usuario", "btn_send_invite")) return()   # 12 h: fingerprint again
 
       email_in   <- tolower(trimws(input$inv_email        %||% ""))
       dname_in   <- trimws(input$inv_display_name %||% "")
@@ -3988,7 +4001,7 @@ tiersServer <- function(id, shared) {
     # rule), so this never has to finish first, and an error is only logged:
     # it never takes the tab down.
     inv_purga <- function() {
-      if (!(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))) return(invisible(NULL))
+      if (!isTRUE(puede_invitar())) return(invisible(NULL))
       clientes <- if (isTRUE(viewer_is_staff())) NULL else current_client_id()
       if (!is.null(clientes) && !nzchar(clientes %||% "")) return(invisible(NULL))
       n <- tryCatch(purgar_invitaciones_vencidas(clientes),
@@ -4017,11 +4030,11 @@ tiersServer <- function(id, shared) {
     # The pending invitations' table (T28): ⊘, confirmed in its bar, names
     # the invite by its token. Tenant-scoped rows in its datos().
     invitaciones_t <- tiers_invitaciones_server("invit", refresh = invites_refresh,
-      permitido  = reactive(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev())),
+      permitido  = reactive(isTRUE(puede_invitar())),
       staff      = viewer_is_staff, own_client = current_client_id)
 
     observeEvent(invitaciones_t$revocar(), {
-      req(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))
+      if (!puede_o_avisa(shared, "can_manage_invites")) return()
       token <- invitaciones_t$revocar()$id
       req(nzchar(token %||% ""))
       invites <- tryCatch(read_pending_invites(), error = function(e) NULL)
@@ -4590,6 +4603,7 @@ tiersServer <- function(id, shared) {
     # event value: "request_id:client_id:duration_secs"
     observeEvent(input$hop_approve, {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
+      if (!credencial_fresca(session, "aprobar_acceso", "hop_approve")) return()   # 12 h: fingerprint again
       parts    <- strsplit(input$hop_approve, ":", fixed = TRUE)[[1]]
       req(length(parts) >= 3)
       req_id   <- parts[1]
@@ -4847,6 +4861,7 @@ tiersServer <- function(id, shared) {
 
     observeEvent(input$btn_direct_grant, {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
+      if (!credencial_fresca(session, "otorgar_acceso", "btn_direct_grant")) return()   # 12 h: fingerprint again
       grantee  <- input$direct_grantee
       req(nzchar(grantee %||% ""))
       selected <- dg_selected()
@@ -5146,9 +5161,9 @@ tiersServer <- function(id, shared) {
           div(
             class = "alert alert-info border-0 small mb-3",
             icon("circle-info"),
-            " Aquí defines los permisos que cada tier tiene ",
-            tags$strong("por defecto"),
-            ". Los overrides individuales por usuario se aplican encima."
+            " ", tr("niveles.config.ayuda.inicio"), " ",
+            tags$strong(tr("niveles.config.ayuda.por_defecto")),
+            tr("niveles.config.ayuda.fin")
           ),
           div(
             class = "card border-0 shadow",
@@ -5167,7 +5182,7 @@ tiersServer <- function(id, shared) {
                 class = "d-flex flex-column align-items-center px-2",
                 tags$span(
                   style = "font-size:.65rem; opacity:.7; text-transform:uppercase; letter-spacing:.8px;",
-                  "Tier"
+                  tr("niveles.usuarios.nivel")
                 ),
                 tags$span(class = "fw-bold fs-6", TIER_META[[sel_tier]])
               ),
@@ -5186,22 +5201,21 @@ tiersServer <- function(id, shared) {
                 class = "text-muted small fst-italic",
                 style = "line-height:2;",
                 icon("lock"),
-                " Haz clic en «Editar configuración» para habilitar cambios."
+                " ", tr("niveles.config.ayuda_bloqueada", boton = tr("niveles.config.editar"))
               )
             else if (!locked)
               actionButton(ns("btn_save_tier_config"),
-                           tagList(icon("floppy-disk"), " Guardar"),
+                           tagList(icon("floppy-disk"), " ", tr("comun.guardar")),
                            class = "btn btn-primary btn-sm fw-semibold")
           )
         )
       }, error = function(e) {
         div(class = "alert alert-danger mt-3",
             icon("triangle-exclamation"),
-            " Error al renderizar la configuración de tiers: ",
+            " ", tr("niveles.config.error_dibujar"), " ",
             tags$code(conditionMessage(e)),
             tags$br(),
-            tags$small(class = "text-muted",
-                       "Intenta recargar la página. Si persiste, puede haber un problema con tiers_config.rds en S3."))
+            tags$small(class = "text-muted", tr("niveles.config.error_dibujar_ayuda")))
       })
     })
 

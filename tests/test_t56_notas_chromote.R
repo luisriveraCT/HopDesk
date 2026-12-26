@@ -2,9 +2,12 @@
 # tests/test_t56_notas_chromote.R
 # T56, in the browser: at Luis's window (1293x632), on every tab the user can
 # open (and every pill of Usuarios), with every scrolling box scrolled to its
-# end, nothing readable or clickable lies under the floating "Notas del mes"
-# button. Usuarios and Empresas keep their own scroll (T51) and never show two
-# vertical scrollbars at once. Static half: tests/test_t56_notas_reserva.R.
+# end, nothing readable or clickable lies under what floats at the bottom:
+# since the side panel (R/panel_lateral.R) that is the bubbles of a hidden
+# panel (#hd-burbujas, bottom-right; the floating "Notas del mes" is gone), so
+# Notas is opened and hidden first. Usuarios and Empresas keep their own
+# scroll (T51) and never show two vertical scrollbars at once. Static half:
+# tests/test_t56_notas_reserva.R.
 #
 # The real app against dev, logged in as staff and as a client (credentials
 # in .Renviron.local: HOPDESK_TEST_USER/_PASS, HOPDESK_TEST_CLIENTE_USER/_PASS;
@@ -43,7 +46,7 @@ ev <- function(js) { r <- b$Runtime$evaluate(js, returnByValue = TRUE); r$result
 # with the button hidden. A point counts when the text of an element's own
 # text node, or an interactive element, is there.
 JS_BAJO <- "(function(){
-  var bar = document.getElementById('notes_bar'); if (!bar) return JSON.stringify({sin_boton: true});
+  var bar = document.getElementById('hd-burbujas'); if (!bar || !bar.children.length) return JSON.stringify({sin_boton: true});
   if (getComputedStyle(bar).display === 'none') return JSON.stringify({oculto: true, puntos: 0});
   var r = bar.getBoundingClientRect();
   bar.style.visibility = 'hidden';
@@ -76,7 +79,7 @@ JS_AL_FINAL <- "(function(){
 # below the button's top and spans its columns, scrolled to its end, must end
 # its content (its children's lowest edge) above the button.
 JS_FIN_CONTENIDO <- "(function(){
-  var bar = document.getElementById('notes_bar'); if (!bar || getComputedStyle(bar).display === 'none') return '[]';
+  var bar = document.getElementById('hd-burbujas'); if (!bar || !bar.children.length || getComputedStyle(bar).display === 'none') return '[]';
   var r = bar.getBoundingClientRect(); var malas = [];
   document.querySelectorAll('.tab-pane.active, .tab-pane.active *').forEach(function(e){
     var cs = getComputedStyle(e); if (!/(auto|scroll)/.test(cs.overflowY)) return;
@@ -146,8 +149,10 @@ abrir <- function(valor) isTRUE(mostrar(valor)) &&
 foto <- function(nombre) if (nzchar(FOTOS)) { dir.create(FOTOS, showWarnings = FALSE, recursive = TRUE)
   writeBin(jsonlite::base64_dec(b$Page$captureScreenshot(format = "png")$data), file.path(FOTOS, paste0(nombre, ".png"))) }
 
-FLOTA <- "(function(){ var b = document.getElementById('notes_bar'); return !!b && getComputedStyle(b).display !== 'none'; })()"
-PANEL <- "!!document.querySelector('#notes_panel .notes-panel-wrapper')"
+FLOTA <- "(function(){ var b = document.getElementById('hd-burbujas'); return !!b && b.children.length > 0 && getComputedStyle(b).display !== 'none'; })()"
+PANEL <- "document.getElementById('notas').getAttribute('data-estado') === 'abierto' && !!document.querySelector('#notas .notes-panel-header')"
+# Notas opened and hidden: its two bubbles are what floats at the bottom.
+BURBUJAS <- "(function(){ hdPanel.abrir('notas'); hdPanel.ocultar('notas'); return true; })()"
 clic <- function(sel) {   # a real mouse click at the element's centre (Input.dispatchMouseEvent)
   p <- jsonlite::fromJSON(ev(sprintf("(function(){ var e = document.querySelector(%s); if (!e) return 'null';
     var r = e.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()",
@@ -159,39 +164,27 @@ clic <- function(sel) {   # a real mouse click at the element's centre (Input.di
 }
 espera <- function(js, s = 30) isTRUE(tryCatch({ poll_until(function() isTRUE(tryCatch(ev(js), error = function(e) FALSE)),
   timeout_s = s, interval_s = 0.5); TRUE }, error = function(e) FALSE))
-# The Calendar: the header's "Notas del mes" opens and closes the very panel
-# the floating button opens (#notes_panel, drawn by the server), and with the
-# Flujo preview slid in the floating button comes back.
+# The Calendar: the header's "Notas del mes" opens and closes the side panel
+# Notas (#notas, its notes drawn by the server); the bubbles come back after.
 calendario <- function(quien) {
   mostrar("CAL")
   ok(sprintf("%s · CAL: the header has \"Notas del mes\", from the dictionary", quien),
      espera("(function(){ var e = document.querySelector('.tab-pane.active .cal-title-bar .cal-notes-btn');
        return !!e && e.getBoundingClientRect().width > 0 && e.textContent.trim() === 'Notas del mes'; })()"))
-  ok(sprintf("%s · CAL: the floating button is hidden", quien), !isTRUE(ev(FLOTA)))
-  ok(sprintf("%s · CAL: the panel starts closed", quien), !isTRUE(ev(PANEL)))
+  ok(sprintf("%s · CAL: the panel starts hidden", quien), !isTRUE(ev(PANEL)))
   clic(".tab-pane.active .cal-title-bar .cal-notes-btn")
-  ok(sprintf("%s · CAL: the header's button opens the same notes panel (#notes_panel, from the server)", quien), espera(PANEL))
+  ok(sprintf("%s · CAL: the header's button opens Notas (#notas, notes from the server)", quien), espera(PANEL))
   foto(sprintf("t56_%s_CAL_notas_abiertas", quien))
   clic(".tab-pane.active .cal-title-bar .cal-notes-btn")
-  ok(sprintf("%s · CAL: …and closes it", quien), espera(sprintf("!%s", PANEL)))
-  clic(".tab-pane.active .cal-title-bar .cf-preview-toggle-btn")
-  ok(sprintf("%s · CAL with the Flujo preview: the floating button comes back", quien),
-     espera("document.querySelector('.cf-slide-wrapper.cf-preview-active') !== null") && espera(FLOTA))
-  foto(sprintf("t56_%s_CAL_flujo", quien))
-  clic(".cf-back-arrow")
-  ok(sprintf("%s · CAL back from the Flujo: hidden again", quien),
-     espera("document.querySelector('.cf-slide-wrapper.cf-preview-active') === null") && espera(sprintf("!%s", FLOTA)))
+  ok(sprintf("%s · CAL: …and closes it", quien), espera(sprintf("!(%s)", PANEL)))
+  ev(BURBUJAS)
 }
 
 revisar <- function(quien, tab) {
   Sys.sleep(6); ev(JS_AL_INICIO); invisible(ev(JS_AL_FINAL)); Sys.sleep(1.5)
   m <- jsonlite::fromJSON(ev(JS_BAJO))
-  # The floating button: hidden on the Calendar (its header has one) and on the
-  # Report (TANDA113: test_notas_boton, the RPT rule in the CSS); shown everywhere else.
-  oculta <- tab %in% c("CAL", "RPT")
-  ok(sprintf("%s · %s: the floating button is %s", quien, tab,
-             if (tab == "CAL") "hidden (the header has it)" else if (tab == "RPT") "hidden (TANDA113)" else "there"),
-     if (oculta) isTRUE(m$oculto) else !isTRUE(m$oculto) && !isTRUE(m$sin_boton))
+  # The bubbles of a hidden panel show on every tab (nothing hides them).
+  ok(sprintf("%s · %s: the bubbles are there", quien, tab), !isTRUE(m$oculto) && !isTRUE(m$sin_boton))
   foto(sprintf("t56_%s_%s_final", quien, gsub("[^A-Za-z0-9_]", "_", tab)))
   bajo <- if (length(m$bajo)) paste(sprintf("%s ×%s", names(m$bajo), unlist(m$bajo)), collapse = "; ") else ""
   ok(sprintf("%s · %s: scrolled to the end, nothing under the button%s", quien, tab,
@@ -221,6 +214,7 @@ tryCatch(for (quien in c("staff", "cliente")) {
   poll_until(function() isTRUE(tryCatch(ev("(function(){ var u = document.getElementById('navbar_user_badge');
     return !!u && u.textContent.trim().length > 0; })()"), error = function(e) FALSE)), timeout_s = 300, interval_s = 2)
   Sys.sleep(5)
+  ok(sprintf("%s: Notas opened and hidden leaves its bubbles", quien), isTRUE(ev(BURBUJAS)) && espera(FLOTA))
   # Only the entries this session may see. The menu hides the others with an
   # inline display:none once the tier is applied (menu_js_pintar(),
   # R/tier_registry.R; html.hd-nivel-aplicado). Staff at home see Usuarios
@@ -260,8 +254,7 @@ tryCatch(for (quien in c("staff", "cliente")) {
   }
   if ("CAL" %in% tabs) {   # (staff at home has no Calendar: T117)
     calendario(quien)
-    otra <- setdiff(tabs, c("CAL", "RPT"))[1]   # a tab that shows the button
-    ok(sprintf("%s · back on %s: the floating button is there again", quien, otra), abrir(otra) && espera(FLOTA))
+    ok(sprintf("%s · CAL: hidden again, the bubbles are back", quien), espera(FLOTA))
   }
   # Log out, so the next user's session starts at the login screen.
   ev("(function(){ var x = document.getElementById('btn_logout'); if (x) x.click(); return !!x; })()")

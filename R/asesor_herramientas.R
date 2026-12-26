@@ -23,6 +23,10 @@
 #   saldos()              .tm_bank_balances(): list(ini = list(moneda = n))
 #   cmap()                shared$company_map() (initials -> name)
 # A source that returns NULL or fails is "no_disponible", never 0.
+#
+# One more tool, ayuda_hopdesk, answers how to use HopDesk from the written
+# guide (ayuda/guia_hopdesk.<idioma>.md, one section per tab). It reads no
+# client data: only the guide and the tabs this user sees (E3 ayuda paso 0).
 # =============================================================================
 
 ASESOR_HERRAMIENTAS <- data.frame(
@@ -45,7 +49,7 @@ ASESOR_CAMPOS_PERMITIDOS <- c(
   "secciones", "agenda_pagos", "agenda_vencidos", "agenda_anticipados", "por_cobrar_hoy", "cobros_atrasados",
   "por_pagar_hoy", "pagos_atrasados", "cuentas", "proximos", "primera_fecha", "escalera", "vencido",
   "vencido_1_30", "vencido_31_60", "vencido_61_90", "vencido_mas_90", "por_vencer", "semanas", "semana",
-  "cobros", "pagos", "neto", "libro", "filtro")
+  "cobros", "pagos", "neto", "libro", "filtro", "pestana", "guia")
 
 .asesor_pestanas <- function() get0("HD_PESTANAS_FINANCIERAS", envir = globalenv(),
                                     ifnotfound = unique(ASESOR_HERRAMIENTAS$pestana))
@@ -58,10 +62,72 @@ asesor_herramientas_ofrecidas <- function(u) {
     p <- ASESOR_HERRAMIENTAS$pestana[i]; l <- ASESOR_HERRAMIENTAS$libro[i]
     isTRUE(vis[p]) && (is.na(l) || isTRUE(nivel_ve_libro(u$tier, l)))
   }, logical(1))
-  ASESOR_HERRAMIENTAS$id[ok]
+  c(ASESOR_HERRAMIENTAS$id[ok], if (length(asesor_ayuda_pestanas(u))) ASESOR_AYUDA_ID)
 }
 
 asesor_herramienta_pestana <- function(id) ASESOR_HERRAMIENTAS$pestana[match(id, ASESOR_HERRAMIENTAS$id)]
+
+# ── The usage guide (ayuda_hopdesk) ─────────────────────────────────────────
+
+ASESOR_AYUDA_ID <- "ayuda_hopdesk"
+ASESOR_AYUDA_DIR <- "ayuda"
+# The guide's sections, in its order: "general" and every tab it covers. What
+# each one is, for the tool's description (the model's text, not the screen's).
+ASESOR_AYUDA_SECCIONES <- c(
+  general = "menu, barra de controles, agregar a mano, configuracion, Notas y el asesor",
+  PAN = "Panorama (inicio, avisos, publicar)", CAL = "Calendario y flujo de caja", VEN = "Vencidos",
+  PH = "Agenda (pagos del dia, archivo de pagos, confirmar)", BNC = "Bancos (importar estado de cuenta, deshacer)",
+  IC = "Intercompania", PSV = "Pasivos y provisiones", REQ = "Requisiciones", FC = "Forecasting (series de mercado)",
+  RPT = "Reporte", TIERS = "Usuarios (cuentas, permisos, invitaciones)", EMP = "Empresas y configuracion del grupo")
+
+.asesor_guia_cache <- new.env(parent = emptyenv())
+
+# The guide in `idioma` as a named list of sections (raw text, {{clave}}
+# still in it); Spanish when that language has none yet. NULL = no guide.
+asesor_guia <- function(idioma = hd_idioma(), dir = ASESOR_AYUDA_DIR) {
+  rutas <- file.path(dir, paste0("guia_hopdesk.", unique(c(idioma, "es")), ".md"))
+  ruta <- rutas[file.exists(rutas)][1]
+  if (is.na(ruta)) return(NULL)
+  marca <- paste(ruta, file.info(ruta)$mtime)
+  if (identical(.asesor_guia_cache[[ruta]]$marca, marca)) return(.asesor_guia_cache[[ruta]]$secciones)
+  txt <- paste(readLines(ruta, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  txt <- gsub("(?s)<!--.*?-->", "", txt, perl = TRUE)
+  partes <- strsplit(txt, "(^|\n)## ", perl = TRUE)[[1]][-1]
+  ids <- trimws(sub("(?s)\n.*$", "", partes, perl = TRUE))
+  secciones <- stats::setNames(as.list(trimws(sub("^[^\n]*\n?", "", partes))), ids)
+  assign(ruta, list(marca = marca, secciones = secciones), envir = .asesor_guia_cache)
+  secciones
+}
+
+# The guide's sections `u` may ask about: "general" plus the tabs the menu
+# shows this user (menu_visible(), the Grupo entries included). Nothing for
+# no user or an unknown tier.
+asesor_ayuda_pestanas <- function(u, guia = asesor_guia()) {
+  if (is.null(u) || is.null(guia) || !isTRUE(tryCatch(.nivel_conocido(u$tier %||% ""), error = function(e) FALSE)))
+    return(character())
+  vis <- tryCatch(menu_visible(u, .asesor_pestanas()), error = function(e) NULL)
+  if (is.null(vis)) return(character())
+  ok <- names(ASESOR_AYUDA_SECCIONES) == "general" | names(ASESOR_AYUDA_SECCIONES) %in% names(vis)[vis]
+  intersect(names(ASESOR_AYUDA_SECCIONES)[ok], names(guia))
+}
+
+# One section with the dictionary's names in place of {{clave}}.
+asesor_ayuda_texto <- function(seccion, idioma = hd_idioma(), guia = asesor_guia(idioma)) {
+  t <- guia[[seccion]]
+  if (is.null(t)) return(NULL)
+  claves <- unique(regmatches(t, gregexpr("\\{\\{[A-Za-z0-9_.]+\\}\\}", t, perl = TRUE))[[1]])
+  for (k in claves) t <- gsub(k, tr(gsub("[{}]", "", k), idioma = idioma), t, fixed = TRUE)
+  t
+}
+
+# The tool itself: checks the section against what `u` sees NOW.
+.ase_ayuda <- function(u, entrada) {
+  p <- entrada$pestana
+  if (!p %in% asesor_ayuda_pestanas(u)) return(.ase_no_disponible(ASESOR_AYUDA_ID, "pestana_no_visible"))
+  t <- asesor_ayuda_texto(p)
+  if (is.null(t)) return(.ase_no_disponible(ASESOR_AYUDA_ID, "sin_guia"))
+  list(herramienta = ASESOR_AYUDA_ID, pestana = p, guia = t)
+}
 
 # ── The definitions the API receives (strict: additionalProperties false,
 #    every property required; no numeric or string constraints, which strict
@@ -74,7 +140,8 @@ asesor_herramienta_pestana <- function(id) ASESOR_HERRAMIENTAS$pestana[match(id,
 .asesor_prop_contraparte <- list(type = "string",
   description = "Codigo de una contraparte (C0001) o de su RFC (R0001) para ver solo esa; cadena vacia para todas.")
 
-asesor_definiciones <- function(ids) {
+# `ayuda`: the guide sections this conversation may ask about (its enum).
+asesor_definiciones <- function(ids, ayuda = names(ASESOR_AYUDA_SECCIONES)) {
   d <- list(
     pagos_semana = list(
       description = paste("Pagos a proveedores de esta semana (de hoy al domingo): totales por moneda, los 10 mayores",
@@ -109,7 +176,14 @@ asesor_definiciones <- function(ids) {
     flujo_semanas = list(
       description = paste("Flujo de las proximas 6 semanas por moneda: cobros, pagos y neto por semana (lunes a",
                           "domingo), mas lo atrasado. Usala para preguntas sobre como viene el flujo."),
-      input_schema = .asesor_esquema()))
+      input_schema = .asesor_esquema()),
+    ayuda_hopdesk = list(
+      description = paste("La guia de uso de HopDesk, una seccion por pantalla: para que sirve, los pasos de las",
+                          "tareas comunes con el nombre de cada boton y el permiso que piden. Usala para preguntas de",
+                          "como usar HopDesk (donde esta algo, como se hace, que hace un boton). Secciones:",
+                          paste(sprintf("%s = %s", ayuda, ASESOR_AYUDA_SECCIONES[ayuda]), collapse = "; "), "."),
+      input_schema = .asesor_esquema(list(pestana = list(type = "string", enum = I(ayuda),
+        description = "La seccion de la guia: general o la pantalla de la que trata la pregunta.")))))
   lapply(ids, function(id) c(list(name = id), d[[id]], list(strict = TRUE)))
 }
 
@@ -127,6 +201,10 @@ asesor_validar_entrada <- function(id, entrada) {
     c <- entrada$contraparte
     if (!is.character(c) || length(c) != 1L || is.na(c)) return("contraparte")
     if (nzchar(c) && !grepl("^[CR][0-9]{4}$", c)) return("contraparte")
+  }
+  if (identical(id, ASESOR_AYUDA_ID)) {
+    p <- entrada$pestana
+    if (!is.character(p) || length(p) != 1L || is.na(p) || !p %in% names(ASESOR_AYUDA_SECCIONES)) return("pestana")
   }
   NULL
 }
@@ -359,12 +437,13 @@ ASESOR_FUNCIONES <- list(
 # tool_result (is_error when !ok).
 asesor_correr_herramienta <- function(id, entrada, ofrecidas, u, ctx, tabla) {
   err <- function(m) list(ok = FALSE, contenido = as.character(jsonlite::toJSON(list(estado = "error", motivo = m), auto_unbox = TRUE)))
-  if (!is.character(id) || length(id) != 1L || !id %in% ofrecidas || !id %in% names(ASESOR_FUNCIONES))
+  if (!is.character(id) || length(id) != 1L || !id %in% ofrecidas || !id %in% c(names(ASESOR_FUNCIONES), ASESOR_AYUDA_ID))
     return(err("herramienta_no_disponible"))
   if (!id %in% asesor_herramientas_ofrecidas(u)) return(err("herramienta_no_disponible"))
   m <- asesor_validar_entrada(id, entrada)
   if (!is.null(m)) return(err(paste0("entrada_invalida:", m)))
-  r <- tryCatch(ASESOR_FUNCIONES[[id]](ctx, tabla, entrada), error = function(e) {
+  # The guide reads no session data, only the user (its sections).
+  r <- tryCatch(if (identical(id, ASESOR_AYUDA_ID)) .ase_ayuda(u, entrada) else ASESOR_FUNCIONES[[id]](ctx, tabla, entrada), error = function(e) {
     message("[asesor] herramienta ", id, " fallo: ", conditionMessage(e))
     .ase_no_disponible(id, "error_interno")
   })

@@ -267,7 +267,7 @@ empresasUI <- function(id) {
                               placeholder = tr("tablas.empresas.ej.nombre_corto"))
                   ),
                   column(6,
-                    textInput(ns("new_rfc"), "RFC",
+                    textInput(ns("new_rfc"), tr("tablas.empresas.rfc"),
                               placeholder = tr("tablas.empresas.ej.rfc"))
                   )
                 ),
@@ -374,7 +374,7 @@ empresasUI <- function(id) {
           tags$small(class = "text-muted d-block mb-2", tr("tablas.empresas.nombre_corto_fijo"))
         ),
         column(5,
-          textInput(ns("edit_rfc"), "RFC",
+          textInput(ns("edit_rfc"), tr("tablas.empresas.rfc"),
                     value = row$rfc %||% "", width = "100%")
         )
       ),
@@ -541,7 +541,7 @@ empresasServer <- function(id, shared) {
       # this context (see erp_ui_visible()). Ordinary client-facing
       # functionality; hidden for a staff-at-home session exactly like
       # FINANCIAL_TABS hides Calendario/Vencidos/etc. for that same context.
-      acciones <- c("editar", if (isTRUE(erp_ui_visible())) "erp", "desactivar")
+      acciones <- c("editar", if (isTRUE(erp_ui_visible())) "erp")
       data.frame(
         id           = as.character(empresas$id),
         account_code = empresas$account_code,
@@ -552,7 +552,11 @@ empresasServer <- function(id, shared) {
         estado       = ifelse(!is.na(empresas$renombre_pendiente) & nzchar(trimws(empresas$renombre_pendiente)),
                               "renombre_pendiente",
                               ifelse(!is.na(empresas$activa) & empresas$activa == TRUE, "activa", "inactiva")),
-        .acciones    = rep(paste(acciones, collapse = ","), nrow(empresas)),
+        # ⊘ only on an active company: an inactive one comes back by editing
+        # it (its "Activa" box), so it is never a dead end.
+        .acciones    = ifelse(!is.na(empresas$activa) & empresas$activa == TRUE,
+                              paste(c(acciones, "desactivar"), collapse = ","),
+                              paste(acciones, collapse = ",")),
         stringsAsFactors = FALSE
       )
     })
@@ -575,6 +579,7 @@ empresasServer <- function(id, shared) {
     )
 
     observeEvent(tabla$accion(), {
+      if (!puede_o_avisa(shared, "can_manage_empresas")) return()
       a  <- tabla$accion()
       id <- a$ids[1]
       if (is.null(id) || is.na(id)) return()
@@ -591,6 +596,7 @@ empresasServer <- function(id, shared) {
     observeEvent(input$btn_cancel_new_empresa, { shinyjs::hide("create_form_wrap")  })
 
     observeEvent(input$btn_save_new_empresa, {
+      if (!puede_o_avisa(shared, "can_manage_empresas")) return()
       initials     <- toupper(trimws(input$new_initials     %||% ""))
       razon_social <- trimws(input$new_razon_social %||% "")
       nombre_corto <- trimws(input$new_nombre_corto %||% "")
@@ -881,6 +887,7 @@ empresasServer <- function(id, shared) {
     }
 
     observeEvent(input$btn_save_edit, {
+      if (!puede_o_avisa(shared, "can_manage_empresas")) return()
       sel_id <- selected_id()
       row    <- .empresa_por_id(sel_id)
       req(nrow(row) == 1)
@@ -955,6 +962,7 @@ empresasServer <- function(id, shared) {
     # reservation is its own, the tables already done find no OLD. Only that
     # rename; cancelling it is not offered.
     observeEvent(input$btn_reintentar_renombre, {
+      if (!puede_o_avisa(shared, "can_manage_empresas")) return()
       sel_id <- selected_id()
       row    <- .empresa_por_id(sel_id)
       req(nrow(row) == 1)
@@ -968,9 +976,13 @@ empresasServer <- function(id, shared) {
       .confirmar_edicion(sel_id, list(), old_ini, pend)
     })
 
-    # ── Delete (soft) ─────────────────────────────────────────────────────────
+    # ── Deactivate ────────────────────────────────────────────────────────────
     # The table's ⊘ confirms in its own bar before the action arrives, so this
-    # runs on an already confirmed id.
+    # runs on an already confirmed id. Only activa = FALSE: the company stays in
+    # this list as "Inactiva" and comes back by editing it. It used to set
+    # deleted = TRUE too, and nothing on screen could bring it back. Every
+    # reader of the company map already leaves an inactive company out
+    # (.company_map_from_empresas, app.R's company_map), so nothing else moves.
     .desactivar_empresa <- function(id) {
       row <- .empresa_por_id(id)
       if (nrow(row) != 1) return()
@@ -980,8 +992,6 @@ empresasServer <- function(id, shared) {
       row_idx  <- which(as.character(all_e$id) == id)
 
       if (length(row_idx) == 1) {
-        all_e[row_idx, "deleted"]    <- TRUE
-        all_e[row_idx, "deleted_at"] <- as.character(Sys.time())
         all_e[row_idx, "activa"]     <- FALSE
         all_e[row_idx, "updated_at"] <- as.character(Sys.time())
       }

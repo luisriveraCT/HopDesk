@@ -43,9 +43,9 @@ ok("44 px targets and 16 px text under the @media",
 ok("the control bar has the \"⋯\" (cb-mas) with tr(\"comun.movil.mas_acciones\")",
    grepl('class = "btn btn-outline-secondary btn-sm cb-mas"', app, fixed = TRUE) &&
      grepl('tr("comun.movil.mas_acciones")', app, fixed = TRUE))
-ok("the menu has \"Notas del mes\" (hd-solo-movil) that clicks #toggle_notes",
-   grepl('class = "nav-link hd-solo-movil"', app, fixed = TRUE) &&
-     grepl("getElementById('toggle_notes').click()", app, fixed = TRUE) &&
+ok("the menu has \"Notas del mes\" (on every width since the side panel) that opens the left panel \"notas\"",
+   grepl('tags$a(id = "abrir_notas_menu", class = "nav-link"', app, fixed = TRUE) &&
+     grepl('panel_lateral_abrir_js("notas", menu = TRUE)', app, fixed = TRUE) &&
      grepl('tr("comun.movil.notas_mes")', app, fixed = TRUE))
 dic <- lapply(c(es = "www/i18n/es.json", en = "www/i18n/en.json"), jsonlite::fromJSON)
 for (k in c("comun.movil.mas_acciones", "comun.movil.notas_mes"))

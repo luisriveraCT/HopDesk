@@ -91,9 +91,15 @@ PERMISOS <- list(
   can_edit_forecasting_subscriptions  = list(grupo = "tesoreria"),
   # Asesor con IA (ASESOR_IA_paso1): ask the advisor panel questions about
   # this client's data. Spends API credit, so it is a permission of its own.
-  # Tiers hopdesk, dev, admin and finance by default. Read by asesor_activo()
+  # Tiers hopdesk, dev, admin and finance by default (Luis, 2026-12-25 PM:
+  # finance, admin and dev from the start, not only Treasury). Read by asesor_activo()
   # (R/asesor_module.R), on every question as well as for the button.
   can_use_asesor                      = list(grupo = "tesoreria"),
+  # Asesor: notas de contexto (E2_asesor_contexto_bitacora_paso0.md §1). Write
+  # a note (a draft), and approve one written by someone else. Read by
+  # R/asesor_contexto.R (asesor_contexto_proponer / _aprobar and the rest).
+  can_edit_asesor_contexto            = list(grupo = "tesoreria"),
+  can_approve_asesor_contexto         = list(grupo = "tesoreria"),
   # ── Panorama ────────────────────────────────────────────────────────────
   can_publish_panorama           = list(grupo = "panorama", pendiente = "B"),
   # Receives the Monday and Friday Panorama emails (Luis, 2026-11-11: by

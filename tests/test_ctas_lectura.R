@@ -58,6 +58,7 @@ cta <- function(id, cuenta, moneda = "MXN", default = FALSE)
                  Moneda = moneda, alias = id, cuenta = cuenta, clabe_interbancaria = "",
                  is_ppl_default = default, saldo_inicial = 0, activa = TRUE)
 
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 # Runs `clics` with `copia` as the session's ctas_cuentas, over S3 as `sembrar` leaves it.
 correr <- function(copia, sembrar, clics) {
   s3_memoria_reset(); AVISOS <<- character()

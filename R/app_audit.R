@@ -458,6 +458,12 @@ ACCIONES_STAFF <- list(
   # The advisor's spending count (hd-admin/asesor/consumo.rds), written by the
   # system after each API call (ASESOR_IA_paso1 §4).
   asesor_consumo          = list(clase = "S"),
+  # One row per question to the advisor, only in hd-admin (Luis, 2026-12-25
+  # PM): the client's log shows only asesor_sesion_inicio/_fin (class C).
+  asesor_pregunta         = list(clase = "S"),
+  # The advisor's conversation log (R/asesor_bitacora.R): its writes, in the
+  # client's folder, never in the client's log.
+  asesor_bitacora_guardar = list(clase = "S"),
   # T179: the system filling the e-mail fingerprints of the global user-name
   # index (hd-admin/username_index.rds) while it answers a password reset.
   reset_indice_huellas    = list(clase = "S"),

@@ -677,6 +677,7 @@ btr_confirmar <- function(shared, prep, conf, ahora = Sys.time()) {
   }, ignoreInit = TRUE)
   observeEvent(input$btr_confirmar, {
     if (!puede_o_avisa(shared, "can_confirm_payments")) return()
+    if (!credencial_fresca(session, "confirmar_pagos_banco", "btr_confirmar")) return()   # 12 h: fingerprint again (R/sesion_pase.R)
     prep <- prep_rv()
     if (is.null(prep)) return()
     op <- t_btr$opciones()

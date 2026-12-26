@@ -61,6 +61,7 @@ ok("T58: ya no hay un observer de ↻ para la lista de clientes (no hay “Clien
 INV_CORREO <- Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) &&
                        identical(e[[2]], as.name("invitacion_correo_enviar")),
                      as.list(parse("R/usuarios_cuentas.R", keep.source = FALSE)))[[1]][[3]]
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 REG <- function(...) data.frame(client_id = c("acme", ...), display_name = c("Acme", toupper(c(...))),
                                 status = "active", stringsAsFactors = FALSE)
 # cid: the client being viewed; cfg: each client's group_config (T58).
@@ -69,6 +70,7 @@ correr <- function(pasos, crea = TRUE, cid = "acme", cfg = list(), registro = RE
   rec$registro <- registro; rec$destinos <- character(); rec$cfg_leidos <- character()
   error <- tryCatch(suppressMessages(testServer(function(input, output, session) {
     is_principal <- reactive(TRUE); is_hopdesk <- reactive(FALSE); is_dev <- reactive(FALSE)
+    puede_invitar <- reactive(TRUE); puede_o_avisa <- function(...) TRUE   # can_manage_invites (granted here)
     viewer_is_staff <- reactive(TRUE); current_client_id <- reactive(cid); current_tier <- reactive("principal")
     load_group_config <- function(client_id = NULL) { rec$cfg_leidos <- c(rec$cfg_leidos, client_id); cfg[[client_id]] }
     tiers_invitaciones_ui <- function(...) div(); tiers_cola_ui <- function(...) div(); ns <- session$ns
