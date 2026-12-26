@@ -238,6 +238,26 @@ MUTANTES <- list(
   "nunca vence"                        = c('if (!is.na(prop$vence_en) && .mf_utc(ahora) >= .mf_utc(prop$vence_en)) return("vencida")', ""),
   "aplicar sin reclamo"                = c('marcar(df, i, "aplicando")', "df")
 )
+# With the app's %||% (R/global.R), which treats an empty vector and a lone NA
+# as NULL: the rest of this file runs with base R's, which does not. Found by
+# tests/test_multifirma_chromote.R: no mandatory signer read as one NA signer,
+# so no proposal was ever ready.
+cat("\n--- con el %||% de la app ---\n")
+local({
+  ex <- parse("R/global.R", encoding = "UTF-8")
+  i <- which(vapply(ex, function(e) is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "%||%"), logical(1)))
+  ok("A.0 R/global.R define su %||%", length(i) == 1L)
+  previo <- get0("%||%", envir = globalenv(), inherits = FALSE)
+  assign("%||%", eval(ex[[i[1]]][[3]], baseenv()), envir = globalenv())
+  on.exit(if (is.null(previo)) rm("%||%", envir = globalenv()) else assign("%||%", previo, envir = globalenv()))
+  cfg <- cfg_de(c("ana", "beto", "caro"), 2)
+  cu <- multifirma_conteo(cfg, data.frame(usuario = c("ana", "beto"), en = "x", metodo = "contrasena"))
+  ok("A.1 sin obligatorio, 2 de 3 firmas: lista, sin obligatorio que falte", isTRUE(cu$lista) && identical(cu$faltan, 0L) && !isTRUE(cu$falta_obligatorio))
+  ok("A.2 sin obligatorio: alcanzable", isTRUE(multifirma_alcanzable(cfg)))
+  cu2 <- multifirma_conteo(cfg_de(c("ana", "beto", "caro"), 2, obligatorio = "caro"), data.frame(usuario = c("ana", "beto"), en = "x", metodo = "contrasena"))
+  ok("A.3 con obligatorio que no firmó: no lista", !isTRUE(cu2$lista) && isTRUE(cu2$falta_obligatorio))
+  ok("A.4 un usuario NULL sigue siendo NA", identical(.mf_usuario(NULL), NA_character_) && identical(.mf_usuario(character()), character()))
+})
 cat("\n--- mutantes ---\n")
 for (nm in names(MUTANTES)) {
   par <- MUTANTES[[nm]]

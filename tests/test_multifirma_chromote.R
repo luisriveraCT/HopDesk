@@ -171,8 +171,17 @@ abrir_cuentas <- function() {
   espera(function() ev(sprintf("!!window.HDT && !!HDT.estado('%s') && (HDT.estado('%s').visibles || []).length >= 3", TC, TC)), 30)
 }
 editar_cuenta <- function(id) {
+  # Los avisos se apilan abajo a la derecha, encima de la columna de acciones:
+  # se leen (para G) y se cierran antes del clic.
+  invisible(notas())
+  ev("(function(){ document.querySelectorAll('#shiny-notification-panel .shiny-notification').forEach(function(n){ n.remove(); }); return true; })()")
+  pausa(0.3)
   clic(sprintf("HDT.fila('%s', %s).querySelector('button.hdt-accion[data-accion=\"editar\"]')", TC, jsonlite::toJSON(id, auto_unbox = TRUE)))
-  espera(function() existe("#cta_clabe") && existe("#cuenta_save"), 15)
+  r <- espera(function() existe("#cta_clabe") && existe("#cuenta_save"), 15)
+  if (!r) { foto(paste0("mf_fallo_editar_", substr(id, 1, 8), ".png"))
+    cat("    DIAG fila:", isTRUE(ev(sprintf("!!HDT.fila('%s', %s)", TC, jsonlite::toJSON(id, auto_unbox = TRUE)))),
+        "| modal:", existe(".modal.show"), "| avisos:", gsub("\n", " / ", notas()), "\n") }
+  r
 }
 guardar_cuenta <- function() { ev("document.getElementById('cuenta_save').click(); true"); pausa(1) }
 
@@ -254,8 +263,15 @@ guardar_cuenta <- function() { ev("document.getElementById('cuenta_save').click(
   ev("document.getElementById('mfc_firmar').click(); true")
   ok("F2 «Firmar» abre la firma", espera(firma_abierta, 10))
   firmar_con(U[["pass"]])
-  ok("F2 la segunda firma aplica: lo avisa",
-     espera(function() grepl(tx("tablas.ajustes.multifirma.aviso.aplicada"), notas(), fixed = TRUE), 30))
+  if (!ok("F2 la segunda firma aplica: lo avisa",
+          espera(function() grepl(tx("tablas.ajustes.multifirma.aviso.aplicada"), notas(), fixed = TRUE), 30))) {
+    pb <- prop_de(B)
+    cat("    DIAG avisos vistos:", paste(unique(gsub("\n", " / ", utils::tail(avisos_vistos, 400))), collapse = " || "), "\n    DIAG propuesta B:", pb$estado, "| firmas:", pb$firmas,
+        "| firmantes:", paste(FIRMANTES, collapse = ","), "\n")
+    l <- registro()
+    if (nzchar(Sys.getenv("MF_REGISTRO"))) writeLines(l, Sys.getenv("MF_REGISTRO"))
+    cat(paste0("    DIAG ", utils::tail(l[grepl("no se aplic|\\[multifirma\\]|\\[CTAS\\]|Warning|Execution", l)], 10), collapse = "\n"), "\n")
+  }
   ok("F2 la cuenta B tiene la CLABE nueva en dev", identical(cta_dev(B)$clabe_interbancaria, CLABE_B))
   ok("F2 la propuesta de B quedó aplicada", identical(prop_de(B)$estado, "aplicada"))
   ok("F2 la propuesta de A sigue pendiente y A sin cambiar",

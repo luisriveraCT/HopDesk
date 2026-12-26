@@ -78,7 +78,10 @@ MULTIFIRMA_METODOS      <- c("huella", "contrasena")
 
 # ── Small pieces ─────────────────────────────────────────────────────────────
 
-.mf_usuario <- function(x) tolower(trimws(as.character(x %||% NA_character_)))
+# NULL is "nobody" (NA); an empty vector stays empty. Not with %||%: the
+# app's (R/global.R) treats character(0) as NULL too, and then "no mandatory
+# signer" read as one mandatory NA, which never signs -- nothing applied.
+.mf_usuario <- function(x) if (is.null(x)) NA_character_ else tolower(trimws(as.character(x)))
 .mf_utc     <- function(x) as.POSIXct(x, tz = "UTC")
 .mf_iso     <- function(x) if (is.null(x) || all(is.na(x))) NA_character_ else format(.mf_utc(x), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 .mf_de_iso  <- function(s) {
