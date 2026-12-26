@@ -223,7 +223,7 @@ codigos <- c("no_apagada", "config_invalida", "no_armando", "armado_vencido", "m
              "no_pendiente", "suspendido", "es_objetivo", "faltan_firmas", "cambio_alterado", "caducada", "error_aplicar",
              "quien_cambia", "estado", "accion_desconocida", "firmantes_pocos", "firmantes_muchos", "firmante_repetido",
              "obligatorio_varios", "m_invalido", "firmante_no_elegible", "error_guardar", "error_leer", "sin_aplicador",
-             "sin_acceso", "sin_seleccion", "contrasena_incorrecta")
+             "sin_acceso", "sin_seleccion", "contrasena_incorrecta", "no_nadie")
 nucleo <- unique(regmatches(paste(readLines("R/multifirma.R", encoding = "UTF-8"), collapse = "\n"),
                             gregexpr('(?<=\\.mf_res\\(FALSE, ")[a-z_]+|(?<=return\\(")[a-z_]+(?="\\))|(?<=out <- c\\(out, ")[a-z_]+',
                                      paste(readLines("R/multifirma.R", encoding = "UTF-8"), collapse = "\n"), perl = TRUE))[[1]])

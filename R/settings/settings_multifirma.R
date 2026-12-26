@@ -76,7 +76,7 @@ multifirma_motivo_texto <- function(codigo) {
 # multifirma_resumen_<accion>(cambio, objetivo); otherwise a generic line.
 multifirma_resumen <- function(prop) {
   cambio <- tryCatch(jsonlite::fromJSON(prop$cambio, simplifyVector = TRUE), error = function(e) NULL)
-  if (identical(prop$accion, "multifirma") && !is.null(cambio)) return(.mfc_resumen_config(.mf_config_de_cambio(cambio)))
+  if (prop$accion %in% MULTIFIRMA_ACCIONES_CONFIG && !is.null(cambio)) return(.mfc_resumen_config(.mf_config_de_cambio(cambio)))
   propio <- get0(paste0("multifirma_resumen_", prop$accion), mode = "function")
   if (is.function(propio) && !is.null(cambio)) {
     r <- tryCatch(propio(cambio, prop$objetivo), error = function(e) NULL)
@@ -139,7 +139,7 @@ multifirma_avisar <- function(cid, quienes, tipo, resumen, usuarios = NULL) {
 # function(cid, objetivo), aplicar = function(cid, cambio, evento = NULL)). Without it the
 # proposal waits, signed, until the module is there.
 modificar_multifirma_aplicar_lista <- function(cid, propuesta_id, accion, objetivo, ahora = Sys.time(), evento = NULL) {
-  if (identical(accion, "multifirma")) return(modificar_multifirma_aplicar(cid, propuesta_id, ahora = ahora, evento = evento))
+  if (accion %in% MULTIFIRMA_ACCIONES_CONFIG) return(modificar_multifirma_aplicar(cid, propuesta_id, ahora = ahora, evento = evento))
   ap <- get0(paste0("multifirma_aplicador_", accion), mode = "function")
   if (!is.function(ap)) return(.mf_res(FALSE, "sin_aplicador"))
   a <- ap()

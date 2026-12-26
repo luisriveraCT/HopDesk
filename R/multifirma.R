@@ -33,6 +33,12 @@ MULTIFIRMA_PROPUESTAS_KEY <- "multifirma_propuestas.rds"
 MULTIFIRMA_ACCIONES <- c("cuentas_bancarias", "asesor_autorizado", "usuarios", "desbloqueo", "multifirma")
 # Actions whose `objetivo` is a user name (nobody signs about themselves).
 MULTIFIRMA_OBJETIVO_USUARIO <- c("usuarios", "desbloqueo")
+# Internal actions, never in the card's list: "intervencion" is case A of the
+# HopDesk intervention (R/multifirma_intervencion.R) -- with quien_cambia =
+# "nadie", M signers sign the REQUEST; once signed it becomes the request.
+MULTIFIRMA_ACCIONES_INTERNAS <- c("intervencion")
+# The actions on the configuration itself: always protected while it is on.
+MULTIFIRMA_ACCIONES_CONFIG <- c("multifirma", "intervencion")
 # Permissions that, given to an account (by its tier or by hand), wait for
 # the signatures when "usuarios" is protected. A key the app does not have
 # yet is ignored.
@@ -186,8 +192,8 @@ multifirma_validar <- function(cfg, usuarios = NULL) {
 }
 
 multifirma_protege <- function(cfg, accion) {
-  if (!accion %in% MULTIFIRMA_ACCIONES) stop("[multifirma] acción desconocida: ", accion, call. = FALSE)
-  identical(cfg$estado, "encendida") && (identical(accion, "multifirma") || accion %in% cfg$acciones)
+  if (!accion %in% c(MULTIFIRMA_ACCIONES, MULTIFIRMA_ACCIONES_INTERNAS)) stop("[multifirma] acción desconocida: ", accion, call. = FALSE)
+  identical(cfg$estado, "encendida") && (accion %in% MULTIFIRMA_ACCIONES_CONFIG || accion %in% cfg$acciones)
 }
 
 # Signers whose signature counts now (not suspended).
@@ -415,8 +421,11 @@ modificar_multifirma_proponer <- function(cid, accion, objetivo, cambio, objetiv
                                 ahora = Sys.time(), usuarios = NULL, evento = NULL) {
   cfg <- multifirma_leer(cid)
   if (!multifirma_protege(cfg, accion)) return(.mf_res(FALSE, "no_protegida"))
-  if (identical(accion, "multifirma")) {
-    if (identical(cfg$quien_cambia, "nadie")) return(.mf_res(FALSE, "nadie"))
+  if (accion %in% MULTIFIRMA_ACCIONES_CONFIG) {
+    # "nadie": the configuration changes only through an intervention, whose
+    # case A is this same proposal under the internal action "intervencion".
+    if (identical(accion, "multifirma") && identical(cfg$quien_cambia, "nadie")) return(.mf_res(FALSE, "nadie"))
+    if (identical(accion, "intervencion") && !identical(cfg$quien_cambia, "nadie")) return(.mf_res(FALSE, "no_nadie"))
     nueva <- .mf_config_de_cambio(cambio)
     cod <- if (!nueva$estado %in% c("encendida", "apagada")) "estado"
            else if (identical(nueva$estado, "apagada")) character() else multifirma_validar(nueva, usuarios)
@@ -528,7 +537,7 @@ modificar_multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actu
     firmas <- .mf_de_json_filas(df$firmas[i], .mf_firmas_vacias())
     if (!multifirma_conteo(cfg, firmas)$lista) { res <<- .mf_res(FALSE, "faltan_firmas"); return(df) }
     if (!identical(.mf_sha_texto(df$cambio[i]), df$cambio_sha256[i])) { res <<- .mf_res(FALSE, "cambio_alterado"); return(marcar(df, i, "caducada")) }
-    actual <- if (identical(df$accion[i], "multifirma")) multifirma_config_sha256(cfg) else objetivo_sha256_actual
+    actual <- if (df$accion[i] %in% MULTIFIRMA_ACCIONES_CONFIG) multifirma_config_sha256(cfg) else objetivo_sha256_actual
     if (!identical(as.character(actual), df$objetivo_sha256[i])) { res <<- .mf_res(FALSE, "caducada"); return(marcar(df, i, "caducada")) }
     prop <<- df[i, , drop = FALSE]
     marcar(df, i, "aplicando")
@@ -538,6 +547,9 @@ modificar_multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actu
   parte <- if (is.list(evento)) evento_parte_de(evento$accion, evento$modulo, evento$usuario, evento$home) else NULL
   aplicado <- tryCatch({
     if (identical(prop$accion, "multifirma")) modificar_multifirma_aplicar_config(cid, prop, cambio, ahora, evento = parte)
+    # Case A of the intervention: «applying» the signed request creates it
+    # in hd-admin (R/multifirma_intervencion.R); the configuration waits.
+    else if (identical(prop$accion, "intervencion")) modificar_multifirma_intervencion_desde_propuesta(cid, prop, ahora, evento = parte)
     else aplicar(cambio, parte)
     TRUE
   }, error = function(e) { message("[multifirma] no se aplicó ", prop$id, ": ", conditionMessage(e)); FALSE })
