@@ -183,6 +183,12 @@ hd_registro <- list(
   asesor_contexto = list(nombre = "Asesor: notas de contexto (Ajustes)", clase = "D", archivo = "settings_asesor_contexto.R",
     agregar = character(), quitar = character(),
     notas = character()),
+  # The client's authorized person for the advisor's exports (at most two
+  # rows; E2_asesor_exportacion_paso0.md §1). Personal data (name, email,
+  # phone): no export and no cell copy.
+  asesor_autorizados = list(nombre = "Asesor: persona autorizada (Ajustes)", clase = "D", archivo = "settings_asesor_contexto.R",
+    agregar = character(), quitar = c("copiar_celda", "excel"),
+    notas = character()),
   # The advisor's conversation log (Usuarios › Bitácora del asesor): no
   # export and no cell copy -- a copy goes through the screen's own signed
   # path (E2 paso 0 §3.3).
