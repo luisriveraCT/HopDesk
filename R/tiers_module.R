@@ -1218,6 +1218,11 @@ tiersServer <- function(id, shared) {
     is_principal      <- reactive({ nivel_es_tope(current_tier()) })
     is_hopdesk        <- reactive({ is_staff_tier(current_tier()) && !is_principal() })
     is_dev            <- reactive({ nivel_es_ti(current_tier()) })
+    # Invitaciones: the permission, never the tier (it used to be "staff or
+    # the client's IT tier", whatever can_manage_invites said). By default
+    # the same people hold it (R/tier_registry.R); now a per-user switch counts.
+    puede_invitar     <- reactive(isTRUE(tryCatch(puede(shared$usuario(), "can_manage_invites"),
+                                                  error = function(e) FALSE)))
     # Staff's own permissions (home usuarios.rds), never "Ver como": internal
     # actions are judged on who you are, not on the tier you are viewing as.
     staff_perms       <- reactive({
@@ -3608,7 +3613,7 @@ tiersServer <- function(id, shared) {
     output$invites_section <- renderUI({
       # dev can invite its own client's teammates — a client's own IT dept
       # doesn't need to ask Hopdesk to onboard their own team (Stage 2 Part C).
-      can_invite <- isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev())
+      can_invite <- isTRUE(puede_invitar())
       if (!can_invite) {
         return(div(class = "alert alert-warning mt-3",
                    icon("lock"), " ", tr("niveles.invitaciones.sin_permiso")))
@@ -3748,7 +3753,7 @@ tiersServer <- function(id, shared) {
       # pero este gate sólo admitía hopdesk/principal: req() abortaba en
       # silencio y el botón "Enviar" NO HACÍA NADA para ese usuario, sin un
       # solo mensaje de error. Los dos gates tienen que decir lo mismo.
-      req(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))
+      if (!puede_o_avisa(shared, "can_manage_invites")) return()
       if (!credencial_fresca(session, "invitar_usuario", "btn_send_invite")) return()   # 12 h: fingerprint again
 
       email_in   <- tolower(trimws(input$inv_email        %||% ""))
@@ -3929,7 +3934,7 @@ tiersServer <- function(id, shared) {
     # rule), so this never has to finish first, and an error is only logged:
     # it never takes the tab down.
     inv_purga <- function() {
-      if (!(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))) return(invisible(NULL))
+      if (!isTRUE(puede_invitar())) return(invisible(NULL))
       clientes <- if (isTRUE(viewer_is_staff())) NULL else current_client_id()
       if (!is.null(clientes) && !nzchar(clientes %||% "")) return(invisible(NULL))
       n <- tryCatch(purgar_invitaciones_vencidas(clientes),
@@ -3958,11 +3963,11 @@ tiersServer <- function(id, shared) {
     # The pending invitations' table (T28): ⊘, confirmed in its bar, names
     # the invite by its token. Tenant-scoped rows in its datos().
     invitaciones_t <- tiers_invitaciones_server("invit", refresh = invites_refresh,
-      permitido  = reactive(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev())),
+      permitido  = reactive(isTRUE(puede_invitar())),
       staff      = viewer_is_staff, own_client = current_client_id)
 
     observeEvent(invitaciones_t$revocar(), {
-      req(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))
+      if (!puede_o_avisa(shared, "can_manage_invites")) return()
       token <- invitaciones_t$revocar()$id
       req(nzchar(token %||% ""))
       invites <- tryCatch(read_pending_invites(), error = function(e) NULL)
