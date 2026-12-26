@@ -261,5 +261,13 @@ ok("10.9 los nombres para codificar son los de todo el registro (solo client_id 
 ok("10.10 sin persona no hay ctx", inherits(tryCatch(asesor_staff_contexto(NULL), error = function(e) e), "error") &&
      inherits(tryCatch(asesor_staff_contexto("mouse"), error = function(e) e), "error"))
 ok("10.11 nada se escribio", .mem_escrituras == 0L)
+sembrar(); m12 <- new.env(parent = emptyenv())
+v0 <- asesor_staff_contexto(LUIS, memo = m12, ahora = AHORA)$visible("norteficticio")
+g <- get(HD("hop_grants.rds"), envir = .mem); g$revoked <- TRUE; poner(HD("hop_grants.rds"), g)
+v30 <- asesor_staff_contexto(LUIS, memo = m12, ahora = AHORA + 30)$visible("norteficticio")
+c61 <- asesor_staff_contexto(LUIS, memo = m12, ahora = AHORA + ASESOR_STAFF_ACCESOS_S + 1)
+ok("10.12 un acceso revocado deja de abrir su cliente en ASESOR_STAFF_ACCESOS_S (60 s), no en los 10 min del memo",
+   isTRUE(v0) && isTRUE(v30) && !c61$visible("norteficticio") && identical(c61$registro()$client_id, "puertoinventado") &&
+     ASESOR_STAFF_ACCESOS_S == 60 && ASESOR_STAFF_ACCESOS_S < ASESOR_STAFF_MEMO_S)
 
 terminar_prueba("test_asesor_staff_contexto")

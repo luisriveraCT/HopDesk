@@ -30,6 +30,9 @@
 # =============================================================================
 
 ASESOR_STAFF_MEMO_S <- 600
+# The visit grants decide which clients a staff member sees: a revoked or
+# expired grant stops opening its client within this many seconds.
+ASESOR_STAFF_ACCESOS_S <- 60
 
 # The pilot: dev only. Who uses it is the permission's (the top tier at
 # first); no user name is written here.
@@ -111,9 +114,9 @@ asesor_staff_contexto <- function(persona, memo = new.env(parent = emptyenv()), 
     stop("[asesor_staff] no staff person for the ctx", call. = FALSE)
   ahora_num <- as.numeric(ahora)
   # The source `nombre`, from memo while fresh; a failure is never kept.
-  fuente <- function(nombre, leer) function(...) {
+  fuente <- function(nombre, leer, por = memo_s) function(...) {
     e <- memo[[nombre]]
-    if (!is.null(e) && ahora_num - e$t <= memo_s && ahora_num >= e$t) return(e$v)
+    if (!is.null(e) && ahora_num - e$t <= min(por, memo_s) && ahora_num >= e$t) return(e$v)
     v <- leer(...)
     assign(nombre, list(t = ahora_num, v = v), envir = memo)
     v
@@ -121,7 +124,8 @@ asesor_staff_contexto <- function(persona, memo = new.env(parent = emptyenv()), 
   hd <- function(key, schema_fn, columnas) function() .asc_tabla(key, .HD_ADMIN_CID, schema_fn, columnas)
   registro_todo <- fuente("registro", hd("client_registry.rds", .schema_client_registry,
                                          c("client_id", "display_name", "max_users", "current_users", "status", "created_at")))
-  accesos <- fuente("accesos", hd("hop_grants.rds", .schema_hop_grants, c("grantee", "client_id", "expires_at", "revoked")))
+  accesos <- fuente("accesos", hd("hop_grants.rds", .schema_hop_grants, c("grantee", "client_id", "expires_at", "revoked")),
+                    por = ASESOR_STAFF_ACCESOS_S)
   visibles <- function() .asc_visibles(persona, if (isTRUE(persona$principal)) NULL else accesos(), ahora)
   # Keeps the rows of the clients this person may see (all for the top tier).
   propios <- function(df) {
