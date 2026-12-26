@@ -6,6 +6,7 @@
 // .abv-zona gets the zone's data-firma at the end ({fecha} = the browser's
 // date and time), and the server is told how many characters and from
 // which question (data-n), never the text.
+// Part 3c: print attempts and the capture key (see the end).
 (function () {
   'use strict';
   var ANCHO = 288, ALTO = 96;   // one tile, px (asesor_bitacora.css)
@@ -61,4 +62,34 @@
     if (id && window.Shiny && Shiny.setInputValue)
       Shiny.setInputValue(id, { caracteres: texto.length, n: isNaN(n) ? null : n, t: Date.now() }, { priority: 'event' });
   });
+
+  // Part 3c. A print attempt (Ctrl+P / Cmd+P, or the browser's own print)
+  // and the capture key are told to the server by the zone on screen, once
+  // per attempt (the key and beforeprint both fire on one Ctrl+P). The print
+  // stylesheet hides the content under a temporary access.
+  function zonaVisible() {
+    var zs = document.querySelectorAll('.abv-zona');
+    for (var i = 0; i < zs.length; i++) if (zs[i].getClientRects().length) return zs[i];
+    return null;
+  }
+  function avisar(atributo, datos) {
+    var z = zonaVisible(), id = z ? z.getAttribute(atributo) : null;
+    if (!id || !window.Shiny || !Shiny.setInputValue) return;
+    datos.t = Date.now();
+    Shiny.setInputValue(id, datos, { priority: 'event' });
+  }
+  var ultimaImpresion = 0;
+  function imprimir(via) {
+    var t = Date.now();
+    if (t - ultimaImpresion < 3000) return;
+    ultimaImpresion = t;
+    avisar('data-imprimir', { via: via });
+  }
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'p' || e.key === 'P')) imprimir('teclado');
+  }, true);
+  window.addEventListener('beforeprint', function () { imprimir('navegador'); });
+  document.addEventListener('keyup', function (e) {
+    if (e.key === 'PrintScreen') avisar('data-captura', {});
+  }, true);
 })();

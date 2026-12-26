@@ -16,7 +16,8 @@
 #   6  part 2b-2: the watermark (account and client from the server, time
 #      from the browser) and the signature on copied text; each copy is
 #      logged (class S) with its size, never its text, against the
-#      conversation the server has open
+#      conversation the server has open (copias_cada = 0 here: one row per
+#      copy; the rows per minute are in test_asesor_bitacora_temporal.R)
 # Run from project root:  Rscript tests/test_asesor_bitacora_visor.R
 # =============================================================================
 cat("=== test_asesor_bitacora_visor ===\n\n")
@@ -89,9 +90,10 @@ ok("2.5 sus acciones son de clase S", all(vapply(c("asesor_bitacora_entrar", "as
 
 cat("\n== 3. La pantalla ==\n")
 PUEDE <- NULL; ACTIVO <- NULL
-correr <- function(expr, puede = TRUE) {
-  args <- list(puede_leer = function() PUEDE(), quien = shiny::reactive("mouse"),
-               clientes = shiny::reactive(c(Networks = "networks", Otro = "otro")), activo = function() ACTIVO())
+correr <- function(expr, puede = TRUE, ...) {
+  args <- c(list(puede_leer = function() PUEDE(), quien = shiny::reactive("mouse"),
+                 clientes = shiny::reactive(c(Networks = "networks", Otro = "otro")), activo = function() ACTIVO()),
+            list(...))
   eval(bquote(later::with_temp_loop(shiny::testServer(asesor_bitacora_visor_server, args = args, {
     PUEDE <<- shiny::reactiveVal(.(puede)); ACTIVO <<- shiny::reactiveVal(TRUE)
     session$flushReact(); .(substitute(expr)) }))))
@@ -217,12 +219,12 @@ correr({
   session$setInputs(copia = list(caracteres = 40, n = 2, conv = S$b1$conv_id, t = 2))
   cp <- copias()
   ok("6.7 copiar de una conversacion: la del servidor (no la que diga el navegador), la pregunta y cuantos caracteres, sin el texto",
-     length(cp) == 2L && identical(cp[[2]]$target_id, S$a1$conv_id) && identical(as.integer(cp[[2]]$metadata$pregunta), 2L) &&
+     length(cp) == 2L && identical(cp[[2]]$target_id, S$a1$conv_id) && identical(as.integer(cp[[2]]$metadata$preguntas), 2L) &&
      identical(as.integer(cp[[2]]$metadata$caracteres), 40L) && identical(cp[[2]]$metadata$mes, MES) &&
      !grepl("Pregunta", paste(unlist(cp[[2]]), collapse = " ")))
   session$setInputs(copia = list(caracteres = 5, n = 99, t = 3))
   ok("6.8 una pregunta que no es de la conversacion no se registra como suya",
-     length(copias()) == 3L && is.na(copias()[[3]]$metadata$pregunta))
+     length(copias()) == 3L && is.na(copias()[[3]]$metadata$preguntas))
   session$setInputs(copia = list(caracteres = "x", n = 1, t = 4)); session$setInputs(copia = list(caracteres = 0, t = 5))
   session$setInputs(copia = list(caracteres = c(3, 4), t = 6))
   ok("6.9 una copia sin caracteres validos no se registra", length(copias()) == 3L)
@@ -232,14 +234,14 @@ correr({
   PUEDE(FALSE); session$flushReact()
   session$setInputs(copia = list(caracteres = 9, t = 7))
   ok("6.11 sin el permiso no se registra nada ni queda marca", length(copias()) == 3L && !nzchar(html(output$marca$html)))
-})
+}, copias_cada = 0)
 
 # The key lost with nothing reactive to say so, a conversation open: the copy
 # asks again (otherwise it would be logged against the open conversation).
 LOG <- list(); LLAVE_VIVA <- TRUE
 later::with_temp_loop(shiny::testServer(asesor_bitacora_visor_server, args = list(
   puede_leer = function() LLAVE_VIVA, quien = shiny::reactive("mouse"),
-  clientes = shiny::reactive(c(Networks = "networks")), activo = shiny::reactive(TRUE)), {
+  clientes = shiny::reactive(c(Networks = "networks")), activo = shiny::reactive(TRUE), copias_cada = 0), {
   session$flushReact()
   session$setInputs(cliente = "networks", mes = MES)
   session$setInputs(`indice_t-sel` = S$a1$id)

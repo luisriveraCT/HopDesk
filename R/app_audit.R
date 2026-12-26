@@ -476,6 +476,11 @@ ACCIONES_STAFF <- list(
   asesor_bitacora_abrir   = list(clase = "S"),
   # Part 2b-2: each copy from that screen (its size, never its text).
   asesor_bitacora_copiar  = list(clase = "S"),
+  # Part 3c: the temporary access's notice accepted, a print attempt and the
+  # capture key on that screen.
+  asesor_bitacora_entendido        = list(clase = "S"),
+  asesor_bitacora_imprimir_intento = list(clase = "S"),
+  asesor_bitacora_captura_posible  = list(clase = "S"),
   # Part 3: temporary access to that screen (R/asesor_accesos.R): given,
   # revoked, and its summary when it ends. Only in hd-admin.
   asesor_acceso_dar       = list(clase = "S"),

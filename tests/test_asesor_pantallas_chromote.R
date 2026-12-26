@@ -1,6 +1,6 @@
 # =============================================================================
 # tests/test_asesor_pantallas_chromote.R
-# The advisor's two screens in a real headless Chrome at Luis's 1293x632,
+# The advisor's screens in a real headless Chrome at Luis's 1293x632,
 # against tests/helpers/asesor_pantallas_fixture_app.R (real code, in-memory
 # S3, synthetic data). Every click and keystroke is a real input event.
 #   N · Ajustes › «Asesor: notas» (part 1b): the button opens the panel with
@@ -11,7 +11,14 @@
 #       its table, no Excel; a row opens ITS conversation, both questions,
 #       nothing of the other one; markup in a question or in the coded copy
 #       is shown as text and never runs; entering and opening are logged.
-#   Both: nothing wider than the window.
+#       With the key the screen prints (content and watermark); Ctrl+P is
+#       logged (part 3c).
+#   T · the same screen under a temporary access (part 3c): the notice and
+#       «Entendido» before anything; the print stylesheet leaves only its
+#       notice; one Ctrl+P is one row; the capture key is logged. (The key
+#       events are dispatched in the page: a real Ctrl+P would open the
+#       print dialog.)
+#   All: nothing wider than the window.
 # Run from project root:  Rscript tests/test_asesor_pantallas_chromote.R
 # =============================================================================
 cat("=== test_asesor_pantallas_chromote ===\n\n")
@@ -145,6 +152,47 @@ tryCatch({
   ev("(document.getElementById('abv_fuera') || { remove: function(){} }).remove()")
   ok("V10 lo copiado fuera de la pantalla no se toca", identical(fuera$firmado, FALSE) && !nzchar(fuera$texto %||% ""))
   ok("V6 nada mas ancho que la ventana", ancho_ok())
+  # Part 3c: printing (the key prints, with the watermark). Hidden = neither
+  # the element nor anything in it draws a box (an output's own div is
+  # display: contents and never draws one).
+  oculto <- function(css) isTRUE(ev(sprintf("(function(){ var e = document.querySelector(%s); if (!e) return true;
+    return ![e].concat(Array.from(e.querySelectorAll('*'))).some(function (x) { return x.getClientRects().length > 0; }); })()",
+                                            jsonlite::toJSON(css, auto_unbox = TRUE))))
+  invisible(b$Emulation$setEmulatedMedia(media = "print"))
+  ok("V11 con la llave la pantalla se imprime: el contenido y la marca, sin el aviso",
+     !oculto(".abv-zona h6") && !oculto("#abv-conversacion") && !oculto(".abv-zona .abv-marca") && !existe(".abv-aviso-impresion"))
+  invisible(b$Emulation$setEmulatedMedia(media = ""))
+  ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true }))")
+  ok("V12 Ctrl+P queda en el registro", esperar(function() grepl("asesor_bitacora_imprimir_intento", registro())))
+
+  cat("\n== T. La bitácora con acceso temporal (parte 3c) ==\n")
+  ok("T0 la app de prueba arranca", arrancar("temporal"))
+  ok("T1 primero el aviso y «Entendido»; nada de la bitacora",
+     esperar(function() visible("#abv-entendido")) && grepl("Este acceso queda registrado", cuerpo(), fixed = TRUE) &&
+     !existe("#abv-cliente") && !existe("#abv-indice_t-hdt"))
+  clic("document.getElementById('abv-entendido')")
+  ok("T2 tras «Entendido»: el indice de networks, y el aviso queda en el registro",
+     listo("abv-indice_t") && esperar(function() length(ids("abv-indice_t")) == 3L) &&
+     esperar(function() grepl("asesor_bitacora_entendido", registro())))
+  r <- ids("abv-indice_t")
+  clic(fila("abv-indice_t", r[length(r)]))
+  ok("T3 una conversacion se abre y queda en el registro",
+     esperar(function() grepl("Respuesta uno de A", cuerpo(), fixed = TRUE)) && esperar(function() grepl("asesor_bitacora_abrir", registro())))
+  ok("T4 en pantalla el aviso de impresion no se ve", oculto(".abv-aviso-impresion"))
+  invisible(b$Emulation$setEmulatedMedia(media = "print"))
+  ok("T5 al imprimir: el contenido y la marca desaparecen, queda solo el aviso",
+     oculto(".abv-zona h6") && oculto("#abv-conversacion") && oculto("#abv-indice_t-hdt") && oculto(".abv-zona .abv-marca") &&
+     !oculto(".abv-aviso-impresion") &&
+     grepl("Impresión no disponible con acceso temporal", ev("document.querySelector('.abv-aviso-impresion').innerText"), fixed = TRUE))
+  invisible(b$Emulation$setEmulatedMedia(media = ""))
+  ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true }))")
+  ev("window.dispatchEvent(new Event('beforeprint'))")
+  ok("T6 Ctrl+P y la impresion del navegador del mismo intento: una sola fila",
+     esperar(function() grepl("asesor_bitacora_imprimir_intento", registro())) && {
+       Sys.sleep(1); sum(strsplit(registro(), "\n")[[1]] == "asesor_bitacora_imprimir_intento") == 1L })
+  ev("document.dispatchEvent(new KeyboardEvent('keyup', { key: 'PrintScreen', bubbles: true }))")
+  ok("T7 la tecla de captura queda como captura posible", esperar(function() grepl("asesor_bitacora_captura_posible", registro())))
+  ok("T8 nada mas ancho que la ventana", ancho_ok())
 }, finally = limpiar())
 
 cat("\n=== results:", .pass, "passed,", .fail, "failed ===\n")

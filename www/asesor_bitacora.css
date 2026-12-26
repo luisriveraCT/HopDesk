@@ -2,8 +2,7 @@
    watermark. Tiles «account · client · date time» over the whole screen,
    faint, above the content but taking no clicks. The text is in ::after,
    so it is never part of a selection, a copy or the page's text. It also
-   prints (the top tier may print; blocked printing for other staff comes
-   with temporary access). */
+   prints (the top tier may print, with the watermark). */
 .abv-zona { position: relative; }
 .abv-marca {
   position: absolute; inset: 0; z-index: 4; overflow: hidden;
@@ -18,3 +17,11 @@
   transform: rotate(-20deg); white-space: nowrap; font-size: .8rem;
 }
 .abv-marca > span::after { content: attr(data-t); }
+
+/* Part 3c: under a temporary access (.abv-sin-imprimir) a print shows only
+   the notice, never the content. */
+.abv-aviso-impresion { display: none; }
+@media print {
+  .abv-sin-imprimir > :not(.abv-aviso-impresion) { display: none !important; }
+  .abv-sin-imprimir > .abv-aviso-impresion { display: block !important; font-size: 1rem; padding: 1rem 0; }
+}

@@ -10,6 +10,10 @@
 #   FX_PANTALLA = visor  Usuarios › «Bitácora del asesor», seeded with two
 #                        conversations of "networks" (A: two questions, one
 #                        with markup in it; B: one) and one of hd-admin.
+#                        Each copy is logged at once (copias_cada = 0).
+#   FX_PANTALLA = temporal  the same screen and log for beto, without the
+#                        key, under an 8 h temporary access to "networks"
+#                        (part 3c).
 # Every log row's action is listed in #registro. FX_RAIZ: the checkout whose
 # R/ and www/ to use (default: this one).
 # =============================================================================
@@ -31,7 +35,7 @@ USUARIOS <- list(ana = usuario_de("finance", user = "ana"), beto = usuario_de("a
 r_ <- function(x) shiny::reactive(x)
 
 # The seeded log (FX_PANTALLA = visor).
-if (identical(PANTALLA, "visor")) local({
+if (PANTALLA %in% c("visor", "temporal")) local({
   pregunta <- function(cid, conv, texto, respuesta, modelo, usuario = "ana") {
     conv$pantalla <- c(conv$pantalla, list(list(rol = "usuario", texto = texto, tabs = NULL)))
     asesor_abrir_pregunta(conv, paste("codificada:", texto), Sys.Date())
@@ -48,6 +52,7 @@ if (identical(PANTALLA, "visor")) local({
   pregunta("networks", B, "Pregunta de B", "Respuesta de B", "Listo.", usuario = "beto")
   pregunta(.T87_CASA_STAFF, asesor_conversacion_nueva("cartera_vencida"), "Pregunta del Staff", "Respuesta del Staff", "Listo.",
            usuario = "mouse")
+  if (identical(PANTALLA, "temporal")) asesor_acceso_dar("beto", "networks", 8L, "mouse")
 })
 
 ui <- bslib::page_fluid(
@@ -73,9 +78,13 @@ server <- function(input, output, session) {
       ic_mode = list(AR = r_("exclude"), AP = r_("exclude")), interco_v2 = r_(NULL))
     output$boton <- shiny::renderUI(asesor_contexto_boton_hub(usuario()))
     settings_asesor_contexto_observer(input, output, session, shared)
+  } else if (identical(PANTALLA, "temporal")) {
+    asesor_bitacora_visor_server("abv", puede_leer = r_(FALSE), quien = r_("beto"),
+                                 clientes = r_(c(Networks = "networks")), activo = r_(TRUE),
+                                 accesos = asesor_accesos_leer, nombre_cliente = function(cid) "Networks", copias_cada = 0)
   } else {
     asesor_bitacora_visor_server("abv", puede_leer = r_(TRUE), quien = r_("mouse"),
-                                 clientes = r_(c(Networks = "networks")), activo = r_(TRUE))
+                                 clientes = r_(c(Networks = "networks")), activo = r_(TRUE), copias_cada = 0)
   }
 }
 

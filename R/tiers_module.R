@@ -5188,13 +5188,36 @@ tiersServer <- function(id, shared) {
 
     # The advisor's conversation log (R/asesor_bitacora_visor.R): judged on
     # the session's OWN staff permissions, never "ver como"; it asks again
-    # on every read.
-    asesor_bitacora_visor_server("asesor_bitacora",
-      puede_leer = reactive(isTRUE(is_staff_tier(current_tier())) &&
-                              puede(list(permisos = staff_perms()), "can_read_asesor_bitacora")),
+    # on every read. Part 3c: other staff read one client's log under a
+    # temporary access (R/asesor_accesos.R), checked strictly on every read.
+    puede_leer_bitacora <- reactive(isTRUE(is_staff_tier(current_tier())) &&
+                                      puede(list(permisos = staff_perms()), "can_read_asesor_bitacora"))
+    asesor_visor <- asesor_bitacora_visor_server("asesor_bitacora",
+      puede_leer = puede_leer_bitacora,
       quien = reactive(tryCatch(shared$current_user_info()$user, error = function(e) NULL)),
       clientes = global_audit_allowed_ids,
-      activo = reactive(identical(input$main_tab, "asesor_bitacora")))
+      activo = reactive(identical(input$main_tab, "asesor_bitacora")),
+      accesos = asesor_accesos_leer,
+      resumir = function() resumir_accesos_asesor(),
+      nombre_cliente = function(cid) {
+        registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
+        registry$display_name[match(cid, registry$client_id)]
+      })
+    # The «Bitácora del asesor» tab only for staff who can read it: the key,
+    # or a live temporary access. Nothing is read at start: the tab bar
+    # reaches the browser (and input$main_tab exists) only once Usuarios is
+    # opened, and each time that screen is shown again a session without the
+    # key reads its accesses once (a new access then shows the tab).
+    shiny::observe({
+      oculto <- session$clientData[[paste0("output_", ns("main_tabs_ui"), "_hidden")]]
+      if (!identical(oculto, FALSE) || is.null(isolate(built_tabs_ui())) || !isTRUE(viewer_is_staff())) return()
+      if (!isTRUE(isolate(puede_leer_bitacora()))) isolate(asesor_visor$comprobar())
+    })
+    shiny::observe({
+      if (is.null(input$main_tab) || !isTRUE(viewer_is_staff())) return()
+      ver <- isTRUE(puede_leer_bitacora()) || length(asesor_visor$vivos()) > 0L
+      if (ver) bslib::nav_show("main_tab", "asesor_bitacora") else bslib::nav_hide("main_tab", "asesor_bitacora")
+    })
 
     output$global_audit_section <- renderUI({
       perms   <- .audit_viewer_resolve_perms(shared)
