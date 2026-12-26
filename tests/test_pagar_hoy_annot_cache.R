@@ -82,6 +82,7 @@ shared <- list(
   effective_client_id = function() "dev", current_user = function() "probe",
   home_client_id = function() "dev")
 
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 testServer(pagarHoyServer, args = list(shared = shared), {
   session$flushReact()
   vista_previa <- function() {

@@ -54,6 +54,8 @@ suppressPackageStartupMessages({ library(dplyr) })
 .anota <- function(...) shiny::getDefaultReactiveDomain()$userData$anota(...)
 stubs <- list(
   puede_o_avisa = function(shared, permiso, ...) TRUE,
+  credencial_fresca = function(...) TRUE,           # R/sesion_pase.R: not what the fixture tests
+  credencial_fresca_vigente = function(...) TRUE,
   puede = function(usuario, permiso) TRUE,
   log_action = function(...) invisible(NULL),
   avisos_actividad = function(...) invisible(NULL),   # R/avisos.R; the Alertas del equipo hook (C)

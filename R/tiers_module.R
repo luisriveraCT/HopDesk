@@ -718,6 +718,9 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
       req(identical(a$accion, "desbloquear"), isTRUE(permitido()))
       username <- tolower(trimws(a$ids[1] %||% ""))
       req(nzchar(username))
+      # Removing a lock gives the access back: 12 h, fingerprint again (R/sesion_pase.R).
+      # The table's row action is the input "tabla-accion": it is fired again as it came.
+      if (!credencial_fresca(session, "desbloquear_cuenta", "tabla-accion")) return()
       current_viewer <- shared$current_user() %||% "unknown"
       # T162: a sign-in wait row: its counter row goes (never the lock list).
       if (startsWith(username, "intentos:")) {
@@ -1728,6 +1731,7 @@ tiersServer <- function(id, shared) {
 
     alta_guardar <- function(confirmado = NULL) {
       if (edicion_negada("crear_usuario", tolower(trimws(input$new_username %||% "")))) return()   # T167
+      if (!credencial_fresca(session, "crear_usuario", "btn_save_new_user")) return()   # 12 h: fingerprint again (R/sesion_pase.R)
       display_name <- trimws(input$new_display_name %||% "")
       username     <- tolower(trimws(input$new_username %||% ""))
       password     <- input$new_password  %||% ""
@@ -1933,6 +1937,7 @@ tiersServer <- function(id, shared) {
       req(!is.null(uname))
       removeModal()
       if (edicion_negada("borrar_usuario", uname)) { pending_del_user(NULL); return() }   # T167
+      if (!credencial_fresca(session, "borrar_usuario", "btn_confirm_delete")) return()   # 12 h: fingerprint again (after the refusal)
 
       # The account named in the modal, wherever its row is now.
       usuarios <- usuarios_rv()
@@ -2092,6 +2097,7 @@ tiersServer <- function(id, shared) {
       # writes nothing here, whatever its browser sends. T167: nor one that
       # may only look (can_edit_accounts off): refused with a warning and logged.
       if (edicion_negada("editar_usuario", selected_user())) return()
+      if (!credencial_fresca(session, "editar_usuario", "btn_save_perms")) return()   # 12 h: fingerprint again
       usuarios <- usuarios_rv()
       idx      <- .fila_usuario(usuarios, selected_user())
       if (is.null(idx)) {
@@ -2912,8 +2918,9 @@ tiersServer <- function(id, shared) {
     }
 
     observeEvent(input$btn_approve_req, {
-      v <- .solic_revision("aprobacion_cliente")
+      v <- .solic_revision("aprobacion_cliente")   # the permission and the request, refused and logged there
       if (is.null(v)) return()
+      if (!credencial_fresca(session, "aprobar_cliente", "btn_approve_req")) return()   # 12 h: fingerprint again
       row <- v$row; rid <- v$rid; reviewer <- v$quien
       cliente <- row$client_id_proposed
 
@@ -3742,6 +3749,7 @@ tiersServer <- function(id, shared) {
       # silencio y el botón "Enviar" NO HACÍA NADA para ese usuario, sin un
       # solo mensaje de error. Los dos gates tienen que decir lo mismo.
       req(isTRUE(is_hopdesk()) || isTRUE(is_principal()) || isTRUE(is_dev()))
+      if (!credencial_fresca(session, "invitar_usuario", "btn_send_invite")) return()   # 12 h: fingerprint again
 
       email_in   <- tolower(trimws(input$inv_email        %||% ""))
       dname_in   <- trimws(input$inv_display_name %||% "")
@@ -4523,6 +4531,7 @@ tiersServer <- function(id, shared) {
     # event value: "request_id:client_id:duration_secs"
     observeEvent(input$hop_approve, {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
+      if (!credencial_fresca(session, "aprobar_acceso", "hop_approve")) return()   # 12 h: fingerprint again
       parts    <- strsplit(input$hop_approve, ":", fixed = TRUE)[[1]]
       req(length(parts) >= 3)
       req_id   <- parts[1]
@@ -4780,6 +4789,7 @@ tiersServer <- function(id, shared) {
 
     observeEvent(input$btn_direct_grant, {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
+      if (!credencial_fresca(session, "otorgar_acceso", "btn_direct_grant")) return()   # 12 h: fingerprint again
       grantee  <- input$direct_grantee
       req(nzchar(grantee %||% ""))
       selected <- dg_selected()

@@ -1649,6 +1649,14 @@ hd_iconos_head <- function() {
     htmltools::tags$link(rel = "icon", type = "image/svg+xml", href = paste0("favicon.svg?v=", v)),
     htmltools::tags$link(rel = "icon", type = "image/png", sizes = "32x32", href = paste0("favicon-32.png?v=", v)),
     htmltools::tags$link(rel = "icon", type = "image/png", sizes = "16x16", href = paste0("favicon-16.png?v=", v)),
-    htmltools::tags$link(rel = "apple-touch-icon", sizes = "180x180", href = paste0("apple-touch-icon.png?v=", v))
+    htmltools::tags$link(rel = "apple-touch-icon", sizes = "180x180", href = paste0("apple-touch-icon.png?v=", v)),
+    # The home screen (Luis, 2026-12-25; reportes/VEL_sesion_telefono_paso0.md
+    # §3): full screen, its name and the bar's navy. www/manifest.json takes
+    # start_url and scope relative to itself: the app's own path on any host.
+    htmltools::tags$link(rel = "manifest", href = paste0("manifest.json?v=", v)),
+    htmltools::tags$meta(name = "apple-mobile-web-app-capable", content = "yes"),
+    htmltools::tags$meta(name = "mobile-web-app-capable", content = "yes"),
+    htmltools::tags$meta(name = "apple-mobile-web-app-title", content = "HopDesk"),
+    htmltools::tags$meta(name = "theme-color", content = tema_tokens("marca")[["barra-fondo"]])
   )
 }

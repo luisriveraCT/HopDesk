@@ -291,6 +291,7 @@ settings_cuentas_observer <- function(input, output, session, shared) {
   # ── Save cuenta ───────────────────────────────────────────────────────────────
   observeEvent(input$cuenta_save, {
     if (!puede_o_avisa(shared, "can_manage_bancos")) return()
+    if (!credencial_fresca(session, "cuenta_bancaria", "cuenta_save")) return()   # 12 h: fingerprint again (R/sesion_pase.R)
     shinyjs::disable("cuenta_save")
     on.exit(shinyjs::enable("cuenta_save"), add = TRUE)
 
@@ -372,6 +373,7 @@ settings_cuentas_observer <- function(input, output, session, shared) {
   # ── Delete cuenta ─────────────────────────────────────────────────────────────
   observeEvent(input$cuenta_delete, {
     if (!puede_o_avisa(shared, "can_manage_bancos")) return()
+    if (!credencial_fresca(session, "cuenta_bancaria", "cuenta_delete")) return()
     eid <- editing_cuenta_id(); if (is.null(eid)) return()
     # Deactivates only this account, on S3's current accounts (CM12).
     updated <- tryCatch(

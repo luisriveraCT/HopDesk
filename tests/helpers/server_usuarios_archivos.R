@@ -67,5 +67,8 @@ cargar_server_usuarios <- function(reemplazos = character()) {
   falta <- archivos[!file.exists(archivos)]
   if (length(falta)) stop("cargar_server_usuarios(): missing ", paste(falta, collapse = ", "), call. = FALSE)
   suppressMessages(for (f in archivos) source(f, local = FALSE))
+  # The fresh credential (R/sesion_pase.R) is not what these tests are about:
+  # their sessions count as freshly verified (tests/test_sesion_pase.R §10 tests it).
+  source("tests/helpers/credencial_fresca_prueba.R", local = FALSE)
   invisible(archivos)
 }

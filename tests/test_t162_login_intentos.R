@@ -255,6 +255,7 @@ registro <- character(0)
 log_action <- function(user, module, action, ...) registro <<- c(registro, action)
 showNotification <- function(ui, ...) { registro <<- c(registro, paste("aviso:", ui)); invisible("id") }
 creds <- data.frame(user = c("ana", "beto"), password = "x", is_hashed_password = TRUE, stringsAsFactors = FALSE)
+source("tests/helpers/credencial_fresca_prueba.R")   # the fresh credential is not what this tests
 panel <- function(principal, pasos = function(session) NULL) {
   caja <- new.env()
   testServer(tiers_bloqueadas_server,
