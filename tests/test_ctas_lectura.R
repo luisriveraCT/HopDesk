@@ -37,7 +37,8 @@ cargar("R/adjuntos_s3.R", c(".NUMERO_PURO", ".CELDA_PELIGRO", "neutralizar_celda
 cargar("R/ui_components.R", c("HD_NUMERO_FORMATOS", ".hd_numero_decimales", "hd_numero_texto", "hd_numero_deps",
                               "hd_numero_input", "hd_numero_update", "hd_numero_revisar"))
 for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R",
-            "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R", "R/settings/settings_cuentas.R"))
+            "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/hd_columnas.R", "R/hd_table.R", "R/settings/settings_cuentas.R",
+            "R/multifirma.R"))   # cuenta_save asks the multifirma first (off here: libre)
   suppressMessages(source(f))
 
 AVISOS <- character()

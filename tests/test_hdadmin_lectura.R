@@ -165,7 +165,8 @@ k_inv <- "hd-admin/pending_invites.rds"
 invitacion <- function(tok, status = "pending", exp = "2099-01-01T00:00:00Z")
   data.frame(token = tok, email = paste0(tok, "@x.mx"), display_name = tok, client_id = "networks",
              tier = "finance", invited_by = "luis", created_at = "2026-11-01T00:00:00Z",
-             expires_at = exp, accepted_at = NA_character_, status = status, stringsAsFactors = FALSE)
+             expires_at = exp, accepted_at = NA_character_, status = status, multifirma = NA_character_,
+             stringsAsFactors = FALSE)
 s3_memoria_reset()
 assign(k_inv, rbind(invitacion("t1"), invitacion("t2")), envir = .mem)
 .mem_falla <- k_inv

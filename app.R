@@ -71,6 +71,7 @@ source("R/login_intentos.R")
 source("R/sesion_pase.R")      # sesión persistente: the signed pass in an HttpOnly cookie
 source("R/passkeys.R")         # passkeys (huella o Face ID): WebAuthn on top of the pass; off without HOPDESK_PASSKEY_RP
 source("R/passkeys_modulo.R")  # passkeys: «Huella o Face ID» in the ☰ panel (register, list, remove)
+source("R/multifirma.R")       # multi-signature core: configuration, proposals, signatures, apply
 source("R/actualizador.R")     # Luis 2026-12-22: local updater for a client whose ERP is behind a VPN
 source("R/tiers_module.R")
 source("R/empresas_module.R")

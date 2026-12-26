@@ -752,6 +752,18 @@ tiers_bloqueadas_server <- function(id, shared, permitido, refresh, actividad) {
         })
         return(invisible(NULL))
       }
+      # Multifirma: a client's account whose client protects the unlock --
+      # the principal tier proposes it there, and that client's signers sign.
+      dueno <- tryCatch(list(v = multifirma_cliente_de_cuenta(username)), error = function(e) NULL)
+      if (is.null(dueno)) {
+        showNotification(tr("tablas.ajustes.multifirma.lectura_fallida"), type = "warning", duration = 6)
+        return(invisible(NULL))
+      }
+      if (!is.null(dueno$v)) {
+        g <- multifirma_gancho(shared, "desbloqueo", username, list(usuario = username), cid = dueno$v, staff = TRUE)
+        if (identical(g, "propuesta")) refresh(refresh() + 1L)
+        if (!identical(g, "libre")) return(invisible(NULL))
+      }
       tryCatch({
         # On S3's current list (CM13): only this user's lock is removed.
         modificar_emergency_lock(function(l) l[tolower(l$username) != username, , drop = FALSE])
@@ -1826,6 +1838,19 @@ tiersServer <- function(id, shared) {
       new_row$email               <- if (nzchar(new_email)) correo_normalizar(new_email) else NA_character_
       new_row$password_changed_at <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 
+      # Multifirma: an account of a "firmas" tier, or with a critical
+      # permission, waits for the signatures (a proposal; nothing saved here).
+      g <- multifirma_gancho_usuario(shared, current_client_id(), NULL, new_row,
+             list(tipo = "crear", usuario = username, fila = as.list(new_row),
+                  criticos = .mf_cuenta(new_row, tier_config_rv())$criticos), tier_config_rv())
+      if (identical(g, "propuesta")) {
+        shinyjs::hide("create_form_wrap")
+        for (campo in c("new_display_name", "new_username", "new_puesto", "new_email", "new_password", "new_password2"))
+          updateTextInput(session, campo, value = "")
+        activity_refresh(activity_refresh() + 1L)
+      }
+      if (!identical(g, "libre")) return()
+
       # T31: reserve the name in the global index, save, and give the name
       # back if the save fails (guardar_cuenta_nueva). The check above is a
       # courtesy; this is the one that counts, read inside the change.
@@ -1975,6 +2000,15 @@ tiersServer <- function(id, shared) {
           pending_del_user(NULL)
           return()
         }
+      }
+
+      # Multifirma: deleting a signer waits for the signatures.
+      g <- multifirma_gancho_usuario(shared, current_client_id(), all_u[all_u$username == target_user, , drop = FALSE], NULL,
+                                     list(tipo = "borrar", usuario = target_user), tier_config_rv())
+      if (!identical(g, "libre")) {
+        pending_del_user(NULL)
+        if (identical(g, "propuesta")) { selected_user(NULL); activity_refresh(activity_refresh() + 1L) }
+        return()
       }
 
       # Soft delete — mark the row, keep in S3 for audit trail
@@ -2264,6 +2298,27 @@ tiersServer <- function(id, shared) {
             tr("niveles.usuarios.aviso.falta_nivel_activo", nivel = nivel_nombre(perdidos[[1]])),
             type = "error", duration = 5)
           return()
+        }
+
+        # Multifirma: what needs the signatures (a "firmas" tier, a critical
+        # permission, reactivating; a signer deactivated or demoted) becomes
+        # a proposal, and the rest of this save (name, e-mails, password) is
+        # written as always.
+        antes_u <- all_usuarios_rv()[full_idx, , drop = FALSE]
+        despues_u <- all_u[full_idx, , drop = FALSE]
+        criticos_de <- function(f) .mf_cuenta(f, tier_config_rv())$criticos
+        g <- multifirma_gancho_usuario(shared, current_client_id(), antes_u, despues_u,
+               list(tipo = "editar", usuario = target_user, tier = despues_u[["tier"]][[1]],
+                    permisos = despues_u[["permisos"]][[1]], activo = isTRUE(despues_u[["activo"]][[1]]),
+                    criticos = setdiff(criticos_de(despues_u), criticos_de(antes_u))), tier_config_rv())
+        if (identical(g, "error")) return()
+        if (identical(g, "propuesta")) {
+          for (k in c("tier", "permisos", "activo")) all_u[[k]][full_idx] <- antes_u[[k]][[1]]
+          if (identical(all_u, all_usuarios_rv())) {
+            selected_user(NULL)
+            activity_refresh(activity_refresh() + 1L)
+            return()
+          }
         }
 
         # T72-H: its log row rides with the save -- written only if it saved
@@ -3797,7 +3852,6 @@ tiersServer <- function(id, shared) {
           tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nivel_no_permitido")))
         return()
       }
-
       if (!grepl("^[^@]+@[^@]+\\.[^@]+$", email_in)) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.correo_invalido")))
@@ -3807,6 +3861,51 @@ tiersServer <- function(id, shared) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nombre_obligatorio")))
         return()
+      }
+
+      # The NAME of whoever pressed Enviar, so the mail can say who invited
+      # them -- an invitation that names its sender is the difference between
+      # "I'll click this" and "I'll ask someone first". Only the name: the
+      # address is deliberately not read, because the mail carries no
+      # Reply-To (see email_service_status()) and these invitations go to
+      # people who are not users yet.
+      #
+      # Looked up in the INVITER's own client, not in client_in: staff invite
+      # into tenants they are not members of, so their account lives
+      # elsewhere. Best-effort -- failing to resolve it drops the name from
+      # the sentence rather than inventing one.
+      inviter_name <- tryCatch({
+        me  <- shared$current_user() %||% ""
+        cid <- shared$current_user_info()$client_id %||% ""
+        u   <- auth_load_usuarios(client_id = cid)
+        idx <- which(tolower(u$username) == tolower(me) & !(u$deleted %in% TRUE))
+        nm  <- if (length(idx)) trimws(u$display_name[idx[1]] %||% "") else ""
+        if (is.na(nm) || !nzchar(nm)) me else nm
+      }, error = function(e) "")
+
+      # Multifirma: an account of a tier that needs the signatures is invited
+      # by a proposal; once signed, this same invitation and mail go out
+      # (usuarios_aplicar_firmado). A failed read of the multifirma: nothing.
+      bloq <- tryCatch(multifirma_invitacion_bloqueada(client_in, tier_in), error = function(e) NA)
+      if (is.na(bloq)) {
+        output$inv_send_error <- renderUI(
+          tags$p(class = "text-danger small mt-1", tr("tablas.ajustes.multifirma.lectura_fallida")))
+        return()
+      }
+      if (isTRUE(bloq)) {
+        config_cli <- tryCatch(.s3_leer_para_escribir(S3_KEYS$tiers_config, client_in), error = function(e) NULL)
+        g <- multifirma_gancho(shared, "usuarios", paste0("invitacion:", email_in),
+               list(tipo = "invitar", email = email_in, display_name = dname_in, tier = tier_in,
+                    invited_by = shared$current_user(), inviter_name = inviter_name,
+                    criticos = .mf_cuenta(list(username = "", tier = tier_in, permisos = "{}", activo = TRUE),
+                                          if (is.list(config_cli)) config_cli else NULL)$criticos),
+               cid = client_in)
+        if (identical(g, "propuesta")) {
+          updateTextInput(session, "inv_email", value = "")
+          updateTextInput(session, "inv_display_name", value = "")
+          output$inv_send_error <- renderUI(NULL)
+        }
+        if (!identical(g, "libre")) return()
       }
       token <- tryCatch(
         create_invite(email = email_in, display_name = dname_in,
@@ -3840,42 +3939,10 @@ tiersServer <- function(id, shared) {
       # shinyapps.io that path carries a /_w_<hex>/ worker segment and
       # shinymanager's ?token=, so the mailed link pointed at the inviter's
       # own worker. app_public_url() prefers HOPDESK_APP_URL and scrubs both.
-      invite_url <- invite_activation_url(token, session)
-
-      registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
-      client_name <- {
-        idx <- which(registry$client_id == client_in)
-        if (length(idx)) registry$display_name[idx[1]] else client_in
-      }
-      # The NAME of whoever pressed Enviar, so the mail can say who invited
-      # them -- an invitation that names its sender is the difference between
-      # "I'll click this" and "I'll ask someone first". Only the name: the
-      # address is deliberately not read, because the mail carries no
-      # Reply-To (see email_service_status()) and these invitations go to
-      # people who are not users yet.
-      #
-      # Looked up in the INVITER's own client, not in client_in: staff invite
-      # into tenants they are not members of, so their account lives
-      # elsewhere. Best-effort -- failing to resolve it drops the name from
-      # the sentence rather than inventing one.
-      inviter_name <- tryCatch({
-        me  <- shared$current_user() %||% ""
-        cid <- shared$current_user_info()$client_id %||% ""
-        u   <- auth_load_usuarios(client_id = cid)
-        idx <- which(tolower(u$username) == tolower(me) & !(u$deleted %in% TRUE))
-        nm  <- if (length(idx)) trimws(u$display_name[idx[1]] %||% "") else ""
-        if (is.na(nm) || !nzchar(nm)) me else nm
-      }, error = function(e) "")
-
-      # TEMA stage 5: the invited client's theme (its default until it chooses).
-      html_body <- email_invite_html(dname_in, client_name, invite_url,
-                                     inviter_name = inviter_name,
-                                     # Luis 2026-12-21: the Dev comes included with the plan
-                                     nota = if (identical(tier_in, nivel_ti())) "invitacion.dev_incluida",
-                                     tema = correo_tema(client_in))   # TEMA 6-9: one rule for every mail
-      sent <- send_email(to      = email_in,
-                         subject = tr("niveles.invitaciones.asunto", cliente = client_name),
-                         html    = html_body)
+      correo <- invitacion_correo_enviar(token, email_in, dname_in, client_in, tier_in,
+                                         inviter_name = inviter_name, session = session)
+      invite_url <- correo$url
+      sent <- correo$enviado
       output$inv_send_error <- renderUI(NULL)
 
       # The token is valid whether or not the mail went out, so ALWAYS surface
@@ -5286,6 +5353,22 @@ tiersServer <- function(id, shared) {
         }
         val
       }))
+
+      # Multifirma: a tier that gains a critical permission waits for the
+      # signatures (the tier's settings as S3 holds them now).
+      mf <- tryCatch(multifirma_leer(cid), error = function(e) NULL)
+      if (is.null(mf) || multifirma_protege(mf, "usuarios")) {
+        actual <- tryCatch(list(v = .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)), error = function(e) NULL)
+        antes_tk <- if (is.list(actual$v)) actual$v[[tk]] else NULL
+        despues_tk <- nivel_de(antes_tk)
+        criticos <- multifirma_nivel_criticos(tk, antes_tk, despues_tk)
+        if (is.null(actual) || length(criticos)) {
+          g <- multifirma_gancho(shared, "usuarios", paste0("nivel:", tk),
+                                 list(tipo = "nivel", nivel = tk, permisos = despues_tk, criticos = criticos), cid = cid)
+          if (identical(g, "propuesta")) tier_config_locked(TRUE)
+          if (!identical(g, "libre")) return()
+        }
+      }
 
       tryCatch({
         r <- .tiers_config_guardar(cid, tk, nivel_de)

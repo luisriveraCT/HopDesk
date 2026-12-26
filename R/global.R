@@ -513,6 +513,7 @@ source("R/settings/settings_policies.R",  local = TRUE)
 source("R/settings/settings_companies.R", local = TRUE)
 source("R/settings/settings_mercado.R",  local = TRUE)   # T116 F2
 source("R/settings/settings_mercado_series.R", local = TRUE)   # market series by code (piece 3)
+source("R/settings/settings_multifirma.R", local = TRUE)   # the Multifirma card (over R/multifirma.R)
 source("R/settings/settings_asesor_contexto.R", local = TRUE)   # Asesor: notas de contexto
 source("R/settings/settings_hub.R",       local = TRUE)
 source("R/ppl_generator.R")

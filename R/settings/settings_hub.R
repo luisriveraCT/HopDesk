@@ -20,7 +20,8 @@ show_settings_modal <- function(input, output, session, shared) {
         tagList(icon("rotate"), " ", tr("tablas.ajustes.hub.sincronizacion")),
         class = "btn btn-sm btn-outline-secondary text-start w-100"),
     mercado_boton_hub(usuario),
-    mercado_series_boton_hub(usuario)))   # piece 3: market series by code (staff)
+    mercado_series_boton_hub(usuario),   # piece 3: market series by code (staff)
+    multifirma_boton_hub(shared)))       # Multifirma: own session, with the permission or as a signer
   sincro_btn <- if (length(admin_btns)) {
     tagList(
       tags$hr(class = "my-1"),
@@ -133,6 +134,8 @@ settings_observers <- function(input, output, session, shared) {
   settings_mercado_observer(input, output, session, shared)
   # Piece 3 of the list without Yahoo: market series by code (R/settings/settings_mercado_series.R).
   settings_mercado_series_observer(input, output, session, shared)
+  # Multifirma (R/settings/settings_multifirma.R).
+  settings_multifirma_observer(input, output, session, shared)
   # Asesor: notas de contexto (R/settings/settings_asesor_contexto.R).
   settings_asesor_contexto_observer(input, output, session, shared)
 

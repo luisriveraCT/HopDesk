@@ -146,7 +146,7 @@ llamadas <- list(
   "R/email_service.R" = "tema_c  <- correo_tema(client_id)",
   "R/email_service.R" = "tema = correo_tema(client_id))",
   "R/tiers_module.R"  = "email_user_request_html(dname, cur, max, contact, tema = correo_tema(cid))",
-  "R/tiers_module.R"  = "tema = correo_tema(client_in))",
+  "R/usuarios_cuentas.R" = "tema = correo_tema(client_id))",   # the invitation's mail (invitacion_correo_enviar)
   "app.R"             = "tema = correo_tema(invite$client_id))")
 for (i in seq_along(llamadas))
   ok(sprintf("f: %s sends with the rule: %s", names(llamadas)[i], llamadas[[i]]),

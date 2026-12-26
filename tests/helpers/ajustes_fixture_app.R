@@ -9,7 +9,7 @@ base_app <- source("tests/helpers/proveedores_fixture_app.R")$value   # globals:
 # show_settings_modal() calls mercado_boton_hub() (R/settings/settings_mercado.R)
 # since 0c223c46 (T116 F2); f46a1f4f loaded it in the non-Chrome fixtures only,
 # and without it the modal never opened here (T170).
-for (f in c("R/mercado.R", "R/settings/settings_mercado.R", "R/catalogo_mercado.R", "R/mercado_series.R", "R/settings/settings_mercado_series.R", "R/settings/settings_asesor_contexto.R", "R/settings/settings_hub.R", "R/settings/settings_bp.R"))
+for (f in c("R/mercado.R", "R/settings/settings_mercado.R", "R/catalogo_mercado.R", "R/mercado_series.R", "R/settings/settings_mercado_series.R", "R/multifirma.R", "R/settings/settings_multifirma.R", "R/settings/settings_asesor_contexto.R", "R/settings/settings_hub.R", "R/settings/settings_bp.R"))
   sys.source(f, envir = globalenv())
 
 ui <- bslib::page_fluid(

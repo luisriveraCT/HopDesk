@@ -252,9 +252,11 @@ for (id in c("invite_pw_new", "invite_pw_conf", "invite_pw_submit")) {
 
 # ── G. El enlace se arma en un solo lugar ────────────────────────────────────
 
-tiers_src <- paste(readLines("R/tiers_module.R", warn = FALSE), collapse = "\n")
+# The invitation email goes out from invitacion_correo_enviar() (R/usuarios_cuentas.R),
+# called by tiers_module.R and by a signed invitation (multifirma): both files.
+tiers_src <- paste(c(readLines("R/tiers_module.R", warn = FALSE), readLines("R/usuarios_cuentas.R", warn = FALSE)), collapse = "\n")
 .chk(grepl("invite_activation_url\\(token, session\\)", tiers_src), TRUE,
-     "tiers_module usa invite_activation_url()")
+     "tiers_module (o el envío de usuarios_cuentas) usa invite_activation_url()")
 .chk(grepl('paste0\\(base_url, "\\?invite="', tiers_src), FALSE,
      "ya no se concatena la URL a mano")
 .chk(grepl("url_pathname", tiers_src), FALSE,

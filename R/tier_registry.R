@@ -18,6 +18,8 @@
 #              it, and it is the tier a staff session works as inside a client.
 #   unico_vivo the last live account of this tier cannot be demoted/deleted.
 #   alta       the tier preselected when creating a user.
+#   firmas     with multifirma protecting "usuarios", creating an account of
+#              this tier or raising one to it waits for the signatures.
 #   pestanas   navbar tabs this tier sees; NULL = every client tab.
 #   calendario ledger the Calendario is fixed to ("AP" = CxP); NULL = both.
 #   permisos   permission keys ON by default ("*" = every key).
@@ -48,11 +50,11 @@ TIER_REGISTRY <- list(
                                 "can_publish_panorama", "can_receive_email_job_notices", "can_moderate_panorama"),
                    bloqueados = character()),
   dev       = list(rango = 50L, interno = FALSE, color = "#0d1b3e",
-                   invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE,
+                   invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE, firmas = TRUE,
                    pestanas = NULL,
                    permisos = c("can_view_tiers", "can_edit_accounts", "can_manage_empresas", "can_manage_invites",
                                 "can_edit_asesor_contexto", "can_approve_asesor_contexto",
-                                "can_view_payment_audit", "can_configure_erp", "can_download_updater",
+                                "can_view_payment_audit", "can_configure_erp", "can_download_updater", "can_manage_multifirma",
                                 "can_manage_interco", "can_manage_sync", "can_manage_group_branding",
                                 "can_view_requisiciones", "can_create_requisiciones",
                                 "can_edit_requisiciones", "can_trash_own_requisiciones",
@@ -67,11 +69,11 @@ TIER_REGISTRY <- list(
                                 "can_receive_account_notices", "can_receive_email_job_notices", "can_moderate_panorama"),
                    bloqueados = c("can_view_tiers", "can_edit_accounts")),
   admin     = list(rango = 40L, interno = FALSE, color = "#6610f2",
-                   invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = FALSE,
+                   invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = FALSE, firmas = TRUE,
                    pestanas = NULL,
                    permisos = c("can_manage_empresas", "can_view_payment_audit", "can_manage_sync",
                                 "can_edit_asesor_contexto", "can_approve_asesor_contexto",
-                                "can_manage_interco",
+                                "can_manage_interco", "can_manage_multifirma",
                                 "can_view_requisiciones", "can_create_requisiciones",
                                 "can_edit_requisiciones", "can_trash_own_requisiciones",
                                 "can_trash_others_requisiciones", "can_approve_requisiciones",
@@ -166,6 +168,7 @@ nivel_alta <- function() .niveles_ordenados(function(e) isTRUE(e$alta))[1]
 nivel_es_ti     <- function(tier) isTRUE(.nivel(tier)$ti)
 nivel_es_tope   <- function(tier) identical(tier, nivel_tope())
 nivel_unico_vivo <- function(tier) isTRUE(.nivel(tier)$unico_vivo)
+nivel_pide_firmas <- function(tier) isTRUE(.nivel(tier)$firmas)
 
 # NULL = every client tab.
 nivel_pestanas <- function(tier) .nivel(tier)$pestanas
@@ -296,6 +299,7 @@ HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores
                              "audit_log_viewer_module.R", "settings_cuentas.R", "settings_bp.R",
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
                              "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
+                             "settings_multifirma.R",
                              "settings_asesor_contexto.R", "asesor_bitacora_visor.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:

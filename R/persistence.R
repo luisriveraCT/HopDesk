@@ -677,9 +677,17 @@ modificar_tabla_completa <- function(key, client_id, schema_fn, cambio, permitir
     if (grepl("usuarios\\.rds$|username_index|pending_invites|erp_connections|calendar_notes|asesor/contexto|asesor/conversaciones", key)) return(NULL)   # calendar_notes: T72-G, a personal note is its author's; asesor/contexto keeps its own history (no note text in hd-admin); asesor/conversaciones: no conversation text in any log
     if (!is.data.frame(antes) || !is.data.frame(despues) || !"id" %in% names(antes) || !"id" %in% names(despues))
       return(NULL)
-    secreta <- function(cl) grepl("password|passw|contrase|credencial|llave|private|hash|pwd|token|secret|api_key|clave", cl, ignore.case = TRUE)
+    secreta <- function(cl) grepl("password|passw|contrase|credencial|llave|private|hash|pwd|token|secret|api_key|clave", cl, ignore.case = TRUE) ||
+      # Multifirma: a proposal's `cambio` is exactly what gets applied (a whole
+      # account, an invitation): its log entry carries the summary, not that.
+      (grepl("multifirma_propuestas", key, fixed = TRUE) && identical(cl, "cambio"))
+    # An account number or a CLABE: only its last 4 digits, as everywhere else.
+    bancaria <- function(cl) grepl("clabe|^cuenta$|numero_cuenta", cl, ignore.case = TRUE)
     corta <- function(v, cl) {
       if (secreta(cl)) return("(cambi\u00f3)")
+      if (bancaria(cl) && is.character(v) && length(v) == 1L && !is.na(v) && nchar(gsub("\\s", "", v)) > 4L) {
+        v <- gsub("\\s", "", v); return(paste0("\u2022\u2022\u2022\u2022", substr(v, nchar(v) - 3L, nchar(v))))
+      }
       if (is.null(v) || !length(v)) return(NULL)
       if (is.list(v)) v <- v[[1]]
       if (inherits(v, "POSIXct")) return(format(v, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
@@ -752,9 +760,17 @@ modificar_tabla <- function(key, client_id, schema, cambio, permitir_reduccion =
     if (grepl("usuarios\\.rds$|username_index|pending_invites|erp_connections|calendar_notes|asesor/contexto|asesor/conversaciones", key)) return(NULL)   # calendar_notes: T72-G, a personal note is its author's; asesor/contexto keeps its own history (no note text in hd-admin); asesor/conversaciones: no conversation text in any log
     if (!is.data.frame(antes) || !is.data.frame(despues) || !"id" %in% names(antes) || !"id" %in% names(despues))
       return(NULL)
-    secreta <- function(cl) grepl("password|passw|contrase|credencial|llave|private|hash|pwd|token|secret|api_key|clave", cl, ignore.case = TRUE)
+    secreta <- function(cl) grepl("password|passw|contrase|credencial|llave|private|hash|pwd|token|secret|api_key|clave", cl, ignore.case = TRUE) ||
+      # Multifirma: a proposal's `cambio` is exactly what gets applied (a whole
+      # account, an invitation): its log entry carries the summary, not that.
+      (grepl("multifirma_propuestas", key, fixed = TRUE) && identical(cl, "cambio"))
+    # An account number or a CLABE: only its last 4 digits, as everywhere else.
+    bancaria <- function(cl) grepl("clabe|^cuenta$|numero_cuenta", cl, ignore.case = TRUE)
     corta <- function(v, cl) {
       if (secreta(cl)) return("(cambi\u00f3)")
+      if (bancaria(cl) && is.character(v) && length(v) == 1L && !is.na(v) && nchar(gsub("\\s", "", v)) > 4L) {
+        v <- gsub("\\s", "", v); return(paste0("\u2022\u2022\u2022\u2022", substr(v, nchar(v) - 3L, nchar(v))))
+      }
       if (is.null(v) || !length(v)) return(NULL)
       if (is.list(v)) v <- v[[1]]
       if (inherits(v, "POSIXct")) return(format(v, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
@@ -4216,6 +4232,7 @@ append_hd_notification <- function(type, client_id, message_text, metadata = lis
     expires_at   = character(),
     accepted_at  = character(),
     status       = character(),  # "pending", "accepted", "expired", "revoked"
+    multifirma   = character(),  # "firmada": sent by a signed multifirma proposal (NA otherwise)
     stringsAsFactors = FALSE
   )
 }
@@ -4325,7 +4342,7 @@ cupo_lleno_registrar <- function(accion, modulo, usuario, cid, home, cupo, targe
 # it here (auth_load_usuarios, which stop()s on a failed read), once and only
 # if the client has a limit.
 create_invite <- function(email, display_name, client_id, tier, invited_by,
-                          expires_hours = 48, usuarios = NULL, evento = NULL) {
+                          expires_hours = 48, usuarios = NULL, evento = NULL, multifirma = NA_character_) {
   if (is.null(usuarios)) {
     leidos <- NULL
     usuarios <- function() {
@@ -4350,6 +4367,7 @@ create_invite <- function(email, display_name, client_id, tier, invited_by,
     expires_at   = exp_time,
     accepted_at  = NA_character_,
     status       = "pending",
+    multifirma   = as.character(multifirma),
     stringsAsFactors = FALSE
   )
   modificar_pending_invites(function(inv) {

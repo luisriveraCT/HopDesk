@@ -278,6 +278,11 @@ activar_invitacion <- function(invite, campos) {
     message("[INVITE] refused: an invitation for a staff tier or for hd-admin")
     return(list(ok = FALSE, errores = list(invitacion = "cuentas.activacion.enlace_ya_no")))
   }
+  # Multifirma: an account that needs the signatures is made from a link only
+  # when the invitation itself was signed (R/multifirma.R; a failed read stop()s).
+  bloqueada <- get0("multifirma_invitacion_bloqueada", mode = "function")
+  if (!invitacion_firmada(invite) && is.function(bloqueada) && isTRUE(bloqueada(cid, invite$tier)))
+    return(list(ok = FALSE, errores = list(invitacion = "tablas.ajustes.multifirma.invitacion.activar")))
   usuarios <- auth_load_usuarios(client_id = cid)   # stop()s on a failed read
   ahora <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   fila <- data.frame(
@@ -482,4 +487,166 @@ invitar_dev_cliente <- function(cliente, nombre_cliente, correo, por, por_nivel,
                              nota = "invitacion.dev_incluida")),
     error = function(e) { message("[CLIENTS] Dev invitation mail failed: ", conditionMessage(e)); FALSE })
   list(token = token, url = url, enviado = isTRUE(enviado))
+}
+
+# The invitation's mail -- one path for Usuarios' «Enviar» and a signed
+# multifirma proposal. The URL is never this session's address bar (see
+# invite_activation_url()). -> list(url, enviado = send_email()'s result).
+invitacion_correo_enviar <- function(token, email, display_name, client_id, tier, inviter_name = "", session = NULL) {
+  url <- invite_activation_url(token, session)
+  registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
+  idx <- which(registry$client_id == client_id)
+  cliente <- if (length(idx)) registry$display_name[idx[1]] else client_id
+  # TEMA stage 5: the invited client's theme (its default until it chooses).
+  html <- email_invite_html(display_name, cliente, url, inviter_name = inviter_name,
+                            # Luis 2026-12-21: the Dev comes included with the plan
+                            nota = if (identical(tier, nivel_ti())) "invitacion.dev_incluida",
+                            tema = correo_tema(client_id))   # TEMA 6-9: one rule for every mail
+  list(url = url, enviado = send_email(to = email, subject = tr("niveles.invitaciones.asunto", cliente = cliente), html = html))
+}
+
+# An invitation sent by a signed multifirma proposal (create_invite(multifirma = "firmada")).
+invitacion_firmada <- function(invite) {
+  m <- invite[["multifirma"]]
+  length(m) == 1L && !is.na(m) && identical(as.character(m), "firmada")
+}
+
+# ── Multifirma: accounts ("usuarios") and unlocking ("desbloqueo") ──────────
+# What multifirma protects in an account, for its fingerprint: tier,
+# permissions, live or not. Other fields (name, e-mails) do not expire a
+# proposal, and its apply never touches them.
+.mf_usuario_huella <- function(u, usuario) {
+  usuario <- .mf_usuario(usuario)
+  i <- if (is.data.frame(u) && nrow(u)) match(usuario, .mf_usuario(u$username)) else NA
+  if (is.na(i)) return(list(nueva = usuario))
+  g <- function(k) if (k %in% names(u)) u[[k]][[i]] else NA
+  list(usuario = usuario, tier = as.character(g("tier")), permisos = as.character(g("permisos")),
+       activo = isTRUE(as.logical(g("activo"))), deleted = isTRUE(as.logical(g("deleted"))))
+}
+
+# cambio$tipo: "crear" (fila: the new account), "editar" (tier, permisos,
+# activo), "borrar", "nivel" (a client tier's settings: nivel, permisos) or
+# "invitar" (email, display_name, tier, invited_by, inviter_name).
+# objetivo: the user name, "nivel:<tier>" or "invitacion:<email>".
+multifirma_aplicador_usuarios <- function() list(
+  objetivo_sha256 = function(cid, objetivo) {
+    if (startsWith(objetivo, "nivel:")) {
+      tk <- sub("^nivel:", "", objetivo)
+      cfg <- .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)
+      return(multifirma_sha256(list(nivel = tk, antes = if (is.list(cfg)) cfg[[tk]] %||% list() else list())))
+    }
+    # An invitation has nothing to compare: signing it twice sends it twice.
+    if (startsWith(objetivo, "invitacion:")) return(multifirma_sha256(list(invitacion = objetivo)))
+    multifirma_sha256(.mf_usuario_huella(auth_load_usuarios(client_id = cid), objetivo))
+  },
+  aplicar = function(cid, cambio, evento = NULL) usuarios_aplicar_firmado(cid, cambio, evento = evento))
+
+usuarios_aplicar_firmado <- function(cid, cambio, evento = NULL) {
+  tipo <- as.character(cambio$tipo %||% "")
+  if (identical(tipo, "nivel")) {
+    tk <- as.character(cambio$nivel %||% "")
+    if (!tk %in% niveles_cliente()) stop("[multifirma] nivel desconocido", call. = FALSE)
+    nuevo <- lapply(cambio$permisos %||% list(), function(x) isTRUE(as.logical(x)))
+    .tiers_config_guardar(cid, tk, function(antes) nuevo)
+    return(invisible(TRUE))
+  }
+  if (identical(tipo, "invitar")) {
+    tier <- as.character(cambio$tier %||% "")
+    if (!tier %in% niveles_cliente()) stop("[multifirma] nivel no permitido", call. = FALSE)
+    token <- create_invite(email = as.character(cambio$email), display_name = as.character(cambio$display_name),
+                           client_id = cid, tier = tier, invited_by = as.character(cambio$invited_by %||% ""),
+                           evento = evento, multifirma = "firmada")
+    # The invitation exists: a mail that fails stays in the queue and the
+    # link shows in Invitaciones; the proposal is applied either way.
+    tryCatch(invitacion_correo_enviar(token, as.character(cambio$email), as.character(cambio$display_name), cid, tier,
+                                      inviter_name = as.character(cambio$inviter_name %||% ""),
+                                      session = shiny::getDefaultReactiveDomain()),
+             error = function(e) message("[multifirma] invitation mail: ", conditionMessage(e)))
+    return(invisible(TRUE))
+  }
+  u <- auth_load_usuarios(client_id = cid)
+  if (identical(tipo, "crear")) {
+    f <- cambio$fila
+    v <- function(k, def = NA_character_) { x <- f[[k]]; if (is.null(x) || !length(x)) def else x[[1]] }
+    tier <- as.character(v("tier"))
+    if (!tier %in% niveles_cliente()) stop("[multifirma] nivel no permitido", call. = FALSE)
+    fila <- data.frame(id = as.character(v("id")), account_code = .next_account_code(u),
+                       username = .mf_usuario(v("username")), password_hash = as.character(v("password_hash")),
+                       display_name = as.character(v("display_name")), tier = tier, client_id = cid,
+                       permisos = as.character(v("permisos", "{}")), activo = isTRUE(as.logical(v("activo", FALSE))),
+                       created_at = as.character(Sys.time()), last_login = NA_character_, deleted = FALSE,
+                       deleted_at = NA_character_, stringsAsFactors = FALSE)
+    fila$puesto <- as.character(v("puesto")); fila$email <- as.character(v("email"))
+    fila$password_changed_at <- as.character(v("password_changed_at"))
+    guardar_cuenta_nueva(u, fila, cid, ocupados = .usuarios_en_credenciales(), evento = evento)
+    tryCatch(update_client_user_count(cid), error = function(e) message("[multifirma] user count: ", conditionMessage(e)))
+    return(invisible(TRUE))
+  }
+  i <- match(.mf_usuario(cambio$usuario), .mf_usuario(u$username))
+  if (is.na(i)) stop("[multifirma] la cuenta ya no existe", call. = FALSE)
+  nuevo <- u
+  if (identical(tipo, "editar")) {
+    tier <- as.character(cambio$tier)
+    if (!tier %in% niveles_cliente()) stop("[multifirma] nivel no permitido", call. = FALSE)
+    nuevo[["tier"]][i] <- tier
+    nuevo[["permisos"]][i] <- as.character(cambio$permisos %||% "{}")
+    nuevo[["activo"]][i] <- isTRUE(as.logical(cambio$activo))
+  } else if (identical(tipo, "borrar")) {
+    nuevo[["deleted"]][i] <- TRUE
+    nuevo[["deleted_at"]][i] <- as.character(Sys.time())
+    nuevo[["activo"]][i] <- FALSE
+    if (!"desactivada_por_limite" %in% names(nuevo)) nuevo$desactivada_por_limite <- FALSE
+    nuevo[["desactivada_por_limite"]][i] <- FALSE
+  } else stop("[multifirma] cambio de cuenta desconocido", call. = FALSE)
+  auth_save_usuarios(nuevo, client_id = cid, base = u, evento = evento)
+  if (identical(tipo, "borrar"))
+    tryCatch(update_client_user_count(cid), error = function(e) message("[multifirma] user count: ", conditionMessage(e)))
+  invisible(TRUE)
+}
+
+multifirma_resumen_usuarios <- function(cambio, objetivo) {
+  criticos <- as.character(unlist(cambio$criticos %||% character()))
+  perm <- if (length(criticos)) paste(vapply(criticos, permiso_nombre, character(1)), collapse = ", ")
+          else tr("tablas.ajustes.multifirma.resumen.sin_permisos")
+  switch(as.character(cambio$tipo %||% ""),
+    crear  = tr("tablas.ajustes.multifirma.resumen.usuario_crear", usuario = cambio$fila$username %||% objetivo,
+                nivel = nivel_nombre(cambio$fila$tier %||% ""), permisos = perm),
+    editar = tr("tablas.ajustes.multifirma.resumen.usuario_editar", usuario = objetivo, nivel = nivel_nombre(cambio$tier %||% ""),
+                estado = tr(if (isTRUE(as.logical(cambio$activo))) "tablas.ajustes.multifirma.resumen.activa" else "tablas.ajustes.multifirma.resumen.inactiva"),
+                permisos = perm),
+    borrar = tr("tablas.ajustes.multifirma.resumen.usuario_borrar", usuario = objetivo),
+    invitar = tr("tablas.ajustes.multifirma.resumen.usuario_invitar", correo = cambio$email %||% "",
+                 nivel = nivel_nombre(cambio$tier %||% ""), permisos = perm),
+    nivel  = tr("tablas.ajustes.multifirma.resumen.usuario_nivel", nivel = nivel_nombre(cambio$nivel %||% ""), permisos = perm),
+    NULL)
+}
+
+# The unlock: the lock list is HopDesk's (hd-admin), the signatures are the
+# client's of that account. Fingerprint: the account's lock as it is.
+multifirma_aplicador_desbloqueo <- function() list(
+  objetivo_sha256 = function(cid, objetivo) {
+    l <- .hd_admin_completar(.s3_leer_para_escribir("emergency_lock.rds", .HD_ADMIN_CID), .schema_emergency_lock)
+    u <- .mf_usuario(objetivo)
+    i <- match(u, .mf_usuario(l$username))
+    multifirma_sha256(if (is.na(i)) list(sin_bloqueo = u)
+                      else list(usuario = u, en = format(l$locked_at[i], "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+                                por = as.character(l$locked_by[i])))
+  },
+  aplicar = function(cid, cambio, evento = NULL) {
+    u <- .mf_usuario(cambio$usuario)
+    if (is.na(u) || !nzchar(u)) stop("[multifirma] cuenta vacía", call. = FALSE)
+    modificar_emergency_lock(function(l) l[tolower(l$username) != u, , drop = FALSE])
+    invisible(TRUE)
+  })
+
+multifirma_resumen_desbloqueo <- function(cambio, objetivo) tr("tablas.ajustes.multifirma.resumen.desbloqueo", usuario = objetivo)
+
+# The client whose signers sign an account's unlock: its live row in the
+# user-name index. NULL: a HopDesk account, or not found. A failed read stops.
+multifirma_cliente_de_cuenta <- function(usuario) {
+  idx <- .read_username_index()
+  i <- which(.mf_usuario(idx$username) == .mf_usuario(usuario) & idx$active %in% TRUE)
+  if (!length(i)) return(NULL)
+  cid <- tolower(trimws(as.character(idx$home_folder[i[1]])))
+  if (is.na(cid) || !nzchar(cid) || identical(cid, .HD_ADMIN_CID)) NULL else cid
 }
