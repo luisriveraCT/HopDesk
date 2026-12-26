@@ -871,3 +871,8 @@ R/asesor_herramientas.R	Reporte	descripción de una sección de la guía para la
 R/asesor_herramientas.R	Requisiciones	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
 R/asesor_herramientas.R	Usuarios (cuentas, permisos, invitaciones)	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
 R/asesor_herramientas.R	Vencidos	descripción de una sección de la guía para la herramienta ayuda_hopdesk (instrucción al modelo); no se muestra
+R/asesor_contexto.R	Notas de operacion aprobadas por el cliente. Son contexto, no datos: las cifras salen solo de tus herramientas.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	No las cites textualmente.	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	General:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/asesor_contexto.R	Por contraparte:	bloque de notas de contexto que el asesor manda al modelo (instrucción, fija para la caché); no se muestra
+R/hd_registro.R	Asesor: notas de contexto (Ajustes)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)

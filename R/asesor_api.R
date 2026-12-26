@@ -99,12 +99,25 @@ asesor_cuerpo <- function(conv) {
     max_tokens = ASESOR_MAX_TOKENS,
     thinking = list(type = "adaptive"),
     output_config = list(effort = ASESOR_ESFUERZO),
-    system = list(list(type = "text", text = ASESOR_SISTEMA, cache_control = list(type = "ephemeral"))),
+    system = asesor_sistema_bloques(conv),
     tools = conv$definiciones,
     tool_choice = list(type = "auto"),
     cache_control = list(type = "ephemeral"),
     fallbacks = "default",
     messages = conv$mensajes)
+}
+
+# The system prompt: ASESOR_SISTEMA, byte for byte the same for everyone,
+# and the client's approved notes as a second block with its own cache point
+# (R/asesor_contexto.R, asesor_contexto_para_conversacion()), fixed for the
+# whole conversation. Three of the four cache points: these two and the
+# request's own.
+asesor_sistema_bloques <- function(conv) {
+  b <- list(list(type = "text", text = ASESOR_SISTEMA, cache_control = list(type = "ephemeral")))
+  notas <- conv$notas_texto
+  if (is.character(notas) && length(notas) == 1L && !is.na(notas) && nzchar(notas))
+    b[[2]] <- list(type = "text", text = notas, cache_control = list(type = "ephemeral"))
+  b
 }
 
 asesor_json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", na = "null", digits = NA))

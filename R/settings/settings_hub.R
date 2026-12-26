@@ -66,6 +66,7 @@ show_settings_modal <- function(input, output, session, shared) {
         actionButton("stg_btn_policies",
           tagList(icon("calendar-check"), " ", tr("tablas.ajustes.hub.politicas")),
           class = "btn btn-sm btn-outline-secondary text-start w-100"),
+        asesor_contexto_boton_hub(usuario),   # Asesor: notas de contexto (NULL without its permissions)
         sincro_btn,
         cuenta_btn
       ),
@@ -119,6 +120,8 @@ settings_observers <- function(input, output, session, shared) {
   settings_mercado_observer(input, output, session, shared)
   # Piece 3 of the list without Yahoo: market series by code (R/settings/settings_mercado_series.R).
   settings_mercado_series_observer(input, output, session, shared)
+  # Asesor: notas de contexto (R/settings/settings_asesor_contexto.R).
+  settings_asesor_contexto_observer(input, output, session, shared)
 
   # ── Intercompany ─────────────────────────────────────────────────────────────
 

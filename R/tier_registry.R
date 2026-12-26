@@ -34,6 +34,7 @@ TIER_REGISTRY <- list(
                    invitable = FALSE, ti = FALSE, unico_vivo = TRUE, alta = FALSE,
                    pestanas = NULL,
                    permisos = c("can_view_tiers", "can_edit_accounts", "can_manage_empresas", "can_manage_invites",
+                                "can_edit_asesor_contexto", "can_approve_asesor_contexto",
                                 "can_view_client_audit_logs", "can_view_payment_audit",
                                 "can_configure_erp", "can_manage_interco", "can_manage_sync",
                                 "can_manage_group_branding", "can_manage_tables", "can_capture_market_calendar", "can_manage_market_series",
@@ -50,6 +51,7 @@ TIER_REGISTRY <- list(
                    invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE,
                    pestanas = NULL,
                    permisos = c("can_view_tiers", "can_edit_accounts", "can_manage_empresas", "can_manage_invites",
+                                "can_edit_asesor_contexto", "can_approve_asesor_contexto",
                                 "can_view_payment_audit", "can_configure_erp", "can_download_updater",
                                 "can_manage_interco", "can_manage_sync", "can_manage_group_branding",
                                 "can_view_requisiciones", "can_create_requisiciones",
@@ -68,6 +70,7 @@ TIER_REGISTRY <- list(
                    invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = FALSE,
                    pestanas = NULL,
                    permisos = c("can_manage_empresas", "can_view_payment_audit", "can_manage_sync",
+                                "can_edit_asesor_contexto", "can_approve_asesor_contexto",
                                 "can_manage_interco",
                                 "can_view_requisiciones", "can_create_requisiciones",
                                 "can_edit_requisiciones", "can_trash_own_requisiciones",
@@ -85,6 +88,7 @@ TIER_REGISTRY <- list(
                    invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = TRUE,
                    pestanas = NULL,
                    permisos = c("can_edit_provisiones", "can_convert_provisiones",
+                                "can_edit_asesor_contexto",
                                 "can_register_payments", "can_confirm_payments",
                                 "can_manage_pasivos", "can_manage_proveedores",
                                 "can_manage_bancos", "can_manage_policies",
@@ -291,7 +295,8 @@ HD_PESTANA_ARCHIVOS <- list(
 HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores_module.R",
                              "audit_log_viewer_module.R", "settings_cuentas.R", "settings_bp.R",
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
-                             "settings_mercado.R", "settings_mercado_series.R", "actualizador.R")
+                             "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
+                             "settings_asesor_contexto.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.
@@ -327,6 +332,9 @@ HD_ARCHIVOS_PERMISO <- list(
   "settings_mercado.R"        = "can_capture_market_calendar",
   # Piece 3 of the list without Yahoo: market series by code (staff only).
   "settings_mercado_series.R" = "can_manage_market_series",
+  # Asesor: notas de contexto (Ajustes): the screen opens with the key to
+  # write notes (every tier that approves has it too).
+  "settings_asesor_contexto.R" = "can_edit_asesor_contexto",
   # Actualizador FASE 2: the computers table of the local updater's card (in
   # Usuarios); only a session that may download the updater receives it.
   "actualizador.R"            = "can_download_updater")

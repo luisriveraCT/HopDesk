@@ -334,8 +334,27 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
       }
     })
 
+    # The conversation log (R/asesor_bitacora.R): the row is built now and
+    # saved once the answer is on screen (later), so nobody waits on S3. A
+    # failed save loses that row only: a stderr line and a class-S row.
+    bitacora <- function(resultado, api) {
+      u <- shiny::isolate(usr()); c <- shiny::isolate(cid())
+      casa <- tryCatch(shiny::isolate(shared$home_client_id()), error = function(e) NA_character_)
+      fila <- tryCatch(asesor_bitacora_fila(conv, resultado, api, u$user, casa), error = function(e) NULL)
+      if (is.null(fila) || is.null(c) || !nzchar(c)) return(invisible())
+      mes <- conv$bitacora_mes
+      later::later(function() tryCatch(asesor_bitacora_guardar(c, fila, mes), error = function(e) {
+        cat(sprintf("[ASESOR] bitacora no guardada: conversacion=%s n=%d\n", fila$conv_id, fila$n), file = stderr())
+        tryCatch(log_action(fila$usuario, module = "asesor", action = "asesor_bitacora_guardar_fallido",
+                            description = tr("comun.asesor.log.bitacora_fallida"), target_id = fila$id,
+                            client_id = c, viewer_home_client_id = .T87_CASA_STAFF), error = function(e) NULL)
+      }), 0.05)
+      invisible()
+    }
+
     terminar <- function(resultado, texto = NULL) {
       sondeo(FALSE); pend <<- NULL; progreso(character())
+      api <- asesor_bitacora_api(conv)   # before any revert: the log keeps what left
       if (identical(resultado, "ok")) {
         tabs <- unique(stats::na.omit(asesor_herramienta_pestana(conv$pregunta$herramientas)))
         conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "asesor", texto = asesor_traducir(texto, conv$tabla), tabs = tabs)
@@ -345,7 +364,7 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
         aviso <- if (resultado %in% c("tope", "limite_diario", "no_disponible")) NULL else tr(paste0("comun.asesor.estado.", resultado))
         if (!is.null(aviso)) conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "aviso", texto = aviso, tabs = NULL)
       }
-      if (!is.null(conv$pregunta)) registrar(resultado)
+      if (!is.null(conv$pregunta)) { registrar(resultado); bitacora(resultado, api) }
       conv$pregunta <- NULL
       estado(if (resultado %in% c("tope", "limite_diario", "no_disponible")) resultado else "listo")
       tocar()
@@ -414,6 +433,14 @@ asesorServer <- function(id, shared, ir_a = function(tab) NULL, tz = NULL) {
         return()
       }
       sesion_inicio(u, cid())
+      # The client's approved notes, once per conversation (its second system
+      # block, R/asesor_contexto.R), coded with the conversation's table like
+      # the question. A failed read or notes left out: one line here.
+      if (is.null(conv$notas_estado)) {
+        notas <- asesor_contexto_para_conversacion(conv, cid(), catalogo() %||% list())
+        if (notas %in% c("fallo", "omitidas"))
+          conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "aviso", texto = tr(paste0("comun.asesor.notas.", notas), n = conv$notas_omitidas), tabs = NULL)
+      }
       cod <- asesor_codificar_pregunta(texto, conv$tabla, catalogo() %||% list())
       conv$pantalla[[length(conv$pantalla) + 1L]] <- list(rol = "usuario", texto = texto, tabs = NULL)
       asesor_abrir_pregunta(conv, cod$texto, hoy(), shiny::isolate(zona()))

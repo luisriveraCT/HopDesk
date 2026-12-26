@@ -28,7 +28,7 @@ source("tests/helpers/s3_memoria.R")
 for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/policy_engine.R", "R/mercado.R", "R/ui_components.R",
             "R/hd_registro.R", "R/hd_piezas.R", "R/monedas.R", "R/zona.R", "R/hd_columnas.R", "R/hd_table.R",
             "R/app_audit.R", "R/settings/settings_mercado.R", "R/settings/settings_mercado_series.R",
-            "R/settings/settings_hub.R"))
+            "R/settings/settings_asesor_contexto.R", "R/settings/settings_hub.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
 q <- function(expr) invisible(suppressWarnings(suppressMessages(expr)))
 K <- "can_capture_market_calendar"

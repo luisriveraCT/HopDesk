@@ -101,10 +101,12 @@ source("R/panorama_historial_module.R")   # T95c
 source("R/panorama_module.R")
 # Asesor con IA (ASESOR_IA_paso1): pilot only, dev bucket; nothing shows elsewhere.
 source("R/asesor_codigos.R")
+source("R/asesor_contexto.R")
 source("R/asesor_herramientas.R")
 source("R/asesor_consumo.R")
 source("R/asesor_api.R")
 source("R/asesor_module.R")
+source("R/asesor_bitacora.R")
 source("R/panel_lateral.R")
 source("R/staging_browse_module.R")
 source("R/pasivos_engine.R")   # T109: the engine of the wizard, the Lista and the costs -- it relied on shinyapps' autoload, so arranque_app.R (T15) had none
