@@ -255,7 +255,7 @@ buscar(body(tiersServer))
 ok("8.0 tiersServer tiene el permiso y los dos observadores de la pestania", length(piezas) == 3L)
 piezas <- lapply(piezas, function(x) {
   t <- paste(deparse(x, width.cutoff = 500L), collapse = "\n")
-  t <- gsub("session$clientData[[paste0(\"output_\", ns(\"main_tabs_ui\"), \"_hidden\")]]", "OCULTO()", t, fixed = TRUE)
+  t <- gsub("session$clientData[[sprintf(\"output_%s_hidden\", ns(\"main_tabs_ui\"))]]", "OCULTO()", t, fixed = TRUE)
   t <- gsub("bslib::nav_show(", "NAV(\"mostrar\", ", t, fixed = TRUE)
   t <- gsub("bslib::nav_hide(", "NAV(\"ocultar\", ", t, fixed = TRUE)
   parse(text = t)[[1]]

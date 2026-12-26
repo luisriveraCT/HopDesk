@@ -5209,7 +5209,7 @@ tiersServer <- function(id, shared) {
     # opened, and each time that screen is shown again a session without the
     # key reads its accesses once (a new access then shows the tab).
     shiny::observe({
-      oculto <- session$clientData[[paste0("output_", ns("main_tabs_ui"), "_hidden")]]
+      oculto <- session$clientData[[sprintf("output_%s_hidden", ns("main_tabs_ui"))]]   # Shiny's visibility flag, not an id
       if (!identical(oculto, FALSE) || is.null(isolate(built_tabs_ui())) || !isTRUE(viewer_is_staff())) return()
       if (!isTRUE(isolate(puede_leer_bitacora()))) isolate(asesor_visor$comprobar())
     })
