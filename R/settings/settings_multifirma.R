@@ -542,7 +542,7 @@ settings_multifirma_observer <- function(input, output, session, shared) {
         tags$p(class = "small text-muted mt-2 mb-0", tr(
           if (!multifirma_alcanzable(cfg)) "tablas.ajustes.multifirma.intervencion.solo_b"
           else if (v$firmante) "tablas.ajustes.multifirma.intervencion.ayuda_a"
-          else "tablas.ajustes.multifirma.intervencion.quien_pide")))
+          else "tablas.ajustes.multifirma.intervencion.quien_pide", m = cfg$m)))
   })
 
   output$mfc_propuestas_bloque <- renderUI({

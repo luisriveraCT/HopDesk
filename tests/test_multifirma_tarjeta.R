@@ -246,6 +246,9 @@ casos <- function() {
   ok("7.1 un firmante ve «Pedir intervención»; quien gestiona sin firmar no, y lee quién la pide",
      grepl("mfc_intervencion", estado_html("ana"), fixed = TRUE) && !grepl("mfc_intervencion", estado_html("dani"), fixed = TRUE) &&
        grepl(tr("tablas.ajustes.multifirma.intervencion.quien_pide"), estado_html("dani"), fixed = TRUE))
+  ok("7.1b la ayuda del firmante trae el número de firmas, sin huecos sin llenar",
+     grepl(tr("tablas.ajustes.multifirma.intervencion.ayuda_a", m = cfg()$m), estado_html("ana"), fixed = TRUE) &&
+       !grepl("\\{[a-z_]+\\}", estado_html("ana")) && !grepl("\\{[a-z_]+\\}", estado_html("dani")))
   n0 <- nrow(props())
   pedir_intervencion("dani")
   ok("7.2 quien no firma no pide la intervención (entrada a mano)", nrow(props()) == n0)
