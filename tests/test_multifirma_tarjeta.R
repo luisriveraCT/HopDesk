@@ -9,6 +9,8 @@
 #   4  propose a change, sign it, apply it at the last signature
 #   5  reject, suspend, and every refusal writes nothing
 #   6  texts: every code has its sentence, both languages
+#   7  the HopDesk intervention in the card: a signer asks (case A) under
+#      "nadie"; M signatures make it the request; the list; objecting
 # Mutants at the end: each must make at least one case fail.
 # From the repo root: Rscript --vanilla tests/test_multifirma_tarjeta.R
 # =============================================================================
@@ -23,7 +25,7 @@ suppressPackageStartupMessages(library(shiny))
 source("tests/helpers/s3_memoria.R")
 for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/ui_components.R", "R/hd_registro.R", "R/hd_piezas.R",
             "R/monedas.R", "R/zona.R", "R/hd_columnas.R", "R/hd_table.R", "R/app_audit.R", "R/tema_registro.R", "R/email_service.R",
-            "R/multifirma.R", "R/settings/settings_multifirma.R", "R/settings/settings_hub.R"))
+            "R/multifirma.R", "R/multifirma_intervencion.R", "R/settings/settings_multifirma.R", "R/settings/settings_hub.R"))
   suppressMessages(sys.source(f, envir = globalenv()))
 q <- function(expr) invisible(suppressWarnings(suppressMessages(expr)))
 
@@ -101,6 +103,27 @@ proponer_nadie <- function(quien = "dani") correr(quien, function(session, outpu
   session$setInputs(mfc_firmantes = c("ana", "beto", "caro"), mfc_m = 2, mfc_obligatorio = "",
                     mfc_acciones = setdiff(MULTIFIRMA_ACCIONES, "multifirma"), mfc_quien = "nadie", mfc_apagar = FALSE)
   session$setInputs(mfc_proponer_ok = 1)
+})
+
+pedir_intervencion <- function(quien = "ana", m = 2) correr(quien, function(session, output) {
+  session$setInputs(stg_btn_multifirma = 1); session$setInputs(mfc_intervencion = 1)
+  session$setInputs(mfc_firmantes = c("ana", "beto", "caro"), mfc_m = m, mfc_obligatorio = "",
+                    mfc_acciones = setdiff(MULTIFIRMA_ACCIONES, "multifirma"), mfc_quien = "firmantes", mfc_apagar = FALSE)
+  session$setInputs(mfc_intervencion_ok = 1)
+})
+estado_html <- function(quien) { h <- ""; correr(quien, function(session, output) {
+  session$setInputs(stg_btn_multifirma = 1); h <<- paste(output$mfc_estado$html, collapse = "") }); h }
+int_html <- function(quien) { h <- ""; correr(quien, function(session, output) {
+  session$setInputs(stg_btn_multifirma = 1); h <<- paste(output$mfc_intervenciones_bloque$html, collapse = "") }); h }
+intervenciones <- function() multifirma_intervenciones_de(CID)
+# Under "nadie": on, then the signers sign «nadie».
+con_nadie <- function() {
+  s3_memoria_reset(); encender(); proponer_nadie(); p <- props()
+  firmar_con("ana", id = p$id); firmar_con("beto", id = p$id)
+}
+objetar_con <- function(quien, id) correr(quien, function(session, output) {
+  session$setInputs(`mfc_intervenciones_t-sel` = id); session$setInputs(stg_btn_multifirma = 1)
+  session$setInputs(mfc_objetar = 1); session$setInputs(mfc_objetar_ok = 1)
 })
 
 casos <- function() {
@@ -213,6 +236,72 @@ casos <- function() {
     grepl(tr("tablas.ajustes.multifirma.lectura_fallida"), h, fixed = TRUE) && !grepl("mfc_armar", h, fixed = TRUE)
   })
   .mem_falla <<- character()
+
+  # ── 7 ──
+  con_nadie()
+  ok("7.0 la multifirma quedó en «nadie»", identical(cfg()$quien_cambia, "nadie"))
+  ok("7.1 un firmante ve «Pedir intervención»; quien gestiona sin firmar no, y lee quién la pide",
+     grepl("mfc_intervencion", estado_html("ana"), fixed = TRUE) && !grepl("mfc_intervencion", estado_html("dani"), fixed = TRUE) &&
+       grepl(tr("tablas.ajustes.multifirma.intervencion.quien_pide"), estado_html("dani"), fixed = TRUE))
+  n0 <- nrow(props())
+  pedir_intervencion("dani")
+  ok("7.2 quien no firma no pide la intervención (entrada a mano)", nrow(props()) == n0)
+  .avisos <<- character()
+  pedir_intervencion("ana")
+  p <- props(); pi <- p[p$accion == "intervencion", , drop = FALSE]
+  ok("7.3 un firmante la pide: propuesta «intervencion» pendiente, con el cambio completo",
+     nrow(pi) == 1L && identical(pi$estado, "pendiente") && identical(.mf_config_de_cambio(jsonlite::fromJSON(pi$cambio))$quien_cambia, "firmantes"))
+  firmar_con("ana", id = pi$id); .avisos <<- character()
+  firmar_con("beto", id = pi$id)
+  iv <- intervenciones()
+  ok("7.4 con M firmas se vuelve la solicitud (pedida, caso A) y la multifirma espera",
+     identical(props()$estado[props()$id == pi$id], "aplicada") && nrow(iv) == 1L && identical(iv$estado, "pedida") &&
+       identical(iv$caso, "A") && identical(cfg()$quien_cambia, "nadie"))
+  ok("7.5 el aviso dice que se mandó a HopDesk, no que se aplicó",
+     any(grepl(tr("tablas.ajustes.multifirma.intervencion.aviso.pedida"), .avisos, fixed = TRUE)) &&
+       !any(grepl(tr("tablas.ajustes.multifirma.aviso.aplicada"), .avisos, fixed = TRUE)))
+  f <- multifirma_intervencion_filas(iv)
+  ok("7.6 la lista: folio, resumen y caso", identical(f$folio, iv$folio) && grepl(tr("tablas.ajustes.multifirma.quien.firmantes"), f$resumen, fixed = TRUE) &&
+       identical(f$caso_txt, tr("tablas.ajustes.multifirma.intervencion.caso.A")))
+  ok("7.7 la ven el firmante y quien gestiona; Objetar solo el firmante",
+     grepl("mfc_intervenciones_t", int_html("dani"), fixed = TRUE) && !grepl("mfc_objetar", int_html("dani"), fixed = TRUE) &&
+       grepl("mfc_objetar", int_html("ana"), fixed = TRUE))
+  n0 <- nrow(props()); .avisos <<- character()
+  pedir_intervencion("caro")
+  ok("7.8 con una abierta no se pide otra", nrow(props()) == n0 &&
+       any(grepl(tr("tablas.ajustes.multifirma.intervencion.motivo.ya_hay_una"), .avisos, fixed = TRUE)))
+  .avisos <<- character()
+  objetar_con("caro", iv$id)
+  ok("7.9 objetar una pedida (sin autorizar): nada cambia", identical(intervenciones()$estado, "pedida") &&
+       any(grepl(tr("tablas.ajustes.multifirma.intervencion.motivo.fuera_de_aviso"), .avisos, fixed = TRUE)))
+  a <- tryCatch(modificar_multifirma_intervencion_autorizar(iv$id, por = "mouse", grantee = "hop", staff = "hop", metodo = "contrasena"),
+                error = function(e) list(ok = FALSE))
+  ok("7.10 (el nivel principal la autoriza)", isTRUE(a$ok) && identical(intervenciones()$estado, "autorizada"))
+  objetar_con("dani", iv$id)
+  ok("7.11 quien no firma no objeta", identical(intervenciones()$estado, "autorizada"))
+  correr("caro", function(session, output) { session$setInputs(mfc_objetar_ok = 1) })
+  ok("7.12 objetar sin abrir el paso (entrada a mano) no escribe", identical(intervenciones()$estado, "autorizada"))
+  objetar_con("caro", iv$id)
+  ok("7.13 un firmante objeta en el aviso: el caso A se cancela", identical(intervenciones()$estado, "cancelada") &&
+       identical(intervenciones()$objetada_por, "caro"))
+  s3_memoria_reset(); encender()
+  ok("7.14 con «los firmantes» no hay botón de intervención ni lista",
+     !grepl("mfc_intervencion", estado_html("ana"), fixed = TRUE) && !nzchar(int_html("ana")))
+  con_nadie()
+  correr("beto", function(session, output) { session$setInputs(stg_btn_multifirma = 1); session$setInputs(mfc_suspender = 1)
+    session$setInputs(mfc_suspender_ok = 1) })
+  correr("caro", function(session, output) { session$setInputs(stg_btn_multifirma = 1); session$setInputs(mfc_suspender = 1)
+    session$setInputs(mfc_suspender_ok = 1) })
+  ok("7.15 sin M firmas posibles: sin botón, la tarjeta dice que lo pide el representante legal",
+     !grepl("mfc_intervencion", estado_html("ana"), fixed = TRUE) &&
+       grepl(tr("tablas.ajustes.multifirma.intervencion.solo_b"), estado_html("ana"), fixed = TRUE))
+  con_nadie()
+  k <- paste0("hd-admin/", MULTIFIRMA_INTERVENCION_KEY)
+  assign(k, .schema_multifirma_intervenciones(), envir = .mem)
+  .mem_falla <<- k
+  ok("7.16 si las intervenciones no se leen, la tarjeta lo dice", grepl(tr("tablas.ajustes.multifirma.intervencion.lectura_fallida"),
+                                                                         int_html("ana"), fixed = TRUE))
+  .mem_falla <<- character()
 }
 
 suppressMessages(casos())
@@ -224,6 +313,14 @@ codigos <- c("no_apagada", "config_invalida", "no_armando", "armado_vencido", "m
              "quien_cambia", "estado", "accion_desconocida", "firmantes_pocos", "firmantes_muchos", "firmante_repetido",
              "obligatorio_varios", "m_invalido", "firmante_no_elegible", "error_guardar", "error_leer", "sin_aplicador",
              "sin_acceso", "sin_seleccion", "contrasena_incorrecta", "no_nadie")
+# The intervention's codes (R/multifirma_intervencion.R and the card's own).
+codigos_int <- c("cambio_alterado", "config_cambio", "config_invalida", "en_aviso", "error_aplicar", "error_guardar", "fuera_de_aviso",
+                 "llave_no_vigente", "metodo", "contrasena_reciente", "misma_persona", "no_encendida", "no_existe", "no_firmante",
+                 "no_pendiente", "sin_folio", "sin_llave", "sin_motivo", "sin_pdf", "staff_no_valido", "ya_hay_una")
+nucleo_int <- unique(regmatches(paste(readLines("R/multifirma_intervencion.R", encoding = "UTF-8"), collapse = "\n"),
+                                gregexpr('(?<=\\.mfi_res\\(FALSE, ")[a-z_]+', paste(readLines("R/multifirma_intervencion.R", encoding = "UTF-8"),
+                                                                                    collapse = "\n"), perl = TRUE))[[1]])
+ok("6.5 cada código de la intervención está en la lista de esta prueba", length(nucleo_int) > 0L && !length(setdiff(nucleo_int, codigos_int)))
 nucleo <- unique(regmatches(paste(readLines("R/multifirma.R", encoding = "UTF-8"), collapse = "\n"),
                             gregexpr('(?<=\\.mf_res\\(FALSE, ")[a-z_]+|(?<=return\\(")[a-z_]+(?="\\))|(?<=out <- c\\(out, ")[a-z_]+',
                                      paste(readLines("R/multifirma.R", encoding = "UTF-8"), collapse = "\n"), perl = TRUE))[[1]])
@@ -232,6 +329,8 @@ ok("6.1 cada código del núcleo está en la lista de esta prueba", length(setdi
 for (id in c("es", "en")) {
   falta <- codigos[vapply(codigos, function(k) { cl <- paste0("tablas.ajustes.multifirma.motivo.", k); identical(tr(cl, idioma = id), cl) }, logical(1))]
   ok(sprintf("6.2 [%s] cada código tiene su frase", id), !length(falta))
+  falta_int <- codigos_int[vapply(codigos_int, function(k) { cl <- paste0("tablas.ajustes.multifirma.intervencion.motivo.", k); identical(tr(cl, idioma = id), cl) }, logical(1))]
+  ok(sprintf("6.6 [%s] cada código de la intervención tiene su frase", id), !length(falta_int))
   ok(sprintf("6.3 [%s] acciones y «quién» con nombre", id), all(vapply(c(paste0("tablas.ajustes.multifirma.accion.", MULTIFIRMA_ACCIONES),
      paste0("tablas.ajustes.multifirma.quien.", MULTIFIRMA_QUIEN_CAMBIA)), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
   ok(sprintf("6.4 [%s] los seis correos con asunto, título y texto", id), all(vapply(
@@ -256,7 +355,17 @@ MUTANTES <- list(
   "ve la tarjeta sin rol"            = c("isTRUE(propia) && (isTRUE(gestiona) || isTRUE(firmante))", "isTRUE(propia)"),
   "huella sin revisar"               = c("if (!isTRUE(tryCatch(passkey_confirmar_multifirma(login_de(), r, pd$contexto), error = function(e) FALSE))) {",
                                          "if (FALSE) {"),
-  "huella atada a otra cosa"         = c("p$cambio_sha256)\n", "multifirma_config_sha256(vista()$cfg))\n")
+  "huella atada a otra cosa"         = c("p$cambio_sha256)\n", "multifirma_config_sha256(vista()$cfg))\n"),
+  "pide la intervención sin firmar"  = c('if (!permitido("firmante")) return()\n    proponer_config("intervencion")', 'proponer_config("intervencion")'),
+  "botón de intervención sin firmar" = c('identical(cfg$quien_cambia, "nadie") && v$firmante && multifirma_alcanzable(cfg))',
+                                         'identical(cfg$quien_cambia, "nadie") && multifirma_alcanzable(cfg))'),
+  "M firmas avisan «aplicada»"       = c("if (es_int) {", "if (FALSE) {"),
+  "otra solicitud con una abierta"   = c('if (identical(accion, "intervencion") && abierta()) {', "if (FALSE) {"),
+  "lectura fallida = lista vacía"    = c("error = function(e) list(df = NULL, error = TRUE))", "error = function(e) list(df = NULL, error = FALSE))"),
+  "objetar sin el paso"              = c('if (is.null(pd) || !identical(pd$tipo, "objetar") || !permitido("firmante")) return()',
+                                         'pd <- list(tipo = "objetar", id = intervenciones()$df$id[1], folio = "x")'),
+  "Objetar para quien no firma"      = c('if (v$firmante) div(class = "d-flex gap-2 mt-2",\n        actionButton("mfc_objetar"',
+                                         'div(class = "d-flex gap-2 mt-2",\n        actionButton("mfc_objetar"')
 )
 cat("\n--- mutantes ---\n")
 for (nm in names(MUTANTES)) {

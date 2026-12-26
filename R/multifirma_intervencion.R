@@ -146,7 +146,7 @@ modificar_multifirma_intervencion_pedir_b <- function(cid, cambio, pdf_sha256, p
 
 # ── The top tier: authorize, deny, revoke, resume ────────────────────────────
 
-.mfi_buscar <- function(df, id) { i <- match(id, df$id); if (is.na(i)) NULL else i }
+.mfi_buscar <- function(df, id) { if (length(id) != 1L) return(NULL); i <- match(id, df$id); if (is.na(i)) NULL else i }
 
 # `staff`: the accounts that may receive the key (the caller's list: staff,
 # live, not the top tier). The caller verified the top tier, its permission

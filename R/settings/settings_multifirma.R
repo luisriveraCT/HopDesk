@@ -2,10 +2,13 @@
 # R/settings/settings_multifirma.R -- the «Multifirma» card in Ajustes.
 # Screen over the core (R/multifirma.R): arm it, accept by signing, propose a
 # change to the configuration, sign or reject a proposal, suspend one's own
-# signature. The hooks in each protected module (proposals of other actions)
-# and the HopDesk intervention come later; this card already lists and signs
-# any proposal, and applies it through multifirma_aplicador_<accion>() when
-# that function exists.
+# signature. It lists and signs any proposal, and applies it through
+# multifirma_aplicador_<accion>() when that function exists.
+# With quien_cambia = "nadie", a signer asks for a HopDesk intervention (case
+# A: the same proposal, under the internal action "intervencion"; once M
+# signers sign it, it becomes the request in hd-admin,
+# R/multifirma_intervencion.R). The card lists the client's interventions
+# and lets any signer object during the 72 h notice.
 #
 # Who sees it: a person in their OWN client session (never HopDesk staff,
 # never a visit to another client), with can_manage_multifirma or listed as
@@ -71,6 +74,13 @@ multifirma_motivo_texto <- function(codigo) {
 }
 
 .mfc_nombre_accion <- function(accion) tr(paste0("tablas.ajustes.multifirma.accion.", accion))
+
+# The intervention's codes (R/multifirma_intervencion.R) have their own phrases.
+multifirma_intervencion_motivo_texto <- function(codigo) {
+  clave <- paste0("tablas.ajustes.multifirma.intervencion.motivo.", codigo)
+  t <- tr(clave)
+  if (identical(t, clave)) tr("tablas.ajustes.multifirma.motivo.otro", codigo = codigo) else t
+}
 
 # One line about a proposal. A module that adds an action can give its own
 # multifirma_resumen_<accion>(cambio, objetivo); otherwise a generic line.
@@ -221,6 +231,39 @@ multifirma_gancho_usuario <- function(shared, cid, antes, despues, cambio, confi
     caducada  = list(texto = "tablas.ajustes.multifirma.estado_prop.caducada",  tono = "neutro")))
 )
 
+# The client's interventions (folio, the change, the case, when it applies).
+.mfc_columnas_int <- function() list(
+  col_texto("folio", "tablas.ajustes.multifirma.intervencion.col.folio"),
+  col_texto("resumen", "tablas.ajustes.multifirma.col.resumen"),
+  col_texto("caso_txt", "tablas.ajustes.multifirma.intervencion.col.caso"),
+  col_fecha_hora("pedida_en", "tablas.ajustes.multifirma.intervencion.col.pedida"),
+  col_fecha_hora("aviso_hasta", "tablas.ajustes.multifirma.intervencion.col.aplica"),
+  col_insignia("estado", "tablas.ajustes.multifirma.col.estado", mapa = list(
+    pedida     = list(texto = "tablas.ajustes.multifirma.intervencion.estado.pedida",     tono = "aviso"),
+    autorizada = list(texto = "tablas.ajustes.multifirma.intervencion.estado.autorizada", tono = "aviso"),
+    objetada   = list(texto = "tablas.ajustes.multifirma.intervencion.estado.objetada",   tono = "peligro"),
+    aplicada   = list(texto = "tablas.ajustes.multifirma.intervencion.estado.aplicada",   tono = "exito"),
+    negada     = list(texto = "tablas.ajustes.multifirma.intervencion.estado.negada",     tono = "peligro"),
+    revocada   = list(texto = "tablas.ajustes.multifirma.intervencion.estado.revocada",   tono = "neutro"),
+    cancelada  = list(texto = "tablas.ajustes.multifirma.intervencion.estado.cancelada",  tono = "neutro"),
+    vencida    = list(texto = "tablas.ajustes.multifirma.intervencion.estado.vencida",    tono = "neutro")))
+)
+
+multifirma_intervencion_filas <- function(df) {
+  vacia <- data.frame(id = character(), folio = character(), resumen = character(), caso_txt = character(),
+                      pedida_en = as.POSIXct(character(), tz = "UTC"), aviso_hasta = as.POSIXct(character(), tz = "UTC"),
+                      estado = character(), stringsAsFactors = FALSE)
+  if (!is.data.frame(df) || !nrow(df)) return(vacia)
+  df <- df[order(df$pedida_en, decreasing = TRUE), , drop = FALSE]   # the newest first
+  resumen <- vapply(df$cambio, function(x) {
+    c <- tryCatch(jsonlite::fromJSON(x, simplifyVector = TRUE), error = function(e) NULL)
+    if (is.null(c)) "" else .mfc_resumen_config(.mf_config_de_cambio(c))
+  }, character(1), USE.NAMES = FALSE)
+  data.frame(id = df$id, folio = df$folio, resumen = resumen,
+             caso_txt = vapply(df$caso, function(k) tr(paste0("tablas.ajustes.multifirma.intervencion.caso.", k)), character(1), USE.NAMES = FALSE),
+             pedida_en = df$pedida_en, aviso_hasta = df$aviso_hasta, estado = df$estado, stringsAsFactors = FALSE)
+}
+
 multifirma_filas <- function(props, cfg) {
   vacia <- data.frame(id = character(), resumen = character(), accion_nombre = character(), propuesta_por = character(),
                       firmas_txt = character(), vence_en = as.POSIXct(character(), tz = "UTC"), estado = character(),
@@ -244,7 +287,8 @@ multifirma_filas <- function(props, cfg) {
   tags$h6(class = "fw-semibold mb-1", tr("tablas.ajustes.multifirma.titulo")),
   tags$p(class = "small text-muted mb-2", tr("tablas.ajustes.multifirma.ayuda")),
   uiOutput("mfc_estado"),
-  uiOutput("mfc_propuestas_bloque")
+  uiOutput("mfc_propuestas_bloque"),
+  uiOutput("mfc_intervenciones_bloque")
 )
 
 .mfc_form_config <- function(elegibles, cfg = NULL, con_quien = FALSE) {
@@ -336,6 +380,25 @@ settings_multifirma_observer <- function(input, output, session, shared) {
   t_prop <- hd_table_server("mfc_propuestas_t", tabla = "multifirma_propuestas", datos = filas,
                             columnas = .mfc_columnas(), piezas = c("sel_fila", "buscar"),
                             vacio = "tablas.ajustes.multifirma.propuestas.vacio")
+  # The client's interventions. A read that fails says so; it is never an empty list.
+  intervenciones <- reactive({
+    version()
+    v <- vista()
+    if (!isTRUE(v$ve) || is.null(v$cfg)) return(list(df = NULL, error = FALSE))
+    tryCatch(list(df = multifirma_intervenciones_de(cid_de()), error = FALSE),
+             error = function(e) list(df = NULL, error = TRUE))
+  })
+  filas_int <- reactive(multifirma_intervencion_filas(if (isTRUE(vista()$ve)) intervenciones()$df))
+  t_int <- hd_table_server("mfc_intervenciones_t", tabla = "multifirma_intervenciones", datos = filas_int,
+                           columnas = .mfc_columnas_int(), piezas = c("sel_fila", "buscar"),
+                           vacio = "tablas.ajustes.multifirma.intervencion.vacio")
+  abierta <- function() any(intervenciones()$df$estado %in% MULTIFIRMA_INTERVENCION_ABIERTAS)
+  int_seleccionada <- function() {
+    d <- intervenciones()$df; id <- t_int$seleccion()
+    if (!is.data.frame(d) || !length(id)) return(NULL)
+    i <- match(id[1], d$id)
+    if (is.na(i)) NULL else d[i, , drop = FALSE]
+  }
   seleccionada <- function() {
     p <- props(); id <- t_prop$seleccion()
     if (!is.data.frame(p) || !length(id)) return(NULL)
@@ -388,8 +451,18 @@ settings_multifirma_observer <- function(input, output, session, shared) {
         if (v$gestiona && identical(cfg$quien_cambia, "firmantes"))
           actionButton("mfc_proponer", tagList(icon("pen"), " ", tr("tablas.ajustes.multifirma.boton.proponer")), class = "btn btn-sm btn-outline-primary"),
         if (identical(cfg$quien_cambia, "nadie")) tags$span(class = "small text-muted", tr("tablas.ajustes.multifirma.nadie_ayuda")),
+        if (identical(cfg$quien_cambia, "nadie") && v$firmante && multifirma_alcanzable(cfg))
+          actionButton("mfc_intervencion", tagList(icon("life-ring"), " ", tr("tablas.ajustes.multifirma.boton.intervencion")),
+                       class = "btn btn-sm btn-outline-primary"),
         if (v$firmante && login %in% .mf_vigentes(cfg))
-          actionButton("mfc_suspender", tr("tablas.ajustes.multifirma.boton.suspender"), class = "btn btn-sm btn-outline-danger")))
+          actionButton("mfc_suspender", tr("tablas.ajustes.multifirma.boton.suspender"), class = "btn btn-sm btn-outline-danger")),
+      # Who asks for an intervention: a signer with M signatures (case A), or
+      # the legal representative's signed PDF when M can no longer sign (case B).
+      if (identical(cfg$quien_cambia, "nadie"))
+        tags$p(class = "small text-muted mt-2 mb-0", tr(
+          if (!multifirma_alcanzable(cfg)) "tablas.ajustes.multifirma.intervencion.solo_b"
+          else if (v$firmante) "tablas.ajustes.multifirma.intervencion.ayuda_a"
+          else "tablas.ajustes.multifirma.intervencion.quien_pide")))
   })
 
   output$mfc_propuestas_bloque <- renderUI({
@@ -402,6 +475,20 @@ settings_multifirma_observer <- function(input, output, session, shared) {
       if (v$firmante) div(class = "d-flex gap-2 mt-2",
         actionButton("mfc_firmar", tagList(icon("signature"), " ", tr("tablas.ajustes.multifirma.boton.firmar")), class = "btn btn-sm btn-primary"),
         actionButton("mfc_rechazar", tr("tablas.ajustes.multifirma.boton.rechazar"), class = "btn btn-sm btn-outline-danger")))
+  })
+
+  output$mfc_intervenciones_bloque <- renderUI({
+    v <- vista()
+    if (!isTRUE(v$ve) || is.null(v$cfg) || identical(v$cfg$estado, "apagada")) return(NULL)
+    li <- intervenciones()
+    if (!identical(v$cfg$quien_cambia, "nadie") && !isTRUE(li$error) && !NROW(li$df)) return(NULL)
+    tagList(
+      tags$h6(class = "fw-semibold mt-3 mb-1", tr("tablas.ajustes.multifirma.intervencion.titulo")),
+      if (isTRUE(li$error)) tags$div(class = "alert alert-warning py-1 px-2 small", tr("tablas.ajustes.multifirma.intervencion.lectura_fallida")),
+      hd_table_ui("mfc_intervenciones_t", alto = "24vh"),
+      if (v$firmante) div(class = "d-flex gap-2 mt-2",
+        actionButton("mfc_objetar", tagList(icon("hand"), " ", tr("tablas.ajustes.multifirma.boton.objetar")),
+                     class = "btn btn-sm btn-outline-danger")))
   })
 
   output$mfc_detalle <- renderUI({
@@ -545,12 +632,17 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     if (!avisar(r)) { refrescar(); return() }
     if (isTRUE(r$lista)) {
       p <- tryCatch({ x <- multifirma_propuestas_leer(cid); x[x$id == pd$id, , drop = FALSE] }, error = function(e) NULL)
+      es_int <- !is.null(p) && nrow(p) > 0L && identical(p$accion, "intervencion")
+      ev <- if (es_int) evento("multifirma_intervencion_pedir", tr("tablas.ajustes.multifirma.log.int_pedir", idioma = "es", resumen = pd$resumen),
+                               list(propuesta = pd$id))
+            else evento("multifirma_aplicar", tr("tablas.ajustes.multifirma.log.aplicar", idioma = "es", resumen = pd$resumen),
+                        list(propuesta = pd$id, accion = p$accion))
       a <- if (is.null(p) || !nrow(p)) .mf_res(FALSE, "error_leer") else
-        tryCatch(modificar_multifirma_aplicar_lista(cid, pd$id, p$accion, p$objetivo,
-                   evento = evento("multifirma_aplicar", tr("tablas.ajustes.multifirma.log.aplicar", idioma = "es", resumen = pd$resumen),
-                                   list(propuesta = pd$id, accion = p$accion))),
+        tryCatch(modificar_multifirma_aplicar_lista(cid, pd$id, p$accion, p$objetivo, evento = ev),
                  error = function(e) .mf_res(FALSE, "error_aplicar"))
-      if (avisar(a)) {
+      if (es_int) {
+        if (avisar(a)) showNotification(tr("tablas.ajustes.multifirma.intervencion.aviso.pedida"), type = "message", duration = 8)
+      } else if (avisar(a)) {
         cfg <- tryCatch(multifirma_leer(cid), error = function(e) vista()$cfg)
         multifirma_avisar(cid, unique(c(firmantes_de(cfg), p$propuesta_por)), "aplicada", pd$resumen, usuarios)
         showNotification(tr("tablas.ajustes.multifirma.aviso.aplicada"), type = "message", duration = 6)
@@ -628,6 +720,66 @@ settings_multifirma_observer <- function(input, output, session, shared) {
   }, ignoreInit = TRUE)
   observeEvent(input$mfc_proponer_ok, {
     if (!permitido("gestiona")) return()
+    proponer_config("multifirma")
+  }, ignoreInit = TRUE)
+
+  # ── Ask for a HopDesk intervention (case A): a signer, under "nadie" ──
+  observeEvent(input$mfc_intervencion, {
+    if (!permitido("firmante")) return()
+    cfg <- vista()$cfg
+    if (!identical(cfg$quien_cambia, "nadie")) { avisar(.mf_res(FALSE, "no_nadie")); return() }
+    if (abierta()) { showNotification(multifirma_intervencion_motivo_texto("ya_hay_una"), type = "warning", duration = 6); return() }
+    showModal(hd_modal(titulo = tr("tablas.ajustes.multifirma.intervencion.pedir.titulo"), easyClose = FALSE, cerrar_id = "mfc_firma_cancelar",
+      tags$p(class = "small", tr("tablas.ajustes.multifirma.intervencion.pedir.texto", m = cfg$m)),
+      .mfc_form_config(elegibles(usuarios_de()), cfg, con_quien = TRUE),
+      div(class = "d-flex gap-2 justify-content-end mt-2",
+        actionButton("mfc_firma_cancelar", tr("comun.cancelar"), class = "btn btn-sm btn-outline-secondary"),
+        actionButton("mfc_intervencion_ok", tr("tablas.ajustes.multifirma.intervencion.pedir.boton"), class = "btn btn-sm btn-primary"))))
+  }, ignoreInit = TRUE)
+  observeEvent(input$mfc_intervencion_ok, {
+    if (!permitido("firmante")) return()
+    proponer_config("intervencion")
+  }, ignoreInit = TRUE)
+
+  # ── Object during the 72 h notice (any signer, suspended too) ──
+  observeEvent(input$mfc_objetar, {
+    if (!permitido("firmante")) return()
+    p <- int_seleccionada()
+    if (is.null(p)) { showNotification(tr("tablas.ajustes.multifirma.motivo.sin_seleccion"), type = "warning"); return() }
+    if (!identical(p$estado, "autorizada")) {
+      showNotification(multifirma_intervencion_motivo_texto("fuera_de_aviso"), type = "warning", duration = 6); return()
+    }
+    pendiente(list(tipo = "objetar", id = p$id, folio = p$folio))
+    showModal(hd_modal(titulo = tr("tablas.ajustes.multifirma.intervencion.objetar.titulo"), easyClose = FALSE, cerrar_id = "mfc_firma_cancelar",
+      tags$p(tr(paste0("tablas.ajustes.multifirma.intervencion.objetar.texto_", p$caso), folio = p$folio)),
+      div(class = "d-flex gap-2 justify-content-end mt-2",
+        actionButton("mfc_firma_cancelar", tr("comun.cancelar"), class = "btn btn-sm btn-outline-secondary"),
+        actionButton("mfc_objetar_ok", tr("tablas.ajustes.multifirma.boton.objetar"), class = "btn btn-sm btn-danger"))))
+  }, ignoreInit = TRUE)
+  observeEvent(input$mfc_objetar_ok, {
+    pd <- pendiente()
+    if (is.null(pd) || !identical(pd$tipo, "objetar") || !permitido("firmante")) return()
+    pendiente(NULL); removeModal()
+    r <- tryCatch(modificar_multifirma_intervencion_objetar(cid_de(), pd$id, login_de(),
+                    evento = evento("multifirma_intervencion_objetar",
+                                    tr("tablas.ajustes.multifirma.log.int_objetar", idioma = "es", folio = pd$folio),
+                                    list(folio = pd$folio))),
+                  error = function(e) .mfi_res(FALSE, "error_guardar"))
+    if (isTRUE(r$ok))
+      showNotification(tr(if (identical(r$estado, "cancelada")) "tablas.ajustes.multifirma.intervencion.aviso.objetada_cancelada"
+                          else "tablas.ajustes.multifirma.intervencion.aviso.objetada_pausa"), type = "message", duration = 8)
+    else showNotification(multifirma_intervencion_motivo_texto(r$motivo %||% "otro"), type = "warning", duration = 6)
+    refrescar()
+  }, ignoreInit = TRUE)
+
+  # The configuration in the form, as a proposal of `accion`: "multifirma"
+  # (quien_cambia = "firmantes") or "intervencion" (case A, under "nadie").
+  # The proposer, when a signer, signs it right away.
+  proponer_config <- function(accion) {
+    # One open intervention per client: checked here too, where it is written.
+    if (identical(accion, "intervencion") && abierta()) {
+      showNotification(multifirma_intervencion_motivo_texto("ya_hay_una"), type = "warning", duration = 6); return()
+    }
     cid <- cid_de()
     actual <- tryCatch(multifirma_leer(cid), error = function(e) NULL)
     usuarios <- usuarios_de()
@@ -642,9 +794,9 @@ settings_multifirma_observer <- function(input, output, session, shared) {
                                          suspendido_en = previos$suspendido_en[match(u, .mf_usuario(previos$usuario))],
                                          stringsAsFactors = FALSE))
     resumen <- .mfc_resumen_config(.mf_config_de_cambio(list(config = nueva)))
-    r <- tryCatch(modificar_multifirma_proponer(cid, "multifirma", NA, list(config = nueva), por = login_de(), usuarios = usuarios,
+    r <- tryCatch(modificar_multifirma_proponer(cid, accion, NA, list(config = nueva), por = login_de(), usuarios = usuarios,
                     evento = evento("multifirma_proponer", tr("tablas.ajustes.multifirma.log.proponer", idioma = "es", resumen = resumen),
-                                    list(accion = "multifirma"))),
+                                    list(accion = accion))),
                   error = function(e) .mf_res(FALSE, "error_guardar"))
     if (!isTRUE(r$ok) && identical(r$motivo, "config_invalida")) r$motivo <- r$detalle[1] %||% "config_invalida"
     if (!avisar(r)) return()
@@ -653,7 +805,7 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     showNotification(tr("tablas.ajustes.multifirma.aviso.propuesta"), type = "message", duration = 5)
     if (login_de() %in% firmantes_de(actual)) session$userData$multifirma_firmar(r$id, resumen, r$cambio_sha256)
     refrescar()
-  }, ignoreInit = TRUE)
+  }
 
   invisible(NULL)
 }
