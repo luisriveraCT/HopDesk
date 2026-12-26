@@ -43,6 +43,9 @@ auth_load_usuarios <- function(client_id = NULL) { if (isTRUE(.falla_usuarios)) 
 sesion_reautenticar <- function(usuario, password, verificar = NULL) identical(password, paste0("clave-", usuario))
 .correos <- list()
 send_email <- function(to, subject, html, queue_on_fail = TRUE) { .correos[[length(.correos) + 1L]] <<- list(to = to, asunto = subject, html = html); TRUE }
+.notifs <- list()
+append_hd_notification <- function(type, client_id, message_text, metadata = list()) {
+  .notifs[[length(.notifs) + 1L]] <<- list(type = type, client_id = client_id, metadata = metadata); invisible(TRUE) }
 read_client_registry <- function() data.frame(client_id = CID, display_name = "Cliente MF", stringsAsFactors = FALSE)
 .avisos <- character()
 showNotification <- function(ui, ...) { .avisos <<- c(.avisos, paste(as.character(ui), collapse = "")); invisible("id") }
@@ -251,12 +254,14 @@ casos <- function() {
   p <- props(); pi <- p[p$accion == "intervencion", , drop = FALSE]
   ok("7.3 un firmante la pide: propuesta «intervencion» pendiente, con el cambio completo",
      nrow(pi) == 1L && identical(pi$estado, "pendiente") && identical(.mf_config_de_cambio(jsonlite::fromJSON(pi$cambio))$quien_cambia, "firmantes"))
-  firmar_con("ana", id = pi$id); .avisos <<- character()
+  firmar_con("ana", id = pi$id); .avisos <<- character(); .notifs <<- list()
   firmar_con("beto", id = pi$id)
   iv <- intervenciones()
   ok("7.4 con M firmas se vuelve la solicitud (pedida, caso A) y la multifirma espera",
      identical(props()$estado[props()$id == pi$id], "aplicada") && nrow(iv) == 1L && identical(iv$estado, "pedida") &&
        identical(iv$caso, "A") && identical(cfg()$quien_cambia, "nadie"))
+  ok("7.4b la solicitud aparece en el centro de avisos de hd-admin, con su folio",
+     length(.notifs) == 1L && identical(.notifs[[1]]$client_id, "hd-admin") && identical(.notifs[[1]]$metadata$folio, iv$folio))
   ok("7.5 el aviso dice que se mandó a HopDesk, no que se aplicó",
      any(grepl(tr("tablas.ajustes.multifirma.intervencion.aviso.pedida"), .avisos, fixed = TRUE)) &&
        !any(grepl(tr("tablas.ajustes.multifirma.aviso.aplicada"), .avisos, fixed = TRUE)))

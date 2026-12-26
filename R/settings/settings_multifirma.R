@@ -115,9 +115,10 @@ multifirma_resumen <- function(prop) {
   unique(tolower(e))
 }
 
-multifirma_correo_html <- function(tipo, empresa, resumen, idioma = NULL) {
+# `...`: the type's own parameters (the intervention's folio, its date).
+multifirma_correo_html <- function(tipo, empresa, resumen, idioma = NULL, ...) {
   idioma <- idioma %||% tryCatch(hd_idioma(), error = function(e) "es")
-  t <- function(k, ...) tr(paste0("tablas.ajustes.multifirma.correo.", tipo, ".", k), empresa = empresa, resumen = resumen, ..., idioma = idioma)
+  t <- function(k) tr(paste0("tablas.ajustes.multifirma.correo.", tipo, ".", k), empresa = empresa, resumen = resumen, ..., idioma = idioma)
   cuerpo <- sprintf('<p style="margin:0 0 10px;">%s</p><p style="margin:0;"><strong>%s</strong></p>',
                     .email_esc(t("texto")), .email_esc(resumen))
   list(asunto = t("asunto"),
@@ -142,6 +143,66 @@ multifirma_avisar <- function(cid, quienes, tipo, resumen, usuarios = NULL) {
     for (c in correos) send_email(c, m$asunto, m$html)
     invisible(length(correos))
   }, error = function(e) { message("[multifirma] correo ", tipo, " no enviado: ", conditionMessage(e)); invisible(0L) })
+}
+
+# ── The HopDesk intervention: who hears of each step ─────────────────────────
+# (INT_multifirma_paso0b.md §2.2-2.5) `fila`: the intervention's row.
+#   int_pedida     the top tier's accounts (and a notice in hd-admin's center)
+#   int_negada     whoever asked (a client signer, or the staff who uploaded B)
+#   int_autorizada / int_reanudada / int_aplicada
+#                  every signer, suspended too, and the client's accounts that
+#                  manage the multifirma (dev and admin by default)
+#   int_objetada   the top tier's accounts and the staff member with the key
+# Never blocks: a failed send is queued by send_email; a failure here is logged.
+.mfc_gestores <- function(usuarios) {
+  if (!is.data.frame(usuarios) || !nrow(usuarios)) return(character())
+  ok <- vapply(seq_len(nrow(usuarios)), function(i) {
+    p <- permisos_resueltos(usuarios$tier[i], { x <- usuarios[["permisos"]][i] %||% NA; if (is.na(x)) "{}" else as.character(x) })
+    isTRUE(p[["can_manage_multifirma"]])
+  }, logical(1))
+  .mf_usuario(usuarios$username[ok])
+}
+.mfc_hora_correo <- function(t) if (length(t) != 1L || is.na(t)) "" else format(t, "%Y-%m-%d %H:%M %Z", tz = ZONA_OMISION)
+
+multifirma_intervencion_avisar <- function(fila, tipo, staff = NULL, usuarios = NULL) {
+  tryCatch({
+    cid <- fila$client_id
+    staff <- staff %||% auth_load_usuarios(client_id = .HD_ADMIN_CID)
+    usuarios <- usuarios %||% auth_load_usuarios(client_id = cid)
+    tope <- .mf_usuario(staff$username[vapply(as.character(staff$tier), nivel_es_tope, logical(1))])
+    firmantes <- tryCatch(.mf_usuario(multifirma_leer(cid)$firmantes$usuario), error = function(e) character())
+    correos <- switch(tipo,
+      int_pedida   = .mfc_correos(staff, tope),
+      int_negada   = if (identical(fila$caso, "A")) .mfc_correos(usuarios, fila$pedida_por) else .mfc_correos(staff, fila$pedida_por),
+      int_objetada = .mfc_correos(staff, c(tope, fila$grantee)),
+      .mfc_correos(usuarios, c(firmantes, .mfc_gestores(usuarios))))
+    cambio <- tryCatch(jsonlite::fromJSON(fila$cambio, simplifyVector = TRUE), error = function(e) NULL)
+    resumen <- if (is.null(cambio)) "" else .mfc_resumen_config(.mf_config_de_cambio(cambio))
+    empresa <- .mfc_nombre_cliente(cid)
+    respaldo <- tr(paste0("tablas.ajustes.multifirma.intervencion.caso.", fila$caso))
+    if (identical(tipo, "int_pedida"))
+      append_hd_notification(type = "multifirma_intervencion", client_id = .HD_ADMIN_CID,
+        message_text = tr("tablas.ajustes.multifirma.intervencion.aviso_hd", idioma = "es", empresa = empresa, folio = fila$folio),
+        metadata = list(folio = fila$folio, client_id = cid, caso = fila$caso))
+    if (!length(correos)) return(invisible(0L))
+    m <- multifirma_correo_html(tipo, empresa, resumen, folio = fila$folio, respaldo = respaldo,
+                                fecha = .mfc_hora_correo(fila$aviso_hasta), motivo = fila$motivo %||% "")
+    for (c in correos) send_email(c, m$asunto, m$html)
+    invisible(length(correos))
+  }, error = function(e) { message("[multifirma] aviso ", tipo, " de la intervención no enviado: ", conditionMessage(e)); invisible(0L) })
+}
+
+# The intervention's log goes in both classes (§5): the write's event stays
+# where the file is (hd-admin); this copies the line to the client's log
+# (signed hd-staff:<code> when staff acted, T87). Never blocks.
+multifirma_intervencion_registro_cliente <- function(cid, ev) {
+  if (!is.list(ev) || is.null(cid)) return(invisible(FALSE))
+  tryCatch({
+    log_action(user = ev$usuario %||% "sistema", module = ev$modulo %||% "multifirma", action = ev$accion,
+               description = ev$descripcion %||% "", metadata = ev$metadata, client_id = cid,
+               viewer_home_client_id = ev$home %||% cid)
+    invisible(TRUE)
+  }, error = function(e) { message("[multifirma] registro en el cliente no escrito: ", conditionMessage(e)); invisible(FALSE) })
 }
 
 # ── Applying a proposal of another module ────────────────────────────────────
@@ -660,7 +721,15 @@ settings_multifirma_observer <- function(input, output, session, shared) {
         tryCatch(modificar_multifirma_aplicar_lista(cid, pd$id, p$accion, p$objetivo, evento = ev),
                  error = function(e) .mf_res(FALSE, "error_aplicar"))
       if (es_int) {
-        if (avisar(a)) showNotification(tr("tablas.ajustes.multifirma.intervencion.aviso.pedida"), type = "message", duration = 8)
+        if (avisar(a)) {
+          showNotification(tr("tablas.ajustes.multifirma.intervencion.aviso.pedida"), type = "message", duration = 8)
+          nueva <- tryCatch({ d <- multifirma_intervenciones_de(cid); d[d$estado %in% "pedida", , drop = FALSE] }, error = function(e) NULL)
+          if (is.data.frame(nueva) && nrow(nueva) == 1L) {
+            multifirma_intervencion_avisar(nueva, "int_pedida", usuarios = usuarios)
+            # The request's line in hd-admin too (its write there carried the /parte only).
+            multifirma_intervencion_registro_cliente(.HD_ADMIN_CID, modifyList(ev, list(metadata = c(ev$metadata, list(folio = nueva$folio)))))
+          }
+        }
       } else if (avisar(a)) {
         cfg <- tryCatch(multifirma_leer(cid), error = function(e) vista()$cfg)
         multifirma_avisar(cid, unique(c(firmantes_de(cfg), p$propuesta_por)), "aplicada", pd$resumen, usuarios)
@@ -784,10 +853,14 @@ settings_multifirma_observer <- function(input, output, session, shared) {
                                     tr("tablas.ajustes.multifirma.log.int_objetar", idioma = "es", folio = pd$folio),
                                     list(folio = pd$folio))),
                   error = function(e) .mfi_res(FALSE, "error_guardar"))
-    if (isTRUE(r$ok))
+    if (isTRUE(r$ok)) {
       showNotification(tr(if (identical(r$estado, "cancelada")) "tablas.ajustes.multifirma.intervencion.aviso.objetada_cancelada"
                           else "tablas.ajustes.multifirma.intervencion.aviso.objetada_pausa"), type = "message", duration = 8)
-    else showNotification(multifirma_intervencion_motivo_texto(r$motivo %||% "otro"), type = "warning", duration = 6)
+      fila <- tryCatch({ d <- multifirma_intervenciones_de(cid_de()); d[d$id %in% pd$id, , drop = FALSE] }, error = function(e) NULL)
+      if (is.data.frame(fila) && nrow(fila) == 1L) multifirma_intervencion_avisar(fila, "int_objetada")
+      multifirma_intervencion_registro_cliente(cid_de(), evento("multifirma_intervencion_objetar",
+        tr("tablas.ajustes.multifirma.log.int_objetar", idioma = "es", folio = pd$folio), list(folio = pd$folio)))
+    } else showNotification(multifirma_intervencion_motivo_texto(r$motivo %||% "otro"), type = "warning", duration = 6)
     refrescar()
   }, ignoreInit = TRUE)
 

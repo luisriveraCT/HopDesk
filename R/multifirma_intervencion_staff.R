@@ -221,24 +221,42 @@ multifirma_intervencion_staff_server <- function(id, quien, es_principal, puede_
       if (is.null(usuarios)) { aviso("error_guardar"); return() }
       pendiente(NULL); removeModal()
       if (identical(pd$tipo, "autorizar")) {
+        ev <- evento("multifirma_intervencion_autorizar",
+                     tr("tablas.ajustes.multifirma.log.int_autorizar", idioma = "es", folio = pd$folio, staff = pd$grantee),
+                     list(folio = pd$folio, grantee = pd$grantee))
         r <- tryCatch(modificar_multifirma_intervencion_autorizar(pd$id, yo(), pd$grantee,
-                        multifirma_intervencion_staff_elegibles(usuarios), metodo, cambiada_de(usuarios),
-                        evento = evento("multifirma_intervencion_autorizar",
-                                        tr("tablas.ajustes.multifirma.log.int_autorizar", idioma = "es", folio = pd$folio, staff = pd$grantee),
-                                        list(folio = pd$folio, grantee = pd$grantee))),
+                        multifirma_intervencion_staff_elegibles(usuarios), metodo, cambiada_de(usuarios), evento = ev),
                       error = function(e) .mfi_res(FALSE, "error_guardar"))
+        if (isTRUE(r$ok)) despues(pd$id, "int_autorizada", ev)
         if (isTRUE(r$ok)) showNotification(tr("tablas.ajustes.multifirma.intervencion.staff.aviso.autorizada"), type = "message", duration = 6)
         else aviso(r$motivo)
       } else {
-        r <- tryCatch(modificar_multifirma_intervencion_aplicar(pd$id, yo(), metodo, cambiada_de(usuarios),
-                        evento = evento("multifirma_intervencion_aplicar",
-                                        tr("tablas.ajustes.multifirma.log.int_aplicar", idioma = "es", folio = pd$folio),
-                                        list(folio = pd$folio))),
+        ev <- evento("multifirma_intervencion_aplicar", tr("tablas.ajustes.multifirma.log.int_aplicar", idioma = "es", folio = pd$folio),
+                     list(folio = pd$folio))
+        r <- tryCatch(modificar_multifirma_intervencion_aplicar(pd$id, yo(), metodo, cambiada_de(usuarios), evento = ev),
                       error = function(e) .mfi_res(FALSE, "error_aplicar"))
+        if (isTRUE(r$ok)) despues(pd$id, "int_aplicada", ev)
+        # A change that no longer matches (the configuration moved, or the
+        # change was altered) cancels it: that is logged too.
+        if (!isTRUE(r$ok) && r$motivo %in% c("config_cambio", "cambio_alterado")) {
+          cancel <- evento("multifirma_intervencion_cancelar",
+                           tr("tablas.ajustes.multifirma.log.int_cancelar", idioma = "es", folio = pd$folio),
+                           list(folio = pd$folio, motivo = r$motivo))
+          multifirma_intervencion_registro_cliente(.HD_ADMIN_CID, cancel)
+          despues(pd$id, NULL, cancel)
+        }
         if (isTRUE(r$ok)) showNotification(tr("tablas.ajustes.multifirma.intervencion.staff.aviso.aplicada"), type = "message", duration = 6)
         else aviso(r$motivo)
       }
       refrescar()
+    }
+
+    # After a write: who hears of it (e-mail) and the client's copy of the log line.
+    despues <- function(id, tipo_correo, ev) {
+      fila <- tryCatch({ d <- multifirma_intervenciones_leer(); d[d$id %in% id, , drop = FALSE] }, error = function(e) NULL)
+      if (!is.data.frame(fila) || nrow(fila) != 1L) return(invisible())
+      if (!is.null(tipo_correo)) multifirma_intervencion_avisar(fila, tipo_correo)
+      multifirma_intervencion_registro_cliente(fila$client_id, ev)
     }
 
     seleccion_o_aviso <- function() {
@@ -316,6 +334,7 @@ multifirma_intervencion_staff_server <- function(id, quien, es_principal, puede_
                     else modificar_multifirma_intervencion_reanudar(pd$id, yo(), motivo, evento = ev),
                     error = function(e) .mfi_res(FALSE, "error_guardar"))
       if (!isTRUE(r$ok)) { aviso(r$motivo); return() }   # sin_motivo: the dialog stays open
+      despues(pd$id, if (identical(pd$tipo, "negar")) "int_negada" else "int_reanudada", ev)
       pendiente(NULL); removeModal()
       showNotification(tr(paste0("tablas.ajustes.multifirma.intervencion.staff.aviso.", pd$tipo)), type = "message", duration = 6)
       refrescar()
@@ -324,11 +343,11 @@ multifirma_intervencion_staff_server <- function(id, quien, es_principal, puede_
       pd <- pendiente()
       if (is.null(pd) || !identical(pd$tipo, "revocar") || !principal()) return()
       pendiente(NULL); removeModal()
-      r <- tryCatch(modificar_multifirma_intervencion_revocar(pd$id, yo(),
-                      evento = evento("multifirma_intervencion_revocar",
-                                      tr("tablas.ajustes.multifirma.log.int_revocar", idioma = "es", folio = pd$folio),
-                                      list(folio = pd$folio))),
+      ev <- evento("multifirma_intervencion_revocar", tr("tablas.ajustes.multifirma.log.int_revocar", idioma = "es", folio = pd$folio),
+                   list(folio = pd$folio))
+      r <- tryCatch(modificar_multifirma_intervencion_revocar(pd$id, yo(), evento = ev),
                     error = function(e) .mfi_res(FALSE, "error_guardar"))
+      if (isTRUE(r$ok)) despues(pd$id, NULL, ev)
       if (isTRUE(r$ok)) showNotification(tr("tablas.ajustes.multifirma.intervencion.staff.aviso.revocar"), type = "message", duration = 6)
       else aviso(r$motivo)
       refrescar()
@@ -416,11 +435,16 @@ multifirma_intervencion_staff_server <- function(id, quien, es_principal, puede_
       if (!guardado) guardado <- isTRUE(tryCatch(
         identical(adjdoc_sha256(almacen_leer(ADJ_ALMACEN_ACTUAL, .HD_ADMIN_CID, .mfis_pdf_llave(sha))), sha), error = function(e) FALSE))
       if (!guardado) { aviso("error_guardar"); return() }
-      r <- tryCatch(modificar_multifirma_intervencion_pedir_b(cid, list(config = nueva), sha, folio, yo(), usuarios,
-                      evento = evento("multifirma_intervencion_pedir",
-                                      tr("tablas.ajustes.multifirma.log.int_pedir_b", idioma = "es", cliente = cid, folio = folio),
-                                      list(cliente = cid, caso = "B", pdf_folio = folio, pdf_sha256 = sha))),
+      ev <- evento("multifirma_intervencion_pedir",
+                   tr("tablas.ajustes.multifirma.log.int_pedir_b", idioma = "es", cliente = cid, folio = folio),
+                   list(cliente = cid, caso = "B", pdf_folio = folio, pdf_sha256 = sha))
+      r <- tryCatch(modificar_multifirma_intervencion_pedir_b(cid, list(config = nueva), sha, folio, yo(), usuarios, evento = ev),
                     error = function(e) .mfi_res(FALSE, "error_guardar"))
+      if (isTRUE(r$ok)) {
+        d <- tryCatch(multifirma_intervenciones_de(cid), error = function(e) NULL)
+        nueva_id <- if (is.data.frame(d)) d$id[d$estado %in% "pedida"][1] else NA
+        if (!is.na(nueva_id)) despues(nueva_id, "int_pedida", ev)
+      }
       if (!isTRUE(r$ok)) {
         if (identical(r$motivo, "config_invalida") && length(r$detalle)) {
           showNotification(multifirma_motivo_texto(r$detalle[1]), type = "warning", duration = 6)

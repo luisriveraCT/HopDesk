@@ -14,6 +14,8 @@
 #   S4  deny with a reason, revoke, resume an objected case B with a reason
 #   S5  case B: a real PDF, kept before the request (its key is its SHA-256)
 #   S6  a read that fails says so
+#   S7  who hears of each step (e-mail, the notice in hd-admin) and the log
+#       line in both classes: hd-admin and the client
 # Mutants at the end: each must make at least one case fail.
 # From the repo root: Rscript --vanilla tests/test_multifirma_intervencion_staff.R
 # =============================================================================
@@ -41,17 +43,24 @@ STAFF_USU <- data.frame(username = c("mouse", "hop", "hop2", "lili"), display_na
   tier = c(TOPE, HD, HD, HD), email = paste0(c("mouse", "hop", "hop2", "lili"), "@hd.test"),
   permisos = c("{}", "{}", "{}", '{"can_apply_multifirma_intervencion": false}'),
   password_changed_at = VIEJA, activo = TRUE, deleted = FALSE, stringsAsFactors = FALSE)
-CLI_USU <- data.frame(username = c("ana", "beto", "caro"), display_name = c("Ana", "Beto", "Caro"),
-  tier = CLI[length(CLI)], email = paste0(c("ana", "beto", "caro"), "@x.test"), permisos = "{}",
+CLI_USU <- data.frame(username = c("ana", "beto", "caro", "dani"), display_name = c("Ana", "Beto", "Caro", "Dani"),
+  tier = c(rep(CLI[length(CLI)], 3), CLI[2]), email = paste0(c("ana", "beto", "caro", "dani"), "@x.test"), permisos = "{}",
   password_changed_at = VIEJA, activo = TRUE, deleted = FALSE, stringsAsFactors = FALSE)
 auth_load_usuarios <- function(client_id = NULL) if (identical(client_id, .HD_ADMIN_CID)) STAFF_USU else CLI_USU
 sesion_reautenticar <- function(usuario, password, verificar = NULL) identical(password, paste0("clave-", usuario))
-send_email <- function(...) TRUE
+.correos <- list(); .notifs <- list(); .logs <- list()
+send_email <- function(to, subject, html, queue_on_fail = TRUE) { .correos[[length(.correos) + 1L]] <<- list(to = to, asunto = subject); TRUE }
 .avisos <- character()
 showNotification <- function(ui, ...) { .avisos <<- c(.avisos, paste(as.character(ui), collapse = "")); invisible("id") }
 .modal <- NULL
 showModal <- function(ui, ...) { .modal <<- paste(as.character(ui), collapse = ""); invisible() }
 removeModal <- function(...) { .modal <<- NULL; invisible() }
+append_hd_notification <- function(type, client_id, message_text, metadata = list()) {
+  .notifs[[length(.notifs) + 1L]] <<- list(type = type, client_id = client_id, message = message_text, metadata = metadata); invisible(TRUE) }
+log_action <- function(user, module, action, description, target_id = NA_character_, s3_key = NA_character_, metadata = NULL,
+                       client_id = NULL, viewer_home_client_id = NULL) {
+  .logs[[length(.logs) + 1L]] <<- list(user = user, action = action, description = description, metadata = metadata,
+                                       client_id = client_id, viewer_home_client_id = viewer_home_client_id); invisible(TRUE) }
 passkeys_activo <- function() TRUE
 .pk_tabla_leer <- function() list(llaves = data.frame())
 passkey_listar <- function(usuario, tabla) data.frame(x = seq_len(as.integer(usuario %in% c("mouse", "hop"))))
@@ -80,7 +89,11 @@ pedir_a <- function(ahora = Sys.time()) {
   modificar_multifirma_aplicar(CID, p$id, ahora = ahora)
   d <- inter(); d$id[d$client_id == CID][1]
 }
-inicio <- function() { s3_memoria_reset(); poner_cfg(cfg_de()); .avisos <<- character(); .modal <<- NULL }
+inicio <- function() { s3_memoria_reset(); poner_cfg(cfg_de()); .avisos <<- character(); .modal <<- NULL; limpiar() }
+limpiar <- function() { .correos <<- list(); .notifs <<- list(); .logs <<- list() }
+a_quien <- function() sort(unique(vapply(.correos, `[[`, character(1), "to")))
+logs_de <- function(accion) Filter(function(l) identical(l$action, accion), .logs)
+read_client_registry <- function() data.frame(client_id = CID, display_name = "Cliente MF", stringsAsFactors = FALSE)
 
 ROLES <- list(mouse = c(TRUE, TRUE), hop = c(FALSE, TRUE), hop2 = c(FALSE, TRUE), lili = c(FALSE, FALSE), nadie = c(FALSE, FALSE))
 correr <- function(quien, pasos) {
@@ -236,6 +249,37 @@ casos <- function() {
   ok("S6.1 si las intervenciones no se leen, la pantalla lo dice",
      grepl(tr("tablas.ajustes.multifirma.intervencion.lectura_fallida"), cuerpo("mouse"), fixed = TRUE))
   .mem_falla <<- character()
+
+  # ── S7 ──
+  inicio(); id <- pedir_a(); limpiar()
+  autorizar_con("mouse", id)
+  ok("S7.1 autorizar avisa a todos los firmantes y a quien gestiona la multifirma",
+     identical(a_quien(), c("ana@x.test", "beto@x.test", "caro@x.test", "dani@x.test")) &&
+       any(grepl(una(id)$folio, vapply(.correos, `[[`, character(1), "asunto"), fixed = TRUE)))
+  l <- logs_de("multifirma_intervencion_autorizar")
+  ok("S7.2 la línea va en las dos clases: hd-admin y el cliente (con la casa del Staff)",
+     any(vapply(l, function(x) identical(x$client_id, .HD_ADMIN_CID), logical(1))) &&
+       any(vapply(l, function(x) identical(x$client_id, CID) && identical(x$viewer_home_client_id, .HD_ADMIN_CID), logical(1))))
+  limpiar()
+  ok("S7.3 una objeción avisa al nivel principal y a quien tiene la llave", {
+    multifirma_intervencion_avisar(una(id), "int_objetada"); identical(a_quien(), c("hop@hd.test", "mouse@hd.test")) })
+  inicio(); id <- pedir_a(); limpiar()
+  motivo_con("mouse", id, "negar", "no hay acuerdo")
+  ok("S7.4 negar avisa a quien la pidió", identical(a_quien(), "ana@x.test") &&
+       length(Filter(function(x) identical(x$client_id, CID), logs_de("multifirma_intervencion_negar"))) == 1L)
+  inicio(); poner_cfg(cfg_de(suspendidos = c("beto", "caro"))); limpiar()
+  subir_b_con("hop2")
+  ok("S7.5 el caso B avisa al nivel principal: correo y aviso en hd-admin", identical(a_quien(), "mouse@hd.test") &&
+       length(.notifs) == 1L && identical(.notifs[[1]]$type, "multifirma_intervencion") && identical(.notifs[[1]]$metadata$folio, inter()$folio))
+  ok("S7.6 ninguna línea guarda el PDF ni la contraseña", !any(grepl("%PDF|clave-", vapply(.logs, function(x)
+       paste(unlist(x), collapse = " "), character(1)))))
+  inicio(); id <- pedir_a(Sys.time() - 80 * 3600)
+  modificar_multifirma_intervencion_autorizar(id, "mouse", "hop", c("hop", "hop2"), "contrasena", ahora = Sys.time() - 73 * 3600)
+  limpiar()
+  aplicar_con("hop", id)
+  ok("S7.7 aplicar avisa a los mismos que el aviso y deja la línea en el cliente",
+     identical(a_quien(), c("ana@x.test", "beto@x.test", "caro@x.test", "dani@x.test")) &&
+       length(Filter(function(x) identical(x$client_id, CID), logs_de("multifirma_intervencion_aplicar"))) == 1L)
 }
 
 suppressMessages(casos())
@@ -253,7 +297,9 @@ MUTANTES <- list(
                                      "modificar_multifirma_intervencion_aplicar(pd$id, yo(), metodo, NA,"),
   "cualquier archivo es PDF"     = c('!identical(rawToChar(b[1:5]), "%PDF-")', "FALSE"),
   "solicitud sin PDF guardado"   = c('if (!guardado) { aviso("error_guardar"); return() }', ""),
-  "lectura fallida = lista vacía" = c("error = function(e) list(df = NULL, error = TRUE))", "error = function(e) list(df = NULL, error = FALSE))")
+  "lectura fallida = lista vacía" = c("error = function(e) list(df = NULL, error = TRUE))", "error = function(e) list(df = NULL, error = FALSE))"),
+  "autorizar no avisa"           = c('if (isTRUE(r$ok)) despues(pd$id, "int_autorizada", ev)', ""),
+  "sin la línea en el cliente"   = c("multifirma_intervencion_registro_cliente(fila$client_id, ev)", "invisible()")
 )
 cat("\n--- mutantes ---\n")
 for (nm in names(MUTANTES)) {
