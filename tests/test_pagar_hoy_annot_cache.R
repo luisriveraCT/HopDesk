@@ -55,6 +55,7 @@ source("tests/helpers/hd_icono.R")   # its buttons carry hd_icono (93b41666)
 ultimo_ppl <- NULL; ultimo_modal <- NULL
 .log_pago_generado <- function(shared, emp, moneda, cuenta_origen, ppl_rows, ...) ultimo_ppl <<- ppl_rows
 log_action <- function(...) invisible(NULL)
+puede_o_avisa <- function(...) TRUE   # the per-company file asks can_register_payments (R/permisos.R): granted here
 avisos_actividad <- function(...) invisible(NULL)   # R/avisos.R; the Alertas del equipo hook (C)
 bump_sync_version <- function(...) invisible(NULL)
 showModal <- function(ui, ...) ultimo_modal <<- as.character(ui)
