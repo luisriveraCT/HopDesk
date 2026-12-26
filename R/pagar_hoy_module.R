@@ -2866,7 +2866,7 @@ pagarHoyServer <- function(id, shared) {
 
       tagList(
         tags$p(class = "small text-muted mb-2",
-               paste0(nrow(hits), " resultado(s):")),
+               tr("tablas.agenda.n_resultados", n = as.character(nrow(hits)))),
         lapply(seq_len(min(nrow(hits), 8L)), function(i) {
           pr    <- hits[i, ]
           nom   <- pr$nombre    %||% ""
@@ -2883,9 +2883,9 @@ pagarHoyServer <- function(id, shared) {
                   else NULL
                 ),
                 div(class = "text-muted small",
-                  paste0("RFC: ", rfc, "  •  Banco: ", banco),
+                  paste0("RFC: ", rfc, "  •  ", tr("tablas.agenda.ficha_banco"), ": ", banco),
                   if (nzchar(trimws(nc)) && nc != "—")
-                    paste0("  •  Cta: ", nc)
+                    paste0("  •  ", tr("tablas.agenda.ficha_cta"), ": ", nc)
                   else NULL
                 )
               ),
@@ -2976,9 +2976,9 @@ pagarHoyServer <- function(id, shared) {
                 else NULL
               ),
               div(class = "text-muted small",
-                paste0("RFC: ", rfc, "  \u2022  Banco: ", banco),
+                paste0("RFC: ", rfc, "  \u2022  ", tr("tablas.agenda.ficha_banco"), ": ", banco),
                 if (nzchar(trimws(nc)) && nc != "—")
-                  paste0("  \u2022  Cta: ", nc)
+                  paste0("  \u2022  ", tr("tablas.agenda.ficha_cta"), ": ", nc)
                 else NULL
               ),
               if (!is.na(score))
