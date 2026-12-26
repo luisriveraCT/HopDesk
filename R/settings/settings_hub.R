@@ -29,16 +29,29 @@ show_settings_modal <- function(input, output, session, shared) {
     )
   } else NULL
 
-  # «Mi cuenta»: the person's own «Huella o Face ID» (R/passkeys_modulo.R),
-  # the same dialog as the ☰ line. Only with passkeys on; hd-passkey-boton
-  # hides it where the browser cannot do passkeys (www/passkeys.js).
-  cuenta_btn <- if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE)))
+  # «Mi cuenta»: the person's own account. «Mi correo» (R/mi_correo.R) is
+  # always here for the account at home -- the ☰ line only shows while the
+  # address is still missing, so this is where it is changed -- and never
+  # while staff visits a client (nothing is written there). «Huella o Face
+  # ID» (R/passkeys_modulo.R) only with passkeys on; hd-passkey-boton hides
+  # it where the browser cannot do passkeys (www/passkeys.js).
+  visitando <- !is.null(tryCatch(shared$jump_client_id(), error = function(e) NULL))
+  correo_btn <- if (!visitando && !is.null(shared$mi_correo))
+    actionButton("stg_btn_correo",
+      tagList(icon("envelope"), " ", tr("cuentas.mi_correo.titulo")),
+      class = "btn btn-sm btn-outline-secondary text-start w-100")
+  # Without «Mi correo» (a staff visit) the header goes inside the passkey
+  # wrapper, so a browser without passkeys shows no empty «Mi cuenta».
+  cabecera <- tagList(
+    tags$hr(class = "my-1"),
+    tags$p(class = "text-muted small px-2 mb-1 text-uppercase fw-semibold", tr("tablas.ajustes.hub.mi_cuenta")))
+  huella_btn <- if (isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE)))
     div(class = "hd-passkey-boton",
-      tags$hr(class = "my-1"),
-      tags$p(class = "text-muted small px-2 mb-1 text-uppercase fw-semibold", tr("tablas.ajustes.hub.mi_cuenta")),
+      if (is.null(correo_btn)) cabecera,
       actionButton("stg_btn_huella",
         tagList(icon("fingerprint"), " ", tr("cuentas.passkey.boton")),
         class = "btn btn-sm btn-outline-secondary text-start w-100"))
+  cuenta_btn <- if (!is.null(correo_btn)) tagList(cabecera, correo_btn, huella_btn) else huella_btn
 
   # The table's window (T09): ✕ sends stg_close_btn, which checks for
   # unsaved changes before closing (so no Esc / click outside either).
@@ -308,6 +321,8 @@ settings_observers <- function(input, output, session, shared) {
       output$settings_panel <- renderUI({ .policies_merged_panel_ui("socios") })
     } else if (action == "huella") {
       .abrir_huella()
+    } else if (action == "correo") {
+      .abrir_correo()
     }
   })
 
@@ -330,6 +345,22 @@ settings_observers <- function(input, output, session, shared) {
     }
     ic_panel_active(FALSE)
     .abrir_huella()
+  })
+
+  # «Mi cuenta» › «Mi correo»: the same dialog as the ☰ line, which takes the
+  # window's place too; mi_correo_server() hangs its abrir() on its state.
+  .abrir_correo <- function() {
+    f <- attr(shared$mi_correo, "abrir")
+    if (is.function(f)) f()
+  }
+  observeEvent(input$stg_btn_correo, {
+    if (.ic_has_changes()) {
+      ic_pending_nav("correo")
+      showModal(.ic_unsaved_modal())
+      return()
+    }
+    ic_panel_active(FALSE)
+    .abrir_correo()
   })
 
   # Settings modal close button (replaces modalButton so we can guard it)

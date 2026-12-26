@@ -2857,7 +2857,6 @@
   "cuentas.passkey.log.permisos": "Unlocked the tier settings with fingerprint or Face ID",
   "niveles.log.accion.quitar_huellas": "remove an account's fingerprints",
   "cuentas.mi_correo.registrar": "Register your e-mail",
-  "cuentas.mi_correo.actual": "My e-mail: {correo}",
   "cuentas.mi_correo.titulo": "My e-mail",
   "cuentas.mi_correo.ayuda": "Your notices and the weekly summary reach you at this address. We will send you a code to confirm it is yours.",
   "cuentas.mi_correo.campo": "E-mail",
