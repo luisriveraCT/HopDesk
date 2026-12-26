@@ -314,7 +314,7 @@ DIAG_FAMILIAS <- c(
   "conf_cuenta_ap_", "conf_cuenta_ar_", "conf_fecha_ap_", "conf_fecha_ar_",
   "confirm_ap_", "confirm_ar_", "cur_sel_", "delete_note_", "dg_dur_",
   "dl_ppl_", "dl_preview_", "do_confirm_ap_", "do_confirm_ar_", "edit_note_",
-  "editor_permisos_grupo_", "fx_date_", "fx_mode_", "fx_rate_", "hdr_ap_",
+  "editor_permisos_grupo_", "fx_date_", "fx_mode_", "fx_rate_", "hdpanel_", "hdr_ap_",
   "hdr_ar_", "hop_dur_", "ic_", "ic_ap_", "ic_ar_", "invite_err_", "legend_",
   "open_icmap_", "perm_", "ph_badge_", "ppl_clasif_", "ppl_cuenta_",
   "pwiz_cargo_desc_", "pwiz_cargo_fecha_", "pwiz_cargo_moneda_",
