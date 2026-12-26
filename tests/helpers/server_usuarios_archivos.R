@@ -48,7 +48,9 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/asesor_accesos.R",            # Accesos lists, grants and revokes temporary access to that log (ASESOR_ACCESOS_LLAVE, _HORAS)
   "R/multifirma_intervencion.R",   # Accesos de Salto lists the HopDesk interventions (MULTIFIRMA_INTERVENCION_KEY, _REGLAS, _ABIERTAS)
   "R/multifirma_intervencion_staff.R", # ... and case B keeps the representative's PDF (MFI_PDF_PREFIJO, MFI_PDF_MAX)
-  "R/adjuntos_almacen.R"           # ... in the attachments store (ADJ_ALMACENES, ADJ_ALMACEN_ACTUAL)
+  "R/adjuntos_almacen.R",          # ... in the attachments store (ADJ_ALMACENES, ADJ_ALMACEN_ACTUAL)
+  "R/adjuntos_s3.R",               # the document viewer's file types (ADJ_TIPOS), for «Exportaciones del asesor»
+  "R/visor_documentos.R"           # the signed PDF shown to the top tier in «Exportaciones del asesor» (VISOR_*)
 )
 
 # Reached by the server, NOT loaded here, and why.

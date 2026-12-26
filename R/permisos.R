@@ -135,6 +135,10 @@ PERMISOS <- list(
   # notice; E2_asesor_exportacion_paso0.md §2): the top tier only at the start.
   # Read by R/asesor_exportaciones_pantalla.R (via tiersServer).
   can_prepare_asesor_export      = list(grupo = "interno", interno = TRUE),
+  # Approve, shorten the wait of, or reject an export request (§3). Only the
+  # top tier, by "*"; the screen also asks nivel_es_tope(), so granting it
+  # to anyone else does nothing. Read by R/asesor_exportaciones_pantalla.R.
+  can_approve_asesor_export      = list(grupo = "interno", interno = TRUE),
   can_manage_tables              = list(grupo = "interno", interno = TRUE, pendiente = "T"),
   # T116 F2: capture the official non-working days (hd-admin/mercado/, one
   # calendar for every client). Read by R/settings/settings_mercado.R.

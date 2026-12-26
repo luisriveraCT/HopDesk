@@ -5249,13 +5249,17 @@ tiersServer <- function(id, shared) {
     # permissions (never "ver como"). Nothing is read until the tab is open.
     puede_preparar_export <- reactive(isTRUE(is_staff_tier(current_tier())) &&
                                         puede(list(permisos = staff_perms()), "can_prepare_asesor_export"))
-    asesor_exportaciones_server("asesor_exportaciones", puede = puede_preparar_export,
+    # Reviewing, shortening the wait and rejecting: the top tier only, with its
+    # own key -- granted to anyone else it does nothing (part 3a).
+    puede_aprobar_export <- reactive(isTRUE(is_principal()) && isTRUE(is_staff_tier(current_tier())) &&
+                                       puede(list(permisos = staff_perms()), "can_approve_asesor_export"))
+    asesor_exportaciones_server("asesor_exportaciones", puede = puede_preparar_export, puede_aprobar = puede_aprobar_export,
       quien = reactive(tryCatch(shared$current_user_info()$user, error = function(e) NULL)),
       clientes = global_audit_allowed_ids,
       activo = reactive(identical(input$main_tab, "asesor_exportaciones")))
     shiny::observe({
       if (is.null(input$main_tab) || !isTRUE(viewer_is_staff())) return()
-      if (isTRUE(puede_preparar_export())) bslib::nav_show("main_tab", "asesor_exportaciones")
+      if (isTRUE(puede_preparar_export()) || isTRUE(puede_aprobar_export())) bslib::nav_show("main_tab", "asesor_exportaciones")
       else bslib::nav_hide("main_tab", "asesor_exportaciones")
     })
 

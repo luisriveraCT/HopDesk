@@ -28,6 +28,8 @@
 .asesor_export_pdf_max <- function() 5 * 1024^2
 .asesor_export_meses   <- function() 12L
 .asesor_export_ques    <- function() c("conversaciones", "notas", "ambas")
+.asesor_export_espera_h     <- function() 24
+.asesor_export_espera_min_h <- function() 4
 
 .schema_asesor_exportaciones <- function() data.frame(
   id = character(), folio = character(), client_id = character(),
@@ -40,6 +42,8 @@
   rechazada_por = character(), rechazada_en = as.POSIXct(character(), tz = "UTC"), motivo = character(),
   enviada_en = as.POSIXct(character(), tz = "UTC"), archivo_sha256 = character(),
   conversaciones_n = integer(), notas_n = integer(), estado = character(),
+  espera_horas = numeric(), espera_acortada_por = character(),
+  espera_acortada_en = as.POSIXct(character(), tz = "UTC"), espera_motivo = character(),
   stringsAsFactors = FALSE)
 
 # A rule the screen shows as is (tr("niveles.asesor_export.error.<codigo>")).
@@ -226,4 +230,108 @@ asesor_export_reavisar <- function(folio, por, ahora = Sys.time(), avisar = ases
   if (!isTRUE(avisar(f))) return(FALSE)
   .aex_marcar_avisada(folio, por, ahora)
   TRUE
+}
+
+# ── Part 3a: the wait, the approver's view of the PDF, rejecting ──────────────
+
+# When the package may be sent: the notice's moment plus the wait (24 h, or
+# what the top tier shortened it to, never under 4 h). NA while the notice
+# has not left: the wait has not started.
+asesor_export_listo_en <- function(fila) {
+  av <- as.POSIXct(fila$avisada_en, tz = "UTC")
+  h <- suppressWarnings(as.numeric(fila$espera_horas))
+  h[is.na(h)] <- .asesor_export_espera_h()
+  av + pmax(h, .asesor_export_espera_min_h()) * 3600
+}
+
+# The signed PDF's bytes, read from S3 and checked against the fingerprint
+# taken when it was uploaded: "pdf_alterado" if they differ. A failed read
+# stop()s with the key replaced by [pdf] (the viewer logs the message).
+asesor_export_pdf_leer <- function(fila) {
+  llave <- as.character(fila$solicitud_llave)[1]
+  if (is.na(llave) || !nzchar(llave)) .aex_error("pdf_alterado")
+  ultimo <- NULL
+  for (intento in 1:3) {
+    x <- tryCatch(aws.s3::get_object(object = llave, bucket = .s3_bucket()),
+                  error = function(e) { ultimo <<- conditionMessage(e); NULL })
+    if (is.raw(x)) break
+    if (intento < 3) Sys.sleep(0.3)
+  }
+  if (!is.raw(x)) stop("[asesor_export] no se pudo leer el PDF", if (!is.null(ultimo)) paste0(": ", .aex_sin_llave(ultimo)), call. = FALSE)
+  if (!identical(unclass(as.character(openssl::sha256(x))), as.character(fila$solicitud_sha256)[1])) .aex_error("pdf_alterado")
+  x
+}
+
+# The one row of `folio` in a fresh strict read, which must still be
+# «recibida»; "no_recibida" otherwise.
+.aex_fila_recibida <- function(folio) {
+  d <- asesor_exportaciones_leer()
+  f <- d[d$folio %in% folio, , drop = FALSE]
+  if (nrow(f) != 1L || !identical(f$estado, "recibida")) .aex_error("no_recibida")
+  f
+}
+.aex_motivo <- function(motivo) {
+  m <- trimws(as.character(motivo %||% "")[1])
+  if (is.na(m) || nchar(m) < 5L || nchar(m) > 500L) .aex_error("motivo")
+  m
+}
+
+# Shortens the wait of a received request whose notice left: to `horas`
+# (whole hours, at least 4 and under what it is now), with a reason that is
+# logged (asesor_export_acortar_espera). Re-checked inside the If-Match write.
+asesor_export_acortar <- function(folio, horas, motivo, por, ahora = Sys.time()) {
+  if (length(por) != 1L || is.na(por) || !nzchar(por)) .aex_error("sin_autor")
+  h <- suppressWarnings(as.numeric(horas)[1])
+  m <- .aex_motivo(motivo)
+  f <- .aex_fila_recibida(folio)
+  if (is.na(f$avisada_en)) .aex_error("sin_aviso")
+  actual <- suppressWarnings(as.numeric(f$espera_horas)); if (is.na(actual)) actual <- .asesor_export_espera_h()
+  if (is.na(h) || h != round(h) || h < .asesor_export_espera_min_h() || h >= actual) .aex_error("horas")
+  modificar_hd_admin(.asesor_export_llave(), .schema_asesor_exportaciones, function(a) {
+    i <- which(a$folio %in% folio)
+    if (length(i) != 1L || !identical(a$estado[i], "recibida")) .aex_error("no_recibida")
+    a$espera_horas[i] <- h; a$espera_acortada_por[i] <- por
+    a$espera_acortada_en[i] <- as.POSIXct(ahora, tz = "UTC"); a$espera_motivo[i] <- m
+    a
+  }, evento = list(usuario = por, modulo = "asesor_export", accion = "asesor_export_acortar_espera", target_id = folio,
+                   descripcion = tr("niveles.asesor_export.log.acortar", folio = folio, horas = h, motivo = m, idioma = "es"),
+                   home = .T87_CASA_STAFF))
+  invisible(TRUE)
+}
+
+# The e-mail that a request did not proceed (no details), to the address the
+# request was registered with. list(asunto, html).
+asesor_export_correo_rechazo_html <- function(fila, empresa, idioma = NULL) {
+  idioma <- idioma %||% hd_idioma()
+  t <- function(k) tr(paste0("niveles.asesor_export.correo_rechazo.", k), idioma = idioma, empresa = empresa,
+                      nombre = fila$autorizado_nombre, folio = fila$folio)
+  cuerpo <- paste0(sprintf('<p style="margin:0 0 10px;">%s</p>', .email_esc(c(t("saludo"), t("texto")))), collapse = "")
+  list(asunto = t("asunto"),
+       html = .email_shell(cuerpo, idioma = idioma, titulo = .email_esc(t("titulo")), preheader = t("texto"),
+                           footer = .email_footer_default("", idioma)))
+}
+asesor_export_avisar_rechazo <- function(fila) {
+  tryCatch({
+    m <- asesor_export_correo_rechazo_html(fila, .aex_nombre_cliente(fila$client_id))
+    isTRUE(send_email(fila$autorizado_correo, m$asunto, m$html))
+  }, error = function(e) { message("[asesor_export] aviso de rechazo no enviado: ", .aex_sin_llave(conditionMessage(e))); FALSE })
+}
+
+# Rejects a received request, with a reason (logged, never in the e-mail).
+# Nothing is sent but the e-mail that it did not proceed. Returns whether
+# that e-mail left.
+asesor_export_rechazar <- function(folio, motivo, por, ahora = Sys.time(), avisar = asesor_export_avisar_rechazo) {
+  if (length(por) != 1L || is.na(por) || !nzchar(por)) .aex_error("sin_autor")
+  m <- .aex_motivo(motivo)
+  .aex_fila_recibida(folio)
+  d <- modificar_hd_admin(.asesor_export_llave(), .schema_asesor_exportaciones, function(a) {
+    i <- which(a$folio %in% folio)
+    if (length(i) != 1L || !identical(a$estado[i], "recibida")) .aex_error("no_recibida")
+    a$estado[i] <- "rechazada"; a$rechazada_por[i] <- por
+    a$rechazada_en[i] <- as.POSIXct(ahora, tz = "UTC"); a$motivo[i] <- m
+    a
+  }, evento = list(usuario = por, modulo = "asesor_export", accion = "asesor_export_rechazar", target_id = folio,
+                   descripcion = tr("niveles.asesor_export.log.rechazar", folio = folio, motivo = m, idioma = "es"),
+                   home = .T87_CASA_STAFF))
+  isTRUE(avisar(d[d$folio %in% folio, , drop = FALSE]))
 }

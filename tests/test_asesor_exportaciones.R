@@ -203,11 +203,13 @@ pdf_input <- function(bytes = PDF, size = length(bytes)) {
   tf <- tempfile(fileext = ".pdf"); writeBin(bytes, tf)
   data.frame(name = "solicitud.pdf", size = size, type = "application/pdf", datapath = tf, stringsAsFactors = FALSE)
 }
-pantalla <- function(pasos, puede = TRUE, activo = TRUE, fresca = TRUE) {
+OBJS <- list()
+pantalla <- function(pasos, puede = TRUE, activo = TRUE, fresca = TRUE, aprobar = FALSE) {
   later::with_temp_loop(testServer(asesor_exportaciones_server,
     args = list(puede = if (is.function(puede)) puede else reactive(puede), quien = reactive("mouse"), clientes = reactive(CLIENTES), activo = reactive(activo),
                 usuarios_de = function(cid) data.frame(username = c("ana", "beto"), deleted = FALSE),
-                hoy = function() HOY, ahora = function() T0), {
+                hoy = function() HOY, ahora = function() T0, puede_aprobar = reactive(aprobar),
+                registrar_obj = function(nombre, datos, filtro) { OBJS[[nombre]] <<- datos; paste0("session/obj/", nombre) }), {
       session$userData$hd_credencial_at <- Sys.time() - if (fresca) 0 else 13 * 3600
       session$userData$hd_cf_pedir <- function(accion, id, valor) PEDIDOS[[length(PEDIDOS) + 1L]] <<- list(accion = accion, id = id, valor = valor)
       session$flushReact()
@@ -305,6 +307,101 @@ ok("7.5 tiersServer monta la pantalla con los permisos de Staff propios y la mue
     grepl('asesor_exportaciones_server("asesor_exportaciones"', tm, fixed = TRUE) &&
     grepl('bslib::nav_hide("main_tab", "asesor_exportaciones")', tm, fixed = TRUE)
 })
+
+P2 <- "can_approve_asesor_export"
+ok("7.6 aprobar: permiso interno, de inicio solo principal, y la pantalla tambien pide el nivel tope",
+   isTRUE(PERMISOS[[P2]]$interno) && isTRUE(puede(usuario_de("principal"), P2)) && !isTRUE(puede(usuario_de("hopdesk"), P2)) &&
+   !any(vapply(niveles_cliente(), function(t) isTRUE(puede(usuario_de(t), P2)), logical(1))) &&
+   !identical(tr(paste0("permisos.", P2), idioma = "en"), paste0("permisos.", P2)) && {
+     tm <- paste(readLines("R/tiers_module.R", encoding = "UTF-8", warn = FALSE), collapse = "\n")
+     grepl('puede_aprobar_export <- reactive(isTRUE(is_principal()) && isTRUE(is_staff_tier(current_tier())) &&', tm, fixed = TRUE) &&
+       grepl('puede(list(permisos = staff_perms()), "can_approve_asesor_export")', tm, fixed = TRUE) }) 
+
+cat("\n== 8. La espera y el rechazo ==\n")
+reiniciar(); aut <- designar(); CORREOS <- list(); EVENTOS <- list()
+r <- q(subir(aut)); f <- tabla()
+ok("8.1 lista desde el aviso mas 24 h; sin aviso no empieza; nunca menos de 4 h",
+   identical(as.numeric(asesor_export_listo_en(f)), as.numeric(T0 + 24 * 3600)) &&
+   is.na(asesor_export_listo_en(transform(f, avisada_en = as.POSIXct(NA, tz = "UTC")))) &&
+   identical(as.numeric(asesor_export_listo_en(transform(f, espera_horas = 6))), as.numeric(T0 + 6 * 3600)) &&
+   identical(as.numeric(asesor_export_listo_en(transform(f, espera_horas = 2))), as.numeric(T0 + 4 * 3600)))
+ok("8.2 el PDF se lee igual byte por byte", identical(asesor_export_pdf_leer(f), PDF))
+q(aws.s3::put_object(what = charToRaw("%PDF-cambiado"), object = f$solicitud_llave, bucket = .s3_bucket()))
+ok("8.3 si el PDF guardado ya no coincide con su huella: «pdf_alterado»", identical(codigo(asesor_export_pdf_leer(f)), "pdf_alterado"))
+q(aws.s3::put_object(what = PDF, object = f$solicitud_llave, bucket = .s3_bucket()))
+assign(".mem_falla", f$solicitud_llave, envir = globalenv())
+msj <- tryCatch({ asesor_export_pdf_leer(f); "sin_error" }, error = function(e) conditionMessage(e))
+assign(".mem_falla", character(), envir = globalenv())
+ok("8.4 si no se puede leer: error sin la llave", !identical(msj, "sin_error") && !grepl("asesor_exportaciones/", msj, fixed = TRUE))
+EVENTOS <- list()
+q(asesor_export_acortar(r$folio, 6, "La empresa lo pidio por telefono", "mouse", ahora = T0 + 60))
+f <- tabla()
+ok("8.5 acortar a 6 h: queda con quien, cuando y el motivo, con su evento de clase S",
+   f$espera_horas == 6 && f$espera_acortada_por == "mouse" && f$espera_motivo == "La empresa lo pidio por telefono" &&
+   identical(EVENTOS[[length(EVENTOS)]]$accion, "asesor_export_acortar_espera") && identical(EVENTOS[[length(EVENTOS)]]$home, .T87_CASA_STAFF) &&
+   identical(t87_clase_accion("asesor_export_acortar_espera"), "S"))
+ok("8.6 por debajo de 4 h, ni igual a la actual, ni fracciones, ni sin motivo",
+   identical(codigo(asesor_export_acortar(r$folio, 3, "Motivo suficiente", "mouse")), "horas") &&
+   identical(codigo(asesor_export_acortar(r$folio, 6, "Motivo suficiente", "mouse")), "horas") &&
+   identical(codigo(asesor_export_acortar(r$folio, 4.5, "Motivo suficiente", "mouse")), "horas") &&
+   identical(codigo(asesor_export_acortar(r$folio, 4, "x", "mouse")), "motivo") && tabla()$espera_horas == 6)
+r2 <- q(subir(aut, avisar = function(fila) FALSE))
+ok("8.7 sin aviso no se acorta: «sin_aviso»", identical(codigo(asesor_export_acortar(r2$folio, 4, "Motivo suficiente", "mouse")), "sin_aviso"))
+CORREOS <- list(); EVENTOS <- list()
+av <- q(asesor_export_rechazar(r$folio, "La firma no coincide con el registro", "mouse", ahora = T0 + 120))
+f <- tabla()[tabla()$folio == r$folio, ]
+ok("8.8 rechazar: «rechazada» con quien, cuando y el motivo, evento de clase S",
+   isTRUE(av) && f$estado == "rechazada" && f$rechazada_por == "mouse" && f$motivo == "La firma no coincide con el registro" &&
+   identical(EVENTOS[[length(EVENTOS)]]$accion, "asesor_export_rechazar") && identical(t87_clase_accion("asesor_export_rechazar"), "S"))
+ok("8.9 a la persona solo se le dice que no procedio, sin el motivo",
+   length(CORREOS) == 1L && CORREOS[[1]]$to == "laura@cliente.test" && grepl(r$folio, CORREOS[[1]]$html, fixed = TRUE) &&
+   !grepl("firma no coincide", CORREOS[[1]]$html, fixed = TRUE))
+ok("8.10 una rechazada ya no se rechaza ni se acorta",
+   identical(codigo(asesor_export_rechazar(r$folio, "Otra vez el motivo", "mouse")), "no_recibida") &&
+   identical(codigo(asesor_export_acortar(r$folio, 4, "Motivo suficiente", "mouse")), "no_recibida"))
+
+cat("\n== 9. La revision en pantalla ==\n")
+reiniciar(); aut <- designar(); r <- q(subir(aut)); OBJS <- list()
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio)
+  ok("9.1 quien solo registra no ve «Revisar» y el clic a mano no abre nada",
+     !grepl("revisar", html(s$output$acciones), fixed = TRUE) && { s$setInputs(revisar = 1); is.null(s$returned$revisando()) })
+}))
+q(pantalla(function(s) {
+  ok("9.2 quien solo aprueba no ve «Registrar solicitud»", !grepl("nueva", html(s$output$acciones), fixed = TRUE))
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  rev <- html(s$output$revision)
+  ok("9.3 la revision: el PDF por un objeto de la sesion, lo capturado, la huella y la designacion vigente",
+     identical(s$returned$revisando(), r$folio) && length(OBJS) >= 1L && identical(OBJS[[length(OBJS)]]$bytes, PDF) &&
+     grepl(tabla()$solicitud_sha256, rev, fixed = TRUE) && grepl("Directora de Finanzas", rev, fixed = TRUE) &&
+     grepl(tr("niveles.asesor_export.espera_faltan", h = 24, m = 0), rev, fixed = TRUE))
+  s$setInputs(acortar = 1); s$setInputs(acortar_horas = 6, acortar_motivo = "Lo pidio la empresa"); s$setInputs(acortar_si = 1)
+  ok("9.4 acortar desde la pantalla", tabla()$espera_horas == 6 &&
+     grepl(tr("niveles.asesor_export.espera_faltan", h = 6, m = 0), html(s$output$revision), fixed = TRUE))
+  s$setInputs(rechazar = 1); s$setInputs(rechazar_motivo = "No coincide la firma"); s$setInputs(rechazar_si = 1)
+  ok("9.5 rechazar desde la pantalla: rechazada y la revision se cierra", tabla()$estado == "rechazada" &&
+     is.null(s$returned$revisando()) && is.null(s$output$revision))
+}, puede = FALSE, aprobar = TRUE))
+reiniciar(); aut <- designar(); r <- q(subir(aut)); PEDIDOS <- list()
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  s$setInputs(acortar = 1); s$setInputs(acortar_horas = 6, acortar_motivo = "Lo pidio la empresa"); s$setInputs(acortar_si = 1)
+  ok("9.6 acortar con la credencial de hace 13 h: pide la huella y no cambia nada",
+     length(PEDIDOS) == 1L && identical(PEDIDOS[[1]]$accion, "acortar_espera_asesor") && is.na(tabla()$espera_horas))
+}, puede = FALSE, aprobar = TRUE, fresca = FALSE))
+q(modificar_asesor_autorizado_revocar(CID, aut, "ana"))
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  ok("9.7 si la persona ya fue revocada, la revision lo dice", grepl(tr("niveles.asesor_export.designacion_revocada"),
+     html(s$output$revision), fixed = TRUE))
+}, puede = FALSE, aprobar = TRUE))
+q(aws.s3::put_object(what = charToRaw("%PDF-cambiado"), object = tabla()$solicitud_llave, bucket = .s3_bucket()))
+AVISOS <- character()
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1)
+  ok("9.8 un PDF que no coincide con su huella no se abre y lo dice", is.null(s$returned$revisando()) &&
+     any(AVISOS == tr("niveles.asesor_export.error.pdf_alterado")))
+}, puede = FALSE, aprobar = TRUE))
 
 assign(".s3_write", .w_orig, envir = globalenv())
 terminar_prueba("test_asesor_exportaciones")

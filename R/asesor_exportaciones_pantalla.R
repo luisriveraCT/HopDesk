@@ -23,7 +23,8 @@ asesor_exportaciones_ui <- function(id) {
     uiOutput(ns("estado")),
     hd_table_ui(ns("tabla"), alto = "auto"),
     uiOutput(ns("acciones")),
-    uiOutput(ns("form")))
+    uiOutput(ns("form")),
+    uiOutput(ns("revision")))
 }
 
 .aexp_estados <- function() c("recibida", "aprobada", "rechazada", "enviada")
@@ -68,10 +69,13 @@ asesor_exportaciones_filas <- function(d, clientes) {
              avisada = !is.na(d$avisada_en), stringsAsFactors = FALSE)
 }
 
-# puede(): the session's staff key (reactive). quien(): its user. clientes():
+# puede(): the session's key to register (reactive). puede_aprobar(): the
+# top tier's key to review, shorten the wait and reject (part 3a). quien():
+# its user. registrar_obj: session$registerDataObj (tests pass theirs). clientes():
 # named vector of the clients it may see. activo(): the tab is open.
 # usuarios_de(cid): a client's accounts (for «algunos usuarios»).
-asesor_exportaciones_server <- function(id, puede, quien, clientes, activo,
+asesor_exportaciones_server <- function(id, puede, quien, clientes, activo, puede_aprobar = function() FALSE,
+                                        registrar_obj = NULL,
                                         usuarios_de = function(cid) auth_load_usuarios(client_id = cid),
                                         hoy = function() hoy_usuario(), ahora = function() Sys.time()) {
   moduleServer(id, function(input, output, session) {
@@ -79,7 +83,10 @@ asesor_exportaciones_server <- function(id, puede, quien, clientes, activo,
     version <- reactiveVal(0L)
     abierto <- reactiveVal(FALSE)
     error   <- reactiveVal("")
-    vivo <- reactive(isTRUE(activo()) && isTRUE(puede()))
+    vivo <- reactive(isTRUE(activo()) && (isTRUE(puede()) || isTRUE(puede_aprobar())))
+    revisando <- reactiveVal(NULL)   # the folio under review
+    panel <- reactiveVal("")          # "acortar" | "rechazar" while that form is open
+    visor <- visor_documento_server("visor", registrar = registrar_obj)
 
     datos <- reactive({
       version()
@@ -103,8 +110,10 @@ asesor_exportaciones_server <- function(id, puede, quien, clientes, activo,
       if (!vivo() || is.null(datos())) return(NULL)
       s <- sel()
       div(class = "d-flex gap-2 mt-2",
-        if (!isTRUE(abierto())) actionButton(ns("nueva"), .aexp_t("nueva"), class = "btn btn-sm btn-primary"),
-        if (!is.null(s) && identical(s$estado, "recibida") && !isTRUE(s$avisada))
+        if (!isTRUE(abierto()) && isTRUE(puede())) actionButton(ns("nueva"), .aexp_t("nueva"), class = "btn btn-sm btn-primary"),
+        if (!is.null(s) && identical(s$estado, "recibida") && isTRUE(puede_aprobar()))
+          actionButton(ns("revisar"), .aexp_t("revisar"), class = "btn btn-sm btn-outline-primary"),
+        if (!is.null(s) && identical(s$estado, "recibida") && !isTRUE(s$avisada) && isTRUE(puede()))
           actionButton(ns("reavisar"), .aexp_t("reavisar"), class = "btn btn-sm btn-outline-secondary"))
     })
 
@@ -212,6 +221,118 @@ asesor_exportaciones_server <- function(id, puede, quien, clientes, activo,
       else showNotification(.aexp_t("aviso_fallo"), type = "warning", duration = 8)
     }, ignoreInit = TRUE)
 
-    list(datos = datos, version = version)
+    # ── Part 3a: the review (top tier only) ─────────────────────────────────
+    fila_rev <- reactive({
+      f <- revisando(); d <- datos()
+      if (is.null(f) || is.null(d)) return(NULL)
+      r <- d[d$folio %in% f, , drop = FALSE]
+      if (nrow(r) == 1L) r else NULL
+    })
+    cerrar_rev <- function() { revisando(NULL); panel(""); visor$cerrar() }
+    observeEvent(input$revisar, {
+      s <- sel()
+      if (is.null(s) || !isTRUE(puede_aprobar())) return()
+      d <- datos(); f <- d[d$folio %in% s$folio, , drop = FALSE]
+      if (nrow(f) != 1L) return()
+      bytes <- tryCatch(asesor_export_pdf_leer(f), asesor_export_error = function(e) e, error = function(e) e)
+      if (inherits(bytes, "asesor_export_error"))
+        return(showNotification(.aexp_t(paste0("error.", bytes$codigo)), type = "error", duration = 8))
+      if (inherits(bytes, "error")) {
+        message("[asesor_export] PDF no leido: ", .aex_sin_llave(conditionMessage(bytes)))
+        return(showNotification(.aexp_t("lectura_fallida"), type = "error", duration = 8))
+      }
+      revisando(f$folio); panel("")
+      visor$abrir(NULL, traer = function() list(bytes = bytes, ext = "pdf", nombre = paste0(f$folio, ".pdf")), descargable = FALSE)
+    }, ignoreInit = TRUE)
+    observeEvent(input$cerrar_revision, cerrar_rev(), ignoreInit = TRUE)
+    # The designation as it is NOW in the client's register (strict).
+    designacion <- reactive({
+      f <- fila_rev(); if (is.null(f)) return(NULL)
+      tryCatch({
+        a <- asesor_autorizados_vigentes(asesor_autorizados_leer(f$client_id))
+        a[a$id %in% f$autorizado_id, , drop = FALSE]
+      }, error = function(e) "fallo")
+    })
+    output$revision <- renderUI({
+      f <- fila_rev()
+      if (is.null(f) || !isTRUE(puede_aprobar())) return(NULL)
+      invalidateLater(60000)
+      dato <- function(k, v) tags$tr(tags$th(class = "pe-3 fw-normal text-muted", .aexp_t(k)), tags$td(v))
+      a <- designacion()
+      des <- if (identical(a, "fallo")) div(class = "alert alert-warning py-1 px-2 small", .aexp_t("designacion_fallida"))
+             else if (!is.data.frame(a) || nrow(a) != 1L) div(class = "alert alert-danger py-1 px-2 small", .aexp_t("designacion_revocada"))
+             else div(class = "small", .aexp_t("designacion_vigente", nombre = a$nombre, cargo = a$cargo, correo = a$correo,
+                                               telefono = a$telefono, por = a$designada_por))
+      listo <- asesor_export_listo_en(f)
+      espera <- if (is.na(listo)) .aexp_t("espera_sin_aviso") else {
+        falta <- as.numeric(difftime(listo, ahora(), units = "mins"))
+        if (falta <= 0) .aexp_t("espera_lista")
+        else .aexp_t("espera_faltan", h = floor(falta / 60), m = ceiling(falta %% 60))
+      }
+      div(class = "border rounded p-2 mt-2",
+        div(class = "row g-3",
+          div(class = "col-lg-6", tags$h6(.aexp_t("revision_pdf")), visor_documento_ui(ns("visor"))),
+          div(class = "col-lg-6",
+            tags$h6(.aexp_t("revision_capturado")),
+            tags$table(class = "table table-sm small mb-2", tags$tbody(
+              dato("col_folio", f$folio), dato("col_cliente", f$client_id),
+              dato("col_persona", paste0(f$autorizado_nombre, " (", f$autorizado_correo, ")")),
+              dato("col_que", .aexp_t(paste0("que_corto.", f$que))),
+              dato("col_periodo", paste(format(as.Date(f$desde)), "–", format(as.Date(f$hasta)))),
+              dato("col_usuarios", if (identical(f$usuarios, "*")) .aexp_t("usuarios_todos_texto") else f$usuarios),
+              dato("col_subida_por", f$subida_por), dato("col_huella", tags$code(class = "small", f$solicitud_sha256)))),
+            tags$h6(.aexp_t("revision_designacion")), des,
+            div(class = "small mt-2 mb-2", espera,
+              if (!is.na(f$espera_motivo)) div(class = "text-muted", .aexp_t("espera_acortada", horas = f$espera_horas,
+                                                                              por = f$espera_acortada_por, motivo = f$espera_motivo))),
+            div(class = "d-flex gap-2 flex-wrap",
+              if (!is.na(listo)) actionButton(ns("acortar"), .aexp_t("acortar"), class = "btn btn-sm btn-outline-secondary"),
+              actionButton(ns("rechazar"), .aexp_t("rechazar"), class = "btn btn-sm btn-outline-danger"),
+              actionButton(ns("cerrar_revision"), .aexp_t("cerrar_revision"), class = "btn btn-sm btn-outline-secondary")),
+            uiOutput(ns("panel_ui")))))
+    })
+    observeEvent(input$acortar, if (isTRUE(puede_aprobar())) panel("acortar"), ignoreInit = TRUE)
+    observeEvent(input$rechazar, if (isTRUE(puede_aprobar())) panel("rechazar"), ignoreInit = TRUE)
+    output$panel_ui <- renderUI({
+      switch(panel(),
+        acortar = div(class = "border-top pt-2 mt-2",
+          numericInput(ns("acortar_horas"), .aexp_t("acortar_horas"), value = .asesor_export_espera_min_h(),
+                       min = .asesor_export_espera_min_h(), max = .asesor_export_espera_h() - 1, step = 1, width = "260px"),
+          textAreaInput(ns("acortar_motivo"), .aexp_t("acortar_motivo"), rows = 2, width = "100%"),
+          actionButton(ns("acortar_si"), .aexp_t("acortar_confirmar"), class = "btn btn-sm btn-primary")),
+        rechazar = div(class = "border-top pt-2 mt-2",
+          textAreaInput(ns("rechazar_motivo"), .aexp_t("rechazar_motivo"), rows = 2, width = "100%"),
+          actionButton(ns("rechazar_si"), .aexp_t("rechazar_confirmar"), class = "btn btn-sm btn-danger")),
+        NULL)
+    })
+    aviso_error <- function(res) {
+      if (inherits(res, "asesor_export_error")) return(showNotification(.aexp_t(paste0("error.", res$codigo)), type = "warning", duration = 8))
+      message("[asesor_export] ", .aex_sin_llave(conditionMessage(res)))
+      showNotification(.aexp_t("error.guardar"), type = "warning", duration = 8)
+    }
+    observeEvent(input$acortar_si, {
+      f <- fila_rev()
+      if (is.null(f) || !isTRUE(puede_aprobar()) || !identical(panel(), "acortar")) return()
+      # Shortening the wait brings the sending closer: a fresh credential.
+      if (!credencial_fresca(session, "acortar_espera_asesor", "acortar_si")) return()
+      h <- input$acortar_horas
+      res <- tryCatch(asesor_export_acortar(f$folio, h, input$acortar_motivo, quien(), ahora = ahora()),
+                      asesor_export_error = function(e) e, error = function(e) e)
+      if (inherits(res, "error")) return(aviso_error(res))
+      panel(""); version(version() + 1L)
+      showNotification(.aexp_t("hecho_acortar", folio = f$folio, horas = h), type = "message", duration = 6)
+    }, ignoreInit = TRUE)
+    observeEvent(input$rechazar_si, {
+      f <- fila_rev()
+      if (is.null(f) || !isTRUE(puede_aprobar()) || !identical(panel(), "rechazar")) return()
+      res <- tryCatch(asesor_export_rechazar(f$folio, input$rechazar_motivo, quien(), ahora = ahora()),
+                      asesor_export_error = function(e) e, error = function(e) e)
+      if (inherits(res, "error")) return(aviso_error(res))
+      cerrar_rev(); version(version() + 1L)
+      if (isTRUE(res)) showNotification(.aexp_t("hecho_rechazar", folio = f$folio), type = "message", duration = 6)
+      else showNotification(.aexp_t("rechazo_sin_aviso", folio = f$folio), type = "warning", duration = 10)
+    }, ignoreInit = TRUE)
+
+    list(datos = datos, version = version, revisando = revisando)
   })
 }
