@@ -231,6 +231,11 @@ cat("\n  Scanner verified against synthetic fixtures -- ", .pass, "passed,", .fa
     ".interco_v2_migrar",
     ".save_moves_deferred", ".sync_staged", ".pasivos_perform_conversion",
     "rename_empresa_initials",
+    # modificar_cuenta_guardar() (multifirma, R/settings/settings_cuentas.R):
+    # the account write shared by the save button and a signed proposal; it
+    # passes its caller's evento on and bumps the sync bus -- each caller's
+    # event is the log (the save's ev_cuenta, the proposal's apply).
+    "modificar_cuenta_guardar",
     # .rni_avisar() (CM29, R/persistence.R): bumps the sync bus for each
     # table rename_empresa_initials() changed; it saves nothing, and the
     # rename is logged by its caller (the Empresas edit handler).
@@ -736,7 +741,6 @@ DEUDA_CAMINO <- c(
     "R/sap_api.R :: fetch_all_companies",
     "R/search_module.R :: handle_invoice_action",
     "R/settings/settings_cuentas.R :: input$banco_save",
-    "R/settings/settings_cuentas.R :: input$cuenta_save",
     "R/settings/settings_cuentas.R :: input$cuenta_delete",
     "R/settings/settings_helpers.R :: borrar_banco_si_libre",
     "R/settings/settings_hub.R :: input$save_interco_v2",

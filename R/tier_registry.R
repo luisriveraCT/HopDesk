@@ -18,6 +18,8 @@
 #              it, and it is the tier a staff session works as inside a client.
 #   unico_vivo the last live account of this tier cannot be demoted/deleted.
 #   alta       the tier preselected when creating a user.
+#   firmas     with multifirma protecting "usuarios", creating an account of
+#              this tier or raising one to it waits for the signatures.
 #   pestanas   navbar tabs this tier sees; NULL = every client tab.
 #   calendario ledger the Calendario is fixed to ("AP" = CxP); NULL = both.
 #   permisos   permission keys ON by default ("*" = every key).
@@ -47,7 +49,7 @@ TIER_REGISTRY <- list(
                                 "can_publish_panorama", "can_receive_email_job_notices", "can_moderate_panorama"),
                    bloqueados = character()),
   dev       = list(rango = 50L, interno = FALSE, color = "#0d1b3e",
-                   invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE,
+                   invitable = FALSE, ti = TRUE, unico_vivo = TRUE, alta = FALSE, firmas = TRUE,
                    pestanas = NULL,
                    permisos = c("can_view_tiers", "can_edit_accounts", "can_manage_empresas", "can_manage_invites",
                                 "can_view_payment_audit", "can_configure_erp", "can_download_updater", "can_manage_multifirma",
@@ -65,7 +67,7 @@ TIER_REGISTRY <- list(
                                 "can_receive_account_notices", "can_receive_email_job_notices", "can_moderate_panorama"),
                    bloqueados = c("can_view_tiers", "can_edit_accounts")),
   admin     = list(rango = 40L, interno = FALSE, color = "#6610f2",
-                   invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = FALSE,
+                   invitable = TRUE, ti = FALSE, unico_vivo = FALSE, alta = FALSE, firmas = TRUE,
                    pestanas = NULL,
                    permisos = c("can_manage_empresas", "can_view_payment_audit", "can_manage_sync",
                                 "can_manage_interco", "can_manage_multifirma",
@@ -162,6 +164,7 @@ nivel_alta <- function() .niveles_ordenados(function(e) isTRUE(e$alta))[1]
 nivel_es_ti     <- function(tier) isTRUE(.nivel(tier)$ti)
 nivel_es_tope   <- function(tier) identical(tier, nivel_tope())
 nivel_unico_vivo <- function(tier) isTRUE(.nivel(tier)$unico_vivo)
+nivel_pide_firmas <- function(tier) isTRUE(.nivel(tier)$firmas)
 
 # NULL = every client tab.
 nivel_pestanas <- function(tier) .nivel(tier)$pestanas

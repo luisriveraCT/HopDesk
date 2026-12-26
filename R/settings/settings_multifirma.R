@@ -136,7 +136,7 @@ multifirma_avisar <- function(cid, quienes, tipo, resumen, usuarios = NULL) {
 
 # ── Applying a proposal of another module ────────────────────────────────────
 # The module gives multifirma_aplicador_<accion>(): list(objetivo_sha256 =
-# function(cid, objetivo), aplicar = function(cid, cambio)). Without it the
+# function(cid, objetivo), aplicar = function(cid, cambio, evento = NULL)). Without it the
 # proposal waits, signed, until the module is there.
 modificar_multifirma_aplicar_lista <- function(cid, propuesta_id, accion, objetivo, ahora = Sys.time(), evento = NULL) {
   if (identical(accion, "multifirma")) return(modificar_multifirma_aplicar(cid, propuesta_id, ahora = ahora, evento = evento))
@@ -144,7 +144,64 @@ modificar_multifirma_aplicar_lista <- function(cid, propuesta_id, accion, objeti
   if (!is.function(ap)) return(.mf_res(FALSE, "sin_aplicador"))
   a <- ap()
   actual <- tryCatch(a$objetivo_sha256(cid, objetivo), error = function(e) NA_character_)
-  modificar_multifirma_aplicar(cid, propuesta_id, actual, function(cambio) a$aplicar(cid, cambio), ahora = ahora, evento = evento)
+  modificar_multifirma_aplicar(cid, propuesta_id, actual, function(cambio, parte) a$aplicar(cid, cambio, evento = parte),
+                               ahora = ahora, evento = evento)
+}
+
+# ── The hook a module calls before a protected write ─────────────────────────
+# Returns "libre" (the module writes as always), "propuesta" (saved as a
+# proposal; the module writes nothing) or "error" (nothing saved; the person
+# was told why). The module gives multifirma_aplicador_<accion>() and,
+# optionally, multifirma_resumen_<accion>(cambio, objetivo). The change is
+# stored as JSON: the summary and the apply both see it after that round trip.
+# HopDesk Staff (a visit or "ver como") never proposes: only the client
+# does. The one exception is `staff = TRUE` (an unlock, which only the
+# principal tier does): it proposes in the client `cid`, whose signers sign.
+multifirma_gancho <- function(shared, accion, objetivo, cambio, cid = .mfc_cid(shared), staff = FALSE,
+                              ahora = Sys.time(), session = shiny::getDefaultReactiveDomain()) {
+  est <- if (is.null(cid) || !nzchar(cid)) "error" else multifirma_estado_accion(cid, accion)
+  if (identical(est, "libre")) return("libre")
+  nota <- function(texto, tipo = "warning") { showNotification(texto, type = tipo, duration = 7); "error" }
+  if (!identical(est, "protegida")) return(nota(tr("multifirma.lectura_fallida")))
+  if (!isTRUE(staff) && !.mfc_sesion_propia(shared)) return(nota(tr("multifirma.motivo.solo_cliente")))
+  ap <- get0(paste0("multifirma_aplicador_", accion), mode = "function")
+  if (!is.function(ap)) return(nota(multifirma_motivo_texto("sin_objetivo")))
+  huella <- tryCatch(ap()$objetivo_sha256(cid, objetivo), error = function(e) NA_character_)
+  if (is.na(huella) || !nzchar(huella)) return(nota(multifirma_motivo_texto("error_leer")))
+  texto <- as.character(jsonlite::toJSON(cambio, auto_unbox = TRUE, digits = NA, na = "null", null = "null", dataframe = "rows"))
+  resumen <- multifirma_resumen(list(accion = accion, objetivo = objetivo, cambio = texto))
+  login <- .mfc_login(shared)
+  usuarios <- tryCatch(auth_load_usuarios(client_id = cid), error = function(e) NULL)
+  ev <- list(usuario = login, modulo = "multifirma", accion = "multifirma_proponer",
+             descripcion = tr("multifirma.log.proponer", idioma = "es", resumen = resumen),
+             metadata = list(accion = accion, objetivo = as.character(objetivo)),
+             home = tryCatch(shared$home_client_id(), error = function(e) NULL))
+  r <- tryCatch(modificar_multifirma_proponer(cid, accion, objetivo, cambio, objetivo_sha256 = huella, por = login,
+                                              ahora = ahora, usuarios = usuarios, evento = ev),
+                error = function(e) .mf_res(FALSE, "error_guardar"))
+  if (!isTRUE(r$ok)) return(nota(multifirma_motivo_texto(r$motivo %||% "otro")))
+  cfg <- tryCatch(multifirma_leer(cid), error = function(e) NULL)
+  firmantes <- if (is.null(cfg)) character() else .mf_usuario(cfg$firmantes$usuario)
+  multifirma_avisar(cid, firmantes, "por_firmar", resumen, usuarios)
+  showNotification(tr("multifirma.aviso.propuesta_faltan", faltan = if (is.null(cfg)) "" else cfg$m),
+                   type = "message", duration = 7)
+  # Whoever proposes and signs: the proposal counts as their signature, with the same step.
+  firmar <- tryCatch(session$userData$multifirma_firmar, error = function(e) NULL)
+  if (login %in% firmantes && is.function(firmar)) firmar(r$id, resumen, r$cambio_sha256)
+  "propuesta"
+}
+
+# Niveles' hook for one account. antes / despues: its row before and after
+# (NULL = none); config: the client's tier settings. A failed read of the
+# multifirma stops only a change that would need signatures if the account
+# were a signer.
+multifirma_gancho_usuario <- function(shared, cid, antes, despues, cambio, config = NULL) {
+  usuario <- .mf_usuario((if (is.null(despues)) antes else despues)[["username"]][[1]])
+  cfg <- tryCatch(multifirma_leer(cid), error = function(e) NULL)
+  if (!is.null(cfg) && !multifirma_protege(cfg, "usuarios")) return("libre")
+  firmantes <- if (is.null(cfg)) usuario else cfg$firmantes$usuario
+  if (!multifirma_usuario_requiere(antes, despues, firmantes, config)) return("libre")
+  multifirma_gancho(shared, "usuarios", usuario, cambio, cid = cid)
 }
 
 # ── Panel ────────────────────────────────────────────────────────────────────
@@ -393,6 +450,12 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     pendiente(list(tipo = tipo, id = id, resumen = resumen, contexto = contexto))
     showModal(.mfc_modal_firma(titulo, resumen, con_huella = huella_disponible()))
   }
+  # The hooks of other screens open this same step when whoever proposes is a signer.
+  session$userData$multifirma_firmar <- function(id, resumen, contexto) {
+    if (!isTRUE(.mfc_vista(shared)$firmante)) return(invisible(FALSE))
+    abrir_firma("firmar", id, resumen, tr("multifirma.firma.titulo_firmar"), contexto)
+    invisible(TRUE)
+  }
   huella_disponible <- function() {
     if (!isTRUE(tryCatch(passkeys_activo(), error = function(e) FALSE))) return(FALSE)
     t <- tryCatch(.pk_tabla_leer(), error = function(e) NULL)
@@ -588,6 +651,7 @@ settings_multifirma_observer <- function(input, output, session, shared) {
     removeModal()
     multifirma_avisar(cid, firmantes_de(actual), "por_firmar", resumen, usuarios)
     showNotification(tr("multifirma.aviso.propuesta"), type = "message", duration = 5)
+    if (login_de() %in% firmantes_de(actual)) session$userData$multifirma_firmar(r$id, resumen, r$cambio_sha256)
     refrescar()
   }, ignoreInit = TRUE)
 

@@ -7,6 +7,80 @@
 # =============================================================================
 # Cuentas de Empresa
 # =============================================================================
+# The account write, shared by the save button and a signed multifirma
+# proposal: the row with that id is replaced (or added), and the PPL default
+# of its siblings (same company and currency) is cleared on S3's current
+# accounts. Other sessions hear of it (sync bus) once it is saved.
+modificar_cuenta_guardar <- function(new_row, client_id, evento = NULL) {
+  id <- new_row$id[1]
+  r <- modificar_tabla_completa(S3_KEYS$ctas_cuentas, client_id, .schema_ctas_cuentas, function(ctas) {
+    if (isTRUE(new_row$is_ppl_default[1])) {
+      otra <- is.na(ctas$id) | ctas$id != id
+      mask <- !is.na(ctas$Empresa) & ctas$Empresa == new_row$Empresa[1] &
+              !is.na(ctas$Moneda)  & toupper(ctas$Moneda) == toupper(new_row$Moneda[1]) & otra
+      ctas$is_ppl_default[mask] <- FALSE
+    }
+    iniciales_vigentes(dplyr::bind_rows(ctas[is.na(ctas$id) | ctas$id != id, , drop = FALSE], new_row),
+                       "ctas_cuentas", client_id)
+  }, evento = evento)
+  bump_sync_version("ctas_cuentas", client_id = client_id)
+  r
+}
+
+# S3's accounts right now (no cache): a failed read stops; no file = none.
+.cuentas_leer_frescas <- function(client_id)
+  .hd_admin_completar(.s3_leer_para_escribir(S3_KEYS$ctas_cuentas, client_id), .schema_ctas_cuentas)
+
+# What multifirma protects in an account: a new one, a reactivated one, or
+# another bank, account number or CLABE. Pure.
+cuenta_requiere_firmas <- function(ctas, new_row) {
+  i <- match(new_row$id[1], ctas$id)
+  if (is.na(i)) return(TRUE)
+  if (!isTRUE(ctas$activa[i])) return(TRUE)
+  norm <- function(x) { x <- trimws(as.character(x)); ifelse(is.na(x), "", x) }
+  campos <- c("banco_id", "cuenta", "clabe_interbancaria")
+  any(vapply(campos, function(k) !identical(norm(ctas[[k]][i]), norm(new_row[[k]][1])), logical(1)))
+}
+
+# The proposal's change back to an account row (it was stored as JSON),
+# column by column as the schema types them; it is saved active.
+.cuenta_fila_de_cambio <- function(cambio) {
+  f <- cambio$fila; s <- .schema_ctas_cuentas()
+  fila <- lapply(stats::setNames(names(s), names(s)), function(k) {
+    x <- f[[k]]
+    v <- if (is.null(x) || !length(x)) NA else x[[1]]
+    if (is.logical(s[[k]])) isTRUE(as.logical(v)) else if (is.numeric(s[[k]])) as.numeric(v) else as.character(v)
+  })
+  fila$activa <- TRUE
+  tibble::as_tibble(fila)
+}
+
+# Multifirma's applier for "cuentas_bancarias". The fingerprint is the whole
+# current row (or "new"): any edit made while it was being signed makes the
+# proposal expire instead of being overwritten.
+multifirma_aplicador_cuentas_bancarias <- function() list(
+  objetivo_sha256 = function(cid, objetivo) {
+    ctas <- .cuentas_leer_frescas(cid)
+    i <- match(objetivo, ctas$id)
+    multifirma_sha256(if (is.na(i)) list(nueva = as.character(objetivo))
+                      else lapply(as.list(ctas[i, names(.schema_ctas_cuentas()), drop = FALSE]), function(x) x[[1]]))
+  },
+  aplicar = function(cid, cambio, evento = NULL) {
+    fila <- .cuenta_fila_de_cambio(cambio)
+    if (is.na(fila$id) || !nzchar(fila$id) || is.na(fila$cuenta) || !nzchar(fila$cuenta)) stop("[multifirma] cuenta incompleta", call. = FALSE)
+    modificar_cuenta_guardar(fila, client_id = cid, evento = evento)
+    invisible(TRUE)
+  })
+
+# The summary signers read (screen and e-mail): only the account's last 4 digits.
+multifirma_resumen_cuentas_bancarias <- function(cambio, objetivo) {
+  f <- .cuenta_fila_de_cambio(cambio)
+  num <- gsub("\\s", "", f$cuenta %||% "")
+  tr(if (isTRUE(cambio$nueva)) "multifirma.resumen.cuenta_nueva" else "multifirma.resumen.cuenta_cambio",
+     cuenta = if (nchar(num) > 4) paste0("••••", substr(num, nchar(num) - 3, nchar(num))) else num,
+     moneda = f$Moneda, empresa = f$Empresa)
+}
+
 # editar = FALSE (no can_manage_bancos): the tables still show, without the
 # buttons that write; the server checks again in each save.
 .cuentas_panel_ui <- function(cmap, editar = TRUE) {
@@ -331,24 +405,37 @@ settings_cuentas_observer <- function(input, output, session, shared) {
       activa              = TRUE
     )
 
-    # On S3's current accounts, never the session's copy (CM12): the PPL
-    # default of the siblings is cleared there too. A failure is said.
-    updated <- tryCatch(
-      modificar_ctas_cuentas(function(ctas) {
-        if (is_default) {
-          # With a new account (eid NULL) `is.null(eid) | ctas$id != eid` was
-          # logical(0): no sibling lost its default, and two stayed default.
-          otra <- if (is.null(eid)) rep(TRUE, nrow(ctas)) else (!is.na(ctas$id) & ctas$id != eid)
-          mask <- !is.na(ctas$Empresa) & ctas$Empresa == empresa_val &
-                  !is.na(ctas$Moneda)  & toupper(ctas$Moneda) == toupper(moneda_val) & otra
-          ctas$is_ppl_default[mask] <- FALSE
+    # Multifirma: a new account, another bank/account/CLABE, or reactivating
+    # one waits for the signatures when the client protects it. The rest of
+    # the edits (alias, balance, PPL default) are written as always.
+    cid <- shared$effective_client_id()
+    if (!identical(multifirma_estado_accion(cid, "cuentas_bancarias"), "libre")) {
+      previas <- tryCatch(.cuentas_leer_frescas(cid), error = function(e) NULL)
+      # The hook says what it found (a failed read included) and decides.
+      if (is.null(previas) || cuenta_requiere_firmas(previas, new_row)) {
+        g <- multifirma_gancho(shared, "cuentas_bancarias", new_row$id,
+                               list(nueva = is.null(eid), fila = as.list(new_row)))
+        if (identical(g, "propuesta")) {
+          editing_cuenta_id(NULL)
+          output$cuentas_edit_form <- renderUI({ .cuentas_form_empty() })
         }
-        if (is.null(eid)) dplyr::bind_rows(ctas, new_row)
-        else dplyr::bind_rows(ctas[is.na(ctas$id) | ctas$id != eid, , drop = FALSE], new_row)
-      }, client_id = shared$effective_client_id()),
+        if (!identical(g, "libre")) return()
+      }
+    }
+
+    # On S3's current accounts, never the session's copy (CM12). A failure is
+    # said. Its log row (the log_action that came after, same words and
+    # metadata) rides with the save: written only if it saved.
+    ev_cuenta <- list(accion = if (is.null(eid)) "agregar_cuenta" else "editar_cuenta", modulo = "settings_cuentas",
+                      usuario = tryCatch(shared$current_user(), error = function(e) "system"),
+                      home = tryCatch(shared$home_client_id(), error = function(e) NULL),
+                      descripcion = tr(if (is.null(eid)) "tablas.ajustes.cuentas.log.agregada" else "tablas.ajustes.cuentas.log.editada",
+                                       empresa = empresa_val, cuenta = cuenta_val, idioma = "es"),
+                      target_id = new_row$id,
+                      metadata = list(empresa = empresa_val, moneda = moneda_val, cuenta = cuenta_val))
+    updated <- tryCatch(modificar_cuenta_guardar(new_row, client_id = cid, evento = ev_cuenta),
       error = function(e) { message("[CTAS] cuenta save failed: ", e$message); NULL })
     if (is.null(updated)) { showNotification(tr("comun.error_guardar"), type = "error"); return() }
-    bump_sync_version("ctas_cuentas", client_id = shared$effective_client_id())
     if (!is.null(shared$ctas_cuentas)) shared$ctas_cuentas(updated)
 
     editing_cuenta_id(NULL)
@@ -356,17 +443,6 @@ settings_cuentas_observer <- function(input, output, session, shared) {
     showNotification(
       tr(if (is.null(eid)) "tablas.ajustes.cuentas.agregada" else "tablas.ajustes.cuentas.actualizada"),
       type = "message", duration = 2)
-    log_action(
-      user        = tryCatch(shared$current_user(), error = function(e) "system"),
-      module      = "settings_cuentas",
-      action      = if (is.null(eid)) "agregar_cuenta" else "editar_cuenta",
-      description = paste0(if (is.null(eid)) "Cuenta agregada: " else "Cuenta editada: ",
-                           empresa_val, " — ", cuenta_val),
-      target_id   = new_row$id,
-      metadata    = list(empresa = empresa_val, moneda = moneda_val, cuenta = cuenta_val),
-      client_id             = tryCatch(shared$effective_client_id(), error = function(e) NULL),
-      viewer_home_client_id = tryCatch(shared$home_client_id(),      error = function(e) NULL)
-    )
   }, ignoreInit = TRUE)
 
   # ── Delete cuenta ─────────────────────────────────────────────────────────────

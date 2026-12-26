@@ -119,7 +119,7 @@ casos <- function() {
   f1 <- modificar_multifirma_firmar(CID, p$id, "ana", "huella", ahora = hrs(1))
   ok("D4 una firma de dos: no está lista", isTRUE(f1$ok) && !isTRUE(f1$lista) && f1$faltan == 1)
   llamadas <- list()
-  aplicar <- function(cambio) llamadas[[length(llamadas) + 1L]] <<- cambio
+  aplicar <- function(cambio, evento = NULL) llamadas[[length(llamadas) + 1L]] <<- cambio
   ok("D5 aplicar sin las firmas: faltan_firmas", identical(modificar_multifirma_aplicar(CID, p$id, "sha-cuenta-1", aplicar, ahora = hrs(1))$motivo, "faltan_firmas") && !length(llamadas))
   f2 <- modificar_multifirma_firmar(CID, p$id, "beto", "contrasena", hrs(-100), ahora = hrs(2))
   ok("D6 la segunda firma la deja lista", isTRUE(f2$lista))
@@ -213,7 +213,7 @@ casos <- function() {
   encendida()
   p <- prop_banco()
   modificar_multifirma_firmar(CID, p$id, "ana", "huella", ahora = T0); modificar_multifirma_firmar(CID, p$id, "beto", "huella", ahora = T0)
-  r <- suppressMessages(modificar_multifirma_aplicar(CID, p$id, "sha-cuenta-1", function(cambio) stop("S3 caído"), ahora = hrs(1)))
+  r <- suppressMessages(modificar_multifirma_aplicar(CID, p$id, "sha-cuenta-1", function(cambio, evento = NULL) stop("S3 caído"), ahora = hrs(1)))
   ok("H2 si aplicar falla, la propuesta vuelve a pendiente", identical(r$motivo, "error_aplicar") && identical(leer_props()$estado, "pendiente"))
   x <- get(k, envir = .mem); x$estado <- "aplicando"; x$cerrada_en <- hrs(1); assign(k, x, envir = .mem)
   ok("H3 un reclamo vivo de otra sesión: no_pendiente", identical(modificar_multifirma_aplicar(CID, p$id, "sha-cuenta-1", aplicar, ahora = hrs(1) + 60)$motivo, "no_pendiente") && !length(llamadas))

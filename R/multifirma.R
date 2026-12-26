@@ -33,6 +33,11 @@ MULTIFIRMA_PROPUESTAS_KEY <- "multifirma_propuestas.rds"
 MULTIFIRMA_ACCIONES <- c("cuentas_bancarias", "asesor_autorizado", "usuarios", "desbloqueo", "multifirma")
 # Actions whose `objetivo` is a user name (nobody signs about themselves).
 MULTIFIRMA_OBJETIVO_USUARIO <- c("usuarios", "desbloqueo")
+# Permissions that, given to an account (by its tier or by hand), wait for
+# the signatures when "usuarios" is protected. A key the app does not have
+# yet is ignored.
+MULTIFIRMA_PERMISOS_CRITICOS <- c("can_edit_accounts", "can_confirm_payments", "can_manage_bancos",
+                                  "can_designate_asesor_receptor", "can_manage_multifirma")
 
 MULTIFIRMA_REGLAS <- list(min_firmantes = 3L, max_firmantes = 5L, min_m = 2L,
                           vence_horas = 72, armado_dias = 7,
@@ -237,6 +242,59 @@ multifirma_leer <- function(cid) {
 }
 
 # "libre" | "protegida" | "error". The hooks deny on "error".
+# ── Accounts: which change needs the signatures ─────────────────────────────
+# One account as multifirma looks at it (NULL = there is none): its tier,
+# whether it is live, and the critical permissions it ends up with (tier
+# defaults, the client's tier settings and its own, as permisos_resueltos()).
+.mf_cuenta <- function(fila, config = NULL) {
+  if (is.null(fila) || (is.data.frame(fila) && !nrow(fila))) return(NULL)
+  g <- function(k) { x <- fila[[k]]; if (is.null(x) || !length(x)) NA else x[[1]] }
+  tier <- as.character(g("tier"))
+  perm <- permisos_resueltos(tier, if (is.na(g("permisos"))) "{}" else as.character(g("permisos")), config)
+  list(usuario = .mf_usuario(g("username")), tier = tier,
+       viva = isTRUE(as.logical(g("activo"))) && !isTRUE(as.logical(g("deleted"))),
+       criticos = intersect(names(perm)[perm %in% TRUE], MULTIFIRMA_PERMISOS_CRITICOS))
+}
+
+# antes / despues: the account's row before and after (NULL = none).
+# Waits for the signatures: creating, or reactivating, a live account of a
+# "firmas" tier or with a critical permission; reactivating any account;
+# raising one to a "firmas" tier; giving it a critical permission it did not
+# have; and deactivating, deleting or demoting a signer. Pure.
+multifirma_usuario_requiere <- function(antes, despues, firmantes = character(), config = NULL) {
+  a <- .mf_cuenta(antes, config); d <- .mf_cuenta(despues, config)
+  if (!is.null(a) && a$viva && a$usuario %in% .mf_usuario(firmantes)) {
+    if (is.null(d) || !d$viva) return(TRUE)
+    if (!isTRUE(tier_rank(d$tier) >= tier_rank(a$tier))) return(TRUE)
+  }
+  if (is.null(d) || !d$viva) return(FALSE)
+  if (is.null(a)) return(nivel_pide_firmas(d$tier) || length(d$criticos) > 0L)
+  if (!a$viva) return(TRUE)
+  (nivel_pide_firmas(d$tier) && !nivel_pide_firmas(a$tier)) || length(setdiff(d$criticos, a$criticos)) > 0L
+}
+
+# A client tier's settings change (tiers_config.rds): it waits when the tier
+# gains a critical permission. antes / despues: the tier's stored lists.
+multifirma_nivel_requiere <- function(tier, antes, despues)
+  length(multifirma_nivel_criticos(tier, antes, despues)) > 0L
+# The critical permissions the tier gains.
+multifirma_nivel_criticos <- function(tier, antes, despues) {
+  ca <- function(cfg) { p <- permisos_resueltos(tier, "{}", if (is.null(cfg)) NULL else stats::setNames(list(cfg), tier))
+                        intersect(names(p)[p %in% TRUE], MULTIFIRMA_PERMISOS_CRITICOS) }
+  setdiff(ca(despues), ca(antes))
+}
+
+# An invitation of this tier would create an account that needs the
+# signatures: it is not sent, and an older one is not activated. A failed
+# read stops (the send says so; the activation page says "try again").
+multifirma_invitacion_bloqueada <- function(cid, tier) {
+  cfg <- multifirma_leer(cid)
+  if (!multifirma_protege(cfg, "usuarios")) return(FALSE)
+  config <- .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)
+  multifirma_usuario_requiere(NULL, list(username = "", tier = tier, permisos = "{}", activo = TRUE, deleted = FALSE),
+                              config = if (is.list(config)) config else NULL)
+}
+
 multifirma_estado_accion <- function(cid, accion) {
   cfg <- tryCatch(multifirma_leer(cid), error = function(e) NULL)
   if (is.null(cfg)) return("error")
@@ -443,8 +501,9 @@ modificar_multifirma_rechazar <- function(cid, propuesta_id, usuario, motivo = N
 }
 
 # Apply a fully signed proposal. `objetivo_sha256_actual` is the target's
-# hash read right now by the caller; `aplicar(cambio)` is the module's own
-# single writer (it re-reads with If-Match itself). For "multifirma" both
+# hash read right now by the caller; `aplicar(cambio, evento)` is the
+# module's own single writer (it re-reads with If-Match itself); its evento
+# is the second write of this action (T72-E, a "/parte" of `evento`). For "multifirma" both
 # are internal. Steps: claim (pendiente -> aplicando, If-Match: only one
 # session wins), check, apply, mark aplicada; a failed apply gives the
 # claim back. Returns list(ok, motivo).
@@ -473,8 +532,10 @@ modificar_multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actu
   })
   if (is.null(prop)) return(res)
   cambio <- jsonlite::fromJSON(prop$cambio, simplifyVector = TRUE)
+  parte <- if (is.list(evento)) evento_parte_de(evento$accion, evento$modulo, evento$usuario, evento$home) else NULL
   aplicado <- tryCatch({
-    if (identical(prop$accion, "multifirma")) modificar_multifirma_aplicar_config(cid, prop, cambio, ahora) else aplicar(cambio)
+    if (identical(prop$accion, "multifirma")) modificar_multifirma_aplicar_config(cid, prop, cambio, ahora, evento = parte)
+    else aplicar(cambio, parte)
     TRUE
   }, error = function(e) { message("[multifirma] no se aplicó ", prop$id, ": ", conditionMessage(e)); FALSE })
   final <- if (isTRUE(aplicado)) "aplicada" else "pendiente"
@@ -490,7 +551,7 @@ modificar_multifirma_aplicar <- function(cid, propuesta_id, objetivo_sha256_actu
 
 # The configuration change itself, with If-Match: if the configuration moved
 # since the check, nothing is written and the caller's claim is given back.
-modificar_multifirma_aplicar_config <- function(cid, prop, cambio, ahora) {
+modificar_multifirma_aplicar_config <- function(cid, prop, cambio, ahora, evento = NULL) {
   nueva <- .mf_config_de_cambio(cambio)
   modificar_multifirma_config(cid, function(cfg, df) {
     if (!identical(multifirma_config_sha256(cfg), prop$objetivo_sha256))
@@ -498,6 +559,6 @@ modificar_multifirma_aplicar_config <- function(cid, prop, cambio, ahora) {
     if (identical(nueva$estado, "apagada")) nueva <- multifirma_config_apagada()
     nueva$cambiada_por <- .mf_usuario(prop$propuesta_por); nueva$cambiada_en <- .mf_utc(ahora)
     .mf_config_a_fila(nueva)
-  })
+  }, evento = evento)
   invisible(TRUE)
 }
