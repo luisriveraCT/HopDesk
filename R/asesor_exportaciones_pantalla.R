@@ -300,8 +300,9 @@ asesor_exportaciones_server <- function(id, puede, quien, clientes, activo, pued
     output$panel_ui <- renderUI({
       switch(panel(),
         acortar = div(class = "border-top pt-2 mt-2",
-          numericInput(ns("acortar_horas"), .aexp_t("acortar_horas"), value = .asesor_export_espera_min_h(),
-                       min = .asesor_export_espera_min_h(), max = .asesor_export_espera_h() - 1, step = 1, width = "260px"),
+          hd_numero_input(ns("acortar_horas"), .aexp_t("acortar_horas"), formato = "entero",
+                          value = .asesor_export_espera_min_h(), min = .asesor_export_espera_min_h(),
+                          max = .asesor_export_espera_h() - 1, step = 1, width = "260px"),
           textAreaInput(ns("acortar_motivo"), .aexp_t("acortar_motivo"), rows = 2, width = "100%"),
           actionButton(ns("acortar_si"), .aexp_t("acortar_confirmar"), class = "btn btn-sm btn-primary")),
         rechazar = div(class = "border-top pt-2 mt-2",
