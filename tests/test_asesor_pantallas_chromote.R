@@ -120,6 +120,30 @@ tryCatch({
      !existe("#abv-conversacion img"))
   ok("V5 entrar y abrir quedan en el registro", esperar(function() {
      g <- registro(); grepl("asesor_bitacora_entrar", g) && grepl("asesor_bitacora_abrir", g) }))
+  # Part 2b-2: the watermark and the signature on copied text (www/asesor_bitacora.js).
+  marca <- function() ev("(function(){ var m = document.querySelector('.abv-zona .abv-marca'), z = document.querySelector('.abv-zona');
+    if (!m || !z) return null; var sp = m.querySelector('span'), rm = m.getBoundingClientRect(), rz = z.getBoundingClientRect();
+    return { txt: sp ? getComputedStyle(sp, '::after').content : '', pe: getComputedStyle(m).pointerEvents,
+             cubre: Math.abs(rm.height - rz.height) < 2 && Math.abs(rm.width - rz.width) < 2 &&
+                    m.children.length >= Math.ceil(rm.width / 288) * Math.ceil(rm.height / 96),
+             en_texto: z.innerText.indexOf('mouse · Networks') >= 0 }; })()")
+  ok("V7 la marca de agua cubre toda la pantalla: cuenta, cliente y la hora del navegador, sin clics y fuera del texto",
+     esperar(function() { m <- marca(); is.list(m) && grepl("mouse · Networks · \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}", m$txt) &&
+       identical(m$pe, "none") && isTRUE(m$cubre) && identical(m$en_texto, FALSE) }))
+  ok("V8 un clic llega al contenido, no a la marca", isTRUE(ev("(function(){ var h = document.querySelector('.abv-zona h6'); h.scrollIntoView({ block: 'center', behavior: 'instant' });
+    var r = h.getBoundingClientRect(), e = document.elementFromPoint(r.left + 5, r.top + r.height / 2); return !!e && (e === h || h.contains(e)); })()")))
+  copiar <- function(js_el) ev(sprintf("(function(){ var el = %s; var r = document.createRange(); r.selectNodeContents(el);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); var dt = new DataTransfer();
+    var no = el.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+    var out = { texto: dt.getData('text/plain'), firmado: !no, sel: String(s) }; s.removeAllRanges(); return out; })()", js_el))
+  cp <- copiar("document.querySelector('#abv-conversacion [data-n=\"1\"] .tab-pane.active .abv-texto')")
+  ok("V9 lo copiado de una conversacion lleva la seleccion y la firma, y queda en el registro",
+     isTRUE(cp$firmado) && nzchar(cp$sel %||% "") && startsWith(cp$texto %||% "", cp$sel) &&
+     grepl("Copiado por mouse el \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} de la bitácora del asesor de HopDesk", cp$texto) &&
+     esperar(function() grepl("asesor_bitacora_copiar", registro())))
+  fuera <- copiar("(function(){ var d = document.createElement('div'); d.id = 'abv_fuera'; d.textContent = 'fuera de la bitacora'; document.body.appendChild(d); return d; })()")
+  ev("(document.getElementById('abv_fuera') || { remove: function(){} }).remove()")
+  ok("V10 lo copiado fuera de la pantalla no se toca", identical(fuera$firmado, FALSE) && !nzchar(fuera$texto %||% ""))
   ok("V6 nada mas ancho que la ventana", ancho_ok())
 }, finally = limpiar())
 
