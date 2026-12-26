@@ -38,6 +38,10 @@ for (f in c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/avisos.R", "R/hd
 for (e in parse("R/auth.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% c("tok_sesion_vigente", "sesion_token"))
     eval(e, globalenv())
+# And from R/sesion_pase.R, what the login observer calls (the credential moment).
+for (e in parse("R/sesion_pase.R", keep.source = FALSE))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) && as.character(e[[2]]) %in% c("credencial_momento_de", ".pase_leer_utc"))
+    eval(e, globalenv())
 format_session_duration <- function(secs) sprintf("%.0f s", secs)
 
 pass <- 0L; fail <- 0L
