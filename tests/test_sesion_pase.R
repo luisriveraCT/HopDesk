@@ -496,5 +496,51 @@ ok("10m app.R: la ventana se conecta una vez y el momento sale del login_at", {
     grepl("session$userData$hd_credencial_at <- credencial_momento_de(isolate(res_auth$login_at))", a, fixed = TRUE) &&
     grepl("usuario = function() session$userData$login_user", a, fixed = TRUE) })
 
+cat("-- 9. una ráfaga con un mismo pase nunca hace un bucle --\n")
+# 2026-12-25 21:35 in prod: 20 entries with one pass in 6 s (the browser's
+# redirect cap). Each response's cookie is the next request's, as a browser does.
+# Before the fix these do not exist: the section must still report FAILs.
+TOPE <- get0("PASE_RAFAGA_TOPE", ifnotfound = 5L)
+limpiar_rafagas <- function() { e <- get0(".PASE_RAFAGAS"); if (is.environment(e)) rm(list = ls(e), envir = e) }
+rafaga <- function(n, desde, cada = 0.3, query = '?token="x"&language="es"') {
+  limpiar_rafagas()
+  reiniciar(); cuenta_normal(); pp <- emitir_pase(emitido = desde - 7200); g <- Registro(); LOG <<- list()
+  lecturas <- 0L; PZc <- PZ; PZc$leer <- function() { lecturas <<- lecturas + 1L; leer_f() }
+  texto <- pp$texto; res <- list(); msgs <- character()
+  for (i in seq_len(n)) {
+    r <- withCallingHandlers(sesion_pase_entrar(list(HTTP_COOKIE = paste0("hd_pase=", texto), QUERY_STRING = query, PATH_INFO = "/",
+                                                     HTTP_SEC_FETCH_DEST = "document", HTTP_X_REDX_FRONTEND_NAME = "/Hopdesk/"),
+                                                desde + (i - 1) * cada, PZc, g),
+                             message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") })
+    res[i] <- list(r)
+    if (!is.null(r$headers$`Set-Cookie`)) texto <- sub("^hd_pase=([^;]+);.*$", "\\1", r$headers$`Set-Cookie`)
+  }
+  list(res = res, tokens = length(g$tokens), log = LOG, lecturas = lecturas, msgs = msgs, pase = pp)
+}
+x <- rafaga(25, T0 + 3600)
+n302 <- sum(vapply(x$res, function(r) identical(r$status, 302L), logical(1)))
+ok("9a 25 vueltas en 7 s con un pase: a lo más PASE_RAFAGA_TOPE (5) respuestas 302, el resto la página de entrada (NULL)", length(x$res) == 25L &&
+   n302 == TOPE && all(vapply(x$res[-(1:TOPE)], is.null, logical(1))))
+ok("9b y a lo más 5 tokens en el registro de shinymanager", x$tokens == TOPE)
+ok("9c una sola fila de auditoría (entrar_con_pase) por la ráfaga", length(x$log) == 1L && identical(x$log[[1]]$action, "entrar_con_pase"))
+ok("9d pasado el tope no se lee la tabla de pases (cada vuelta de más no cuesta S3)", x$lecturas == TOPE)
+ok("9e la primera vuelta rota y las siguientes siguen al sucesor (la cuenta sigue al pase rotado)",
+   grepl("(rotated) vez=1", x$msgs[1], fixed = TRUE) && grepl("young: not rotated) vez=2", x$msgs[2], fixed = TRUE))
+ok("9f el log dice el tope y lo que traía la petición, sin token ni pase",
+   any(grepl("^\\[PASE\\] 6 entries with one pass in 30 s: the sign-in page", x$msgs)) &&
+     all(grepl("url_token=yes path=/ dest=document purpose=-", x$msgs[c(1, 6)], fixed = TRUE)) &&
+     !any(grepl(x$pase$campos$jti, x$msgs, fixed = TRUE)) && !any(grepl("tok-", x$msgs, fixed = TRUE)))
+y <- rafaga(2, T0 + 3600, cada = 31)
+ok("9g dos entradas a más de 30 s: dos entradas normales, cada una con su fila", length(y$log) == 2L &&
+     all(vapply(y$res, function(r) identical(r$status, 302L), logical(1))))
+z <- rafaga(TOPE, T0 + 3600, cada = 1)
+ok("9h hasta el tope todas entran (dos pestañas o una recarga no pierden la sesión)", all(vapply(z$res, function(r) identical(r$status, 302L), logical(1))))
+ok("9i otro usuario con su propio pase no se frena por la ráfaga de otro", {
+  x2 <- rafaga(TOPE + 1L, T0 + 3600)
+  pb <- emitir_pase(emitido = T0 + 3000, u = "beto"); CUENTA$ruta <- list(estado = "ok", filas = fila_ana(user = "beto"))
+  r <- sesion_pase_entrar(list(HTTP_COOKIE = paste0("hd_pase=", pb$texto), HTTP_X_REDX_FRONTEND_NAME = "/Hopdesk/"), T0 + 3602, PZ, Registro())
+  cuenta_normal(); is.null(x2$res[[TOPE + 1L]]) && identical(r$status, 302L) })
+limpiar_rafagas()
+
 cat(sprintf("\n=== %d PASS, %d FAIL ===\n", .pass, .fail))
 if (.fail > 0L) quit(status = 1L)
