@@ -3832,15 +3832,6 @@ tiersServer <- function(id, shared) {
           tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nivel_no_permitido")))
         return()
       }
-      # Multifirma: an account that would need the signatures is not invited.
-      bloq <- tryCatch(multifirma_invitacion_bloqueada(client_in, tier_in), error = function(e) NA)
-      if (!isFALSE(bloq)) {
-        output$inv_send_error <- renderUI(
-          tags$p(class = "text-danger small mt-1",
-                 tr(if (is.na(bloq)) "tablas.ajustes.multifirma.lectura_fallida" else "tablas.ajustes.multifirma.invitacion.enviar")))
-        return()
-      }
-
       if (!grepl("^[^@]+@[^@]+\\.[^@]+$", email_in)) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.correo_invalido")))
@@ -3850,6 +3841,51 @@ tiersServer <- function(id, shared) {
         output$inv_send_error <- renderUI(
           tags$p(class = "text-danger small mt-1", tr("niveles.invitaciones.nombre_obligatorio")))
         return()
+      }
+
+      # The NAME of whoever pressed Enviar, so the mail can say who invited
+      # them -- an invitation that names its sender is the difference between
+      # "I'll click this" and "I'll ask someone first". Only the name: the
+      # address is deliberately not read, because the mail carries no
+      # Reply-To (see email_service_status()) and these invitations go to
+      # people who are not users yet.
+      #
+      # Looked up in the INVITER's own client, not in client_in: staff invite
+      # into tenants they are not members of, so their account lives
+      # elsewhere. Best-effort -- failing to resolve it drops the name from
+      # the sentence rather than inventing one.
+      inviter_name <- tryCatch({
+        me  <- shared$current_user() %||% ""
+        cid <- shared$current_user_info()$client_id %||% ""
+        u   <- auth_load_usuarios(client_id = cid)
+        idx <- which(tolower(u$username) == tolower(me) & !(u$deleted %in% TRUE))
+        nm  <- if (length(idx)) trimws(u$display_name[idx[1]] %||% "") else ""
+        if (is.na(nm) || !nzchar(nm)) me else nm
+      }, error = function(e) "")
+
+      # Multifirma: an account of a tier that needs the signatures is invited
+      # by a proposal; once signed, this same invitation and mail go out
+      # (usuarios_aplicar_firmado). A failed read of the multifirma: nothing.
+      bloq <- tryCatch(multifirma_invitacion_bloqueada(client_in, tier_in), error = function(e) NA)
+      if (is.na(bloq)) {
+        output$inv_send_error <- renderUI(
+          tags$p(class = "text-danger small mt-1", tr("tablas.ajustes.multifirma.lectura_fallida")))
+        return()
+      }
+      if (isTRUE(bloq)) {
+        config_cli <- tryCatch(.s3_leer_para_escribir(S3_KEYS$tiers_config, client_in), error = function(e) NULL)
+        g <- multifirma_gancho(shared, "usuarios", paste0("invitacion:", email_in),
+               list(tipo = "invitar", email = email_in, display_name = dname_in, tier = tier_in,
+                    invited_by = shared$current_user(), inviter_name = inviter_name,
+                    criticos = .mf_cuenta(list(username = "", tier = tier_in, permisos = "{}", activo = TRUE),
+                                          if (is.list(config_cli)) config_cli else NULL)$criticos),
+               cid = client_in)
+        if (identical(g, "propuesta")) {
+          updateTextInput(session, "inv_email", value = "")
+          updateTextInput(session, "inv_display_name", value = "")
+          output$inv_send_error <- renderUI(NULL)
+        }
+        if (!identical(g, "libre")) return()
       }
       token <- tryCatch(
         create_invite(email = email_in, display_name = dname_in,
@@ -3883,42 +3919,10 @@ tiersServer <- function(id, shared) {
       # shinyapps.io that path carries a /_w_<hex>/ worker segment and
       # shinymanager's ?token=, so the mailed link pointed at the inviter's
       # own worker. app_public_url() prefers HOPDESK_APP_URL and scrubs both.
-      invite_url <- invite_activation_url(token, session)
-
-      registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
-      client_name <- {
-        idx <- which(registry$client_id == client_in)
-        if (length(idx)) registry$display_name[idx[1]] else client_in
-      }
-      # The NAME of whoever pressed Enviar, so the mail can say who invited
-      # them -- an invitation that names its sender is the difference between
-      # "I'll click this" and "I'll ask someone first". Only the name: the
-      # address is deliberately not read, because the mail carries no
-      # Reply-To (see email_service_status()) and these invitations go to
-      # people who are not users yet.
-      #
-      # Looked up in the INVITER's own client, not in client_in: staff invite
-      # into tenants they are not members of, so their account lives
-      # elsewhere. Best-effort -- failing to resolve it drops the name from
-      # the sentence rather than inventing one.
-      inviter_name <- tryCatch({
-        me  <- shared$current_user() %||% ""
-        cid <- shared$current_user_info()$client_id %||% ""
-        u   <- auth_load_usuarios(client_id = cid)
-        idx <- which(tolower(u$username) == tolower(me) & !(u$deleted %in% TRUE))
-        nm  <- if (length(idx)) trimws(u$display_name[idx[1]] %||% "") else ""
-        if (is.na(nm) || !nzchar(nm)) me else nm
-      }, error = function(e) "")
-
-      # TEMA stage 5: the invited client's theme (its default until it chooses).
-      html_body <- email_invite_html(dname_in, client_name, invite_url,
-                                     inviter_name = inviter_name,
-                                     # Luis 2026-12-21: the Dev comes included with the plan
-                                     nota = if (identical(tier_in, nivel_ti())) "invitacion.dev_incluida",
-                                     tema = correo_tema(client_in))   # TEMA 6-9: one rule for every mail
-      sent <- send_email(to      = email_in,
-                         subject = tr("niveles.invitaciones.asunto", cliente = client_name),
-                         html    = html_body)
+      correo <- invitacion_correo_enviar(token, email_in, dname_in, client_in, tier_in,
+                                         inviter_name = inviter_name, session = session)
+      invite_url <- correo$url
+      sent <- correo$enviado
       output$inv_send_error <- renderUI(NULL)
 
       # The token is valid whether or not the mail went out, so ALWAYS surface

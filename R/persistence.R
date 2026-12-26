@@ -4216,6 +4216,7 @@ append_hd_notification <- function(type, client_id, message_text, metadata = lis
     expires_at   = character(),
     accepted_at  = character(),
     status       = character(),  # "pending", "accepted", "expired", "revoked"
+    multifirma   = character(),  # "firmada": sent by a signed multifirma proposal (NA otherwise)
     stringsAsFactors = FALSE
   )
 }
@@ -4325,7 +4326,7 @@ cupo_lleno_registrar <- function(accion, modulo, usuario, cid, home, cupo, targe
 # it here (auth_load_usuarios, which stop()s on a failed read), once and only
 # if the client has a limit.
 create_invite <- function(email, display_name, client_id, tier, invited_by,
-                          expires_hours = 48, usuarios = NULL, evento = NULL) {
+                          expires_hours = 48, usuarios = NULL, evento = NULL, multifirma = NA_character_) {
   if (is.null(usuarios)) {
     leidos <- NULL
     usuarios <- function() {
@@ -4350,6 +4351,7 @@ create_invite <- function(email, display_name, client_id, tier, invited_by,
     expires_at   = exp_time,
     accepted_at  = NA_character_,
     status       = "pending",
+    multifirma   = as.character(multifirma),
     stringsAsFactors = FALSE
   )
   modificar_pending_invites(function(inv) {

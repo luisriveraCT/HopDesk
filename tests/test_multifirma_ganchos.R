@@ -73,6 +73,12 @@ iniciales_vigentes <- function(df, tabla, client_id, mapa = NULL) df
 .read_username_index <- function() data.frame(username = c("eli", "staffy"), home_folder = c(CID, "hd-admin"),
                                               active = TRUE, stringsAsFactors = FALSE)
 
+.invites <- list()
+create_invite <- function(...) { .invites[[length(.invites) + 1L]] <<- list(...); paste0("tok", length(.invites)) }
+invite_activation_url <- function(token, session = NULL) paste0("https://hd.test/?invite=", token)
+email_invite_html <- function(display_name, cliente, url, ...) paste("<p>", display_name, cliente, url, "</p>")
+correo_tema <- function(...) NULL
+
 shared_de <- function(nombre, staff = FALSE, visita = NULL, casa = CID)
   list(current_user = function() nombre,
        current_user_info = function() list(user = nombre, tier = if (staff) niveles_staff()[1] else SIN, is_staff = staff),
@@ -236,8 +242,23 @@ casos <- function() {
   r <- firmar_y_aplicar(idc)
   ok("4.7 crear: aplicada con el siguiente código de cuenta de ese momento", isTRUE(r$ok) && "fer" %in% .db$username &&
        identical(.db$account_code[.db$username == "fer"], "U0010") && identical(.db$tier[.db$username == "fer"], GESTOR))
-  ok("4.10 invitar con un nivel que pide firmas: se niega; con el más bajo no",
+  ok("4.10 una invitación de un nivel que pide firmas va por propuesta; la del más bajo no",
      isTRUE(multifirma_invitacion_bloqueada(CID, GESTOR)) && isFALSE(multifirma_invitacion_bloqueada(CID, SIN)))
+  .invites <<- list(); .correos <<- list()
+  q(multifirma_gancho(shared_de("dani"), "usuarios", "invitacion:gil@x.test",
+                      list(tipo = "invitar", email = "gil@x.test", display_name = "Gil", tier = GESTOR, invited_by = "dani",
+                           inviter_name = "Dani", criticos = "can_edit_accounts"), session = sesion()))
+  p <- props(); idi <- p$id[p$objetivo == "invitacion:gil@x.test"]
+  ok("4.11 la propuesta de invitación dice el correo y el nivel; todavía no hay invitación",
+     length(idi) == 1L && grepl("gil@x.test", multifirma_resumen(p[p$id == idi, ]), fixed = TRUE) && !length(.invites))
+  .correos <<- list()
+  r <- firmar_y_aplicar(idi)
+  ok("4.12 con las firmas sale la invitación, marcada como firmada, y su correo al invitado",
+     isTRUE(r$ok) && length(.invites) == 1L && identical(.invites[[1]]$multifirma, "firmada") &&
+       identical(.invites[[1]]$tier, GESTOR) && identical(.invites[[1]]$client_id, CID) &&
+       any(vapply(.correos, function(m) identical(m$to, "gil@x.test") && grepl("invite=tok1", m$html, fixed = TRUE), logical(1))))
+  ok("4.13 la activación deja pasar solo la invitación firmada", invitacion_firmada(list(multifirma = "firmada")) &&
+       !invitacion_firmada(list(multifirma = NA_character_)) && !invitacion_firmada(list(token = "x")))
   q(multifirma_gancho(shared_de("dani"), "usuarios", paste0("nivel:", SIN),
                       list(tipo = "nivel", nivel = SIN, permisos = list(can_confirm_payments = TRUE), criticos = "can_confirm_payments"),
                       session = sesion()))
@@ -291,8 +312,8 @@ casos <- function() {
     "borrar cuenta"               = c(trozo(tm, "observeEvent(input$btn_confirm_delete", "auth_save_usuarios(all_u"), "multifirma_gancho_usuario("),
     "permisos de un nivel"        = c(trozo(tm, "observeEvent(input$btn_save_tier_config", ".tiers_config_guardar(cid, tk, nivel_de)"), 'multifirma_gancho(shared, "usuarios"'),
     "quitar bloqueo"              = c(trozo(tm, "tiers_bloqueadas_server <- function", "modificar_emergency_lock(function(l)"), 'multifirma_gancho(shared, "desbloqueo"'),
-    "enviar invitación"           = c(trozo(tm, "tier_in <- trimws(input$inv_tier", "create_invite("), "multifirma_invitacion_bloqueada("),
-    "activar invitación"          = c(trozo(uc, "activar_invitacion <- function", ".tomar_invitacion(invite$token)"), "multifirma_invitacion_bloqueada"))
+    "enviar invitación"           = c(trozo(tm, "tier_in <- trimws(input$inv_tier", "create_invite("), 'paste0("invitacion:", email_in)'),
+    "activar invitación"          = c(trozo(uc, "activar_invitacion <- function", ".tomar_invitacion(invite$token)"), "!invitacion_firmada(invite) && is.function(bloqueada)"))
   for (nm in names(GANCHOS))
     ok(sprintf("6.3 [%s] llama al gancho antes de escribir", nm), nzchar(GANCHOS[[nm]][1]) && grepl(GANCHOS[[nm]][2], GANCHOS[[nm]][1], fixed = TRUE))
   ok("6.4 cada pendiente sigue sin código en R/ (al llegar, sale de la lista y entra a 6.1-6.3)",
@@ -303,7 +324,7 @@ casos <- function() {
       "tablas.ajustes.multifirma.resumen.cuenta_nueva", "tablas.ajustes.multifirma.resumen.cuenta_cambio", "tablas.ajustes.multifirma.resumen.usuario_crear",
       "tablas.ajustes.multifirma.resumen.usuario_editar", "tablas.ajustes.multifirma.resumen.usuario_borrar", "tablas.ajustes.multifirma.resumen.usuario_nivel",
       "tablas.ajustes.multifirma.resumen.desbloqueo", "tablas.ajustes.multifirma.motivo.solo_cliente", "tablas.ajustes.multifirma.aviso.propuesta_faltan",
-      "tablas.ajustes.multifirma.invitacion.enviar", "tablas.ajustes.multifirma.invitacion.activar"), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
+      "tablas.ajustes.multifirma.resumen.usuario_invitar", "tablas.ajustes.multifirma.invitacion.activar"), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
 }
 suppressMessages(casos())
 
@@ -321,6 +342,7 @@ MUTANTES <- list(
                                       "modificar_emergency_lock(function(l) l[0, , drop = FALSE])"),
   "huella de cuenta sin la fila"  = c("R/settings/settings_cuentas.R", "multifirma_sha256(if (is.na(i)) list(nueva = as.character(objetivo))",
                                       "multifirma_sha256(if (TRUE) list(nueva = as.character(objetivo))"),
+  "invitación firmada sin marca"  = c("R/usuarios_cuentas.R", 'evento = evento, multifirma = "firmada")', "evento = evento)"),
   "proponente firmante sin firma" = c("R/settings/settings_multifirma.R", "if (login %in% firmantes && is.function(firmar))", "if (FALSE)")
 )
 cat("\n--- mutantes ---\n")

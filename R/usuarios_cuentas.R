@@ -278,10 +278,10 @@ activar_invitacion <- function(invite, campos) {
     message("[INVITE] refused: an invitation for a staff tier or for hd-admin")
     return(list(ok = FALSE, errores = list(invitacion = "cuentas.activacion.enlace_ya_no")))
   }
-  # Multifirma: an account that needs the signatures is not made from a link
-  # (R/multifirma.R; a failed read stop()s).
+  # Multifirma: an account that needs the signatures is made from a link only
+  # when the invitation itself was signed (R/multifirma.R; a failed read stop()s).
   bloqueada <- get0("multifirma_invitacion_bloqueada", mode = "function")
-  if (is.function(bloqueada) && isTRUE(bloqueada(cid, invite$tier)))
+  if (!invitacion_firmada(invite) && is.function(bloqueada) && isTRUE(bloqueada(cid, invite$tier)))
     return(list(ok = FALSE, errores = list(invitacion = "tablas.ajustes.multifirma.invitacion.activar")))
   usuarios <- auth_load_usuarios(client_id = cid)   # stop()s on a failed read
   ahora <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
@@ -489,6 +489,28 @@ invitar_dev_cliente <- function(cliente, nombre_cliente, correo, por, por_nivel,
   list(token = token, url = url, enviado = isTRUE(enviado))
 }
 
+# The invitation's mail -- one path for Usuarios' «Enviar» and a signed
+# multifirma proposal. The URL is never this session's address bar (see
+# invite_activation_url()). -> list(url, enviado = send_email()'s result).
+invitacion_correo_enviar <- function(token, email, display_name, client_id, tier, inviter_name = "", session = NULL) {
+  url <- invite_activation_url(token, session)
+  registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
+  idx <- which(registry$client_id == client_id)
+  cliente <- if (length(idx)) registry$display_name[idx[1]] else client_id
+  # TEMA stage 5: the invited client's theme (its default until it chooses).
+  html <- email_invite_html(display_name, cliente, url, inviter_name = inviter_name,
+                            # Luis 2026-12-21: the Dev comes included with the plan
+                            nota = if (identical(tier, nivel_ti())) "invitacion.dev_incluida",
+                            tema = correo_tema(client_id))   # TEMA 6-9: one rule for every mail
+  list(url = url, enviado = send_email(to = email, subject = tr("niveles.invitaciones.asunto", cliente = cliente), html = html))
+}
+
+# An invitation sent by a signed multifirma proposal (create_invite(multifirma = "firmada")).
+invitacion_firmada <- function(invite) {
+  m <- invite[["multifirma"]]
+  length(m) == 1L && !is.na(m) && identical(as.character(m), "firmada")
+}
+
 # ── Multifirma: accounts ("usuarios") and unlocking ("desbloqueo") ──────────
 # What multifirma protects in an account, for its fingerprint: tier,
 # permissions, live or not. Other fields (name, e-mails) do not expire a
@@ -503,8 +525,9 @@ invitar_dev_cliente <- function(cliente, nombre_cliente, correo, por, por_nivel,
 }
 
 # cambio$tipo: "crear" (fila: the new account), "editar" (tier, permisos,
-# activo), "borrar", or "nivel" (a client tier's settings: nivel, permisos).
-# objetivo: the user name, or "nivel:<tier>".
+# activo), "borrar", "nivel" (a client tier's settings: nivel, permisos) or
+# "invitar" (email, display_name, tier, invited_by, inviter_name).
+# objetivo: the user name, "nivel:<tier>" or "invitacion:<email>".
 multifirma_aplicador_usuarios <- function() list(
   objetivo_sha256 = function(cid, objetivo) {
     if (startsWith(objetivo, "nivel:")) {
@@ -512,6 +535,8 @@ multifirma_aplicador_usuarios <- function() list(
       cfg <- .s3_leer_para_escribir(S3_KEYS$tiers_config, cid)
       return(multifirma_sha256(list(nivel = tk, antes = if (is.list(cfg)) cfg[[tk]] %||% list() else list())))
     }
+    # An invitation has nothing to compare: signing it twice sends it twice.
+    if (startsWith(objetivo, "invitacion:")) return(multifirma_sha256(list(invitacion = objetivo)))
     multifirma_sha256(.mf_usuario_huella(auth_load_usuarios(client_id = cid), objetivo))
   },
   aplicar = function(cid, cambio, evento = NULL) usuarios_aplicar_firmado(cid, cambio, evento = evento))
@@ -523,6 +548,20 @@ usuarios_aplicar_firmado <- function(cid, cambio, evento = NULL) {
     if (!tk %in% niveles_cliente()) stop("[multifirma] nivel desconocido", call. = FALSE)
     nuevo <- lapply(cambio$permisos %||% list(), function(x) isTRUE(as.logical(x)))
     .tiers_config_guardar(cid, tk, function(antes) nuevo)
+    return(invisible(TRUE))
+  }
+  if (identical(tipo, "invitar")) {
+    tier <- as.character(cambio$tier %||% "")
+    if (!tier %in% niveles_cliente()) stop("[multifirma] nivel no permitido", call. = FALSE)
+    token <- create_invite(email = as.character(cambio$email), display_name = as.character(cambio$display_name),
+                           client_id = cid, tier = tier, invited_by = as.character(cambio$invited_by %||% ""),
+                           evento = evento, multifirma = "firmada")
+    # The invitation exists: a mail that fails stays in the queue and the
+    # link shows in Invitaciones; the proposal is applied either way.
+    tryCatch(invitacion_correo_enviar(token, as.character(cambio$email), as.character(cambio$display_name), cid, tier,
+                                      inviter_name = as.character(cambio$inviter_name %||% ""),
+                                      session = shiny::getDefaultReactiveDomain()),
+             error = function(e) message("[multifirma] invitation mail: ", conditionMessage(e)))
     return(invisible(TRUE))
   }
   u <- auth_load_usuarios(client_id = cid)
@@ -576,6 +615,8 @@ multifirma_resumen_usuarios <- function(cambio, objetivo) {
                 estado = tr(if (isTRUE(as.logical(cambio$activo))) "tablas.ajustes.multifirma.resumen.activa" else "tablas.ajustes.multifirma.resumen.inactiva"),
                 permisos = perm),
     borrar = tr("tablas.ajustes.multifirma.resumen.usuario_borrar", usuario = objetivo),
+    invitar = tr("tablas.ajustes.multifirma.resumen.usuario_invitar", correo = cambio$email %||% "",
+                 nivel = nivel_nombre(cambio$tier %||% ""), permisos = perm),
     nivel  = tr("tablas.ajustes.multifirma.resumen.usuario_nivel", nivel = nivel_nombre(cambio$nivel %||% ""), permisos = perm),
     NULL)
 }
