@@ -99,20 +99,48 @@ escritura_403 <- identical(Sys.getenv("ARR_ESCRITURA"), "403")
 # which backs those files up first and restores them after). Every other
 # write -- another client, hd-admin, any other bucket, no bucket named -- is
 # voided (or denied) as always, and logged. Unset: exactly as before.
+# ARR_ESCRIBIBLE_HD = "<key>" (multifirma rama 5, its Chrome test: the HopDesk
+# intervention lives in hd-admin/multifirma_intervenciones.rds): ONE hd-admin
+# key from a closed list, dev bucket only; any other value, or any bucket but
+# dev (production included), stops the start. The test that uses it backs the
+# key up and restores it (or deletes it) in on.exit.
+# tests/test_arranque_escribible.R takes these four definitions from this file.
+ARR_BUCKET_DEV <- "antiguedad-rds-dev"
+ARR_HD_PERMITIDAS <- c("multifirma_intervenciones.rds")
+
+# Stops on a value the harness must not accept. Returns TRUE otherwise.
+.arr_validar_escribible <- function(escribible, escribible_hd, bucket) {
+  if (nzchar(escribible) && (grepl("/", escribible, fixed = TRUE) || identical(escribible, "hd-admin")))
+    stop("[ARRANQUE] ARR_ESCRIBIBLE must be one client's folder name, not hd-admin: ", escribible, call. = FALSE)
+  if (nzchar(escribible_hd)) {
+    if (!escribible_hd %in% ARR_HD_PERMITIDAS)
+      stop("[ARRANQUE] ARR_ESCRIBIBLE_HD admits only ", paste(ARR_HD_PERMITIDAS, collapse = ", "), ", not: ", escribible_hd, call. = FALSE)
+    if (!identical(bucket, ARR_BUCKET_DEV))
+      stop("[ARRANQUE] ARR_ESCRIBIBLE_HD needs the dev bucket (S3_BUCKET = ", ARR_BUCKET_DEV, "), not: ", bucket, call. = FALSE)
+  }
+  TRUE
+}
+
+# TRUE when a write to `llave` in `cubeta` goes through for real.
+.arr_llave_real <- function(llave, cubeta, escribible, escribible_hd) {
+  if (!identical(as.character(cubeta)[1], ARR_BUCKET_DEV) || !is.character(llave) || length(llave) != 1L) return(FALSE)
+  (nzchar(escribible) && startsWith(llave, paste0(escribible, "/"))) ||
+    (nzchar(escribible_hd) && escribible_hd %in% ARR_HD_PERMITIDAS && identical(llave, paste0("hd-admin/", escribible_hd)))
+}
 escribible <- Sys.getenv("ARR_ESCRIBIBLE")
-if (nzchar(escribible) && (grepl("/", escribible, fixed = TRUE) || identical(escribible, "hd-admin")))
-  stop("[ARRANQUE] ARR_ESCRIBIBLE must be one client's folder name, not hd-admin: ", escribible)
+escribible_hd <- Sys.getenv("ARR_ESCRIBIBLE_HD")
+.arr_validar_escribible(escribible, escribible_hd, Sys.getenv("S3_BUCKET"))
 .arr_reales <- list()
 .arr_escritura <- function(nombre) {
   omitida <- .arr_omitida(nombre); force(nombre)
-  if (!nzchar(escribible)) return(omitida)
+  if (!nzchar(escribible) && !nzchar(escribible_hd)) return(omitida)
   real <- .arr_reales[[nombre]]
   function(...) {
     a <- list(...)
     llave <- a$object %||% if (length(a) >= 2L) a[[2]] else "?"
     llave <- if (is.character(llave)) llave[1] else "?"
     cubeta <- a$bucket
-    if (identical(as.character(cubeta)[1], "antiguedad-rds-dev") && startsWith(llave, paste0(escribible, "/"))) {
+    if (.arr_llave_real(llave, cubeta, escribible, escribible_hd)) {
       .arr_linea("[ARRANQUE] escritura real (ARR_ESCRIBIBLE) %s %s", nombre, llave)
       return(real(...))
     }

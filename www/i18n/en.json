@@ -5030,6 +5030,7 @@
   "tablas.ajustes.multifirma.motivo.no_protegida": "That action needs no signatures.",
   "tablas.ajustes.multifirma.motivo.nadie": "This multi-signature only changes through a HopDesk intervention.",
   "tablas.ajustes.multifirma.motivo.no_nadie": "A HopDesk intervention is requested only when nobody can change the multi-signature.",
+  "tablas.ajustes.multifirma.log.int_vencer": "Intervention {folio} expired",
   "tablas.ajustes.multifirma.intervencion.aviso_hd": "{empresa} requests an intervention in its multi-signature (folio {folio}).",
   "tablas.ajustes.multifirma.log.int_cancelar": "Intervention {folio} was cancelled: the change no longer matches",
   "tablas.ajustes.multifirma.correo.int_pedida.asunto": "{empresa} requests an intervention in its multi-signature ({folio})",

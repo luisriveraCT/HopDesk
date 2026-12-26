@@ -81,8 +81,30 @@ multifirma_intervenciones_de <- function(cid, ahora = Sys.time()) {
   df[df$client_id %in% cid, , drop = FALSE]
 }
 
-modificar_multifirma_intervenciones <- function(cambio, evento = NULL)
-  modificar_hd_admin(MULTIFIRMA_INTERVENCION_KEY, .schema_multifirma_intervenciones, cambio, evento = evento)
+# Every write: the expiries a read applies (.mfi_vencer) are written here,
+# and each one that this write leaves written gets its own log line
+# (multifirma_intervencion_vencer) in both classes: hd-admin and the client.
+modificar_multifirma_intervenciones <- function(cambio, evento = NULL) {
+  vencidas <- NULL
+  out <- modificar_hd_admin(MULTIFIRMA_INTERVENCION_KEY, .schema_multifirma_intervenciones, function(df) {
+    nuevo <- cambio(df)
+    antes <- df$estado[match(nuevo$id, df$id)]
+    vencidas <<- nuevo[nuevo$estado %in% "vencida" & !(antes %in% "vencida") & !is.na(antes), , drop = FALSE]
+    nuevo
+  }, evento = evento)
+  if (is.data.frame(vencidas) && nrow(vencidas)) .mfi_registrar_vencidas(vencidas)
+  out
+}
+
+.mfi_registrar_vencidas <- function(vencidas) {
+  for (i in seq_len(nrow(vencidas))) for (cid in unique(c(.HD_ADMIN_CID, vencidas$client_id[i]))) tryCatch(
+    log_action(user = "sistema", module = "multifirma", action = "multifirma_intervencion_vencer",
+               description = tr("tablas.ajustes.multifirma.log.int_vencer", idioma = "es", folio = vencidas$folio[i]),
+               metadata = list(folio = vencidas$folio[i], client_id = vencidas$client_id[i], cambio_sha256 = vencidas$cambio_sha256[i]),
+               client_id = cid, viewer_home_client_id = cid),
+    error = function(e) message("[multifirma] vencimiento no registrado: ", conditionMessage(e)))
+  invisible(NULL)
+}
 
 .mfi_folio <- function(df, cid) sprintf("MF-%s-%d", cid, sum(df$client_id %in% cid) + 1L)
 

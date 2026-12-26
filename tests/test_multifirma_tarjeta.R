@@ -268,6 +268,9 @@ casos <- function() {
   f <- multifirma_intervencion_filas(iv)
   ok("7.6 la lista: folio, resumen y caso", identical(f$folio, iv$folio) && grepl(tr("tablas.ajustes.multifirma.quien.firmantes"), f$resumen, fixed = TRUE) &&
        identical(f$caso_txt, tr("tablas.ajustes.multifirma.intervencion.caso.A")))
+  ok("7.6b llevan nombres: la tabla no exporta a Excel ni copia celdas",
+     !any(c("excel", "copiar_celda") %in% hd_piezas_de("multifirma_intervenciones")) &&
+       inherits(tryCatch(hd_piezas_de("multifirma_intervenciones", "excel"), error = function(e) e), "error"))
   ok("7.7 la ven el firmante y quien gestiona; Objetar solo el firmante",
      grepl("mfc_intervenciones_t", int_html("dani"), fixed = TRUE) && !grepl("mfc_objetar", int_html("dani"), fixed = TRUE) &&
        grepl("mfc_objetar", int_html("ana"), fixed = TRUE))

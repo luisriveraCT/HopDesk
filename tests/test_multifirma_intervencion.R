@@ -32,6 +32,11 @@ source("R/i18n.R")
 source("R/tier_registry.R")
 source("R/multifirma.R")
 source("R/multifirma_intervencion.R")
+.logs <- list()
+log_action <- function(user, module, action, description, target_id = NA_character_, s3_key = NA_character_, metadata = NULL,
+                       client_id = NULL, viewer_home_client_id = NULL) {
+  .logs[[length(.logs) + 1L]] <<- list(user = user, action = action, metadata = metadata, client_id = client_id); invisible(TRUE) }
+vencer_en <- function() vapply(Filter(function(l) identical(l$action, "multifirma_intervencion_vencer"), .logs), `[[`, character(1), "client_id")
 
 CID <- "cli_mf"
 T0  <- as.POSIXct("2026-12-26 12:00:00", tz = "UTC")
@@ -181,10 +186,13 @@ casos <- function() {
   inicio(); r <- pedir_a(); autorizar(r$id)
   ok("E1 la llave vence 48 h después del aviso: se lee vencida y no se aplica",
      identical(una(r$id, hrs(121))$estado, "vencida") && identical(aplicar(r$id, ahora = hrs(121))$motivo, "llave_no_vigente"))
-  inicio(); b <- pedir_b()
+  inicio(); b <- pedir_b(); .logs <<- list()
   ok("E2 una solicitud sin atender vence a los 30 días y ya no se autoriza",
      identical(una(b$id, T0 + 30 * 86400)$estado, "vencida") && identical(autorizar(b$id, ahora = T0 + 30 * 86400)$motivo, "no_pendiente"))
+  ok("E2b la escritura que deja escrito el vencimiento lo registra una vez, en hd-admin y en el cliente",
+     setequal(vencer_en(), c("hd-admin", CID)) && length(vencer_en()) == 2L)
   ok("E3 ... y el cliente puede volver a pedirla", isTRUE(pedir_b(ahora = T0 + 31 * 86400)$ok))
+  ok("E3b un vencimiento ya escrito no se registra otra vez", length(vencer_en()) == 2L)
 
   # ── F: applying checks ──
   inicio(); b <- pedir_b(); autorizar(b$id)
@@ -237,7 +245,8 @@ MUTANTES <- list(
   "aplicar sobre otra configuración"       = c("inter", 'if (!identical(multifirma_config_sha256(cfg), fila$objetivo_sha256)) stop("config_cambio", call. = FALSE)', ""),
   "caso A objetado solo se pausa"          = c("inter", 'if (identical(df$caso[i], "A")) { df$estado[i] <- "cancelada"; df$cerrada_en[i] <- .mf_utc(ahora) }', 'if (FALSE) {}'),
   "dos solicitudes abiertas"               = c("inter", "if (any(df$client_id %in% fila$client_id & df$estado %in% MULTIFIRMA_INTERVENCION_ABIERTAS)) {", "if (FALSE) {"),
-  "objetar después del aviso"              = c("inter", '|| .mf_utc(ahora) >= .mf_utc(df$aviso_hasta[i])) {', ') {')
+  "objetar después del aviso"              = c("inter", '|| .mf_utc(ahora) >= .mf_utc(df$aviso_hasta[i])) {', ') {'),
+  "vencer sin registro"                    = c("inter", "if (is.data.frame(vencidas) && nrow(vencidas)) .mfi_registrar_vencidas(vencidas)", "")
 )
 cat("\n--- mutantes ---\n")
 for (nm in names(MUTANTES)) {

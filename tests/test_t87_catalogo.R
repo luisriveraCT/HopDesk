@@ -167,6 +167,7 @@ C_CONOCIDAS <- c(
   "entrar_con_pase", "intento_guardar_bloqueado",
   "descargar", "promover", "revocar",
   "permisos_con_huella", "quitar_huellas", "entrar_con_huella",
+  "multifirma_intervencion_vencer",   # the system writing a HopDesk intervention's expiry: in the client's log too (INT_multifirma_paso0b §5), like provisiones_refrescadas
   "asesor_sesion_inicio", "asesor_sesion_fin")   # Asesor con IA: a client user starts using the advisor (first question of the session) and stops (the session ends); each question's row is class S, only in hd-admin (Luis, 2026-12-25 PM)   # passkeys: a client user unlocks their tier settings with their fingerprint, or signs in with it (like entrar_con_pase); a client admin removes an account's fingerprints (Integrador: C)   # actualizador local: a client user with can_download_updater downloads it; the system promotes the client's ERP packages (like provisiones_refrescadas); a client user with can_download_updater revokes a computer (Integrador: C)   # sesión persistente: a client user's own entry by pass / locked tier-config save (Integrador: C)
 todas <- acciones_en_codigo(".")
 ok("4.0 el escáner ve las acciones de todas las fuentes (log_action, eventos, /parte, sin_evento)",

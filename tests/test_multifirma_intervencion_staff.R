@@ -143,6 +143,10 @@ casos <- function() {
   ok("S1.4 la lista: folio, cliente por su nombre y quién la pidió", identical(f$cliente, "Cliente MF") &&
        identical(f$pedida_por, "ana") && grepl("^MF-cli_mf-", f$folio))
 
+  ok("S1.5 llevan nombres: la tabla no exporta a Excel ni copia celdas",
+     !any(c("excel", "copiar_celda") %in% hd_piezas_de("multifirma_intervenciones_staff")) &&
+       inherits(tryCatch(hd_piezas_de("multifirma_intervenciones_staff", "excel"), error = function(e) e), "error"))
+
   # ── S2 ──
   el <- multifirma_intervencion_staff_elegibles(STAFF_USU)
   ok("S2.1 reciben la llave: staff vivo con el permiso, nunca el tope", setequal(el, c("hop", "hop2")))

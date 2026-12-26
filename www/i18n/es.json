@@ -5030,6 +5030,7 @@
   "tablas.ajustes.multifirma.motivo.no_protegida": "Esa acción no pide firmas.",
   "tablas.ajustes.multifirma.motivo.nadie": "Esta multifirma solo se cambia con una intervención de HopDesk.",
   "tablas.ajustes.multifirma.motivo.no_nadie": "La intervención de HopDesk solo se pide cuando la multifirma no la puede cambiar nadie.",
+  "tablas.ajustes.multifirma.log.int_vencer": "Venció la intervención {folio}",
   "tablas.ajustes.multifirma.intervencion.aviso_hd": "{empresa} pide una intervención en su multifirma (folio {folio}).",
   "tablas.ajustes.multifirma.log.int_cancelar": "Se canceló la intervención {folio}: el cambio ya no coincide",
   "tablas.ajustes.multifirma.correo.int_pedida.asunto": "{empresa} pide una intervención en su multifirma ({folio})",
