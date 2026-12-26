@@ -602,5 +602,20 @@ q(pantalla(function(s) {
      !boton_enviar(s) && { s$setInputs(enviar = 1); s$setInputs(enviar_si = 1); !length(CORREOS) })
 }, puede = FALSE, aprobar = TRUE, ahora = TL))
 
+reiniciar(); aut <- designar(); r <- q(subir(aut)); PEDIDOS <- list()
+q(pantalla(function(s) {
+  s$setInputs(`tabla-sel` = r$folio); s$setInputs(revisar = 1); s$setInputs(acortar = 1)
+  campo <- html(s$output$panel_ui)
+  ok("11.7 las horas de «Acortar» van en el campo de números de la app, entero y de 4 h en adelante",
+     grepl("hd-numero", campo, fixed = TRUE) && grepl('data-formato="entero"', campo, fixed = TRUE) &&
+     grepl('data-min="4"', campo, fixed = TRUE) && !grepl('type="number"', campo, fixed = TRUE))
+  s$setInputs(acortar_horas = NULL, acortar_motivo = "Lo pidio la empresa"); s$setInputs(acortar_si = 1)
+  vacio <- is.na(tabla()$espera_horas)
+  s$setInputs(acortar_horas = 5.5); s$setInputs(acortar_si = 2)
+  ok("11.8 el campo vacio o con decimales no acorta nada", vacio && is.na(tabla()$espera_horas))
+  s$setInputs(acortar_horas = 5); s$setInputs(acortar_si = 3)
+  ok("11.9 el numero que manda el campo si acorta", identical(as.numeric(tabla()$espera_horas), 5))
+}, puede = FALSE, aprobar = TRUE))
+
 assign(".s3_write", .w_orig, envir = globalenv())
 terminar_prueba("test_asesor_exportaciones")
