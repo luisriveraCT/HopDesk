@@ -157,7 +157,7 @@ casos <- function() {
   proponer_nadie()
   p <- props()
   ok("4.2 propuesta creada, correo a los firmantes", nrow(p) == 1L && identical(p$estado, "pendiente") && length(.correos) == 3L)
-  ok("4.3 la fila dice qué cambia", grepl(tr("multifirma.quien.nadie"), multifirma_filas(p, cfg())$resumen, fixed = TRUE))
+  ok("4.3 la fila dice qué cambia", grepl(tr("tablas.ajustes.multifirma.quien.nadie"), multifirma_filas(p, cfg())$resumen, fixed = TRUE))
   correr("dani", function(session, output) { session$setInputs(`mfc_propuestas_t-sel` = p$id); session$setInputs(stg_btn_multifirma = 1)
     session$setInputs(mfc_firmar = 1); session$setInputs(mfc_pwd = "clave-dani"); session$setInputs(mfc_firma_ok = 1) })
   ok("4.4 quien no es firmante no firma", identical(props()$firmas, .mf_a_json(.mf_firmas_vacias())))
@@ -210,7 +210,7 @@ casos <- function() {
   .mem_falla <<- paste0(CID, "/", MULTIFIRMA_KEY)
   ok("5.6 lectura fallida: el gestor ve el aviso, no el formulario", {
     h <- ""; correr("dani", function(session, output) { session$setInputs(stg_btn_multifirma = 1); h <<- paste(output$mfc_estado$html) })
-    grepl(tr("multifirma.lectura_fallida"), h, fixed = TRUE) && !grepl("mfc_armar", h, fixed = TRUE)
+    grepl(tr("tablas.ajustes.multifirma.lectura_fallida"), h, fixed = TRUE) && !grepl("mfc_armar", h, fixed = TRUE)
   })
   .mem_falla <<- character()
 }
@@ -230,13 +230,13 @@ nucleo <- unique(regmatches(paste(readLines("R/multifirma.R", encoding = "UTF-8"
 nucleo <- setdiff(nucleo, c("ok", "error", "libre", "protegida"))
 ok("6.1 cada código del núcleo está en la lista de esta prueba", length(setdiff(nucleo, codigos)) == 0L)
 for (id in c("es", "en")) {
-  falta <- codigos[vapply(codigos, function(k) { cl <- paste0("multifirma.motivo.", k); identical(tr(cl, idioma = id), cl) }, logical(1))]
+  falta <- codigos[vapply(codigos, function(k) { cl <- paste0("tablas.ajustes.multifirma.motivo.", k); identical(tr(cl, idioma = id), cl) }, logical(1))]
   ok(sprintf("6.2 [%s] cada código tiene su frase", id), !length(falta))
-  ok(sprintf("6.3 [%s] acciones y «quién» con nombre", id), all(vapply(c(paste0("multifirma.accion.", MULTIFIRMA_ACCIONES),
-     paste0("multifirma.quien.", MULTIFIRMA_QUIEN_CAMBIA)), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
+  ok(sprintf("6.3 [%s] acciones y «quién» con nombre", id), all(vapply(c(paste0("tablas.ajustes.multifirma.accion.", MULTIFIRMA_ACCIONES),
+     paste0("tablas.ajustes.multifirma.quien.", MULTIFIRMA_QUIEN_CAMBIA)), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
   ok(sprintf("6.4 [%s] los seis correos con asunto, título y texto", id), all(vapply(
     as.vector(outer(c("aceptar", "encendida", "por_firmar", "aplicada", "rechazada", "suspendida"), c("asunto", "titulo", "texto"),
-                    function(a, b) paste0("multifirma.correo.", a, ".", b))), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
+                    function(a, b) paste0("tablas.ajustes.multifirma.correo.", a, ".", b))), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
 }
 
 # ── Mutants ──────────────────────────────────────────────────────────────────

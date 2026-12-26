@@ -21,7 +21,7 @@
 #   - a signer may suspend their own signature at once (it closes);
 #   - a failed read is never "multifirma off": multifirma_estado_accion()
 #     answers "error" and the caller denies.
-# Visible text: none. Results are codes; the UI shows tr("multifirma.motivo.<code>").
+# Visible text: none. Results are codes; the UI shows tr("tablas.ajustes.multifirma.motivo.<code>").
 # Writes: modificar_tabla_completa() (strict read, If-Match, explicit client_id).
 # =============================================================================
 
