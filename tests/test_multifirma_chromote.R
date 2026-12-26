@@ -180,10 +180,23 @@ editar_cuenta <- function(id) {
   r <- espera(function() existe("#cta_clabe") && existe("#cuenta_save"), 15)
   if (!r) { foto(paste0("mf_fallo_editar_", substr(id, 1, 8), ".png"))
     cat("    DIAG fila:", isTRUE(ev(sprintf("!!HDT.fila('%s', %s)", TC, jsonlite::toJSON(id, auto_unbox = TRUE)))),
-        "| modal:", existe(".modal.show"), "| avisos:", gsub("\n", " / ", notas()), "\n") }
+        "| modal:", existe(".modal.show"), "| título:", ev("(function(){ var t = document.querySelector('.modal.show .modal-title, .modal.show h5, .modal.show h6'); return t ? t.innerText : ''; })()"), "| hub:", existe(".modal.show .settings-hub"), "| form:", texto("cuentas_edit_form"), "| avisos:", gsub("\n", " / ", notas()), "\n") }
   r
 }
-guardar_cuenta <- function() { ev("document.getElementById('cuenta_save').click(); true"); pausa(1) }
+# Guardar una cuenta pide la credencial fresca (credencial_fresca(), 12 h desde
+# la entrada). Recién entrados está vigente y no se pide; si se pide, se
+# confirma con la contraseña y la acción sigue (la app la vuelve a disparar).
+cf_pedidas <- 0L
+guardar_cuenta <- function() {
+  ev("document.getElementById('cuenta_save').click(); true")
+  if (espera(function() existe('.modal.show #hd_cf_pwd'), 3)) {
+    cf_pedidas <<- cf_pedidas + 1L
+    poner("hd_cf_pwd", U[["pass"]]); pausa(0.5)
+    ev("document.getElementById('hd_cf_ok').click(); true")
+    espera(function() !existe('.modal.show #hd_cf_pwd'), 15)
+  }
+  pausa(1)
+}
 
   puerto <- httpuv::randomPort()
   app <- tryCatch(start_bg_app(sprintf('Sys.setenv(ARR_MODO = "normal", ARR_ESCRIBIBLE = "%s", ARR_RAIZ = "%s"); setwd("%s"); source("tests/helpers/arranque_app.R")$value',
@@ -213,6 +226,8 @@ guardar_cuenta <- function() { ev("document.getElementById('cuenta_save').click(
   guardar_cuenta()
   ok("F1 guardar avisa que quedó propuesta", espera(function() grepl(tx("tablas.ajustes.multifirma.aviso.propuesta_faltan"), notas(), fixed = TRUE), 20))
   ok("F1 como quien propone es firmante, se abre su firma", espera(firma_abierta, 15))
+  ok("F1 la credencial fresca (12 h) está vigente desde la entrada: no se pidió, y la propuesta se creó igual",
+     cf_pedidas == 0L && nrow(prop_de(A)) == 1L)
   foto("mf_1_firma.png")
   pA <- prop_de(A)
   ok("F1 en dev hay una propuesta pendiente para A, sin firmas",
@@ -287,6 +302,7 @@ guardar_cuenta <- function() { ev("document.getElementById('cuenta_save').click(
   ok("F3 se guarda en seguida, sin firma",
      espera(function() identical(cta_dev(C)$alias, ALIAS_C), 20) && !firma_abierta())
   ok("F3 sin propuesta nueva", nrow(props_dev()) == n_props && !nrow(prop_de(C)))
+  ok("F3 ... sin pedir la credencial fresca en ningún guardado (vigente desde la entrada)", cf_pedidas == 0L)
   foto("mf_3_alias.png")
 
   # ── G ────────────────────────────────────────────────────────────────────
