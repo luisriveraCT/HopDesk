@@ -142,13 +142,19 @@ ok("4.4 son datos personales: la tabla no exporta a Excel ni copia celdas",
    inherits(tryCatch(hd_piezas_de("asesor_autorizados", "excel"), error = function(e) e), "error"))
 
 cat("\n== 5. La pantalla ==\n")
-correr <- function(u, pasos, casa = CID, staff = FALSE) {
+# The fresh credential (R/sesion_pase.R) is the real one: by default the
+# session was verified just now; fresca = FALSE makes it 13 h old and
+# PEDIDOS keeps what the window was asked for (action, input, value).
+PEDIDOS <- list()
+correr <- function(u, pasos, casa = CID, staff = FALSE, fresca = TRUE) {
   usuario <- reactiveVal(u)
   shared <- list(usuario = usuario, effective_client_id = function() CID, home_client_id = function() casa,
                  current_user = function() u$user, jump_client_id = function() NULL,
                  current_user_info = function() list(user = u$user, tier = u$tier, is_staff = staff))
   later::with_temp_loop(
     testServer(function(input, output, session) settings_asesor_contexto_observer(input, output, session, shared), {
+      session$userData$hd_credencial_at <- Sys.time() - if (fresca) 0 else 13 * 3600
+      session$userData$hd_cf_pedir <- function(accion, id, valor) PEDIDOS[[length(PEDIDOS) + 1L]] <<- list(accion = accion, id = id, valor = valor)
       session$flushReact()
       pasos(session)
     }))
@@ -168,6 +174,19 @@ ok("5.1 sin multifirma: queda registrada, por quien la registro, con su evento y
 reiniciar()
 q(correr(usuario_de("finance", user = "ana"), function(s) registrar(s)))
 ok("5.2 sin el permiso, aunque llegue el clic a mano: nada", is.null(tabla()) && !length(CORREOS))
+reiniciar(); PEDIDOS <- list()
+q(correr(usuario_de("finance", user = "ana"), function(s) registrar(s), fresca = FALSE))
+ok("5.2b sin el permiso no se llega a pedir la huella", !length(PEDIDOS) && is.null(tabla()))
+reiniciar(); PEDIDOS <- list()
+q(correr(TI_U, function(s) {
+  registrar(s)
+  ok("5.12 con la credencial de hace 13 h: pide la huella y no escribe ni avisa",
+     length(PEDIDOS) == 1L && identical(PEDIDOS[[1]]$accion, "designar_receptor_asesor") &&
+     identical(PEDIDOS[[1]]$id, s$ns("aut_guardar")) && is.null(tabla()) && !length(CORREOS))
+  s$userData$hd_credencial_at <- Sys.time()     # the window confirmed it
+  s$setInputs(aut_guardar = PEDIDOS[[1]]$valor + 1)  # ... and fires the input again
+}, fresca = FALSE))
+ok("5.13 confirmada la huella, el mismo formulario queda registrado", NROW(tabla()) == 1L && length(CORREOS) == 2L)
 reiniciar()
 q(correr(usuario_de(nivel_tope(), user = "mouse", is_staff = TRUE), function(s) registrar(s), casa = .HD_ADMIN_CID, staff = TRUE))
 ok("5.3 HopDesk en una visita, con todos los permisos: nada, y lo dice",
@@ -222,6 +241,16 @@ q(correr(TI_U, function(s) {
 ev <- Filter(function(e) identical(e$accion, "asesor_autorizado_revocar"), EVENTOS)
 ok("5.10 confirmado: revocada al momento, con su evento", !is.na(tabla()$revocada_en[1]) && tabla()$revocada_por[1] == "dani" &&
    length(ev) == 1L)
+id_b <- tabla()$id[2]; PEDIDOS <- list()
+q(correr(TI_U, function(s) {
+  s$setInputs(stg_btn_asesor_contexto = 1); s$setInputs(`asesor_autorizados_t-sel` = id_b)
+  s$setInputs(aut_revocar = 1); s$setInputs(aut_revocar_si = 1)
+  ok("5.14 revocar con la credencial de hace 13 h: pide la huella y sigue vigente",
+     length(PEDIDOS) == 1L && identical(PEDIDOS[[1]]$accion, "designar_receptor_asesor") &&
+     identical(PEDIDOS[[1]]$id, s$ns("aut_revocar_si")) && is.na(tabla()$revocada_en[2]))
+  s$userData$hd_credencial_at <- Sys.time(); s$setInputs(aut_revocar_si = 2)
+  ok("5.15 confirmada la huella, la confirmacion seguia abierta y se revoca", !is.na(tabla()$revocada_en[2]))
+}, fresca = FALSE))
 assign(".mem_falla", KEY, envir = globalenv())
 q(correr(TI_U, function(s) {
   s$setInputs(stg_btn_asesor_contexto = 1)

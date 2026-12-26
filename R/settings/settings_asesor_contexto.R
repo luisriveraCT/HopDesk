@@ -369,6 +369,9 @@ settings_asesor_contexto_observer <- function(input, output, session, shared) {
   observeEvent(input$aut_guardar, {
     u <- usuario()
     if (!isTRUE(aut_form()) || !aut_permitido()) return()
+    # Who receives the advisor's exports is as sensitive as an invitation:
+    # the fingerprint or the password again past 12 h (R/sesion_pase.R).
+    if (!credencial_fresca(session, "designar_receptor_asesor", "aut_guardar")) return()
     r <- asesor_autorizado_fila(input$aut_nombre, input$aut_cargo, input$aut_correo, input$aut_telefono, por = u$user)
     if (!is.null(r$error)) return(aut_falla(r$error))
     # The rules first on a strict read, so nothing is proposed that cannot be applied.
@@ -410,6 +413,8 @@ settings_asesor_contexto_observer <- function(input, output, session, shared) {
   observeEvent(input$aut_revocar_si, {
     id <- aut_conf(); u <- usuario()
     if (is.null(id) || !aut_permitido()) return()
+    # Before closing the confirmation: the window fires this input again.
+    if (!credencial_fresca(session, "designar_receptor_asesor", "aut_revocar_si")) return()
     aut_conf(NULL)
     f <- tryCatch(modificar_asesor_autorizado_revocar(cid(), id, u$user, evento = list(usuario = u$user, modulo = "asesor",
                     accion = "asesor_autorizado_revocar", target_id = id, home = home(),
