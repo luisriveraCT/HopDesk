@@ -450,6 +450,35 @@ pase_destino <- function(query_string, token) {
   sprintf("./?%stoken=\"%s\"&language=\"es\"", paste(otros, collapse = ""), token)
 }
 
+# A run of entries with one pass (the browser asking again and again before
+# a page holds its token; 2026-12-25: 20 in 6 s after a cold start, the
+# browser's redirect cap). Kept in this process, by the pass's jti and its
+# sucesor's: within PASE_RAFAGA_S the first entry writes the audit row, the
+# next ones up to PASE_RAFAGA_TOPE only enter, and past it the request gets
+# the sign-in page (NULL) without reading the table or minting a token.
+PASE_RAFAGA_S    <- 30
+PASE_RAFAGA_TOPE <- 5L
+.PASE_RAFAGAS <- new.env(parent = emptyenv())
+.pase_rafaga <- function(jtis, ahora) {
+  t <- as.numeric(ahora)
+  for (k in ls(.PASE_RAFAGAS)) if (t - .PASE_RAFAGAS[[k]]$t0 > PASE_RAFAGA_S) rm(list = k, envir = .PASE_RAFAGAS)
+  for (j in jtis) if (is.character(j) && length(j) == 1L && !is.na(j) && nzchar(j) && exists(j, envir = .PASE_RAFAGAS, inherits = FALSE))
+    return(get(j, envir = .PASE_RAFAGAS, inherits = FALSE))
+  NULL
+}
+.pase_rafaga_anotar <- function(jtis, rec) {
+  for (j in unique(jtis)) if (is.character(j) && length(j) == 1L && !is.na(j) && nzchar(j)) assign(j, rec, envir = .PASE_RAFAGAS)
+}
+# What the request was, for the log line (no token, no pass): whether its
+# address carried a ?token=, its path, and what the browser said it was for.
+.pase_diagnostico <- function(request) {
+  q <- tryCatch(shiny::parseQueryString(request$QUERY_STRING %||% ""), error = function(e) list())
+  limpio <- function(x, n) { x <- as.character(x %||% "-")[1]; if (is.na(x) || !nzchar(x)) "-" else substr(gsub("[^A-Za-z0-9_/.-]", "", x), 1, n) }
+  sprintf("url_token=%s path=%s dest=%s purpose=%s", if (nzchar(q$token %||% "")) "yes" else "no",
+          limpio(request$PATH_INFO, 60), limpio(request$HTTP_SEC_FETCH_DEST, 20),
+          limpio(request$HTTP_SEC_PURPOSE %||% request$HTTP_PURPOSE, 20))
+}
+
 # ui()'s hook: an httpResponse (302 to ?token=... with the new pass) when the
 # request's pass lets it in; NULL to go on to secure_app as always. `registro`
 # is shinymanager's .tok (the tests pass their own).
@@ -459,6 +488,15 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
   if (!nzchar(texto)) return(NULL)
   ruta <- pase_ruta(request)
   if (is.null(ruta)) return(NULL)
+  previo <- tryCatch({ ll <- .pase_llave(); if (is.null(ll)) NULL else pase_verificar(texto, ll, ahora) }, error = function(e) NULL)
+  rafaga <- .pase_rafaga(previo$jti, ahora)
+  if (!is.null(rafaga) && rafaga$n >= PASE_RAFAGA_TOPE) {
+    rafaga$n <- rafaga$n + 1L
+    .pase_rafaga_anotar(previo$jti, rafaga)
+    message(sprintf("[PASE] %d entries with one pass in %d s: the sign-in page, not another token (%s)",
+                    rafaga$n, as.integer(PASE_RAFAGA_S), .pase_diagnostico(request)))
+    return(NULL)
+  }
   d <- tryCatch(pase_decidir(texto, ahora, piezas), error = function(e) list(estado = "no"))
   # A stolen copy: the cookie goes too. Any other "no" (expired, revoked, a
   # read that failed): the sign-in form as always; the cookie is left alone
@@ -475,11 +513,15 @@ sesion_pase_entrar <- function(request, ahora = Sys.time(), piezas = list(), reg
   token <- registro$generate(info$user)
   registro$add(token, info)
   restante <- .pase_restante(d$campos, ahora)
-  tryCatch(log_action(user = info$user, module = "acceso", action = "entrar_con_pase",
-                      description = "Entró con la sesión guardada en este dispositivo",
-                      client_id = info$client_id, viewer_home_client_id = info$client_id),
-           error = function(e) message("[PASE] log_action failed: ", conditionMessage(e)))
-  message(if (identical(d$nuevo$jti, d$campos$jti)) "[PASE] entered with the pass (young: not rotated)" else "[PASE] entered with the pass (rotated)")
+  vez <- (rafaga$n %||% 0L) + 1L
+  .pase_rafaga_anotar(c(d$campos$jti, d$nuevo$jti), list(t0 = rafaga$t0 %||% as.numeric(ahora), n = vez))
+  if (vez == 1L)
+    tryCatch(log_action(user = info$user, module = "acceso", action = "entrar_con_pase",
+                        description = "Entró con la sesión guardada en este dispositivo",
+                        client_id = info$client_id, viewer_home_client_id = info$client_id),
+             error = function(e) message("[PASE] log_action failed: ", conditionMessage(e)))
+  message(sprintf("%s vez=%d %s", if (identical(d$nuevo$jti, d$campos$jti)) "[PASE] entered with the pass (young: not rotated)"
+                                  else "[PASE] entered with the pass (rotated)", vez, .pase_diagnostico(request)))
   .pase_respuesta(pase_destino(request$QUERY_STRING %||% "", token),
                   pase_cookie_valor(pase_firmar(d$nuevo, llave), restante, ruta))
 }
