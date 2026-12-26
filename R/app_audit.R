@@ -476,6 +476,12 @@ ACCIONES_STAFF <- list(
   asesor_bitacora_abrir   = list(clase = "S"),
   # Part 2b-2: each copy from that screen (its size, never its text).
   asesor_bitacora_copiar  = list(clase = "S"),
+  # Part 3: temporary access to that screen (R/asesor_accesos.R): given,
+  # revoked, and its summary when it ends. Only in hd-admin.
+  asesor_acceso_dar       = list(clase = "S"),
+  asesor_acceso_revocar   = list(clase = "S"),
+  asesor_acceso_resumen   = list(clase = "S"),
+  asesor_acceso_contar    = list(clase = "S"),
   # T179: the system filling the e-mail fingerprints of the global user-name
   # index (hd-admin/username_index.rds) while it answers a password reset.
   reset_indice_huellas    = list(clase = "S"),
