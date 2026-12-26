@@ -111,7 +111,13 @@ for (t in INTERNAS) {
   ok(sprintf("7.1 %s: ningún nivel cliente la recibe, ni con el permiso forzado a mano", t),
      !any(vapply(niveles_cliente(), function(n) nivel_tabla_permitida_usuario(sesion(n), t) ||
                    nivel_tabla_permitida_usuario(sesion(n, k), t), logical(1))))
-  ok(sprintf("7.2 %s: staff en casa sí", t), nivel_tabla_permitida_usuario(sesion(STAFF, is_staff = TRUE), t))
+  # As 3.1b: a staff tier at home gets it exactly when it holds the gate (the
+  # advisor's log: only the top tier at the start); with the gate given, always.
+  st <- sesion(STAFF, is_staff = TRUE)
+  ok(sprintf("7.2 %s: staff en casa, si su nivel tiene el permiso; con el permiso dado y el nivel principal, sí", t),
+     identical(nivel_tabla_permitida_usuario(st, t), isTRUE(puede(st, puerta_de(hd_registro[[t]])))) &&
+     nivel_tabla_permitida_usuario(sesion(STAFF, k, is_staff = TRUE), t) &&
+     nivel_tabla_permitida_usuario(sesion(nivel_tope(), is_staff = TRUE), t))
 }
 
 cat(sprintf("\n=== results: %d passed, %d failed ===\n", .pass, .fail))

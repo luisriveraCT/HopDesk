@@ -117,6 +117,9 @@ PERMISOS <- list(
   can_jump_clients               = list(grupo = "interno", interno = TRUE),
   can_view_client_audit_logs     = list(grupo = "interno", interno = TRUE),
   can_view_staff_audit_log       = list(grupo = "interno", interno = TRUE),
+  # Read the advisor's conversation log (E2 paso 0 §2.3): the top tier only
+  # at the start. Read by R/asesor_bitacora_visor.R (via tiersServer).
+  can_read_asesor_bitacora       = list(grupo = "interno", interno = TRUE),
   can_manage_tables              = list(grupo = "interno", interno = TRUE, pendiente = "T"),
   # T116 F2: capture the official non-working days (hd-admin/mercado/, one
   # calendar for every client). Read by R/settings/settings_mercado.R.
