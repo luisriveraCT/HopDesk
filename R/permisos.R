@@ -131,6 +131,10 @@ PERMISOS <- list(
   # Read the advisor's conversation log (E2 paso 0 §2.3): the top tier only
   # at the start. Read by R/asesor_bitacora_visor.R (via tiersServer).
   can_read_asesor_bitacora       = list(grupo = "interno", interno = TRUE),
+  # Register a client's signed export request (the PDF, the folio, the
+  # notice; E2_asesor_exportacion_paso0.md §2): the top tier only at the start.
+  # Read by R/asesor_exportaciones_pantalla.R (via tiersServer).
+  can_prepare_asesor_export      = list(grupo = "interno", interno = TRUE),
   can_manage_tables              = list(grupo = "interno", interno = TRUE, pendiente = "T"),
   # T116 F2: capture the official non-working days (hd-admin/mercado/, one
   # calendar for every client). Read by R/settings/settings_mercado.R.

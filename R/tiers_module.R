@@ -230,6 +230,13 @@ tiers_ir_a <- function(url_search) {
       asesor_bitacora_visor_ui(ns("asesor_bitacora"))
     ),
 
+    # ── Tab: Exportaciones del asesor (can_prepare_asesor_export) — staff only ──
+    asesor_exportaciones = bslib::nav_panel(
+      title = tagList(icon("file-signature"), " ", tr("niveles.pestana.asesor_exportaciones")),
+      value = "asesor_exportaciones",
+      asesor_exportaciones_ui(ns("asesor_exportaciones"))
+    ),
+
     # ── Tab: Config. de Tiers (who sees Usuarios; editing: T167) ──────────
     tier_config = bslib::nav_panel(
       title = tagList(icon("sliders"), " ", tr("niveles.pestana.config")),
@@ -5217,6 +5224,21 @@ tiersServer <- function(id, shared) {
       if (is.null(input$main_tab) || !isTRUE(viewer_is_staff())) return()
       ver <- isTRUE(puede_leer_bitacora()) || length(asesor_visor$vivos()) > 0L
       if (ver) bslib::nav_show("main_tab", "asesor_bitacora") else bslib::nav_hide("main_tab", "asesor_bitacora")
+    })
+
+    # «Exportaciones del asesor» (R/asesor_exportaciones_pantalla.R): staff
+    # with can_prepare_asesor_export, judged on the session's OWN staff
+    # permissions (never "ver como"). Nothing is read until the tab is open.
+    puede_preparar_export <- reactive(isTRUE(is_staff_tier(current_tier())) &&
+                                        puede(list(permisos = staff_perms()), "can_prepare_asesor_export"))
+    asesor_exportaciones_server("asesor_exportaciones", puede = puede_preparar_export,
+      quien = reactive(tryCatch(shared$current_user_info()$user, error = function(e) NULL)),
+      clientes = global_audit_allowed_ids,
+      activo = reactive(identical(input$main_tab, "asesor_exportaciones")))
+    shiny::observe({
+      if (is.null(input$main_tab) || !isTRUE(viewer_is_staff())) return()
+      if (isTRUE(puede_preparar_export())) bslib::nav_show("main_tab", "asesor_exportaciones")
+      else bslib::nav_hide("main_tab", "asesor_exportaciones")
     })
 
     output$global_audit_section <- renderUI({

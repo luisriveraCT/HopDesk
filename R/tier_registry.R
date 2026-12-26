@@ -300,7 +300,7 @@ HD_ARCHIVOS_SIN_PESTANA <- c("tiers_module.R", "empresas_module.R", "proveedores
                              "settings_hub.R", "settings_policies.R", "settings_sincro.R",
                              "settings_mercado.R", "settings_mercado_series.R", "actualizador.R",
                              "settings_multifirma.R",
-                             "settings_asesor_contexto.R", "asesor_bitacora_visor.R")
+                             "settings_asesor_contexto.R", "asesor_bitacora_visor.R", "asesor_exportaciones_pantalla.R")
 
 # TRUE when `tabla`'s data may travel to a session of `tier`. Never throws:
 # a table it cannot classify, for a tier with a tab list, does not travel.
@@ -341,6 +341,8 @@ HD_ARCHIVOS_PERMISO <- list(
   "settings_asesor_contexto.R" = "can_edit_asesor_contexto",
   # Asesor: the conversation log's index (Usuarios › Bitácora del asesor).
   "asesor_bitacora_visor.R"   = "can_read_asesor_bitacora",
+  # Asesor: the signed export requests (Usuarios › Exportaciones del asesor).
+  "asesor_exportaciones_pantalla.R" = "can_prepare_asesor_export",
   # Actualizador FASE 2: the computers table of the local updater's card (in
   # Usuarios); only a session that may download the updater receives it.
   "actualizador.R"            = "can_download_updater")
