@@ -44,7 +44,8 @@ ARCHIVOS_SERVER_USUARIOS <- c(
   "R/correos_pendientes.R",        # Correo del usuario (2): the editor delivers the account's queue (CORREOS_PENDIENTES_KEY)
   "R/actualizador.R",              # actualizador local: Usuarios' download card (ACTUALIZADOR_DIR, _PLANTILLA, _PS1, _CODIGO_HORAS)
   "R/multifirma.R",                # multifirma: Usuarios' hooks (MULTIFIRMA_ACCIONES, MULTIFIRMA_PERMISOS_CRITICOS, MULTIFIRMA_REGLAS)
-  "R/asesor_bitacora.R"            # «Bitácora del asesor» in Usuarios reads the advisor's log (ASESOR_BITACORA_CARPETA)
+  "R/asesor_bitacora.R",           # «Bitácora del asesor» in Usuarios reads the advisor's log (ASESOR_BITACORA_CARPETA)
+  "R/asesor_accesos.R"             # Accesos lists, grants and revokes temporary access to that log (ASESOR_ACCESOS_LLAVE, _HORAS)
 )
 
 # Reached by the server, NOT loaded here, and why.

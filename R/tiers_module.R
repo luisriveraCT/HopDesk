@@ -1054,22 +1054,43 @@ tiers_clientes_server <- function(id, permitido, refresh) {
 
 # The active accesses (not revoked, not expired), id = the grant's id.
 # Principal sees everyone's; any other staff only its own (grantee == me),
-# decided here on the server.
-.accesos_filas <- function(grants, registry, principal, me, ahora = Sys.time()) {
-  vacia <- data.frame(id = character(0), usuario = character(0), cliente = character(0), quedan = character(0),
-                      expira = as.POSIXct(character(0)), stringsAsFactors = FALSE)
-  if (is.null(grants) || !is.data.frame(grants) || !nrow(grants)) return(vacia)
-  expira <- as.POSIXct(grants$expires_at)
-  g <- grants[!(grants$revoked %in% TRUE) & (is.na(expira) | expira > ahora) & !is.na(grants$id) &
-                nzchar(grants$id), , drop = FALSE]
-  if (!isTRUE(principal)) g <- g[!is.na(g$grantee) & g$grantee %in% me, , drop = FALSE]
-  g <- g[!duplicated(g$id), , drop = FALSE]
-  if (!nrow(g)) return(vacia)
-  nm <- if (is.data.frame(registry) && nrow(registry)) registry$display_name[match(g$client_id, registry$client_id)] else NA
-  exp_g <- as.POSIXct(g$expires_at)
-  data.frame(id = as.character(g$id), usuario = as.character(g$grantee),
-             cliente = ifelse(is.na(nm) | !nzchar(nm), as.character(g$client_id), nm),
-             quedan = .accesos_quedan(exp_g, ahora), expira = exp_g, stringsAsFactors = FALSE)
+# decided here on the server. asesor: the temporary accesses to «Bitácora
+# del asesor» (R/asesor_accesos.R, their own table), listed after the visits
+# with id "asesor:<id>" and tipo "bitacora"; one of those always expires (a
+# row without an expiry is not live).
+.accesos_filas <- function(grants, registry, principal, me, ahora = Sys.time(), asesor = NULL) {
+  vacia <- data.frame(id = character(0), tipo = character(0), usuario = character(0), cliente = character(0),
+                      quedan = character(0), expira = as.POSIXct(character(0)), stringsAsFactors = FALSE)
+  activas <- function(g, tipo, prefijo, sin_vencimiento) {
+    if (is.null(g) || !is.data.frame(g) || !nrow(g)) return(NULL)
+    expira <- as.POSIXct(g$expires_at)
+    vive <- if (sin_vencimiento) is.na(expira) | expira > ahora else !is.na(expira) & expira > ahora
+    g <- g[!(g$revoked %in% TRUE) & vive & !is.na(g$id) & nzchar(g$id), , drop = FALSE]
+    if (!isTRUE(principal)) g <- g[!is.na(g$grantee) & g$grantee %in% me, , drop = FALSE]
+    g <- g[!duplicated(g$id), , drop = FALSE]
+    if (!nrow(g)) return(NULL)
+    nm <- if (is.data.frame(registry) && nrow(registry)) registry$display_name[match(g$client_id, registry$client_id)] else NA
+    exp_g <- as.POSIXct(g$expires_at)
+    data.frame(id = paste0(prefijo, as.character(g$id)), tipo = tipo, usuario = as.character(g$grantee),
+               cliente = ifelse(is.na(nm) | !nzchar(nm), as.character(g$client_id), nm),
+               quedan = .accesos_quedan(exp_g, ahora), expira = exp_g, stringsAsFactors = FALSE)
+  }
+  filas <- rbind(vacia, activas(grants, "visita", "", TRUE), activas(asesor, "bitacora", "asesor:", FALSE))
+  rownames(filas) <- NULL
+  filas
+}
+
+# The staff accounts an access can be given to (the direct grant, the
+# advisor's log): not deleted, a staff tier from IT up, never the top one.
+.hop_staff_opciones <- function(all_staff) {
+  if (is.null(all_staff) || !nrow(all_staff)) return(character(0))
+  cands <- all_staff[
+    (is.na(all_staff$deleted) | all_staff$deleted != TRUE) &
+    !is.na(all_staff$tier) &
+      all_staff$tier %in% Filter(function(t) !nivel_es_tope(t) && nivel_al_menos(t, nivel_ti()),
+                                 niveles_todos()),
+    , drop = FALSE]
+  if (nrow(cands)) setNames(cands$username, cands$display_name %||% cands$username) else character(0)
 }
 
 tiers_accesos_ui <- function(id) hd_table_ui(shiny::NS(id, "tabla"))
@@ -1078,16 +1099,22 @@ tiers_accesos_ui <- function(id) hd_table_ui(shiny::NS(id, "tabla"))
 # the Usuario column; anyone else only its own. me(): the viewer's user.
 # puede_revocar(): who gets ⊘ (Principal with can_manage_hopdesk_perms);
 # for anyone else the button is hidden and revocar() stays NULL.
-tiers_accesos_server <- function(id, permitido, principal, me, puede_revocar, refresh) {
+# accesos_asesor: the strict reader of the advisor log's accesses
+# (asesor_accesos_leer); given, they are listed too, with a Tipo column.
+tiers_accesos_server <- function(id, permitido, principal, me, puede_revocar, refresh, accesos_asesor = NULL) {
   moduleServer(id, function(input, output, session) {
     datos <- reactive({
       if (!isTRUE(permitido())) return(NULL)
       refresh()
       registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())   # names only
       .accesos_filas(leer_hd_admin("hop_grants.rds", .schema_hop_grants),   # strict (P7)
-                     registry, principal = isTRUE(principal()), me = me())
+                     registry, principal = isTRUE(principal()), me = me(),
+                     asesor = if (is.function(accesos_asesor)) accesos_asesor())   # strict too
     })
     columnas <- reactive(c(
+      if (is.function(accesos_asesor)) list(col_insignia("tipo", "niveles.tablas.accesos.tipo", mapa = list(
+        visita   = list(texto = "niveles.tablas.accesos.tipo_visita", tono = "neutro"),
+        bitacora = list(texto = "niveles.tablas.accesos.tipo_bitacora", tono = "aviso")))),
       if (isTRUE(principal())) list(col_texto("usuario", "niveles.tablas.accesos.usuario")),
       list(col_texto("cliente", "niveles.tablas.accesos.cliente"),
            col_texto("quedan", "niveles.tablas.accesos.quedan"),
@@ -4386,17 +4413,7 @@ tiersServer <- function(id, shared) {
         # Staff list for direct grant form
         all_staff <- tryCatch(auth_load_usuarios(client_id = "hd-admin"),
                               error = function(e) NULL)
-        staff_choices <- if (!is.null(all_staff) && nrow(all_staff)) {
-          cands <- all_staff[
-            (is.na(all_staff$deleted) | all_staff$deleted != TRUE) &
-            !is.na(all_staff$tier) &
-              all_staff$tier %in% Filter(function(t) !nivel_es_tope(t) && nivel_al_menos(t, nivel_ti()),
-                                         niveles_todos()),
-            , drop = FALSE]
-          if (nrow(cands))
-            setNames(cands$username, cands$display_name %||% cands$username)
-          else character(0)
-        } else character(0)
+        staff_choices <- .hop_staff_opciones(all_staff)
 
         direct_section <- div(
           class = "card border-0 shadow-sm mt-3 mb-2",
@@ -4430,11 +4447,37 @@ tiersServer <- function(id, shared) {
           )
         )
 
+        # Temporary access to «Bitácora del asesor» (R/asesor_accesos.R): its
+        # own table, never hop_grants; given by whoever holds both keys.
+        asesor_section <- if (isTRUE(puede_dar_acceso_asesor()) && length(staff_choices) && nrow(active_reg)) {
+          nombres <- ifelse(is.na(active_reg$display_name) | !nzchar(active_reg$display_name),
+                            active_reg$client_id, active_reg$display_name)
+          div(class = "card border-0 shadow-sm mt-3 mb-2",
+            div(class = "card-body py-3 px-3",
+              tags$h6(class = "fw-semibold mb-1", tagList(icon("comments"), " ", tr("niveles.asesor_accesos.titulo"))),
+              tags$p(class = "text-muted small mb-2", tr("niveles.asesor_accesos.ayuda")),
+              div(class = "row g-2 align-items-end",
+                div(class = "col-auto", selectInput(ns("abv_grantee"), tr("niveles.asesor_accesos.personal"),
+                  choices = c(stats::setNames("", tr("niveles.accesos.seleccionar")), staff_choices),
+                  selected = "", width = "220px")),
+                div(class = "col-auto", selectInput(ns("abv_cliente"), tr("niveles.asesor_accesos.cliente"),
+                  choices = c(stats::setNames("", tr("niveles.accesos.seleccionar")),
+                              stats::setNames(active_reg$client_id, nombres)),
+                  selected = "", width = "220px")),
+                div(class = "col-auto", selectInput(ns("abv_horas"), tr("niveles.asesor_accesos.duracion"),
+                  choices = stats::setNames(as.character(ASESOR_ACCESOS_HORAS),
+                    vapply(ASESOR_ACCESOS_HORAS, function(h) tr("niveles.asesor_accesos.horas", h = h), character(1))),
+                  selected = "8", width = "140px")),
+                div(class = "col-auto", actionButton(ns("btn_abv_dar"), tr("niveles.asesor_accesos.dar"),
+                                                     class = "btn btn-sm btn-primary")))))
+        }
+
         tagList(
           tags$p(class = "small fw-semibold text-muted mb-2",
                  tr("niveles.accesos.pendientes", n = nrow(pending_reqs))),
           req_cards,
-          direct_section
+          direct_section,
+          asesor_section
         )
 
       } else {
@@ -4718,12 +4761,15 @@ tiersServer <- function(id, shared) {
       permitido     = reactive(isTRUE(shared$current_user_info()$is_staff)),
       principal     = is_principal,
       me            = reactive(shared$current_user() %||% ""),
-      puede_revocar = reactive(isTRUE(is_principal()) && isTRUE(staff_perms()$can_manage_hopdesk_perms)))
+      puede_revocar = reactive(isTRUE(is_principal()) && isTRUE(staff_perms()$can_manage_hopdesk_perms)),
+      accesos_asesor = asesor_accesos_leer)
 
     observeEvent(accesos_t$revocar(), {
       req(isTRUE(staff_perms()$can_manage_hopdesk_perms))
       grant_id <- accesos_t$revocar()$id
       req(nzchar(grant_id %||% ""))
+      # The advisor log's accesses (their own table): their own path.
+      if (startsWith(grant_id, "asesor:")) { revocar_acceso_asesor(sub("^asesor:", "", grant_id)); return() }
       tryCatch({
         grants <- load_hop_grants()
         idx    <- which(grants$id == grant_id)
@@ -4748,6 +4794,58 @@ tiersServer <- function(id, shared) {
         hop_refresh(hop_refresh() + 1L)
       }, error = function(e)
         showNotification(tr("niveles.accesos.aviso.error_revocar", error = e$message), type = "error", duration = 5))
+    }, ignoreInit = TRUE)
+
+    # ── Temporary access to «Bitácora del asesor» (R/asesor_accesos.R) ──────
+    # Given and revoked by whoever holds can_manage_hopdesk_perms AND
+    # can_read_asesor_bitacora (asked here, on the server). Class S: the
+    # client sees nothing. Nothing is read at start-up: the summaries of
+    # ended accesses go when someone opens this tab (and at once on revoke).
+    puede_dar_acceso_asesor <- reactive({
+      p <- list(permisos = staff_perms())
+      is_staff_tier(current_tier()) && puede(p, "can_manage_hopdesk_perms") && puede(p, "can_read_asesor_bitacora")
+    })
+    resumir_accesos_asesor <- function() tryCatch({
+      registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
+      asesor_accesos_resumir(nombre_cliente = function(cid) {
+        n <- registry$display_name[match(cid, registry$client_id)]
+        if (length(n) == 1L && !is.na(n) && nzchar(n)) n else cid
+      })
+    }, error = function(e) cat(sprintf("[ASESOR] acceso: resumen no enviado: %s\n", conditionMessage(e)), file = stderr()))
+    revocar_acceso_asesor <- function(id) {
+      if (!isTRUE(puede_dar_acceso_asesor())) return(invisible())
+      tryCatch({
+        f <- asesor_acceso_revocar(id, shared$current_user() %||% "")
+        if (is.null(f)) return(invisible())
+        resumir_accesos_asesor()
+        showNotification(tr("niveles.asesor_accesos.aviso.revocado"), type = "warning", duration = 3)
+        hop_refresh(hop_refresh() + 1L)
+      }, error = function(e)
+        showNotification(tr("niveles.asesor_accesos.aviso.error_revocar", error = conditionMessage(e)), type = "error", duration = 5))
+    }
+    observeEvent(input$main_tab, {
+      if (identical(input$main_tab, "hop_perms") && isTRUE(shared$current_user_info()$is_staff)) resumir_accesos_asesor()
+    }, ignoreInit = TRUE)
+    observeEvent(input$btn_abv_dar, {
+      if (!isTRUE(puede_dar_acceso_asesor())) return()
+      grantee <- as.character(input$abv_grantee %||% "")
+      cid     <- as.character(input$abv_cliente %||% "")
+      horas   <- suppressWarnings(as.integer(input$abv_horas))
+      # What the browser sent counts only if it is one of the choices.
+      staff    <- .hop_staff_opciones(tryCatch(auth_load_usuarios(client_id = .HD_ADMIN_CID), error = function(e) NULL))
+      registry <- tryCatch(read_client_registry(), error = function(e) .schema_client_registry())
+      activos  <- registry$client_id[!is.na(registry$status) & registry$status == "active" & registry$client_id != .HD_ADMIN_CID]
+      if (length(grantee) != 1L || !grantee %in% staff || length(cid) != 1L || !cid %in% activos ||
+          length(horas) != 1L || !horas %in% ASESOR_ACCESOS_HORAS) {
+        showNotification(tr("niveles.asesor_accesos.aviso.datos"), type = "warning", duration = 3)
+        return()
+      }
+      tryCatch({
+        asesor_acceso_dar(grantee, cid, horas, shared$current_user() %||% "")
+        showNotification(tr("niveles.asesor_accesos.aviso.dado", usuario = grantee, horas = horas), type = "message", duration = 4)
+        hop_refresh(hop_refresh() + 1L)
+      }, error = function(e)
+        showNotification(tr("niveles.asesor_accesos.aviso.error_dar", error = conditionMessage(e)), type = "error", duration = 5))
     }, ignoreInit = TRUE)
 
     # ── Direct grant: client list renderUI ───────────────────────────────────
