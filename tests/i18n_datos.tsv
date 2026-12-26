@@ -894,4 +894,5 @@ R/asesor_staff_module.R	notas de operacion son de ese cliente.	prompt de sistema
 R/asesor_staff_module.R	por el dato real en la pantalla de la persona.	prompt de sistema del asesor de Staff (instrucción al modelo, fijo para la caché); no se muestra
 R/asesor_staff_module.R	si una cifra no salio de una herramienta, no la des.	prompt de sistema del asesor de Staff (instrucción al modelo, fijo para la caché); no se muestra
 R/asesor_staff_module.R	y pasivos como C0001, R0001, P001. Usalos exactamente como vienen y nunca inventes uno: HopDesk los cambia	prompt de sistema del asesor de Staff (instrucción al modelo, fijo para la caché); no se muestra
+R/hd_registro.R	Asesor: persona autorizada (Ajustes)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)
 R/hd_registro.R	Asesor: bitácora de conversaciones (Usuarios)	nombre de la tabla en el registro: lo lee el gestor de tablas (diseño); la app no lo muestra (nadie lee $nombre)

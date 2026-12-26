@@ -25,7 +25,7 @@ source("tests/helpers/s3_memoria.R")
 ARCHIVOS <- c("R/i18n.R", "R/tier_registry.R", "R/permisos.R", "R/ui_components.R", "R/hd_registro.R", "R/hd_piezas.R",
               "R/monedas.R", "R/zona.R", "R/hd_columnas.R", "R/hd_table.R", "R/app_audit.R", "R/tema_registro.R",
               "R/email_service.R", "R/multifirma.R", "R/settings/settings_multifirma.R", "R/settings/settings_helpers.R",
-              "R/settings/settings_cuentas.R", "R/usuarios_cuentas.R")
+              "R/settings/settings_cuentas.R", "R/usuarios_cuentas.R", "R/asesor_autorizados.R")
 for (f in ARCHIVOS) suppressMessages(sys.source(f, envir = globalenv()))
 for (e in parse("R/tiers_module.R", keep.source = FALSE))
   if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% c(".next_account_code", ".tiers_config_guardar"))
@@ -293,7 +293,7 @@ casos <- function() {
   ok("5.4 la cuenta se volvió a bloquear mientras se firmaba: caduca", identical(r$motivo, "caducada") && "eli" %in% read_emergency_lock()$username)
 
   # ── 6 guardian ──
-  PENDIENTES <- c(asesor_autorizado = "lo engancha el módulo de la persona autorizada del asesor, que aún no está en master")
+  PENDIENTES <- character()
   for (a in setdiff(MULTIFIRMA_ACCIONES, c("multifirma", names(PENDIENTES)))) {
     ap <- get0(paste0("multifirma_aplicador_", a), mode = "function")
     ok(sprintf("6.1 [%s] tiene aplicador con objetivo_sha256(cid, objetivo) y aplicar(cid, cambio, evento)", a),
@@ -305,6 +305,7 @@ casos <- function() {
   trozo <- function(txt, desde, hasta) { i <- regexpr(desde, txt, fixed = TRUE); if (i < 0) return("")
     r <- substr(txt, i, nchar(txt)); j <- regexpr(hasta, r, fixed = TRUE); if (j < 0) r else substr(r, 1, j) }
   tm <- fuente("R/tiers_module.R"); sc <- fuente("R/settings/settings_cuentas.R"); uc <- fuente("R/usuarios_cuentas.R")
+  sa <- fuente("R/settings/settings_asesor_contexto.R")
   GANCHOS <- list(
     "guardar cuenta bancaria"     = c(trozo(sc, "observeEvent(input$cuenta_save", "modificar_cuenta_guardar(new_row"), 'multifirma_gancho(shared, "cuentas_bancarias"'),
     "crear cuenta"                = c(trozo(tm, "alta_guardar <- function", "guardar_cuenta_nueva(all_u"), "multifirma_gancho_usuario("),
@@ -313,7 +314,8 @@ casos <- function() {
     "permisos de un nivel"        = c(trozo(tm, "observeEvent(input$btn_save_tier_config", ".tiers_config_guardar(cid, tk, nivel_de)"), 'multifirma_gancho(shared, "usuarios"'),
     "quitar bloqueo"              = c(trozo(tm, "tiers_bloqueadas_server <- function", "modificar_emergency_lock(function(l)"), 'multifirma_gancho(shared, "desbloqueo"'),
     "enviar invitación"           = c(trozo(tm, "tier_in <- trimws(input$inv_tier", "create_invite("), 'paste0("invitacion:", email_in)'),
-    "activar invitación"          = c(trozo(uc, "activar_invitacion <- function", ".tomar_invitacion(invite$token)"), "!invitacion_firmada(invite) && is.function(bloqueada)"))
+    "activar invitación"          = c(trozo(uc, "activar_invitacion <- function", ".tomar_invitacion(invite$token)"), "!invitacion_firmada(invite) && is.function(bloqueada)"),
+    "persona autorizada"          = c(trozo(sa, "observeEvent(input$aut_guardar", "asesor_autorizado_agregar(cid()"), 'multifirma_gancho(shared, "asesor_autorizado"'))
   for (nm in names(GANCHOS))
     ok(sprintf("6.3 [%s] llama al gancho antes de escribir", nm), nzchar(GANCHOS[[nm]][1]) && grepl(GANCHOS[[nm]][2], GANCHOS[[nm]][1], fixed = TRUE))
   ok("6.4 cada pendiente sigue sin código en R/ (al llegar, sale de la lista y entra a 6.1-6.3)",
@@ -324,7 +326,8 @@ casos <- function() {
       "tablas.ajustes.multifirma.resumen.cuenta_nueva", "tablas.ajustes.multifirma.resumen.cuenta_cambio", "tablas.ajustes.multifirma.resumen.usuario_crear",
       "tablas.ajustes.multifirma.resumen.usuario_editar", "tablas.ajustes.multifirma.resumen.usuario_borrar", "tablas.ajustes.multifirma.resumen.usuario_nivel",
       "tablas.ajustes.multifirma.resumen.desbloqueo", "tablas.ajustes.multifirma.motivo.solo_cliente", "tablas.ajustes.multifirma.aviso.propuesta_faltan",
-      "tablas.ajustes.multifirma.resumen.usuario_invitar", "tablas.ajustes.multifirma.invitacion.activar"), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
+      "tablas.ajustes.multifirma.resumen.usuario_invitar", "tablas.ajustes.multifirma.invitacion.activar",
+      "tablas.ajustes.multifirma.resumen.asesor_autorizado"), function(cl) !identical(tr(cl, idioma = id), cl), logical(1))))
 }
 suppressMessages(casos())
 

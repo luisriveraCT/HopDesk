@@ -100,6 +100,12 @@ PERMISOS <- list(
   # R/asesor_contexto.R (asesor_contexto_proponer / _aprobar and the rest).
   can_edit_asesor_contexto            = list(grupo = "tesoreria"),
   can_approve_asesor_contexto         = list(grupo = "tesoreria"),
+  # Who the advisor's exports go to (E2_asesor_exportacion_paso0.md §1):
+  # register and revoke the client's authorized person (at most two). A
+  # client permission, by tier dev and admin; giving it is signed when the
+  # client protects "usuarios" (MULTIFIRMA_PERMISOS_CRITICOS). Read by the
+  # «Persona autorizada» tab (R/settings/settings_asesor_contexto.R).
+  can_designate_asesor_receptor       = list(grupo = "tesoreria"),
   # ── Panorama ────────────────────────────────────────────────────────────
   can_publish_panorama           = list(grupo = "panorama", pendiente = "B"),
   # Receives the Monday and Friday Panorama emails (Luis, 2026-11-11: by

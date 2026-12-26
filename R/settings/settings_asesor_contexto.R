@@ -14,6 +14,14 @@
 # No dialogs: Ajustes is itself a dialog (a second one would replace it), so
 # the editor and the confirmations are lines under the table.
 # Reads are strict: a failed read says so and shows no table (never empty).
+#
+# Second tab, «Persona autorizada» (E2_asesor_exportacion_paso0.md §1; export
+# paso 1, part 1): who may ask in writing for a copy of the advisor's
+# conversations and these notes (R/asesor_autorizados.R). Everyone with the
+# card sees the list; registering and revoking need
+# can_designate_asesor_receptor and the client's own session (never HopDesk
+# staff, never a visit). Registering goes through multifirma_gancho(): when
+# the client protects it, it waits for the signatures.
 # =============================================================================
 
 .actx_puede <- function(usuario, permiso) isTRUE(tryCatch(puede(usuario, permiso), error = function(e) FALSE))
@@ -30,18 +38,37 @@ asesor_contexto_boton_hub <- function(usuario) {
 .actx_panel_ui <- function() {
   tagList(
     tags$h6(class = "fw-semibold mb-1", tr("tablas.ajustes.asesor_contexto.titulo")),
-    tags$p(class = "small text-muted mb-1", tr("tablas.ajustes.asesor_contexto.ayuda")),
-    tags$ul(class = "small text-muted mb-2 ps-3",
-      tags$li(tr("tablas.ajustes.asesor_contexto.guia1")),
-      tags$li(tr("tablas.ajustes.asesor_contexto.guia2")),
-      tags$li(tr("tablas.ajustes.asesor_contexto.guia3"))),
-    uiOutput("actx_estado"),
-    hd_table_ui("asesor_contexto_t", alto = "30vh"),
-    uiOutput("actx_acciones"),
-    uiOutput("actx_confirmar"),
-    uiOutput("actx_form")
+    bslib::navset_underline(id = "actx_pestana",
+      bslib::nav_panel(tr("tablas.ajustes.asesor_autorizado.pestana_notas"), value = "notas",
+        tags$div(class = "mt-2",
+          tags$p(class = "small text-muted mb-1", tr("tablas.ajustes.asesor_contexto.ayuda")),
+          tags$ul(class = "small text-muted mb-2 ps-3",
+            tags$li(tr("tablas.ajustes.asesor_contexto.guia1")),
+            tags$li(tr("tablas.ajustes.asesor_contexto.guia2")),
+            tags$li(tr("tablas.ajustes.asesor_contexto.guia3"))),
+          uiOutput("actx_estado"),
+          hd_table_ui("asesor_contexto_t", alto = "30vh"),
+          uiOutput("actx_acciones"),
+          uiOutput("actx_confirmar"),
+          uiOutput("actx_form"))),
+      bslib::nav_panel(tr("tablas.ajustes.asesor_autorizado.pestana"), value = "autorizada",
+        tags$div(class = "mt-2",
+          tags$p(class = "small text-muted mb-2", tr("tablas.ajustes.asesor_autorizado.ayuda")),
+          uiOutput("aut_estado"),
+          hd_table_ui("asesor_autorizados_t", alto = "auto"),
+          uiOutput("aut_acciones"),
+          uiOutput("aut_confirmar"),
+          uiOutput("aut_form"))))
   )
 }
+
+.aut_columnas <- function() list(
+  col_texto("nombre", "tablas.ajustes.asesor_autorizado.col_nombre"),
+  col_texto("cargo", "tablas.ajustes.asesor_autorizado.col_cargo"),
+  col_texto("correo", "tablas.ajustes.asesor_autorizado.col_correo"),
+  col_texto("telefono", "tablas.ajustes.asesor_autorizado.col_telefono"),
+  col_texto("designada_por", "tablas.ajustes.asesor_autorizado.col_designada_por"),
+  col_fecha_hora("designada_en", "tablas.ajustes.asesor_autorizado.col_designada_en"))
 
 .actx_estados <- c("borrador", "aprobada", "vencida", "rechazada", "retirada", "borrada")
 .actx_columnas <- function() list(
@@ -267,6 +294,130 @@ settings_asesor_contexto_observer <- function(input, output, session, shared) {
       FALSE)
     confirmar(NULL)
     if (isTRUE(hecho)) showNotification(tr(paste0("tablas.ajustes.asesor_contexto.hecho_", c_$accion)), type = "message", duration = 5)
+  }, ignoreInit = TRUE)
+
+  # ── Persona autorizada (export paso 1, part 1) ──────────────────────────
+  aut_version <- reactiveVal(0L)
+  aut_form    <- reactiveVal(FALSE)
+  aut_conf    <- reactiveVal(NULL)    # the id to revoke while its confirmation is open
+  aut_error   <- reactiveVal("")
+  designa <- function() .actx_puede(usuario(), "can_designate_asesor_receptor")
+  aut_datos <- reactive({
+    aut_version(); version()
+    if (!.actx_alguno(usuario())) return(NULL)
+    tryCatch(asesor_autorizados_vigentes(asesor_autorizados_leer(cid())), error = function(e) NULL)
+  })
+  aut_filas <- reactive({ d <- aut_datos(); if (is.null(d)) .schema_asesor_autorizados() else d })
+  t_aut <- hd_table_server("asesor_autorizados_t", tabla = "asesor_autorizados", datos = aut_filas,
+                           columnas = .aut_columnas(), piezas = c("sel_fila"), vacio = "tablas.ajustes.asesor_autorizado.vacio")
+  aut_sel <- reactive({
+    f <- aut_filas(); s <- t_aut$seleccion()
+    if (!length(s)) return(NULL)
+    i <- which(f$id == s[1]); if (!length(i)) NULL else f[i[1], , drop = FALSE]
+  })
+  output$aut_estado <- renderUI({
+    if (!.actx_alguno(usuario()) || !is.null(aut_datos())) return(NULL)
+    tags$div(class = "alert alert-warning py-1 px-2 small mb-2", tr("tablas.ajustes.asesor_autorizado.lectura_fallida"))
+  })
+  output$aut_acciones <- renderUI({
+    d <- aut_datos(); s <- aut_sel()
+    if (is.null(d) || !designa()) return(NULL)
+    div(class = "d-flex flex-wrap gap-2 mt-2",
+      if (nrow(d) < .asesor_autorizados_max())
+        actionButton("aut_nueva", tagList(icon("user-plus"), " ", tr("tablas.ajustes.asesor_autorizado.registrar")),
+                     class = "btn btn-sm btn-outline-primary"),
+      if (!is.null(s))
+        actionButton("aut_revocar", tagList(icon("user-slash"), " ", tr("tablas.ajustes.asesor_autorizado.revocar")),
+                     class = "btn btn-sm btn-outline-danger"))
+  })
+  # Only the client's own people designate or revoke (never staff or a visit).
+  aut_permitido <- function() {
+    if (!designa()) return(FALSE)
+    if (.mfc_sesion_propia(shared)) return(TRUE)
+    showNotification(tr("tablas.ajustes.asesor_autorizado.error.solo_cliente"), type = "warning", duration = 7)
+    FALSE
+  }
+  observeEvent(input$aut_nueva, {
+    if (!aut_permitido()) return()
+    aut_conf(NULL); aut_error(""); aut_form(TRUE)
+  }, ignoreInit = TRUE)
+  observeEvent(input$aut_cancelar, { aut_form(FALSE); aut_error("") }, ignoreInit = TRUE)
+  output$aut_form <- renderUI({
+    if (!isTRUE(aut_form()) || !designa()) return(NULL)
+    campo <- function(id, clave)
+      textInput(id, tr(clave), width = "260px")
+    div(class = "border rounded p-2 mt-2",
+      div(class = "d-flex flex-wrap gap-2",
+        campo("aut_nombre", "tablas.ajustes.asesor_autorizado.col_nombre"), campo("aut_cargo", "tablas.ajustes.asesor_autorizado.col_cargo"),
+        campo("aut_correo", "tablas.ajustes.asesor_autorizado.col_correo"), campo("aut_telefono", "tablas.ajustes.asesor_autorizado.col_telefono")),
+      uiOutput("aut_error_txt"),
+      div(class = "d-flex flex-wrap gap-2",
+        actionButton("aut_guardar", tagList(icon("floppy-disk"), " ", tr("tablas.ajustes.asesor_autorizado.guardar")),
+                     class = "btn btn-sm btn-primary"),
+        actionButton("aut_cancelar", tr("tablas.ajustes.asesor_autorizado.cancelar"), class = "btn btn-sm btn-outline-secondary")),
+      tags$p(class = "small text-muted mt-1 mb-0", tr("tablas.ajustes.asesor_autorizado.al_guardar")))
+  })
+  output$aut_error_txt <- renderUI({
+    e <- aut_error()
+    if (!nzchar(e)) return(NULL)
+    tags$div(class = "alert alert-warning py-1 px-2 small", e)
+  })
+  aut_falla <- function(codigo) {
+    t <- tr(paste0("tablas.ajustes.asesor_autorizado.error.", codigo))
+    aut_error(t); showNotification(t, type = "warning", duration = 8)
+  }
+  observeEvent(input$aut_guardar, {
+    u <- usuario()
+    if (!isTRUE(aut_form()) || !aut_permitido()) return()
+    r <- asesor_autorizado_fila(input$aut_nombre, input$aut_cargo, input$aut_correo, input$aut_telefono, por = u$user)
+    if (!is.null(r$error)) return(aut_falla(r$error))
+    # The rules first on a strict read, so nothing is proposed that cannot be applied.
+    v <- tryCatch(asesor_autorizados_vigentes(asesor_autorizados_leer(cid())), error = function(e) NULL)
+    if (is.null(v)) return(aut_falla("lectura"))
+    motivo <- asesor_autorizado_cabe(v, r$fila)
+    if (!is.null(motivo)) return(aut_falla(motivo))
+    g <- multifirma_gancho(shared, "asesor_autorizado", r$fila$id, asesor_autorizado_cambio(r$fila))
+    if (identical(g, "propuesta")) { aut_form(FALSE); aut_error(""); aut_version(aut_version() + 1L); return() }
+    if (!identical(g, "libre")) return()
+    hecho <- tryCatch(modificar_asesor_autorizado_agregar(cid(), r$fila, evento = list(usuario = u$user, modulo = "asesor",
+                        accion = "asesor_autorizado_designar", target_id = r$fila$id, home = home(),
+                        descripcion = tr("tablas.ajustes.asesor_autorizado.log.designar", nombre = r$fila$nombre, idioma = "es"))),
+      asesor_autorizado_error = function(e) { aut_falla(conditionMessage(e)); NULL },
+      error = function(e) { aut_falla("guardar"); NULL })
+    aut_version(aut_version() + 1L)
+    if (isTRUE(hecho)) {
+      aut_form(FALSE); aut_error("")
+      showNotification(tr("tablas.ajustes.asesor_autorizado.hecho_registrar"), type = "message", duration = 6)
+    }
+  }, ignoreInit = TRUE)
+
+  # Revoking: not protected by multifirma, at once, after a confirmation.
+  observeEvent(input$aut_revocar, {
+    s <- aut_sel()
+    if (is.null(s) || !aut_permitido()) return()
+    aut_form(FALSE); aut_conf(s$id)
+  }, ignoreInit = TRUE)
+  output$aut_confirmar <- renderUI({
+    id <- aut_conf()
+    if (is.null(id)) return(NULL)
+    div(class = "border rounded p-2 mt-2 small",
+      tags$p(class = "mb-1", tr("tablas.ajustes.asesor_autorizado.confirmar_revocar")),
+      div(class = "d-flex gap-2",
+        actionButton("aut_revocar_si", tr("tablas.ajustes.asesor_autorizado.revocar"), class = "btn btn-sm btn-danger"),
+        actionButton("aut_revocar_no", tr("tablas.ajustes.asesor_autorizado.cancelar"), class = "btn btn-sm btn-outline-secondary")))
+  })
+  observeEvent(input$aut_revocar_no, aut_conf(NULL), ignoreInit = TRUE)
+  observeEvent(input$aut_revocar_si, {
+    id <- aut_conf(); u <- usuario()
+    if (is.null(id) || !aut_permitido()) return()
+    aut_conf(NULL)
+    f <- tryCatch(modificar_asesor_autorizado_revocar(cid(), id, u$user, evento = list(usuario = u$user, modulo = "asesor",
+                    accion = "asesor_autorizado_revocar", target_id = id, home = home(),
+                    descripcion = tr("tablas.ajustes.asesor_autorizado.log.revocar", idioma = "es"))),
+      asesor_autorizado_error = function(e) { aut_falla(conditionMessage(e)); NULL },
+      error = function(e) { aut_falla("guardar"); NULL })
+    aut_version(aut_version() + 1L)
+    if (!is.null(f)) showNotification(tr("tablas.ajustes.asesor_autorizado.hecho_revocar"), type = "message", duration = 5)
   }, ignoreInit = TRUE)
 
   invisible(NULL)
